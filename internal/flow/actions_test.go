@@ -154,7 +154,7 @@ func TestApplySavePaymentVoucherStoresTheImage(t *testing.T) {
 	}
 
 	assertMode(t, state.VoucherPath, 0o600)
-	assertMode(t, dir, 0o755)
+	assertMode(t, dir, 0o700)
 }
 
 func assertMode(t *testing.T, path string, want os.FileMode) {

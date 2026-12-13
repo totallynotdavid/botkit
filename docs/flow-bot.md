@@ -92,8 +92,9 @@ flag.
 The file is named `{phone}_{profile name}_{unix seconds}_{random}.jpeg`, with
 the profile name cut to ASCII letters, digits, hyphens, and underscores (`user`
 when nothing is left). It lives in `FLOW_VOUCHER_DIR` with mode 0600. The bot
-creates the directory when the first voucher arrives. The `voucher_path` column
-holds the user's latest voucher.
+creates the directory with mode 0700 when the first voucher arrives, because the
+file names carry phone numbers. It leaves the mode of an existing directory as
+it is. The `voucher_path` column holds the user's latest voucher.
 
 ## Stored data
 

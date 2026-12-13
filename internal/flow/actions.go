@@ -16,9 +16,9 @@ import (
 	"github.com/totallynotdavid/botkit/internal/flow/names"
 )
 
-// voucherDirMode lets others enter the voucher directory. The vouchers in it
-// are private to the bot's user: see writeVoucher.
-const voucherDirMode os.FileMode = 0o755
+// voucherDirMode keeps the voucher directory to the bot's user. The file names
+// in it carry phone numbers, so listing them is as private as reading them.
+const voucherDirMode os.FileMode = 0o700
 
 // ErrInvalidName is wrapped by the error of an action given text that is not a
 // name.
