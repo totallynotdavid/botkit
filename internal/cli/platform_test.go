@@ -32,7 +32,7 @@ func on(platform cli.Platform, client bot.Transport) cli.Platform {
 func greeter(phone, server bot.Transport) cli.Command {
 	cmd := runCommand(runApp(func(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
 		return chat.Send(ctx, "hello "+string(msg.Sender))
-	}), nil)
+	}))
 	cmd.Platforms = []cli.Platform{on(whatsapp.Platform(), phone), on(discord.Platform(), server)}
 
 	return cmd

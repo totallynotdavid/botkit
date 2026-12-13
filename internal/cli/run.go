@@ -101,8 +101,8 @@ func closeBuilt(built Built) error {
 	return built.Close()
 }
 
-// runBot runs the bot and its jobs. The jobs stop before it returns, so none
-// uses the store after run closes it.
+// runBot runs the bot, its jobs and its hooks. The jobs and the hooks stop
+// before it returns, so none uses the store after run closes it.
 func runBot(ctx context.Context, client bot.Transport, built Built, limiter *ratelimit.Limiter, cfg settings, log *slog.Logger) error {
 	runtime := bot.New(client, built.App, log, bot.Options{
 		Groups:      cfg.groups,
@@ -112,13 +112,19 @@ func runBot(ctx context.Context, client bot.Transport, built Built, limiter *rat
 		MaxInFlight: cfg.shared.MaxInFlight,
 	})
 
+	stopHooks, err := startHooks(ctx, client, built.Hooks, cfg.http, log)
+	if err != nil {
+		return err
+	}
+
 	jobCtx, stopJobs := context.WithCancel(ctx)
 	defer stopJobs()
 
 	waitForJobs := startJobs(jobCtx, client, built.Jobs, log)
 
-	err := runtime.Run(ctx)
+	err = runtime.Run(ctx)
 
+	stopHooks()
 	stopJobs()
 	waitForJobs()
 

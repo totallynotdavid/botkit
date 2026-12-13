@@ -55,6 +55,9 @@ type Command struct {
 	// Groups makes the bot answer messages sent in groups, and gains the group
 	// subcommands to register them.
 	Groups bool
+	// HTTP lets the bot answer requests with Built.Hooks. The operator turns it
+	// on with BOTKIT_HTTP_ADDR.
+	HTTP bool
 	// RateLimit is the bot's own default for the rate-limit settings, which the
 	// BOTKIT_RATE_LIMIT_* keys still override. The zero value keeps the shared
 	// default.
@@ -80,8 +83,11 @@ type Built struct {
 	App bot.App
 	// Jobs are what the bot does on its own while it runs.
 	Jobs []Job
-	// Close releases what the app holds, after the last job has finished. Nil
-	// when it holds nothing.
+	// Hooks are the requests of other programs it answers, when Command.HTTP is
+	// set.
+	Hooks []Hook
+	// Close releases what the app holds, after the last job and request have
+	// finished. Nil when it holds nothing.
 	Close func() error
 }
 
@@ -96,6 +102,7 @@ type settings struct {
 	ranks     []auth.Rank
 	community bool
 	groups    bool
+	http      config.HTTP
 	build     Build
 }
 
@@ -121,7 +128,7 @@ func read(cmd Command, env *config.Env) settings {
 
 	all := platforms(cmd.Platforms)
 
-	return settings{
+	cfg := settings{
 		shared:    env.Shared(defaults, all.parseUser),
 		platforms: all,
 		links:     all.links(env),
@@ -131,6 +138,12 @@ func read(cmd Command, env *config.Env) settings {
 		groups:    cmd.Groups || cmd.Community,
 		build:     cmd.Configure(env),
 	}
+
+	if cmd.HTTP {
+		cfg.http = env.HTTP()
+	}
+
+	return cfg
 }
 
 // Describe lists every setting cmd reads, shared ones included, with the

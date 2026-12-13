@@ -49,14 +49,14 @@ func runEnvironment(t *testing.T, vars map[string]string) *config.Env {
 	})
 }
 
-func runCommand(app bot.App, closeApp func() error) cli.Command {
+func runCommand(app bot.App) cli.Command {
 	return cli.Command{
 		Name:      runTestName,
 		Platforms: []cli.Platform{whatsapp.Platform()},
 		Store:     []sqlite.Option{sqlite.WithoutSync()},
 		Configure: func(*config.Env) cli.Build {
 			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
-				return cli.Built{App: app, Close: closeApp}, nil
+				return cli.Built{App: app}, nil
 			}
 		},
 	}
@@ -162,7 +162,7 @@ func TestRunRepeatsJobsAndStopsThemBeforeTheAppCloses(t *testing.T) {
 		},
 	}
 
-	cmd := runCommand(nil, nil)
+	cmd := runCommand(nil)
 	cmd.Configure = func(*config.Env) cli.Build {
 		return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
 			return cli.Built{
@@ -214,7 +214,7 @@ func TestRunPrepareErrors(t *testing.T) {
 		want error
 	}{
 		"store open": {
-			cmd:  runCommand(runApp(func(context.Context, bot.Message, *bot.Chat) error { return nil }), nil),
+			cmd:  runCommand(runApp(func(context.Context, bot.Message, *bot.Chat) error { return nil })),
 			vars: map[string]string{config.KeyStore: filepath.Join(t.TempDir(), "missing", "run.db")},
 		},
 		"build": {
