@@ -10,6 +10,15 @@ import (
 	"github.com/totallynotdavid/botkit/internal/bot"
 )
 
+// at is the address of a Discord ID. No ID has no address.
+func at(id string) bot.Address {
+	if id == "" {
+		return ""
+	}
+
+	return bot.Address(id + "@discord")
+}
+
 // refusal checks that err says no with text. An empty text wants no error.
 func refusal(t *testing.T, err error, text string) {
 	t.Helper()
@@ -34,9 +43,9 @@ func TestPermissionsAndRanksDecideWhoMayDoWhat(t *testing.T) {
 	client, _ := serve(t).connect(t)
 
 	tests := map[string]struct {
-		actor  bot.Address
+		actor  string
 		action bot.Action
-		target bot.Address
+		target string
 		says   string
 	}{
 		"a moderator configures":              {mod, bot.ManageCommunity, "", ""},
@@ -64,7 +73,8 @@ func TestPermissionsAndRanksDecideWhoMayDoWhat(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			refusal(t, client.Authorize(t.Context(), guildID, test.actor, test.action, test.target), test.says)
+			err := client.Authorize(t.Context(), at(guildID), at(test.actor), test.action, at(test.target))
+			refusal(t, err, test.says)
 		})
 	}
 }
@@ -76,8 +86,8 @@ func TestTheBotNeedsThePermissionsItUses(t *testing.T) {
 	service.botPermissions = api.PermissionsNone
 	client, _ := service.connect(t)
 
-	refusal(t, client.Authorize(t.Context(), guildID, mod, bot.KickMember, plain), "I need the Kick Members")
-	refusal(t, client.Authorize(t.Context(), guildID, mod, bot.WarnMember, plain), "")
+	refusal(t, client.Authorize(t.Context(), at(guildID), at(mod), bot.KickMember, at(plain)), "I need the Kick Members")
+	refusal(t, client.Authorize(t.Context(), at(guildID), at(mod), bot.WarnMember, at(plain)), "")
 }
 
 func TestThingsAreFoundByMentionIDOrName(t *testing.T) {
@@ -85,14 +95,14 @@ func TestThingsAreFoundByMentionIDOrName(t *testing.T) {
 
 	client, _ := serve(t).connect(t)
 
-	members := func(ref string) (bot.Entity, error) { return client.FindMember(t.Context(), guildID, ref) }
-	roles := func(ref string) (bot.Entity, error) { return client.FindRole(t.Context(), guildID, ref) }
-	channels := func(ref string) (bot.Entity, error) { return client.FindChannel(t.Context(), guildID, ref) }
+	members := func(ref string) (bot.Entity, error) { return client.FindMember(t.Context(), at(guildID), ref) }
+	roles := func(ref string) (bot.Entity, error) { return client.FindRole(t.Context(), at(guildID), ref) }
+	channels := func(ref string) (bot.Entity, error) { return client.FindChannel(t.Context(), at(guildID), ref) }
 
 	tests := map[string]struct {
 		find func(ref string) (bot.Entity, error)
 		ref  string
-		want bot.Address
+		want string
 		says string
 	}{
 		"a mentioned member":           {members, "<@3>", plain, ""},
@@ -116,7 +126,7 @@ func TestThingsAreFoundByMentionIDOrName(t *testing.T) {
 			got, err := test.find(test.ref)
 			refusal(t, err, test.says)
 
-			if got.Address != test.want {
+			if got.Address != at(test.want) {
 				t.Errorf("found %+v, want %q", got, test.want)
 			}
 		})

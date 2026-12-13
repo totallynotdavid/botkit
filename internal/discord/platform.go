@@ -39,10 +39,25 @@ func Platform() cli.Platform {
 	}
 }
 
+// addressSuffix ends every Discord address, so that a bot on several platforms
+// knows whose address it holds.
+const addressSuffix = "@discord"
+
+// minBareID is the fewest digits an ID without its server may have. A phone
+// number has at most 15, and Discord's own IDs have 17 or more.
+const minBareID = 16
+
 // parseAddress reads the ID that Discord's "Copy ID" gives for a user or a
-// channel, such as "80351110224678912".
+// channel, such as "80351110224678912", or a whole address.
 func parseAddress(raw string) (bot.Address, error) {
-	id, err := parseID(bot.Address(strings.TrimSpace(raw)))
+	raw = strings.TrimSpace(raw)
+
+	digits, whole := strings.CutSuffix(raw, addressSuffix)
+	if !whole && len(digits) < minBareID {
+		return "", fmt.Errorf("%w: %q", ErrInvalidAddress, raw)
+	}
+
+	id, err := parseSnowflake(digits)
 	if err != nil {
 		return "", err
 	}
@@ -50,13 +65,23 @@ func parseAddress(raw string) (bot.Address, error) {
 	return address(id), nil
 }
 
-func parseID(raw bot.Address) (snowflake.ID, error) {
-	id, err := snowflake.Parse(string(raw))
+// parseID returns the Discord ID in addr, which must be a Discord address.
+func parseID(addr bot.Address) (snowflake.ID, error) {
+	digits, ok := strings.CutSuffix(string(addr), addressSuffix)
+	if !ok {
+		return 0, fmt.Errorf("%w: %q", ErrInvalidAddress, addr)
+	}
+
+	return parseSnowflake(digits)
+}
+
+func parseSnowflake(digits string) (snowflake.ID, error) {
+	id, err := snowflake.Parse(digits)
 	if err != nil || id == 0 {
-		return 0, fmt.Errorf("%w: %q", ErrInvalidAddress, raw)
+		return 0, fmt.Errorf("%w: %q", ErrInvalidAddress, digits)
 	}
 
 	return id, nil
 }
 
-func address(id snowflake.ID) bot.Address { return bot.Address(id.String()) }
+func address(id snowflake.ID) bot.Address { return bot.Address(id.String() + addressSuffix) }

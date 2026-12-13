@@ -50,6 +50,7 @@ func TestParseAddressRejectsWhatCanNeverMatchASender(t *testing.T) {
 		"15551234567:12@s.whatsapp.net",
 		"15551234567.1@s.whatsapp.net",
 		"15551234567.1:2@s.whatsapp.net",
+		"80351110224678912@discord",
 	} {
 		_, err := whatsapp.ParseUser(raw)
 		if !errors.Is(err, whatsapp.ErrInvalidAddress) {

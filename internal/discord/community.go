@@ -150,7 +150,7 @@ func mentioned(ref string, sigils ...string) (snowflake.ID, bool) {
 		for _, sigil := range sigils {
 			digits, found := strings.CutPrefix(inner, sigil)
 			if found {
-				id, err := parseID(bot.Address(digits))
+				id, err := parseSnowflake(digits)
 
 				return id, err == nil
 			}
@@ -159,7 +159,7 @@ func mentioned(ref string, sigils ...string) (snowflake.ID, bool) {
 		return 0, false
 	}
 
-	id, err := parseID(bot.Address(ref))
+	id, err := parseSnowflake(ref)
 
 	return id, err == nil
 }

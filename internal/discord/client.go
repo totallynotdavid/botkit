@@ -1,8 +1,8 @@
 // Package discord implements bot.Transport and bot.Community over disgo. It is
 // the only package that imports disgo.
 //
-// An address is a bare Discord ID: a user's, a channel's, a role's or a
-// server's. Messages are sent to channels, so a recipient is a channel ID.
+// An address is a Discord ID followed by "@discord": a user's, a channel's, a
+// role's or a server's. Messages are sent to channels, so a recipient is a channel ID.
 package discord
 
 import (
@@ -172,7 +172,7 @@ func (c *Client) React(ctx context.Context, msg bot.Message, emoji string) error
 		return err
 	}
 
-	message, err := parseID(bot.Address(msg.ID))
+	message, err := parseSnowflake(msg.ID)
 	if err != nil {
 		return err
 	}

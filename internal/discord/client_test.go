@@ -33,8 +33,8 @@ func TestWhatMembersWriteIsReceived(t *testing.T) {
 	service.dispatch("MESSAGE_CREATE", message("10", "hello"))
 
 	want := bot.Message{
-		ID: "10", Chat: lobbyID, Sender: plain, User: plain, PushName: "Anita", Text: "hello", Group: true,
-		Community: guildID, Time: time.Date(2026, time.March, 2, 12, 0, 0, 0, time.UTC),
+		ID: "10", Chat: at(lobbyID), Sender: at(plain), User: at(plain), PushName: "Anita", Text: "hello", Group: true,
+		Community: at(guildID), Time: time.Date(2026, time.March, 2, 12, 0, 0, 0, time.UTC),
 	}
 
 	got := await[bot.MessageReceived](t, received).Message
@@ -58,7 +58,7 @@ func TestPeopleWhoJoinAreReportedAndBotsAreNot(t *testing.T) {
 		service.dispatch("GUILD_MEMBER_ADD", object{"guild_id": guildID, "user": user, "roles": []string{}})
 	}
 
-	want := bot.MemberJoined{Community: guildID, Lobby: lobbyID, User: "9", Name: "rosa", Mention: "<@9>"}
+	want := bot.MemberJoined{Community: at(guildID), Lobby: at(lobbyID), User: at("9"), Name: "rosa", Mention: "<@9>"}
 	if got := await[bot.MemberJoined](t, received); got != want {
 		t.Errorf("joined = %+v, want %+v", got, want)
 	}
@@ -82,7 +82,7 @@ func TestLongTextIsSentInPartsThatPingOnlyUsers(t *testing.T) {
 	client, _ := service.connect(t)
 	first, second := strings.Repeat("ñ", 1500), strings.Repeat("o", 1500)
 
-	err := client.SendText(t.Context(), lobbyID, first+"\n"+second)
+	err := client.SendText(t.Context(), at(lobbyID), first+"\n"+second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestANewReactionReplacesTheOneBefore(t *testing.T) {
 
 	service := serve(t)
 	client, _ := service.connect(t)
-	msg := bot.Message{ID: "10", Chat: lobbyID}
+	msg := bot.Message{ID: "10", Chat: at(lobbyID)}
 
 	for _, emoji := range []string{"⏳", "✅"} {
 		err := client.React(t.Context(), msg, emoji)

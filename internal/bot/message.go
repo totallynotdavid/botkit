@@ -5,9 +5,10 @@ package bot
 
 import "time"
 
-// Address names a user or a chat on the bot's service. Each Transport has its
-// own form, such as "51999999999@s.whatsapp.net" on WhatsApp. The runtime and
-// the apps only compare and store it.
+// Address names a user or a chat on one messaging service. What follows the "@"
+// tells the service, as in "51999999999@s.whatsapp.net" or
+// "80351110224678912@discord", so addresses of two services never meet. The
+// runtime and the apps only compare and store it.
 type Address string
 
 // Message is an incoming message that carries text, media, or both.

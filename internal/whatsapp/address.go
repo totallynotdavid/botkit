@@ -23,11 +23,13 @@ func ParseUser(raw string) (bot.Address, error) {
 		return "", err
 	}
 
-	if server == types.GroupServer {
-		return "", fmt.Errorf("%w: %q is a group, want a user", ErrInvalidAddress, address)
+	switch server {
+	case types.DefaultUserServer, types.HiddenUserServer:
+		return address, nil
+	default:
+		return "", fmt.Errorf("%w: %q is not a user, want a JID ending in @%s or @%s",
+			ErrInvalidAddress, address, types.DefaultUserServer, types.HiddenUserServer)
 	}
-
-	return address, nil
 }
 
 // ParseGroup reads a group's JID, such as "120363000000000000@g.us".
