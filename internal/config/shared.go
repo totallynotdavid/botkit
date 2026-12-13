@@ -10,6 +10,7 @@ import (
 
 // Environment keys every bot reads.
 const (
+	KeyPlatforms         = "BOTKIT_PLATFORMS"
 	KeyStore             = "BOTKIT_STORE_PATH"
 	KeyLogLevel          = "BOTKIT_LOG_LEVEL"
 	KeyOwners            = "BOTKIT_OWNERS"

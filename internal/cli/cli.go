@@ -9,8 +9,8 @@
 //	<name> group add <group> | remove <group> | list
 //	                      register the groups of a bot with groups
 //
-// The bot's [Platform] adds subcommands, such as linking an account, and so
-// does the bot with [Command.Subcommands].
+// Each [Platform] of the bot adds subcommands, such as linking an account, and
+// so does the bot with [Command.Subcommands].
 //
 // The exit status is 0 after SIGINT or SIGTERM, 78 when the bot's session ended
 // and needs the operator, 1 for any other failure and 2 for bad usage.
@@ -43,8 +43,12 @@ const runName = "run"
 type Command struct {
 	// Name is the binary's name, which its messages start with.
 	Name string
-	// Platform is the messaging service the bot runs on.
-	Platform Platform
+	// Platforms are the messaging services the bot can run on, at least one. The
+	// operator picks among them with BOTKIT_PLATFORMS; the first is the default.
+	Platforms []Platform
+	// Community makes the bot manage the communities it is in, so it reads every
+	// group message, and the offline REPL plays in a made-up community.
+	Community bool
 	// Ranks are the ranks the bot's users hold besides owner. A bot with ranks
 	// decides by rank what each user may run, and gains the user subcommands.
 	Ranks []auth.Rank
@@ -56,7 +60,7 @@ type Command struct {
 	// default.
 	RateLimit config.RateLimit
 	// Subcommands are the bot's own tasks for the operator, beside run and the
-	// platform's.
+	// platforms'.
 	Subcommands []Subcommand
 	// Store changes how every subcommand opens the store. Nil for a bot that
 	// runs; tests set sqlite.WithoutSync.
@@ -84,13 +88,15 @@ type Built struct {
 // settings is everything the bot reads from the environment, beside what its
 // Command fixes.
 type settings struct {
-	shared   config.Shared
-	platform Platform
-	store    []sqlite.Option
-	ranks    []auth.Rank
-	groups   bool
-	open     OpenClient
-	build    Build
+	shared config.Shared
+	// platforms are all the bot lists, and links the ones it runs on.
+	platforms platforms
+	links     []link
+	store     []sqlite.Option
+	ranks     []auth.Rank
+	community bool
+	groups    bool
+	build     Build
 }
 
 // readSettings reads the environment. It fails naming every bad key.
@@ -113,14 +119,17 @@ func read(cmd Command, env *config.Env) settings {
 		defaults.RateLimit = cmd.RateLimit
 	}
 
+	all := platforms(cmd.Platforms)
+
 	return settings{
-		shared:   env.Shared(defaults, cmd.Platform.ParseUser),
-		platform: cmd.Platform,
-		store:    cmd.Store,
-		ranks:    cmd.Ranks,
-		groups:   cmd.Groups || cmd.Platform.Community,
-		open:     cmd.Platform.Configure(env),
-		build:    cmd.Configure(env),
+		shared:    env.Shared(defaults, all.parseUser),
+		platforms: all,
+		links:     all.links(env),
+		store:     cmd.Store,
+		ranks:     cmd.Ranks,
+		community: cmd.Community,
+		groups:    cmd.Groups || cmd.Community,
+		build:     cmd.Configure(env),
 	}
 }
 
@@ -219,7 +228,7 @@ func runCommand(ctx context.Context, cmd Command, args []string) int {
 		return ExitFailure
 	}
 
-	err = run(ctx, cfg, log, cfg.open)
+	err = run(ctx, cfg, log, join(cfg.links))
 
 	status := ExitStatus(ctx, err)
 	if status == ExitFailure {

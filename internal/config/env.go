@@ -12,8 +12,12 @@ import (
 	"time"
 )
 
-// ErrBelowMinimum is wrapped by errors for numbers under a setting's minimum.
-var ErrBelowMinimum = errors.New("below the minimum")
+var (
+	// ErrBelowMinimum is wrapped by errors for numbers under a setting's minimum.
+	ErrBelowMinimum = errors.New("below the minimum")
+	// ErrNotAChoice is wrapped by errors for names a setting does not offer.
+	ErrNotAChoice = errors.New("not one of")
+)
 
 // Env reads typed settings. A malformed value does not fall back to the
 // default: Env records it and keeps going, and Err reports every bad setting
@@ -64,6 +68,32 @@ func (e *Env) String(key, def string) string {
 	}
 
 	return raw
+}
+
+// Choices reads comma-separated names, in any case, and returns them in lower
+// case. Each must be one of options, which are in lower case.
+func (e *Env) Choices(key string, def, options []string) []string {
+	e.record(key, strings.Join(def, ","))
+
+	raw, ok := e.value(key)
+	if !ok {
+		return def
+	}
+
+	var chosen []string
+
+	for name := range strings.SplitSeq(raw, ",") {
+		name = strings.ToLower(strings.TrimSpace(name))
+		if !slices.Contains(options, name) {
+			e.fail(key, raw, fmt.Errorf("%q is %w %s", name, ErrNotAChoice, strings.Join(options, ", ")))
+
+			return def
+		}
+
+		chosen = append(chosen, name)
+	}
+
+	return chosen
 }
 
 // Int reads a base-10 integer no smaller than minimum.

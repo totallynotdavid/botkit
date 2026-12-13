@@ -20,7 +20,7 @@ type replOptions struct {
 }
 
 // RunREPL builds a bot over SQLite state and an in-memory transport. It never
-// connects to the bot's platform, so callers can run a complete text
+// connects to a platform, so callers can run a complete text
 // conversation without an account. The REPL user is a normal configured rank by
 // default; the command-line runner exposes an owner switch for administration
 // and debugging.
@@ -34,7 +34,7 @@ func RunREPL(ctx context.Context, cmd Command, env *config.Env, log *slog.Logger
 }
 
 func repl(ctx context.Context, cfg settings, log *slog.Logger, input io.Reader, out io.Writer, opts replOptions) (err error) {
-	user := replUser(cfg.platform, opts.owner)
+	user := replUser(cfg, opts.owner)
 	if opts.owner {
 		cfg.shared.Owners = append(cfg.shared.Owners, user)
 	}
@@ -53,7 +53,7 @@ func repl(ctx context.Context, cfg settings, log *slog.Logger, input io.Reader, 
 		}
 	}
 
-	return runREPLSession(ctx, setup, cfg, newScene(cfg.platform, user), log, input, out)
+	return runREPLSession(ctx, setup, cfg, newScene(cfg, user), log, input, out)
 }
 
 func registerREPLUser(ctx context.Context, users *auth.Service, ranks []auth.Rank, user bot.Address) error {

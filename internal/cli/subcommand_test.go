@@ -12,6 +12,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/internal/discord"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
 )
@@ -20,10 +21,10 @@ import (
 // user gets without --rank.
 func ranked() cli.Command {
 	return cli.Command{
-		Name:     "ranked",
-		Platform: whatsapp.Platform(),
-		Store:    []sqlite.Option{sqlite.WithoutSync()},
-		Groups:   true,
+		Name:      "ranked",
+		Platforms: []cli.Platform{whatsapp.Platform(), discord.Platform()},
+		Store:     []sqlite.Option{sqlite.WithoutSync()},
+		Groups:    true,
 		Ranks: []auth.Rank{
 			{Name: "member", Level: 1, Commands: []string{"help"}},
 			{Name: "admin", Level: 2, Commands: []string{"*"}},
@@ -122,10 +123,10 @@ func TestUserCommandsManageTheRegisteredUsers(t *testing.T) { //nolint:parallelt
 	}
 
 	run(t, cmd, cli.ExitOK, "user", "add", "51900000002@s.whatsapp.net", "--rank", "admin")
-	run(t, cmd, cli.ExitOK, "user", "add", "--rank", "admin", "51900000003@s.whatsapp.net")
+	run(t, cmd, cli.ExitOK, "user", "add", "--rank", "admin", string(dora))
 
 	list := run(t, cmd, cli.ExitOK, "user", "list")
-	for _, want := range []string{"51900000001@s.whatsapp.net  member", "51900000002@s.whatsapp.net  admin", "51900000003@s.whatsapp.net  admin"} {
+	for _, want := range []string{"51900000001@s.whatsapp.net  member", "51900000002@s.whatsapp.net  admin", string(dora)} {
 		if !strings.Contains(list, want) {
 			t.Errorf("user list = %q, want a row %q", list, want)
 		}

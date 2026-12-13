@@ -26,7 +26,8 @@ func main() {
 func botCommand() cli.Command {
 	return cli.Command{
 		Name:      "community",
-		Platform:  discord.Platform(),
+		Platforms: []cli.Platform{discord.Platform()},
+		Community: true,
 		RateLimit: community.DefaultRateLimit(),
 		Configure: configure,
 	}

@@ -73,9 +73,15 @@ func TestValidValues(t *testing.T) {
 		"D": "90s",
 		"B": "TRUE",
 		"L": "debug",
+		"C": "Green, red",
 	})
 
 	checkReads(t, env, []read{
+		{
+			"Choices",
+			func(e *config.Env) any { return e.Choices("C", nil, []string{"red", "green"}) },
+			[]string{"green", "red"},
+		},
 		{"String", func(e *config.Env) any { return e.String("S", "") }, "/var/lib/botkit/bot.db"},
 		{"Int", func(e *config.Env) any { return e.Int("I", 0, 1) }, 25},
 		{"Duration", func(e *config.Env) any { return e.Duration("D", 0, time.Second) }, 90 * time.Second},
@@ -94,6 +100,7 @@ func TestMalformedValuesAreAllReported(t *testing.T) {
 		"SHORT":   "-1s",
 		"ENABLED": "yes",
 		"LEVEL":   "verbose",
+		"CHOICE":  "whatsapp,telegram",
 	})
 
 	if got := env.Int("COUNT", 5, 1); got != 5 {
@@ -105,6 +112,7 @@ func TestMalformedValuesAreAllReported(t *testing.T) {
 	env.Duration("SHORT", time.Minute, 0)
 	env.Bool("ENABLED", false)
 	env.Level("LEVEL", slog.LevelInfo)
+	env.Choices("CHOICE", nil, []string{"whatsapp", "discord"})
 
 	err := env.Err()
 	if err == nil {
@@ -114,6 +122,7 @@ func TestMalformedValuesAreAllReported(t *testing.T) {
 	for _, want := range []string{
 		`COUNT="ten"`, `ZERO="0": below the minimum 1`, `PERIOD="5000"`,
 		`SHORT="-1s": below the minimum 0s`, `ENABLED="yes"`, `LEVEL="verbose"`,
+		`CHOICE="whatsapp,telegram": "telegram" is not one of whatsapp, discord`,
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("Err() does not mention %s:\n%v", want, err)

@@ -52,19 +52,19 @@ type Operator struct {
 	Log      *slog.Logger
 	Out      io.Writer
 
-	platform Platform
+	platforms platforms
 }
 
-// ParseUser reads a user's address as the bot's platform writes it. Its error
-// wraps ErrUsage.
+// ParseUser reads a user's address as any of the bot's platforms writes it. Its
+// error wraps ErrUsage.
 func (o Operator) ParseUser(raw string) (bot.Address, error) {
-	return parseAddress(raw, o.platform.ParseUser)
+	return parseAddress(raw, o.platforms.parseUser)
 }
 
-// ParseGroup reads a group's address as the bot's platform writes it. Its error
-// wraps ErrUsage.
+// ParseGroup reads a group's address as any of the bot's platforms writes it.
+// Its error wraps ErrUsage.
 func (o Operator) ParseGroup(raw string) (bot.Address, error) {
-	return parseAddress(raw, o.platform.ParseGroup)
+	return parseAddress(raw, o.platforms.parseGroup)
 }
 
 func parseAddress(raw string, parse func(string) (bot.Address, error)) (bot.Address, error) {
@@ -97,10 +97,13 @@ func (o Operator) Table(rows ...[]string) error {
 
 const tablePadding = 2
 
-// subcommands are all the subcommands cmd has: the platform's, the user and
-// group commands for a bot that decides by rank, then the bot's own.
+// subcommands are all the subcommands cmd has: its platforms', the user
+// and group commands for a bot that decides by rank, then the bot's own.
 func subcommands(cmd Command) []Subcommand {
-	all := slices.Clone(cmd.Platform.Subcommands)
+	var all []Subcommand
+	for _, platform := range cmd.Platforms {
+		all = append(all, platform.Subcommands...)
+	}
 
 	if len(cmd.Ranks) > 0 {
 		all = append(all, userSubcommand(cmd.Ranks[0].Name))
@@ -170,7 +173,7 @@ func runSubcommand(ctx context.Context, cfg settings, sub Subcommand, args []str
 		return fmt.Errorf("set up auth: %w", err)
 	}
 
-	operator := Operator{Database: database, Users: users, Log: log, Out: out, platform: cfg.platform}
+	operator := Operator{Database: database, Users: users, Log: log, Out: out, platforms: cfg.platforms}
 
 	return sub.Run(ctx, operator, args)
 }

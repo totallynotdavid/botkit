@@ -49,8 +49,8 @@ type Bot struct {
 // Bots returns the bots as their binaries configure them.
 func Bots() []Bot {
 	latexBot := cli.Command{
-		Name:     "latex",
-		Platform: whatsapp.Platform(),
+		Name:      "latex",
+		Platforms: []cli.Platform{whatsapp.Platform(), discord.Platform()},
 		Configure: func(env *config.Env) cli.Build {
 			latex.ConfigFromEnv(env)
 
@@ -60,7 +60,7 @@ func Bots() []Bot {
 
 	flowBot := cli.Command{
 		Name:      "flow",
-		Platform:  whatsapp.Platform(),
+		Platforms: []cli.Platform{whatsapp.Platform(), discord.Platform()},
 		RateLimit: flow.DefaultRateLimit(),
 		Configure: func(env *config.Env) cli.Build {
 			flow.ConfigFromEnv(env)
@@ -71,7 +71,8 @@ func Bots() []Bot {
 
 	communityBot := cli.Command{
 		Name:      "community",
-		Platform:  discord.Platform(),
+		Platforms: []cli.Platform{discord.Platform()},
+		Community: true,
 		RateLimit: community.DefaultRateLimit(),
 		Configure: func(env *config.Env) cli.Build {
 			community.ConfigFromEnv(env)
@@ -94,11 +95,15 @@ type doc struct{ key, text string }
 //
 //nolint:gochecknoglobals // a read-only table.
 var docs = []doc{
+	{config.KeyPlatforms, "Comma-separated platforms the bot runs on at once, such as whatsapp,discord. " +
+		"The community bot runs on discord only."},
+	{discord.KeyToken, "Token of the bot's Discord application, from the Bot page of the developer portal. " +
+		"A bot does not start on Discord without it. Anyone who has it controls the bot."},
 	{config.KeyStore, "SQLite file holding the bot's session, users and ranks."},
 	{config.KeyLogLevel, "debug, info, warn or error."},
 	{config.KeyOwners, "Comma-separated users registered as owners on every start, for example " +
-		"51999999999@s.whatsapp.net on WhatsApp. Without one, nobody can run a command of a bot with ranks " +
-		"until its user subcommand adds someone."},
+		"51999999999@s.whatsapp.net on WhatsApp or 80351110224678912@discord on Discord. Without one, nobody " +
+		"can run a command of a bot with ranks until its user subcommand adds someone."},
 	{config.KeyRateLimitRequests, "Requests each user may send per period. Over the limit the bot reacts " +
 		"with a warning and sends one notice per cooldown."},
 	{config.KeyRateLimitPeriod, "How long a request counts against the limit, as a Go duration."},
@@ -122,8 +127,6 @@ var docs = []doc{
 	{flow.KeyVoucherDir, "Directory for the payment vouchers users send. Created on the first one."},
 	{flow.KeyTypingDelay, "How long the bot waits before each reply, as a Go duration. 0s replies at once."},
 
-	{discord.KeyToken, "Token of the bot's Discord application, from the Bot page of the developer portal. " +
-		"The bot does not start without it. Anyone who has it controls the bot."},
 	{community.KeyPrefix, "Text that starts a command."},
 }
 

@@ -14,12 +14,17 @@ import (
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 )
 
-// Run is the run subcommand with the environment, the logger and the
-// connection supplied. It returns what the bot returned, for ExitStatus.
+// Run is the run subcommand with the environment and the logger supplied. It
+// returns what the bot returned, for ExitStatus. The bot talks through what open
+// returns, or through its own platforms when open is nil.
 func Run(ctx context.Context, cmd Command, env *config.Env, log *slog.Logger, open OpenClient) error {
 	cfg, err := readSettings(cmd, env)
 	if err != nil {
 		return err
+	}
+
+	if open == nil {
+		open = join(cfg.links)
 	}
 
 	return run(ctx, cfg, log, open)
@@ -37,7 +42,7 @@ func run(ctx context.Context, cfg settings, log *slog.Logger, open OpenClient) (
 
 	client, err := open(ctx, setup.database, log)
 	if err != nil {
-		return fmt.Errorf("open %s: %w", cfg.platform.Name, err)
+		return fmt.Errorf("set up connection: %w", err)
 	}
 
 	return runBot(ctx, client, setup.built, setup.limiter, cfg, log)

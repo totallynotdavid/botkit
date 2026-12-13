@@ -79,7 +79,7 @@ func TestWithoutATokenTheOperatorIsToldWhatToSet(t *testing.T) {
 	cmd := communitycmd.Command()
 	env := environment(t, map[string]string{})
 
-	err := cli.Run(t.Context(), cmd, env, slog.New(slog.DiscardHandler), cmd.Platform.Configure(env))
+	err := cli.Run(t.Context(), cmd, env, slog.New(slog.DiscardHandler), nil)
 
 	ended, ok := errors.AsType[*bot.SessionEndedError](err)
 	if !ok || ended.Reason != bot.NotPaired || !strings.Contains(ended.Remedy, "DISCORD_TOKEN") {

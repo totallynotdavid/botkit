@@ -18,17 +18,17 @@ type scene struct {
 	chat bot.Address
 	// say sends text as the user.
 	say func(text string)
-	// join adds a member to the community. Nil on a service without communities.
+	// join adds a member to the community. Nil for a bot that manages none.
 	join func(name string)
 	// hint tells the user who and what is there.
 	hint string
 }
 
-// replUser is who types in the REPL of platform.
-func replUser(platform Platform, owner bool) bot.Address {
+// replUser is who types in the REPL of the bot cfg describes.
+func replUser(cfg settings, owner bool) bot.Address {
 	switch {
-	case !platform.Community:
-		return platform.REPLUser
+	case !cfg.community:
+		return cfg.links[0].platform.REPLUser
 	case owner:
 		return fake.Owner
 	default:
@@ -36,8 +36,8 @@ func replUser(platform Platform, owner bool) bot.Address {
 	}
 }
 
-func newScene(platform Platform, user bot.Address) scene {
-	if !platform.Community {
+func newScene(cfg settings, user bot.Address) scene {
+	if !cfg.community {
 		client := fake.New()
 
 		return scene{

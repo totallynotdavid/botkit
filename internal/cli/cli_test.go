@@ -52,10 +52,10 @@ func (s *spy) Handle(_ context.Context, msg bot.Message, _ *bot.Chat) error {
 // closed.
 func spyCommand(app bot.App, groups bool, closed *atomic.Bool) cli.Command {
 	return cli.Command{
-		Name:     "spy",
-		Platform: whatsapp.Platform(),
-		Store:    []sqlite.Option{sqlite.WithoutSync()},
-		Groups:   groups,
+		Name:      "spy",
+		Platforms: []cli.Platform{whatsapp.Platform()},
+		Store:     []sqlite.Option{sqlite.WithoutSync()},
+		Groups:    groups,
 		Configure: func(*config.Env) cli.Build {
 			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
 				return cli.Built{
@@ -275,8 +275,8 @@ func TestRunBuildFailureExits1(t *testing.T) {
 
 	ctx := t.Context()
 	cmd := cli.Command{
-		Name:     "spy",
-		Platform: whatsapp.Platform(),
+		Name:      "spy",
+		Platforms: []cli.Platform{whatsapp.Platform()},
 		Configure: func(*config.Env) cli.Build {
 			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
 				return cli.Built{}, errBuild

@@ -21,14 +21,17 @@ const KeyToken = "DISCORD_TOKEN"
 // ErrInvalidAddress is wrapped by the error for text that is not a Discord ID.
 var ErrInvalidAddress = errors.New("invalid Discord ID")
 
+// replUser is who types in the offline REPL of a Discord bot.
+const replUser bot.Address = "100000000000000001" + addressSuffix
+
 // Platform connects a bot to Discord as a bot user. Its groups are the channels
-// of servers it can manage.
+// of the servers the bot is in.
 func Platform() cli.Platform {
 	return cli.Platform{
 		Name:       "Discord",
 		ParseUser:  parseAddress,
 		ParseGroup: parseAddress,
-		Community:  true,
+		REPLUser:   replUser,
 		Configure: func(env *config.Env) cli.OpenClient {
 			token := env.String(KeyToken, "")
 
