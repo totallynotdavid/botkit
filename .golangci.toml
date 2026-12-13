@@ -74,6 +74,18 @@ version = "2"
       path = "internal/discord/.*_test.go"
       linters = ["goconst"]
 
+    # The public packages only forward to internal ones, whose errors already say
+    # what failed.
+    [[linters.exclusions.rules]]
+      path = "^(botkit|features/features)\\.go$"
+      linters = ["wrapcheck"]
+
+    # The example is a bot, which runs until it is stopped, and it returns
+    # botkit's own refusals.
+    [[linters.exclusions.rules]]
+      path = "^example_test\\.go$"
+      linters = ["testableexamples", "wrapcheck"]
+
 [formatters]
   enable = ["gofumpt", "goimports", "gci"]
   [formatters.settings.gofumpt]

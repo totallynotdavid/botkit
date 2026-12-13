@@ -77,7 +77,9 @@ func start(t *testing.T) *office {
 		t.Fatal(err)
 	}
 
-	built, err := team.New(t.Context(), module.Host{Database: database, Log: log}, team.Config{Prefix: "!"})
+	host := module.Host{Database: database, Log: log, Prefix: "!"}
+
+	built, err := module.Build(t.Context(), host, team.Bot().Modules...)
 	if err != nil {
 		t.Fatal(err)
 	}

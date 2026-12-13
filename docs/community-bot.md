@@ -13,7 +13,7 @@ account, use the [REPL](repl.md#a-made-up-server).
 
 ## Commands
 
-Commands start with `!`, or with `COMMUNITY_PREFIX`. They work in a group, or in
+Commands start with `!`, or with `BOTKIT_PREFIX`. They work in a group, or in
 any channel the bot can read. The commands for
 [linked accounts](#linked-accounts) work only in a direct message, and the
 others never there. `!help <command>` shows the usage and examples. The bot

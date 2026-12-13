@@ -1,5 +1,7 @@
 # Manual
 
+To make your own bot, start with [writing a bot](writing-a-bot.md).
+
 Read these documents in order when operating or changing botkit:
 
 1. [Offline REPL](repl.md) runs a bot in the terminal without an account.

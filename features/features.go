@@ -1,0 +1,46 @@
+// Package features has modules ready to use in a bot.
+package features
+
+import (
+	"context"
+
+	"github.com/totallynotdavid/botkit"
+	"github.com/totallynotdavid/botkit/internal/module/identity"
+	"github.com/totallynotdavid/botkit/internal/module/moderation"
+	"github.com/totallynotdavid/botkit/internal/module/posts"
+	"github.com/totallynotdavid/botkit/internal/module/roles"
+	"github.com/totallynotdavid/botkit/internal/module/tasks"
+	"github.com/totallynotdavid/botkit/internal/module/welcome"
+)
+
+// Identity lets a person link the accounts they have on several services, once
+// they prove they own each.
+func Identity(ctx context.Context, host botkit.Host) (botkit.Module, error) {
+	return identity.New(ctx, host)
+}
+
+// Moderation warns, times out and kicks members, and keeps a log of it.
+func Moderation(ctx context.Context, host botkit.Host) (botkit.Module, error) {
+	return moderation.New(ctx, host)
+}
+
+// Posts writes in a chat on a schedule.
+func Posts(ctx context.Context, host botkit.Host) (botkit.Module, error) {
+	return posts.New(ctx, host)
+}
+
+// Roles lets members pick roles, and gives one to whoever joins.
+func Roles(ctx context.Context, host botkit.Host) (botkit.Module, error) {
+	return roles.New(ctx, host)
+}
+
+// Tasks tells members what they have to do, from the chat or over HTTP, and they
+// mark it done. Add Identity so a person can answer from any account.
+func Tasks(ctx context.Context, host botkit.Host) (botkit.Module, error) {
+	return tasks.New(ctx, host)
+}
+
+// Welcome greets whoever joins.
+func Welcome(ctx context.Context, host botkit.Host) (botkit.Module, error) {
+	return welcome.New(ctx, host)
+}

@@ -70,30 +70,8 @@ func Bots() []Bot {
 		},
 	}
 
-	communityBot := cli.Command{
-		Name:      "community",
-		Platforms: []cli.Platform{discord.Platform(), whatsapp.Platform()},
-		Community: true,
-		RateLimit: community.DefaultRateLimit(),
-		Configure: func(env *config.Env) cli.Build {
-			community.ConfigFromEnv(env)
-
-			return nil
-		},
-	}
-
-	teamBot := cli.Command{
-		Name:      "team",
-		Platforms: []cli.Platform{discord.Platform(), whatsapp.Platform()},
-		Community: true,
-		HTTP:      true,
-		RateLimit: team.DefaultRateLimit(),
-		Configure: func(env *config.Env) cli.Build {
-			team.ConfigFromEnv(env)
-
-			return nil
-		},
-	}
+	communityBot := community.Bot().Command()
+	teamBot := team.Bot().Command()
 
 	return []Bot{
 		{Name: latexBot.Name, Entries: cli.Describe(latexBot)},
@@ -127,6 +105,7 @@ var docs = []doc{
 	{config.KeyOwnMessages, "Answer messages sent from the bot's own account."},
 	{config.KeyAllowOnly, "Comma-separated users the bot answers. Messages from anyone else are ignored. " +
 		"Empty answers everyone. Useful to test a bot on an account others also message."},
+	{config.KeyPrefix, "Text that starts a command of the community and team bots."},
 
 	{latex.KeyTypst, "The typst executable, as a path or a name looked up on PATH. Set the path of the " +
 		"binary itself where PATH holds only a version-manager shim, such as under a service manager."},
@@ -141,9 +120,6 @@ var docs = []doc{
 	{flow.KeyVoucherDir, "Directory for the payment vouchers users send. Created on the first one."},
 	{flow.KeyTypingDelay, "How long the bot waits before each reply, as a Go duration. 0s replies at once."},
 
-	{community.KeyPrefix, "Text that starts a command."},
-
-	{team.KeyPrefix, "Text that starts a command."},
 	{config.KeyHTTPAddr, "Address where the bot answers other programs, such as 127.0.0.1:8080. Empty answers " +
 		"none. The connection is not encrypted: keep it on the machine, or behind a proxy that adds TLS."},
 	{config.KeyHTTPToken, "Token those programs send as \"Authorization: Bearer TOKEN\". Required with an address. " +
@@ -210,11 +186,11 @@ type section struct {
 	keys  []string
 }
 
-// sections puts the settings every bot reads first and then each bot's own,
-// each in the order of docs.
+// sections puts the settings several bots read first and then each bot's own,
+// each in the order of docs. A bot without its own has no section.
 func sections(bots []Bot) []section {
 	result := make([]section, 1, 1+len(bots))
-	result[0].title = "Shared by every bot"
+	result[0].title = "Shared by the bots"
 
 	for _, bot := range bots {
 		result = append(result, section{title: bot.Name + " bot"})
@@ -232,14 +208,14 @@ func sections(bots []Bot) []section {
 		}
 
 		index := 0
-		if readers < len(bots) {
+		if readers == 1 {
 			index = owner
 		}
 
 		result[index].keys = append(result[index].keys, doc.key)
 	}
 
-	return result
+	return slices.DeleteFunc(result, func(s section) bool { return len(s.keys) == 0 })
 }
 
 func reads(bot Bot, key string) bool {

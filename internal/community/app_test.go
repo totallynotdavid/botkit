@@ -71,7 +71,9 @@ func run(t *testing.T, server *fake.Server, transport bot.Transport, limiter *ra
 
 	log := slog.New(slog.DiscardHandler)
 
-	built, err := community.New(t.Context(), module.Host{Database: database, Log: log}, community.Config{Prefix: "!"})
+	host := module.Host{Database: database, Log: log, Prefix: "!"}
+
+	built, err := module.Build(t.Context(), host, community.Bot().Modules...)
 	if err != nil {
 		t.Fatal(err)
 	}

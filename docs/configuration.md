@@ -20,7 +20,7 @@ status 1.
 | Boolean  | `1`, `t`, `true`, `0`, `f`, or `false`, in any case.                                                                                                                                                                             |
 | Level    | `debug`, `info`, `warn`, or `error`, in any case.                                                                                                                                                                                |
 
-## Shared by every bot
+## Shared by the bots
 
 | Variable                     | Default                                         | Meaning                                                                                                       |
 | ---------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -35,24 +35,20 @@ status 1.
 | `BOTKIT_MAX_IN_FLIGHT`       | `10`                                            | Messages handled at once, at least 1. Beyond it the bot reacts ⚠️ and sends a busy notice.                    |
 | `BOTKIT_OWN_MESSAGES`        | `false`                                         | Answer messages sent from the bot's own account.                                                              |
 | `BOTKIT_ALLOW_ONLY`          | none                                            | Users the bot answers. Everyone else is ignored. Empty answers everyone.                                      |
+| `BOTKIT_PREFIX`              | `!`                                             | Text that starts a command of the community bot, the team bot, and any bot [you write](writing-a-bot.md).     |
 
 A user over the rate limit gets a ⚠️ reaction, and a text notice at most once
 per cooldown.
 
 ## Community bot
 
-| Variable           | Default | Meaning                     |
-| ------------------ | ------- | --------------------------- |
-| `COMMUNITY_PREFIX` | `!`     | Text that starts a command. |
-
-Everything else is set from the chat, per server or group
-([the community bot](community-bot.md)).
+It has no settings of its own here. They are set from the chat, per server or
+group ([the community bot](community-bot.md)).
 
 ## Team bot
 
 | Variable            | Default | Meaning                                                                                         |
 | ------------------- | ------- | ----------------------------------------------------------------------------------------------- |
-| `TEAM_PREFIX`       | `!`     | Text that starts a command.                                                                     |
 | `BOTKIT_HTTP_ADDR`  | none    | Address where the bot answers other programs, such as `127.0.0.1:8080`. Empty answers none.     |
 | `BOTKIT_HTTP_TOKEN` | none    | Token those programs send, at least 16 characters. The bot does not start with only an address. |
 

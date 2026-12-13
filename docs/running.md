@@ -3,7 +3,7 @@
 Give the bot an account on each platform it runs on: [pair](pairing.md) it with
 WhatsApp, or [create its user](discord.md) on Discord. The community and the
 team bot run on Discord and the others on WhatsApp, unless
-[`BOTKIT_PLATFORMS`](configuration.md#shared-by-every-bot) says otherwise. Then
+[`BOTKIT_PLATFORMS`](configuration.md#shared-by-the-bots) says otherwise. Then
 start it:
 
 ```bash

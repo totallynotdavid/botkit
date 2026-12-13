@@ -13,7 +13,6 @@ import (
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
-	"github.com/totallynotdavid/botkit/internal/community"
 	"github.com/totallynotdavid/botkit/internal/config"
 )
 
@@ -33,7 +32,7 @@ func TestTheBotIsSetUpFromChatWithTheConfiguredPrefix(t *testing.T) {
 	t.Parallel()
 
 	server := fake.NewServer()
-	env := environment(t, map[string]string{community.KeyPrefix: "?"})
+	env := environment(t, map[string]string{config.KeyPrefix: "?"})
 	open := func(context.Context, *sql.DB, *slog.Logger) (bot.Transport, error) { return server, nil }
 	ctx, stop := context.WithCancel(t.Context())
 	stopped := make(chan error, 1)

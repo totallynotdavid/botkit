@@ -1,0 +1,58 @@
+package module
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/totallynotdavid/botkit/internal/auth"
+	"github.com/totallynotdavid/botkit/internal/cli"
+	"github.com/totallynotdavid/botkit/internal/config"
+)
+
+const (
+	defaultPrefix = "!"
+	// requestsPerMinute lets a moderator set up a community in one sitting.
+	requestsPerMinute = 20
+)
+
+// Bot describes a bot made of modules.
+type Bot struct {
+	// Name is the binary's name, which its messages start with.
+	Name string
+	// Platforms are the services the bot can run on, at least one. The operator
+	// picks among them with BOTKIT_PLATFORMS; the first is the default.
+	Platforms []cli.Platform
+	// Modules are its features. Help lists their commands in this order.
+	Modules []New
+	// HTTP lets other programs reach the modules' hooks, once the operator sets
+	// BOTKIT_HTTP_ADDR.
+	HTTP bool
+}
+
+// Command is the command line of the bot's binary.
+func (b Bot) Command() cli.Command {
+	return cli.Command{
+		Name:      b.Name,
+		Platforms: b.Platforms,
+		Community: true,
+		HTTP:      b.HTTP,
+		RateLimit: config.RateLimit{Requests: requestsPerMinute, Period: time.Minute, Cooldown: time.Minute},
+		Configure: b.configure,
+	}
+}
+
+func (b Bot) configure(env *config.Env) cli.Build {
+	prefix := env.String(config.KeyPrefix, defaultPrefix)
+
+	return func(ctx context.Context, database *sql.DB, _ *auth.Service, log *slog.Logger) (cli.Built, error) {
+		built, err := Build(ctx, Host{Database: database, Log: log, Prefix: prefix}, b.Modules...)
+		if err != nil {
+			return cli.Built{}, fmt.Errorf("set up the %s bot: %w", b.Name, err)
+		}
+
+		return built, nil
+	}
+}

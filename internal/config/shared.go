@@ -22,6 +22,10 @@ const (
 	KeyAllowOnly         = "BOTKIT_ALLOW_ONLY"
 )
 
+// KeyPrefix is the environment key of the text that starts a command, for a bot
+// made of modules.
+const KeyPrefix = "BOTKIT_PREFIX"
+
 // RateLimit is how many requests each user gets per period, and how long the
 // bot waits before telling a user over the limit again.
 type RateLimit struct {

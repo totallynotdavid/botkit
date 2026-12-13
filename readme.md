@@ -1,8 +1,25 @@
 # botkit
 
-botkit is a set of self-hosted chat bots written in Go, on one shared runtime. A
-bot is written once and runs on WhatsApp, on Discord, or on both at the same
-time. Each bot is one binary and keeps its data in one SQLite file.
+botkit is a Go toolkit for self-hosted chat bots. You write a bot once, and it
+runs on WhatsApp, on Discord, or on both at the same time. Each bot is one
+binary and keeps its data in one SQLite file.
+
+```go
+func main() {
+	botkit.Main(botkit.Bot{
+		Name:      "kudos",
+		Platforms: []botkit.Platform{discord.Platform(), whatsapp.Platform()},
+		Modules:   []botkit.New{newKudos, features.Welcome, features.Identity},
+	})
+}
+```
+
+`newKudos` is [a feature you write](example_test.go). The others come with
+botkit. A person can link their Discord and WhatsApp accounts, once they prove
+that both are theirs, and your bot then knows them as one person. Start with
+[writing a bot](docs/writing-a-bot.md).
+
+Four bots are ready to run:
 
 - **community** helps run a Discord server or a WhatsApp group: it greets
   members, helps moderators, and posts on a schedule. On Discord it also lets

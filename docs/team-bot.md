@@ -14,7 +14,7 @@ automated messages.
 
 ## Commands
 
-Commands start with `!`, or with `TEAM_PREFIX`. On Discord, they are also
+Commands start with `!`, or with `BOTKIT_PREFIX`. On Discord, they are also
 [slash commands](discord.md#slash-commands).
 
 | Command                      | Where            | Does                                                 |

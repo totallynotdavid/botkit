@@ -6,27 +6,22 @@
 package community
 
 import (
-	"context"
-	"fmt"
-
 	"github.com/totallynotdavid/botkit/internal/cli"
+	"github.com/totallynotdavid/botkit/internal/discord"
 	"github.com/totallynotdavid/botkit/internal/module"
 	"github.com/totallynotdavid/botkit/internal/module/identity"
 	"github.com/totallynotdavid/botkit/internal/module/moderation"
 	"github.com/totallynotdavid/botkit/internal/module/posts"
 	"github.com/totallynotdavid/botkit/internal/module/roles"
 	"github.com/totallynotdavid/botkit/internal/module/welcome"
+	"github.com/totallynotdavid/botkit/internal/whatsapp"
 )
 
-// New builds the bot, which keeps its state in the host's database.
-func New(ctx context.Context, host module.Host, cfg Config) (cli.Built, error) {
-	host.Prefix = cfg.Prefix
-
-	built, err := module.Build(ctx, host,
-		roles.New, moderation.New, welcome.New, posts.New, identity.New)
-	if err != nil {
-		return cli.Built{}, fmt.Errorf("set up the community bot: %w", err)
+// Bot describes the bot.
+func Bot() module.Bot {
+	return module.Bot{
+		Name:      "community",
+		Platforms: []cli.Platform{discord.Platform(), whatsapp.Platform()},
+		Modules:   []module.New{roles.New, moderation.New, welcome.New, posts.New, identity.New},
 	}
-
-	return built, nil
 }
