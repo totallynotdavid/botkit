@@ -182,7 +182,8 @@ func TestOpenExistingOpensOnlyAStoreThatExists(t *testing.T) {
 func TestConcurrentWritersWait(t *testing.T) {
 	t.Parallel()
 
-	database := open(t, filepath.Join(t.TempDir(), "bot.db"))
+	// A slow disk could otherwise hold the lock for longer than busy_timeout.
+	database := open(t, filepath.Join(t.TempDir(), "bot.db"), sqlite.WithoutSync())
 
 	_, err := database.ExecContext(t.Context(), "CREATE TABLE n (v INTEGER)")
 	if err != nil {
