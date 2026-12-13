@@ -1,0 +1,183 @@
+package discord_test
+
+import (
+	"encoding/json"
+	"errors"
+	"maps"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/discord"
+)
+
+func TestWhatMembersWriteIsReceived(t *testing.T) {
+	t.Parallel()
+
+	service := serve(t)
+	_, received := service.connect(t)
+
+	with := func(text string, change object) object {
+		sent := message("7", text)
+		maps.Copy(sent, change)
+
+		return sent
+	}
+
+	// None of these is something a member wrote to be read.
+	service.dispatch("MESSAGE_CREATE", with("from a bot", object{"author": object{"id": "8", "username": "b", "bot": true}}))
+	service.dispatch("MESSAGE_CREATE", with("from a webhook", object{"webhook_id": "9"}))
+	service.dispatch("MESSAGE_CREATE", with("a pin", object{"type": 6}))
+	service.dispatch("MESSAGE_CREATE", with("", nil))
+	service.dispatch("MESSAGE_CREATE", message("10", "hello"))
+
+	want := bot.Message{
+		ID: "10", Chat: lobbyID, Sender: plain, User: plain, PushName: "Anita", Text: "hello", Group: true,
+		Community: guildID, Time: time.Date(2026, time.March, 2, 12, 0, 0, 0, time.UTC),
+	}
+
+	got := await[bot.MessageReceived](t, received).Message
+	if !got.Time.Equal(want.Time) {
+		t.Errorf("time = %s, want %s", got.Time, want.Time)
+	}
+
+	got.Time = want.Time
+	if got != want {
+		t.Errorf("message = %+v, want %+v", got, want)
+	}
+}
+
+func TestPeopleWhoJoinAreReportedAndBotsAreNot(t *testing.T) {
+	t.Parallel()
+
+	service := serve(t)
+	_, received := service.connect(t)
+
+	for _, user := range []object{{"id": "8", "username": "robot", "bot": true}, {"id": "9", "username": "rosa"}} {
+		service.dispatch("GUILD_MEMBER_ADD", object{"guild_id": guildID, "user": user, "roles": []string{}})
+	}
+
+	want := bot.MemberJoined{Community: guildID, Lobby: lobbyID, User: "9", Name: "rosa", Mention: "<@9>"}
+	if got := await[bot.MemberJoined](t, received); got != want {
+		t.Errorf("joined = %+v, want %+v", got, want)
+	}
+}
+
+func TestADroppedConnectionIsReportedAndComesBack(t *testing.T) {
+	t.Parallel()
+
+	service := serve(t)
+	_, received := service.connect(t)
+
+	service.drop()
+	await[bot.Disconnected](t, received)
+	await[bot.Connected](t, received)
+}
+
+func TestLongTextIsSentInPartsThatPingOnlyUsers(t *testing.T) {
+	t.Parallel()
+
+	service := serve(t)
+	client, _ := service.connect(t)
+	first, second := strings.Repeat("ñ", 1500), strings.Repeat("o", 1500)
+
+	err := client.SendText(t.Context(), lobbyID, first+"\n"+second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	made := service.made()
+	if len(made) != 2 {
+		t.Fatalf("made %d calls, want 2", len(made))
+	}
+
+	for part, want := range []string{first, second} {
+		var sent struct {
+			Content  string `json:"content"`
+			Mentions struct {
+				Parse []string `json:"parse"`
+			} `json:"allowed_mentions"` //nolint:tagliatelle // Discord's name.
+		}
+
+		err = json.Unmarshal([]byte(made[part].body), &sent)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if sent.Content != want {
+			t.Errorf("part %d has %d bytes, want %d", part, len(sent.Content), len(want))
+		}
+
+		if len(sent.Mentions.Parse) != 1 || sent.Mentions.Parse[0] != "users" {
+			t.Errorf("part %d pings %v, want users only", part, sent.Mentions.Parse)
+		}
+	}
+}
+
+func TestANewReactionReplacesTheOneBefore(t *testing.T) {
+	t.Parallel()
+
+	service := serve(t)
+	client, _ := service.connect(t)
+	msg := bot.Message{ID: "10", Chat: lobbyID}
+
+	for _, emoji := range []string{"⏳", "✅"} {
+		err := client.React(t.Context(), msg, emoji)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	path := "/channels/" + lobbyID + "/messages/10/reactions/"
+	want := []call{
+		{method: "PUT", path: path + "⏳/@me"},
+		{method: "PUT", path: path + "✅/@me"},
+		{method: "DELETE", path: path + "⏳/@me"},
+	}
+
+	made := service.made()
+	if len(made) != len(want) {
+		t.Fatalf("made %+v, want %+v", made, want)
+	}
+
+	for i := range want {
+		if made[i].method != want[i].method || made[i].path != want[i].path {
+			t.Errorf("call %d = %+v, want %+v", i, made[i], want[i])
+		}
+	}
+}
+
+func TestASessionDiscordRefusesEndsWithItsRemedy(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		token   string
+		rejects int
+		reason  bot.SessionEndReason
+		remedy  string
+	}{
+		"no token":        {"", 0, bot.NotPaired, discord.KeyToken},
+		"malformed token": {"nonsense", 0, bot.LoggedOut, discord.KeyToken},
+		"revoked token":   {validToken, 4004, bot.LoggedOut, discord.KeyToken},
+		"intents are off": {validToken, 4014, bot.Refused, "Message Content"},
+		"old API version": {validToken, 4012, bot.Outdated, "update botkit"},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			service := serve(t)
+			service.rejects = test.rejects
+			client, handle, _ := service.client(test.token)
+
+			err := client.Connect(t.Context(), handle)
+
+			ended, ok := errors.AsType[*bot.SessionEndedError](err)
+			if !ok || ended.Reason != test.reason || !strings.Contains(ended.Remedy, test.remedy) {
+				t.Errorf("Connect() = %#v, want it to end as %s with %q", err, test.reason, test.remedy)
+			}
+		})
+	}
+}

@@ -1,10 +1,11 @@
 # Architecture
 
-botkit has two bot binaries, one maintenance utility, and one shared runtime. A
-bot binary describes its bot and names the platform it runs on. The utility
+botkit has three bot binaries, one maintenance utility, and one shared runtime.
+A bot binary describes its bot and names the platform it runs on. The utility
 generates `.env.example`. The runtime owns the connection, message filtering,
 concurrency, shutdown, and exit status. This document maps the code. For what
-the bots do, read [the latex bot](latex-bot.md) and [the flow bot](flow-bot.md).
+the bots do, read [the community bot](community-bot.md),
+[the flow bot](flow-bot.md), and [the latex bot](latex-bot.md).
 
 The code, not this document, says which package imports which. Print each
 package with its imports:
@@ -18,14 +19,17 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | Package                                         | Owns                                                                                                                                                             |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`cmd/envfile`](../cmd/envfile/main.go)         | Generating `.env.example` from the settings the bots read.                                                                                                       |
+| [`cmd/community`](../cmd/community/main.go)     | The community bot's platform, rate limit, and `scheduled-posts` job.                                                                                             |
 | [`cmd/latex`](../cmd/latex/main.go)             | The latex bot's ranks, its `!` command router, and group support.                                                                                                |
 | [`cmd/flow`](../cmd/flow/main.go)               | The flow bot's flow loading, store, and actions. It accepts direct messages only.                                                                                |
 | [`internal/cli`](../internal/cli)               | The subcommands `run`, `pair`, `user`, `group`, and `--repl`, the assembly of a bot, and the exit status. A bot adds its own subcommands, as `handoff` for flow. |
 | [`internal/config`](../internal/config)         | Typed environment settings. It collects every malformed value before anything is opened.                                                                         |
 | [`internal/envfile`](../internal/envfile)       | `.env.example`, generated from the settings the bots read.                                                                                                       |
 | [`internal/bot`](../internal/bot)               | The runtime: events, filtering, handler goroutines, the `Transport` interface.                                                                                   |
-| [`internal/bot/fake`](../internal/bot/fake)     | An in-memory `Transport` for the REPL and the tests.                                                                                                             |
+| [`internal/bot/fake`](../internal/bot/fake)     | An in-memory `Transport` and a made-up community for the REPL and the tests.                                                                                     |
 | [`internal/whatsapp`](../internal/whatsapp)     | The WhatsApp platform, and the only package that imports whatsmeow: connection, pairing, addresses, event translation.                                           |
+| [`internal/discord`](../internal/discord)       | The Discord platform, and the only package that imports disgo: the gateway session, addresses, event translation, permissions, and role order.                   |
+| [`internal/community`](../internal/community)   | The community bot's commands, its settings for each community, and its scheduled posts.                                                                          |
 | [`internal/sqlite`](../internal/sqlite)         | Opening the shared database with foreign keys, WAL mode, and a busy timeout, or only if it exists.                                                               |
 | [`internal/ratelimit`](../internal/ratelimit)   | The per-user sliding-window limiter.                                                                                                                             |
 | [`internal/auth`](../internal/auth)             | Users, ranks, registered groups, and the authorization decision.                                                                                                 |
@@ -68,9 +72,16 @@ session end stops it and returns a
 exit status 78.
 
 `bot.Transport` is the boundary to the messaging service. `internal/whatsapp`
-implements it over whatsmeow, and `internal/bot/fake` implements it in memory. A
-lint rule in [`.golangci.toml`](../.golangci.toml) stops other packages from
-importing whatsmeow.
+implements it over whatsmeow, `internal/discord` over disgo, and
+`internal/bot/fake` in memory. Lint rules in
+[`.golangci.toml`](../.golangci.toml) stop other packages from importing either
+library.
+
+A transport whose groups are communities the bot can manage also implements
+[`bot.Community`](../internal/bot/community.go): it finds members, roles, and
+channels, changes them, and says whether a member may do an action. An app
+reaches it through `bot.Chat`. An app that implements `bot.JoinHandler` hears
+about new members.
 
 A `bot.Address` names a user or a chat. Only the platform that made it reads its
 format. The transport also says how an ended session is fixed, since the answer
@@ -84,6 +95,19 @@ registration for a group message. A direct chat needs no group registration. The
 decision into a reply or runs the command.
 
 The flow bot defines no rank and does not call `internal/auth` to decide.
+
+The community bot does not use `internal/auth` either. Its router lets everyone
+run a command, and each command asks `bot.Community.Authorize` about the action
+and its target. `internal/discord` answers from the server's permissions and
+role order, so a server's own roles stay the only list of moderators.
+
+## Community app
+
+`internal/community` keeps the settings of each community under its address, so
+one process serves several. The `scheduled-posts` job calls
+[`App.SendDue`](../internal/community/posts.go) every minute. A post is moved to
+its next time before it is sent, so a crash loses one and never repeats it. A
+failed send moves it back, and the next run tries again for up to 15 minutes.
 
 ## Flow app
 
@@ -158,6 +182,7 @@ internal/whatsapp  session tables used by whatsmeow
 internal/auth      users, ranks, registered_groups
 internal/flow      user_state, conversation_history, voucher files in FLOW_VOUCHER_DIR
 internal/latex     latex_user_state
+internal/community community_settings, community_self_roles, community_warnings, community_posts
 ```
 
 The CLI opens one SQLite database for the session and the app's data.
@@ -166,15 +191,16 @@ A second process writes to that database while the bot runs: the operator
 commands `user` and `group` (latex bot) and `handoff` (flow bot). Each owns one
 transition, and the package that owns the table still defines it:
 
-| Command          | Process           | Writes                                       | Owner           |
-| ---------------- | ----------------- | -------------------------------------------- | --------------- |
-| `user add`       | the command       | A `users` row, active.                       | `internal/auth` |
-| `user remove`    | the command       | `users.active = 0`.                          | `internal/auth` |
-| `group add`      | the command       | A `registered_groups` row, active.           | `internal/auth` |
-| `group remove`   | the command       | `registered_groups.active = 0`.              | `internal/auth` |
-| `handoff clear`  | the command       | `user_state.requires_human_agent = 0`.       | `internal/flow` |
-| Owner seeding    | the bot, at start | Missing owner rows in `users`.               | `internal/auth` |
-| Turns, follow-up | the bot           | The rest of `user_state`, both history rows. | `internal/flow` |
+| Command              | Process           | Writes                                       | Owner                |
+| -------------------- | ----------------- | -------------------------------------------- | -------------------- |
+| `user add`           | the command       | A `users` row, active.                       | `internal/auth`      |
+| `user remove`        | the command       | `users.active = 0`.                          | `internal/auth`      |
+| `group add`          | the command       | A `registered_groups` row, active.           | `internal/auth`      |
+| `group remove`       | the command       | `registered_groups.active = 0`.              | `internal/auth`      |
+| `handoff clear`      | the command       | `user_state.requires_human_agent = 0`.       | `internal/flow`      |
+| Owner seeding        | the bot, at start | Missing owner rows in `users`.               | `internal/auth`      |
+| Chat commands, posts | the bot           | The `community_*` tables.                    | `internal/community` |
+| Turns, follow-up     | the bot           | The rest of `user_state`, both history rows. | `internal/flow`      |
 
 The commands open an existing database only. A missing file is an error that
 names the path, and the command creates nothing, so a command run from another

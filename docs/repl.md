@@ -1,10 +1,11 @@
 # Offline REPL
 
 The REPL runs a bot in the terminal. It builds the real app over SQLite and an
-in-memory transport, so it never connects to WhatsApp and needs no pairing. Rate
-limiting, command routing, rendering, and stored state all apply.
+in-memory transport, so it never connects to a service and needs no pairing or
+token. Rate limiting, command routing, rendering, and stored state all apply.
 
 ```bash
+mise exec -- bin/botkit-community --repl
 mise exec -- bin/botkit-flow --repl
 mise exec -- bin/botkit-latex --repl
 ```
@@ -23,13 +24,36 @@ The flow bot starts Luma, the built-in flow. A path through it: `misteryo`,
 `sí`, `recordatorios`, `sí`. The reaction ✅ follows the first `sí` and not the
 reminder consent. That `sí` stores nothing: the choice was stored at `misteryo`,
 and the route only carries the reaction. `qué elegí` shows the stored memory.
-The REPL does not run the reminder scheduler.
+
+The REPL runs no scheduled work: no reminders from the flow bot and no posts
+from the community bot.
+
+## A made-up server
+
+The community bot starts in `#general` of a server that exists only in memory.
+Its members are `owner`, `ana`, and `luis`, its channels `general`,
+`announcements`, and `mod-log`, and its roles `gamers` and `staff`. The header
+lists them. Name them in a command with or without `@` and `#`:
+
+```text
+you> !roles add @gamers
+bot> reaction ✅
+```
+
+Type `:join NAME` to make someone join, which triggers the greeting and the
+automatic role. A message the bot sends to another channel shows that channel
+first, as `bot> #mod-log owner warned luis: Spam`.
+
+You are `ana`, a plain member. With `--owner` you are `owner`, who owns the
+server and can use every command. The server is new each time, but the greeting,
+the warnings, and the other settings stay in the database.
 
 ## Rank
 
-The REPL user is `51900000001@s.whatsapp.net`. The REPL registers it with the
-first rank the bot defines besides `owner`: `user` for the latex bot. The flow
-bot defines no such rank and checks no rank. Add `--owner` to run as an owner:
+With the WhatsApp bots, the REPL user is `51900000001@s.whatsapp.net`. The REPL
+registers it with the first rank the bot defines besides `owner`: `user` for the
+latex bot. The flow bot defines no such rank and checks no rank. Add `--owner`
+to run as an owner:
 
 ```bash
 mise exec -- bin/botkit-latex --repl --owner
@@ -37,6 +61,6 @@ mise exec -- bin/botkit-latex --repl --owner
 
 ## What the REPL cannot check
 
-The REPL replaces `internal/whatsapp`. It does not exercise pairing, the socket,
-reconnection, event translation, or media upload and download. Those need a
-paired account.
+The REPL replaces `internal/whatsapp` and `internal/discord`. It does not
+exercise pairing, the socket, reconnection, event translation, media upload and
+download, or Discord's permissions and role order. Those need a real account.

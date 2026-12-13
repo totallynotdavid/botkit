@@ -1,15 +1,19 @@
 # botkit
 
-botkit is two self-hosted WhatsApp bots written in Go, for people who run a bot
-on their own WhatsApp account. A bot links to the account as a linked device
-through [whatsmeow](https://github.com/tulir/whatsmeow). It does not use the
-WhatsApp Business API. Each bot keeps its WhatsApp session and its data in one
-SQLite file.
+botkit is a set of self-hosted chat bots written in Go, on one shared runtime.
+Each bot is one binary and keeps its data in one SQLite file.
 
-- **flow** walks everyone who messages it through a conversation that you write
-  as a JSON file.
-- **latex** answers `!latex <equation>` with the equation rendered as a PNG. It
-  serves registered users and groups.
+- **community** helps run a Discord server: it greets members, lets them pick
+  roles, helps moderators, and posts on a schedule.
+- **flow** walks everyone who messages it on WhatsApp through a conversation
+  that you write as a JSON file.
+- **latex** answers `!latex <equation>` on WhatsApp with the equation rendered
+  as a PNG. It serves registered users and groups.
+
+The WhatsApp bots link to your own account as a linked device through
+[whatsmeow](https://github.com/tulir/whatsmeow). They do not use the WhatsApp
+Business API. The Discord bot signs in as a bot user through
+[disgo](https://github.com/disgoorg/disgo).
 
 The latex bot needs Linux and `prlimit` from util-linux.
 
@@ -22,26 +26,37 @@ mise install
 mise run build
 ```
 
-The build writes `bin/botkit-flow` and `bin/botkit-latex`. `mise install`
-installs Go, Typst, and the other tools pinned in [`mise.toml`](mise.toml).
+The build writes `bin/botkit-community`, `bin/botkit-flow`, and
+`bin/botkit-latex`. `mise install` installs Go, Typst, and the other tools
+pinned in [`mise.toml`](mise.toml).
 
 ## Try a bot
 
-The offline REPL needs no WhatsApp account. Type a message at `you>`, read the
-reply at `bot>`, and type `:quit` to leave.
+The offline REPL needs no account. Type a message at `you>`, read the reply at
+`bot>`, and type `:quit` to leave.
 
 ```bash
-mise exec -- bin/botkit-latex --repl
+mise exec -- bin/botkit-community --repl --owner
 ```
 
 ```text
-you> !latex \frac{a}{b}
-bot> [image image/png, 2486 bytes]
+you> !welcome set Welcome {user}!
 bot> reaction ✅
+you> :join Rosa
+bot> Welcome @Rosa!
 ```
 
 `mise exec -- bin/botkit-flow --repl` starts the flow bot. Type `hola` and it
 answers as Luma, its built-in Spanish reading-club guide.
+
+## Run a bot on Discord
+
+Create a bot user and invite it to your server ([how](docs/discord.md)), put its
+token in `.env` as `DISCORD_TOKEN`, and start the bot:
+
+```bash
+mise exec -- bin/botkit-community run
+```
 
 ## Run a bot on WhatsApp
 
@@ -55,7 +70,10 @@ messages until SIGINT or SIGTERM.
 
 ## Features
 
-- Pairing with a QR code or a pairing code.
+- Community: greetings, an automatic role, and roles members pick themselves.
+- Community: warnings, timeouts, kicks, and a moderation log. Discord's own
+  permissions decide who can use them.
+- Community: daily and weekly posts on the server's clock.
 - Flow: a conversation graph in JSON, with exact, keyword, regex, and media
   conditions. A keyword tolerates typos.
 - Flow: per-user state and message history in SQLite, payment images saved to
@@ -63,9 +81,10 @@ messages until SIGINT or SIGTERM.
 - Latex: Typst with the Mitex package, under limits on time, memory, file size,
   and image size.
 - Latex: ranks, owners, and registered groups decide who can run a command.
+- WhatsApp pairing with a QR code or a pairing code.
 - A per-user rate limit and a cap on messages handled at once.
-- Exit status 78 when the WhatsApp session needs the operator, so a service
-  manager can stop restarting the bot.
+- Exit status 78 when the session needs the operator, so a service manager can
+  stop restarting the bot.
 - An offline REPL that runs the real bot over an in-memory transport.
 
 ## More

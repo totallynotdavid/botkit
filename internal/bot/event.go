@@ -3,13 +3,26 @@ package bot
 import "fmt"
 
 // Event is something a Transport reports to the runtime. The set is closed:
-// MessageReceived, Connected, Disconnected and SessionEnded.
+// MessageReceived, MemberJoined, Connected, Disconnected and SessionEnded.
 type Event interface {
 	event()
 }
 
 type MessageReceived struct {
 	Message Message
+}
+
+// MemberJoined reports that a person joined a community. Transports do not
+// report bots.
+type MemberJoined struct {
+	Community Address
+	// Lobby is where the service itself announces members, or "" when the
+	// community has no such place.
+	Lobby Address
+	User  Address
+	Name  string
+	// Mention is the text that links to the member inside a message.
+	Mention string
 }
 
 // Connected reports that the session is authenticated and receiving.
@@ -31,6 +44,7 @@ type SessionEnded struct {
 }
 
 func (MessageReceived) event() {}
+func (MemberJoined) event()    {}
 func (Connected) event()       {}
 func (Disconnected) event()    {}
 func (SessionEnded) event()    {}

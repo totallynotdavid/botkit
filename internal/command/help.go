@@ -8,7 +8,8 @@ import (
 	"github.com/totallynotdavid/botkit/internal/bot"
 )
 
-// help lists the commands, or describes one.
+// help lists the commands, or describes one. Its text uses no emphasis, because
+// WhatsApp and Discord mark bold differently. Backticks mean code on both.
 type help struct {
 	prefix string
 	// listed are the commands "!help" lists, in the order they were given.
@@ -53,10 +54,10 @@ func (h *help) Run(ctx context.Context, _ bot.Message, args string, chat *bot.Ch
 func (h *help) list() string {
 	var out strings.Builder
 
-	out.WriteString("*Available Commands*\n\n")
+	out.WriteString("Available commands:\n\n")
 
 	for _, cmd := range h.listed {
-		fmt.Fprintf(&out, "• *%s* - %s\n", cmd.Name(), cmd.Info().Description)
+		fmt.Fprintf(&out, "• `%s%s` - %s\n", h.prefix, cmd.Name(), cmd.Info().Description)
 	}
 
 	fmt.Fprintf(&out, "\nUse `%shelp <command>` for detailed usage.", h.prefix)
@@ -69,10 +70,10 @@ func (h *help) describe(cmd Command) string {
 
 	var out strings.Builder
 
-	fmt.Fprintf(&out, "*%s Command*\n\n%s\n\n*Usage:* `%s`\n", cmd.Name(), info.Description, info.Usage)
+	fmt.Fprintf(&out, "`%s%s`: %s\n\nUsage: `%s`\n", h.prefix, cmd.Name(), info.Description, info.Usage)
 
 	if len(info.Examples) > 0 {
-		out.WriteString("\n*Examples:*\n")
+		out.WriteString("\nExamples:\n")
 
 		for _, example := range info.Examples {
 			fmt.Fprintf(&out, "`%s`\n", example)

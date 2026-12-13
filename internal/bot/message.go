@@ -23,7 +23,12 @@ type Message struct {
 	// it.
 	User     Address
 	PushName string
-	Group    bool
+	// Group is set when the chat has more members than the author and the bot.
+	Group bool
+	// Community is the community a group chat belongs to, such as a Discord
+	// server, where Chat is one channel of it. It is "" in a direct chat and on
+	// services without communities.
+	Community Address
 	// FromMe is set for messages sent by the bot's own account, for example
 	// typed on the phone a WhatsApp bot is paired with.
 	FromMe bool

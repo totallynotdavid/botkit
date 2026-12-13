@@ -37,7 +37,10 @@ type App struct {
 	database    *sql.DB
 }
 
-var _ bot.App = (*App)(nil)
+var (
+	_ bot.App       = (*App)(nil)
+	_ bot.Selective = (*App)(nil)
+)
 
 // NewApp creates an App backed by database. The database also holds auth and
 // WhatsApp session state, so a restart preserves each user's first visit.
@@ -54,11 +57,21 @@ func NewApp(ctx context.Context, router bot.App, permissions command.Permissions
 	return &App{router: router, permissions: permissions, database: database}, nil
 }
 
+// Wants implements bot.Selective.
+func (a *App) Wants(msg bot.Message) bool {
+	if isGreetingMessage(msg.Text) {
+		return true
+	}
+
+	selective, ok := a.router.(bot.Selective)
+
+	return !ok || selective.Wants(msg)
+}
+
 // Handle authorizes a greeting before it can produce any reply. This keeps
 // group registration and user registration identical to command handling.
 func (a *App) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
-	text := strings.ToLower(strings.TrimSpace(msg.Text))
-	if isGreetingMessage(text) {
+	if isGreetingMessage(msg.Text) {
 		return a.welcome(ctx, msg, chat)
 	}
 
@@ -118,6 +131,8 @@ func (a *App) authorized(ctx context.Context, msg bot.Message) (bool, error) {
 }
 
 func isGreetingMessage(text string) bool {
+	text = strings.ToLower(strings.TrimSpace(text))
+
 	return text == "!start" || text == "!menu" || isGreeting(text)
 }
 

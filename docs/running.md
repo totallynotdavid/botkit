@@ -1,15 +1,19 @@
 # Running
 
-Pair the bot first ([pairing](pairing.md)). Then start it:
+Give the bot its account first: [pair](pairing.md) the flow or the latex bot
+with WhatsApp, or [create the community bot's user](discord.md) on Discord. Then
+start it:
 
 ```bash
+mise exec -- bin/botkit-community run
 mise exec -- bin/botkit-flow run
 mise exec -- bin/botkit-latex run
 ```
 
-`run` is the default subcommand. `mise run dev:flow` and `mise run dev:latex`
-run the source tree instead of the binary. A binary started without mise does
-not read `.env`; see [configuration](configuration.md).
+`run` is the default subcommand. `mise run dev:community`, `mise run dev:flow`,
+and `mise run dev:latex` run the source tree instead of the binary. A binary
+started without mise does not read `.env`; see
+[configuration](configuration.md).
 
 The latex bot runs `typst` and `prlimit`. It looks `typst` up on `PATH` unless
 `LATEX_TYPST_BIN` names the binary ([configuration](configuration.md)), and it
@@ -60,10 +64,12 @@ mise run install:units   # contrib/systemd/*.service into $UNIT_DIR, default /et
 `/usr/local/bin/botkit-<bot> run` as the `botkit` user, which must exist, with
 `WorkingDirectory=/var/lib/botkit-<bot>` that systemd creates through
 `StateDirectory=`, and `EnvironmentFile=/etc/botkit/<bot>.env`. Create the
-environment file, then [pair](pairing.md) as the `botkit` user, from the working
-directory and with the unit's environment file, so the session lands in the
-database that the service opens. The shell inside the quotes loads the file,
-because `sudo` does not pass your environment on. Then enable the unit:
+environment file. The community bot needs only `DISCORD_TOKEN` in it; make the
+file readable by root alone. A WhatsApp bot must [pair](pairing.md) as the
+`botkit` user, from the working directory and with the unit's environment file,
+so the session lands in the database that the service opens. The shell inside
+the quotes loads the file, because `sudo` does not pass your environment on.
+Then enable the unit:
 
 ```bash
 sudo install -d -o botkit /var/lib/botkit-latex
@@ -89,14 +95,14 @@ the path of the `typst` binary itself.
 Status 78 means the session ended for one of these reasons. The error log names
 it and says what to do.
 
-| Reason       | Cause                                      | Remedy                              |
-| ------------ | ------------------------------------------ | ----------------------------------- |
-| `not_paired` | The store holds no device.                 | Run `pair`.                         |
-| `logged_out` | The device was unlinked from the account.  | Run `pair`.                         |
-| `replaced`   | Another process uses this session.         | Stop the other process, then start. |
-| `banned`     | WhatsApp banned the account for now.       | Start after the ban expires.        |
-| `outdated`   | WhatsApp rejected this client version.     | Update the bot.                     |
-| `refused`    | WhatsApp refused the connection otherwise. | Read the detail, then start again.  |
+| Reason       | Cause                                                                                         | Remedy                                 |
+| ------------ | --------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `not_paired` | WhatsApp: the store holds no device. Discord: `DISCORD_TOKEN` is empty.                       | Run `pair`, or set the token.          |
+| `logged_out` | WhatsApp: the device was unlinked from the account. Discord: the token is wrong or was reset. | Run `pair`, or copy a new token.       |
+| `replaced`   | WhatsApp: another process uses this session.                                                  | Stop the other process, then start.    |
+| `banned`     | WhatsApp banned the account for now.                                                          | Start after the ban expires.           |
+| `outdated`   | The service rejected this client version.                                                     | Update the bot.                        |
+| `refused`    | The service refused the connection otherwise. On Discord, most often an intent that is off.   | Follow the log line, then start again. |
 
 `RestartPreventExitStatus=78` keeps systemd from restarting a bot that only the
 operator can fix.

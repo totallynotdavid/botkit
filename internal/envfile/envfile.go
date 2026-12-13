@@ -11,7 +11,9 @@ import (
 	"strings"
 
 	"github.com/totallynotdavid/botkit/internal/cli"
+	"github.com/totallynotdavid/botkit/internal/community"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/internal/discord"
 	"github.com/totallynotdavid/botkit/internal/flow"
 	"github.com/totallynotdavid/botkit/internal/latex"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
@@ -67,9 +69,21 @@ func Bots() []Bot {
 		},
 	}
 
+	communityBot := cli.Command{
+		Name:      "community",
+		Platform:  discord.Platform(),
+		RateLimit: community.DefaultRateLimit(),
+		Configure: func(env *config.Env) cli.Build {
+			community.ConfigFromEnv(env)
+
+			return nil
+		},
+	}
+
 	return []Bot{
 		{Name: latexBot.Name, Entries: cli.Describe(latexBot)},
 		{Name: flowBot.Name, Entries: cli.Describe(flowBot)},
+		{Name: communityBot.Name, Entries: cli.Describe(communityBot)},
 	}
 }
 
@@ -107,6 +121,10 @@ var docs = []doc{
 		"A file that cannot be read or is not a valid flow stops the bot."},
 	{flow.KeyVoucherDir, "Directory for the payment vouchers users send. Created on the first one."},
 	{flow.KeyTypingDelay, "How long the bot waits before each reply, as a Go duration. 0s replies at once."},
+
+	{discord.KeyToken, "Token of the bot's Discord application, from the Bot page of the developer portal. " +
+		"The bot does not start without it. Anyone who has it controls the bot."},
+	{community.KeyPrefix, "Text that starts a command."},
 }
 
 // Example renders .env.example for bots. It fails when a bot reads a setting

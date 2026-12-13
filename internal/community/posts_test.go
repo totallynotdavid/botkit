@@ -1,0 +1,164 @@
+package community_test
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
+)
+
+// planned is 08:00 on a Monday in Lima, which is five hours behind UTC.
+func planned() time.Time { return time.Date(2026, time.March, 2, 13, 0, 0, 0, time.UTC) }
+
+// due runs the job at when and returns what it sent.
+func (r *room) due(t *testing.T, when time.Time) ([]fake.Sent, error) {
+	t.Helper()
+
+	before := len(r.Sent())
+	err := r.app.SendDue(t.Context(), r.Server, when)
+
+	return r.Sent()[before:], err //nolint:wrapcheck // the tests read SendDue's error as it is.
+}
+
+func openWithPost(t *testing.T, plan string) *room {
+	t.Helper()
+
+	chat := open(t)
+	chat.set(t, "!timezone America/Lima")
+
+	got := chat.saysAt(t, fake.Owner, "!post "+plan+" #announcements Game night", planned())
+	if got.reaction != done {
+		t.Fatalf("post got %+v, want %s", got, done)
+	}
+
+	return chat
+}
+
+// sends checks how many posts go out at when, and that each is the planned one.
+func (r *room) sends(t *testing.T, when time.Time, want int) {
+	t.Helper()
+
+	sent, err := r.due(t, when)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(sent) != want {
+		t.Errorf("at %s sent %+v, want %d posts", when, sent, want)
+	}
+
+	for _, post := range sent {
+		if post.To != fake.Announcements || post.Text != "Game night" {
+			t.Errorf("sent %+v, want the post in #announcements", post)
+		}
+	}
+}
+
+func TestAPostIsSentOnceEachTimeItIsDue(t *testing.T) {
+	t.Parallel()
+
+	nine := planned().Add(time.Hour)
+	week := 7 * 24 * time.Hour
+
+	tests := map[string]struct {
+		plan  string
+		first time.Time
+		again time.Time
+	}{
+		"daily, later today":         {"daily 09:00", nine, nine.AddDate(0, 0, 1)},
+		"daily, already past today":  {"daily 07:00", nine.Add(22 * time.Hour), nine.Add(46 * time.Hour)},
+		"weekly, later today":        {"weekly mon 09:00", nine, nine.Add(week)},
+		"weekly, already past today": {"weekly monday 07:00", nine.Add(week - 2*time.Hour), nine.Add(2*week - 2*time.Hour)},
+		"weekly, another day":        {"weekly sun 09:00", nine.AddDate(0, 0, 6), nine.AddDate(0, 0, 13)},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			chat := openWithPost(t, test.plan)
+
+			chat.sends(t, test.first.Add(-time.Minute), 0)
+			chat.sends(t, test.first, 1)
+			chat.sends(t, test.first.Add(time.Minute), 0)
+			chat.sends(t, test.again.Add(-time.Minute), 0)
+			chat.sends(t, test.again, 1)
+		})
+	}
+}
+
+func TestAPostThatFailedIsTriedAgainUntilItIsTooLate(t *testing.T) {
+	t.Parallel()
+
+	nine := planned().Add(time.Hour)
+
+	tests := map[string]struct {
+		retry time.Time
+		want  int
+	}{
+		"soon after": {nine.Add(5 * time.Minute), 1},
+		"too late":   {nine.Add(time.Hour), 0},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			chat := openWithPost(t, "daily 09:00")
+
+			chat.FailSends(errService)
+
+			_, err := chat.due(t, nine)
+			if !errors.Is(err, errService) {
+				t.Fatalf("SendDue() = %v, want %v", err, errService)
+			}
+
+			chat.FailSends(nil)
+
+			sent, err := chat.due(t, test.retry)
+			if err != nil || len(sent) != test.want {
+				t.Errorf("the retry sent %+v, %v, want %d posts", sent, err, test.want)
+			}
+
+			sent, err = chat.due(t, nine.AddDate(0, 0, 1))
+			if err != nil || len(sent) != 1 {
+				t.Errorf("the next day sent %+v, %v, want one post", sent, err)
+			}
+		})
+	}
+}
+
+func TestPostsFollowANewTimezone(t *testing.T) {
+	t.Parallel()
+
+	chat := openWithPost(t, "daily 09:00")
+
+	// 09:00 in Madrid on the next day is 08:00 UTC.
+	got := chat.saysAt(t, fake.Owner, "!timezone Europe/Madrid", planned())
+	if got.reaction != done {
+		t.Fatalf("timezone got %+v, want %s", got, done)
+	}
+
+	sent, err := chat.due(t, planned().Add(time.Hour))
+	if err != nil || len(sent) != 0 {
+		t.Errorf("at 09:00 in Lima sent %+v, %v, want nothing", sent, err)
+	}
+
+	sent, err = chat.due(t, planned().Add(19*time.Hour))
+	if err != nil || len(sent) != 1 {
+		t.Errorf("at 09:00 in Madrid sent %+v, %v, want one post", sent, err)
+	}
+}
+
+func TestARemovedPostIsNotSent(t *testing.T) {
+	t.Parallel()
+
+	chat := openWithPost(t, "daily 09:00")
+	chat.set(t, "!unpost 1")
+
+	sent, err := chat.due(t, planned().Add(time.Hour))
+	if err != nil || len(sent) != 0 {
+		t.Errorf("sent %+v, %v, want nothing", sent, err)
+	}
+}

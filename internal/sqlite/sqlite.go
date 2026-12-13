@@ -1,4 +1,4 @@
-// Package sqlite opens the SQLite database both bots keep their session,
+// Package sqlite opens the SQLite database each bot keeps its session,
 // users and state in, using the pure-Go modernc.org/sqlite driver.
 package sqlite
 

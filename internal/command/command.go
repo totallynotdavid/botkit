@@ -30,8 +30,9 @@ type Command interface {
 	Name() string
 	Info() Info
 	// Run handles the command. args is the text after the name, trimmed but
-	// otherwise as the user typed it. A returned error makes the router react
-	// with ❌ and report the error to the runtime.
+	// otherwise as the user typed it. A returned *bot.RefusalError is sent to the
+	// user. Any other error makes the router react with ❌ and report the error
+	// to the runtime.
 	Run(ctx context.Context, m bot.Message, args string, c *bot.Chat) error
 }
 
@@ -46,17 +47,33 @@ type Permissions interface {
 	Authorize(ctx context.Context, user, group, command string) (auth.Decision, error)
 }
 
+// Everyone is the Permissions of a bot whose commands check the service's own
+// permissions, or need none.
+type Everyone struct{}
+
+func (Everyone) Authorize(context.Context, string, string, string) (auth.Decision, error) {
+	return auth.Allowed, nil
+}
+
 // Router is a bot.App that runs the command a message names, after checking
 // that its sender may and, in a group, that the group is registered. It reacts
 // ✅ when the command succeeds, ❌ when it fails or does not exist, and 🚫,
 // with the reason, when the sender is not allowed.
 type Router struct {
+	// IgnoreUnknown makes the router stay silent about a command it does not
+	// have. Set it before use where other bots read the same chats, since they
+	// may share the prefix.
+	IgnoreUnknown bool
+
 	prefix   string
 	perms    Permissions
 	commands map[string]Command
 }
 
-var _ bot.App = (*Router)(nil)
+var (
+	_ bot.App       = (*Router)(nil)
+	_ bot.Selective = (*Router)(nil)
+)
 
 // NewRouter routes messages that start with prefix to cmds and to a help
 // command it adds. It panics if two commands share a name, which is a
@@ -73,13 +90,24 @@ func NewRouter(prefix string, perms Permissions, cmds ...Command) *Router {
 	return router
 }
 
-// Handle implements bot.App. A message without the prefix is not for the
-// router and is ignored.
+// Wants implements bot.Selective. A message without the prefix is not for the
+// router.
+func (r *Router) Wants(msg bot.Message) bool {
+	name, _, ok := r.parse(msg.Text)
+	if ok && r.IgnoreUnknown {
+		_, ok = r.commands[name]
+	}
+
+	return ok
+}
+
+// Handle implements bot.App. It ignores a message the router does not want.
 func (r *Router) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
-	name, args, ok := r.parse(msg.Text)
-	if !ok {
+	if !r.Wants(msg) {
 		return nil
 	}
+
+	name, args, _ := r.parse(msg.Text)
 
 	if auth.ValidateCommand(name) != nil {
 		return r.unknown(ctx, chat, name)
@@ -107,17 +135,32 @@ func (r *Router) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) er
 		return r.unknown(ctx, chat, name)
 	}
 
-	err = cmd.Run(ctx, msg, args, chat)
-	if err != nil {
-		return errors.Join(fmt.Errorf("command %q: %w", name, err), chat.React(ctx, reactionFailed))
-	}
-
-	err = chat.React(ctx, reactionOK)
+	err = r.finish(ctx, chat, cmd.Run(ctx, msg, args, chat))
 	if err != nil {
 		return fmt.Errorf("command %q: %w", name, err)
 	}
 
 	return nil
+}
+
+// finish answers a command that ended with result. It returns what the runtime
+// must report.
+func (r *Router) finish(ctx context.Context, chat *bot.Chat, result error) error {
+	if result == nil {
+		return chat.React(ctx, reactionOK) //nolint:wrapcheck // Handle wraps it.
+	}
+
+	refusal, ok := errors.AsType[*bot.RefusalError](result)
+	if !ok {
+		return errors.Join(result, chat.React(ctx, reactionFailed))
+	}
+
+	reaction := reactionFailed
+	if refusal.Denied {
+		reaction = reactionDenied
+	}
+
+	return r.reply(ctx, chat, reaction, refusal.Text)
 }
 
 func (r *Router) add(cmd Command) {

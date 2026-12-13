@@ -29,6 +29,10 @@ const (
 	// fixed size keeps MaxInFlight from changing refusal concurrency.
 	refusalSlots = 4
 
+	// joinSlots bounds concurrent HandleJoin calls. It is apart from
+	// MaxInFlight so a burst of joins leaves commands answered.
+	joinSlots = 4
+
 	rateLimitReaction = "⚠️"
 	busyNotice        = "Too many concurrent requests. Please try again later."
 )
@@ -46,6 +50,7 @@ const (
 	dropFromMe       = "from_me"
 	dropGroup        = "group"
 	dropNotAllowed   = "not_allowed"
+	dropNotWanted    = "not_wanted"
 	dropRateLimited  = "rate_limited"
 	dropBusy         = "busy"
 	dropSessionEnded = "session_ended"
@@ -86,6 +91,9 @@ type Bot struct {
 	// refusals holds one token per running reply to a refused message. A
 	// refusal that finds it full is dropped without a reply.
 	refusals chan struct{}
+	// joins holds one token per running HandleJoin. A join that finds it full
+	// waits, so none is lost.
+	joins chan struct{}
 
 	started atomic.Bool
 
@@ -133,6 +141,7 @@ func New(client Transport, app App, log *slog.Logger, opts Options) *Bot {
 		slots:   make(chan struct{}, opts.MaxInFlight),
 
 		refusals: make(chan struct{}, refusalSlots),
+		joins:    make(chan struct{}, joinSlots),
 	}
 }
 
@@ -206,6 +215,8 @@ func (b *Bot) onEvent(evt Event) {
 	switch evt := evt.(type) {
 	case MessageReceived:
 		b.onMessage(evt.Message)
+	case MemberJoined:
+		b.onJoin(evt)
 	case Connected:
 		b.log.Info("connected")
 		b.rec.Record(b.ctx, "connected")
@@ -289,9 +300,65 @@ func (b *Bot) filter(msg Message) string {
 		return dropGroup
 	case len(b.opts.AllowOnly) > 0 && !slices.Contains(b.opts.AllowOnly, msg.User):
 		return dropNotAllowed
-	default:
-		return ""
 	}
+
+	selective, ok := b.app.(Selective)
+	if ok && !selective.Wants(msg) {
+		return dropNotWanted
+	}
+
+	return ""
+}
+
+// onJoin runs on the connection's goroutine. An app without HandleJoin ignores
+// joins.
+func (b *Bot) onJoin(join MemberJoined) {
+	greeter, ok := b.app.(JoinHandler)
+	if !ok {
+		return
+	}
+
+	b.beginWork()
+
+	started := b.spawn(func(ctx context.Context) {
+		defer b.endWork()
+
+		select {
+		case b.joins <- struct{}{}:
+		case <-ctx.Done():
+			return
+		}
+
+		defer func() { <-b.joins }()
+
+		b.handleJoin(ctx, greeter, join)
+	})
+	if !started {
+		b.endWork()
+	}
+}
+
+func (b *Bot) handleJoin(ctx context.Context, greeter JoinHandler, join MemberJoined) {
+	chat := &Chat{
+		client: b.client,
+		msg:    Message{Chat: join.Lobby, Community: join.Community, User: join.User, Group: true},
+		ended:  b.sessionEnd,
+	}
+
+	err := b.guard(ctx, func() error {
+		return greeter.HandleJoin(ctx, join, chat)
+	})
+
+	attrs := []slog.Attr{slog.String("community", string(join.Community)), slog.String("user", string(join.User))}
+	if err != nil {
+		attrs = append(attrs, slog.Any("error", err))
+
+		if !errors.As(err, new(*SessionEndedError)) {
+			b.log.ErrorContext(ctx, "join handler failed", "community", join.Community, "user", join.User, "error", err)
+		}
+	}
+
+	b.rec.Record(ctx, "join_handled", attrs...)
 }
 
 func (b *Bot) drop(msg Message, reason string) {
@@ -358,7 +425,9 @@ func (b *Bot) endWork() {
 
 func (b *Bot) handle(ctx context.Context, chat *Chat, msg Message) {
 	start := time.Now()
-	err := b.call(ctx, chat, msg)
+	err := b.guard(ctx, func() error {
+		return b.app.Handle(ctx, msg, chat)
+	})
 
 	attrs := append(messageAttrs(msg), slog.Duration("duration", time.Since(start)))
 	if err != nil {
@@ -372,18 +441,18 @@ func (b *Bot) handle(ctx context.Context, chat *Chat, msg Message) {
 	b.rec.Record(ctx, "message_handled", attrs...)
 }
 
-// call turns a panic in the app into an error, so one bad message does not
-// take the bot down.
-func (b *Bot) call(ctx context.Context, chat *Chat, msg Message) (err error) {
+// guard turns a panic in the app into an error, so one bad event does not take
+// the bot down.
+func (b *Bot) guard(ctx context.Context, call func() error) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			b.log.ErrorContext(ctx, "message handler panicked", "id", msg.ID, "panic", r, "stack", string(debug.Stack()))
+			b.log.ErrorContext(ctx, "handler panicked", "panic", r, "stack", string(debug.Stack()))
 
 			err = fmt.Errorf("%w: %v", ErrHandlerPanic, r)
 		}
 	}()
 
-	return b.app.Handle(ctx, msg, chat) //nolint:wrapcheck // the app's error is recorded as it returned it.
+	return call()
 }
 
 func (b *Bot) rateLimited(ctx context.Context, chat *Chat, result ratelimit.Result) {

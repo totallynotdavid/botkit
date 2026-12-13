@@ -72,7 +72,7 @@ func assertOfflineConversation(t *testing.T, client *fake.Client) {
 		t.Errorf("welcome = %q, want Tinta introduction", sent[0].Text)
 	}
 
-	if !strings.Contains(sent[1].Text, "Available Commands") {
+	if !strings.Contains(sent[1].Text, "Available commands") {
 		t.Errorf("help = %q, want command menu", sent[1].Text)
 	}
 

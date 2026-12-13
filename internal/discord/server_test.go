@@ -1,0 +1,324 @@
+package discord_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	api "github.com/disgoorg/disgo/discord"
+	"github.com/gorilla/websocket"
+
+	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/discord"
+)
+
+// The made-up Discord has one server. Its everyone role has the server's ID.
+const (
+	guildID = "100"
+	lobbyID = "200"
+	botID   = "900"
+	// validToken starts with the bot's ID in base64, as Discord's tokens do.
+	validToken = "OTAw.made.up" //nolint:gosec // it opens nothing.
+)
+
+// The members, named after what they may do.
+const (
+	owner  = "1"
+	mod    = "2"
+	plain  = "3"
+	chief  = "4"
+	junior = "5"
+	helper = "6"
+)
+
+// The roles. Their positions are in roles.
+const (
+	roleGamers  = "300"
+	roleManaged = "301"
+	roleHelper  = "302"
+	roleJunior  = "303"
+	roleBot     = "304"
+	roleMod     = "305"
+	roleChief   = "306"
+)
+
+const moderation = api.PermissionManageGuild | api.PermissionManageRoles | api.PermissionModerateMembers |
+	api.PermissionKickMembers
+
+type object = map[string]any
+
+// service is a made-up Discord: the gateway and the few endpoints the client
+// uses.
+type service struct {
+	url string
+	// rejects is the close code the gateway answers a bot with, or 0.
+	rejects int
+	// botPermissions are those of the bot's role.
+	botPermissions api.Permissions
+
+	mu     sync.Mutex
+	socket *websocket.Conn
+	calls  []call
+}
+
+// call is one change the client asked for.
+type call struct {
+	method, path, body string
+}
+
+func (s *service) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
+	if websocket.IsWebSocketUpgrade(request) {
+		s.accept(writer, request)
+
+		return
+	}
+
+	if request.URL.Path == "/gateway" {
+		answer(writer, http.StatusOK, object{"url": "ws" + strings.TrimPrefix(s.url, "http")})
+
+		return
+	}
+
+	id, isMember := strings.CutPrefix(request.URL.Path, "/guilds/"+guildID+"/members/")
+	if isMember && request.Method == http.MethodGet {
+		found, known := member(id)
+		if !known {
+			answer(writer, http.StatusNotFound, object{"code": 10007, "message": "Unknown Member"})
+
+			return
+		}
+
+		answer(writer, http.StatusOK, found)
+
+		return
+	}
+
+	body, _ := io.ReadAll(request.Body) //nolint:errcheck // a short body fails the test that reads it.
+
+	s.mu.Lock()
+	s.calls = append(s.calls, call{method: request.Method, path: request.URL.Path, body: string(body)})
+	s.mu.Unlock()
+
+	if request.Method == http.MethodPost || request.Method == http.MethodPatch {
+		answer(writer, http.StatusOK, object{"id": "1"})
+
+		return
+	}
+
+	writer.WriteHeader(http.StatusNoContent)
+}
+
+func (s *service) roles() []object {
+	role := func(id, name string, position int, permissions api.Permissions) object {
+		return object{"id": id, "name": name, "position": position, "permissions": strconv.FormatInt(int64(permissions), 10)}
+	}
+
+	managed := role(roleManaged, "integration", 2, 0)
+	managed["managed"] = true
+
+	return []object{
+		role(guildID, "@everyone", 0, 0),
+		role(roleGamers, "Gamers", 1, 0),
+		managed,
+		role(roleHelper, "Helper", 2, api.PermissionAdministrator),
+		role(roleJunior, "Junior", 3, api.PermissionKickMembers),
+		role(roleBot, "Plaza", 4, s.botPermissions),
+		role(roleMod, "Mod", 5, moderation),
+		role(roleChief, "Chief", 6, api.PermissionAdministrator),
+	}
+}
+
+func member(user string) (object, bool) {
+	roles, known := map[string][]string{
+		owner: {}, plain: {}, mod: {roleMod}, chief: {roleChief}, junior: {roleJunior}, helper: {roleHelper},
+		botID: {roleBot},
+	}[user]
+
+	return object{"user": object{"id": user, "username": "user" + user, "bot": user == botID}, "roles": roles}, known
+}
+
+func answer(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(body) //nolint:errcheck,errchkjson,gosec // the client reports a cut answer.
+}
+
+// accept plays the gateway's side: hello, then ready or a close after the bot
+// identifies.
+func (s *service) accept(w http.ResponseWriter, r *http.Request) {
+	var upgrader websocket.Upgrader
+
+	socket, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer socket.Close() //nolint:errcheck // the test is over.
+
+	s.mu.Lock()
+	s.socket = socket
+	s.mu.Unlock()
+
+	s.write(object{"op": 10, "d": object{"heartbeat_interval": 60_000}})
+
+	for {
+		var received struct {
+			Op int `json:"op"`
+		}
+
+		err = socket.ReadJSON(&received)
+		if err != nil {
+			return
+		}
+
+		switch received.Op {
+		case 1:
+			s.write(object{"op": 11})
+		case 2, 6:
+			if s.rejects != 0 {
+				notice := websocket.FormatCloseMessage(s.rejects, "no")
+				socket.WriteControl(websocket.CloseMessage, notice, time.Now().Add(time.Second)) //nolint:errcheck,gosec // the test sees it.
+
+				return
+			}
+
+			s.greet()
+		}
+	}
+}
+
+// greet writes both events at once. A test that sees READY may dispatch at any
+// moment, and its event must come after the server.
+func (s *service) greet() {
+	s.write(dispatched("READY", object{
+		"v": 10, "session_id": "one", "resume_gateway_url": "ws" + strings.TrimPrefix(s.url, "http"),
+		"user":        object{"id": botID, "username": "plaza", "bot": true},
+		"guilds":      []object{{"id": guildID, "unavailable": true}},
+		"application": object{"id": botID, "flags": 0},
+	}), dispatched("GUILD_CREATE", object{
+		"id": guildID, "name": "Test", "owner_id": owner, "system_channel_id": lobbyID, "roles": s.roles(),
+		"channels": []object{
+			{"id": lobbyID, "type": 0, "name": "general", "guild_id": guildID},
+			{"id": "201", "type": 0, "name": "twin", "guild_id": guildID},
+			{"id": "202", "type": 0, "name": "twin", "guild_id": guildID},
+			{"id": "203", "type": 2, "name": "voice", "guild_id": guildID},
+		},
+	}))
+}
+
+func (s *service) dispatch(name string, data object) {
+	s.write(dispatched(name, data))
+}
+
+func dispatched(name string, data object) object {
+	return object{"op": 0, "s": 1, "t": name, "d": data}
+}
+
+// write sends the frames with none from another goroutine between them.
+func (s *service) write(frames ...object) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for _, frame := range frames {
+		s.socket.WriteJSON(frame) //nolint:errcheck,gosec // a client that left fails the test that waits for it.
+	}
+}
+
+// drop cuts the connection without a word, as a network does.
+func (s *service) drop() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.socket.Close() //nolint:errcheck,gosec // the cut is the point.
+}
+
+// made returns the changes the client asked for so far.
+func (s *service) made() []call {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return append([]call(nil), s.calls...)
+}
+
+func serve(t *testing.T) *service {
+	t.Helper()
+
+	made := &service{botPermissions: moderation}
+	server := httptest.NewServer(made)
+	t.Cleanup(server.Close)
+	made.url = server.URL
+
+	return made
+}
+
+// client returns a client of the made-up Discord and the events it emits.
+func (s *service) client(token string) (client *discord.Client, handle func(bot.Event), events <-chan bot.Event) {
+	client = discord.New(token, slog.New(slog.DiscardHandler))
+	client.UseServer(s.url)
+
+	received := make(chan bot.Event, 16)
+
+	return client, func(event bot.Event) { received <- event }, received
+}
+
+// connect returns a client that knows the server, and the events that follow.
+func (s *service) connect(t *testing.T) (client *discord.Client, received <-chan bot.Event) {
+	t.Helper()
+
+	client, handle, received := s.client(validToken)
+
+	err := client.Connect(t.Context(), handle)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(client.Disconnect)
+	await[bot.Connected](t, received)
+
+	// The events come in order, so after this one the server is known.
+	s.dispatch("MESSAGE_CREATE", message("1", "are you there?"))
+	await[bot.MessageReceived](t, received)
+
+	return client, received
+}
+
+// await returns the next event, which must be an E.
+func await[E bot.Event](t *testing.T, received <-chan bot.Event) E { //nolint:ireturn // E is the event's own type.
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+
+	select {
+	case event := <-received:
+		wanted, ok := event.(E)
+		if !ok {
+			t.Fatalf("event = %#v, want a %T", event, wanted)
+		}
+
+		return wanted
+	case <-ctx.Done():
+		var wanted E
+
+		t.Fatalf("no event came, want a %T", wanted)
+
+		return wanted
+	}
+}
+
+// message is what Discord sends when user 3 writes text in #general.
+func message(id, text string) object {
+	return object{
+		"id": id, "channel_id": lobbyID, "guild_id": guildID, "type": 0, "content": text,
+		"timestamp": "2026-03-02T12:00:00Z",
+		"author":    object{"id": plain, "username": "user3", "global_name": "Ana"},
+		"member":    object{"roles": []string{}, "nick": "Anita"},
+	}
+}

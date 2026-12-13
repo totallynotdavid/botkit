@@ -44,6 +44,16 @@ version = "2"
         { pkg = "go.mau.fi/whatsmeow", desc = "only internal/whatsapp talks to WhatsApp; use the bot package types" }
       ]
 
+    [linters.settings.depguard.rules.disgo]
+      files = ["**/internal/**", "!**/internal/discord/*.go"]
+      deny = [
+        { pkg = "github.com/disgoorg", desc = "only internal/discord talks to Discord; use the bot package types" }
+      ]
+
+    # These two create an error, as errors.New does. There is nothing to wrap.
+    [linters.settings.wrapcheck]
+      extra-ignore-sigs = ["internal/bot.Refuse(", "internal/bot.Deny("]
+
     [linters.settings.revive]
       rules = [
         { name = "exported", disabled = true }
@@ -55,6 +65,12 @@ version = "2"
     [[linters.exclusions.rules]]
       path = "internal/flow/fsm/flow.go"
       linters = ["tagliatelle"]
+
+    # The made-up Discord answers in JSON. Constants for its field names would
+    # hide what it sends.
+    [[linters.exclusions.rules]]
+      path = "internal/discord/.*_test.go"
+      linters = ["goconst"]
 
 [formatters]
   enable = ["gofumpt", "goimports", "gci"]

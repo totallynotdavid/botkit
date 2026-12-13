@@ -14,8 +14,22 @@ type App interface {
 	Handle(ctx context.Context, m Message, c *Chat) error
 }
 
-// Chat is what an App uses to answer the message it is handling. The runtime
-// builds one per message around the Transport it was given. Once the session has
+// Selective is an optional App interface for a bot that reads chats where most
+// messages are not meant for it. The runtime drops a message the app does not
+// want before it counts against the author's rate limit. Wants runs on the
+// connection's goroutine and must not block.
+type Selective interface {
+	Wants(m Message) bool
+}
+
+// JoinHandler is an optional App interface for a bot that greets new members.
+// c sends to the community's lobby.
+type JoinHandler interface {
+	HandleJoin(ctx context.Context, join MemberJoined, c *Chat) error
+}
+
+// Chat is what an App uses to answer the event it is handling. The runtime
+// builds one per event around the Transport it was given. Once the session has
 // ended, every method fails with the session's *SessionEndedError.
 type Chat struct {
 	client Transport
@@ -26,17 +40,39 @@ type Chat struct {
 
 // Send replies with text in the chat the message came from.
 func (c *Chat) Send(ctx context.Context, text string) error {
+	return c.SendTo(ctx, c.msg.Chat, text)
+}
+
+// SendTo sends text to another chat, such as a channel of the community.
+func (c *Chat) SendTo(ctx context.Context, recipient Address, text string) error {
 	err := c.check()
 	if err != nil {
 		return err
 	}
 
-	err = c.client.SendText(ctx, c.msg.Chat, text)
+	err = c.client.SendText(ctx, recipient, text)
 	if err != nil {
 		return fmt.Errorf("send text: %w", err)
 	}
 
 	return nil
+}
+
+// Community returns the transport's community operations, or ErrNoCommunity.
+//
+//nolint:ireturn // the capability is an interface each transport implements.
+func (c *Chat) Community() (Community, error) {
+	err := c.check()
+	if err != nil {
+		return nil, err
+	}
+
+	community, ok := c.client.(Community)
+	if !ok {
+		return nil, ErrNoCommunity
+	}
+
+	return community, nil
 }
 
 // SendImage replies with img in the chat the message came from.

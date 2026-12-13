@@ -1,0 +1,97 @@
+package discord
+
+import (
+	"strings"
+
+	api "github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/events"
+
+	"github.com/totallynotdavid/botkit/internal/bot"
+)
+
+func (s *session) onMessage(event *events.MessageCreate) {
+	message := event.Message
+
+	// Discord also delivers its own notices, such as "Ana pinned a message", and
+	// what other bots and webhooks write.
+	written := message.Type == api.MessageTypeDefault || message.Type == api.MessageTypeReply
+	if !written || message.Author.Bot || message.WebhookID != nil {
+		return
+	}
+
+	media := attached(message.Attachments)
+	if message.Content == "" && media == nil {
+		return
+	}
+
+	author := address(message.Author.ID)
+	received := bot.Message{
+		ID:       message.ID.String(),
+		Chat:     address(message.ChannelID),
+		Sender:   author,
+		User:     author,
+		PushName: message.Author.EffectiveName(),
+		Text:     message.Content,
+		Media:    media,
+		Time:     message.CreatedAt,
+	}
+
+	if event.GuildID != nil {
+		received.Group = true
+		received.Community = address(*event.GuildID)
+	}
+
+	if message.Member != nil && message.Member.Nick != nil {
+		received.PushName = *message.Member.Nick
+	}
+
+	s.emit(bot.MessageReceived{Message: received})
+}
+
+func (s *session) onJoin(event *events.GuildMemberJoin) {
+	if event.Member.User.Bot {
+		return
+	}
+
+	joined := bot.MemberJoined{
+		Community: address(event.GuildID),
+		User:      address(event.Member.User.ID),
+		Name:      event.Member.EffectiveName(),
+		Mention:   event.Member.Mention(),
+	}
+
+	guild, ok := s.client.Caches.Guild(event.GuildID)
+	if ok && guild.SystemChannelID != nil {
+		joined.Lobby = address(*guild.SystemChannelID)
+	}
+
+	s.emit(joined)
+}
+
+// attached returns the first attachment. The bots read one per message.
+func attached(attachments []api.Attachment) *bot.Media {
+	if len(attachments) == 0 {
+		return nil
+	}
+
+	first := attachments[0]
+	media := &bot.Media{Kind: bot.MediaDocument, Raw: first}
+
+	if first.ContentType == nil {
+		return media
+	}
+
+	media.MIME = *first.ContentType
+
+	family, _, _ := strings.Cut(media.MIME, "/")
+	switch family {
+	case "image":
+		media.Kind = bot.MediaImage
+	case "video":
+		media.Kind = bot.MediaVideo
+	case "audio":
+		media.Kind = bot.MediaAudio
+	}
+
+	return media
+}

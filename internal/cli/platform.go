@@ -17,7 +17,12 @@ type Platform struct {
 	// ParseUser and ParseGroup read an address the operator typed. They refuse
 	// text that could never match one the service delivers.
 	ParseUser, ParseGroup func(raw string) (bot.Address, error)
-	// REPLUser is who types in the offline REPL.
+	// Community is set when the service's groups are communities the bot manages
+	// and its connection implements bot.Community. The bot then always reads
+	// group messages, and the offline REPL plays in a made-up community.
+	Community bool
+	// REPLUser is who types in the offline REPL of a service without
+	// communities.
 	REPLUser bot.Address
 	// Configure reads the service's own settings from env and returns the
 	// function that connects to it. A setting only the connection needs, such as

@@ -118,7 +118,7 @@ func read(cmd Command, env *config.Env) settings {
 		platform: cmd.Platform,
 		store:    cmd.Store,
 		ranks:    cmd.Ranks,
-		groups:   cmd.Groups,
+		groups:   cmd.Groups || cmd.Platform.Community,
 		open:     cmd.Platform.Configure(env),
 		build:    cmd.Configure(env),
 	}

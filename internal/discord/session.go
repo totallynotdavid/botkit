@@ -1,0 +1,221 @@
+package discord
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/disgoorg/disgo"
+	disgobot "github.com/disgoorg/disgo/bot"
+	"github.com/disgoorg/disgo/cache"
+	api "github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/events"
+	"github.com/disgoorg/disgo/gateway"
+	"github.com/gorilla/websocket"
+
+	"github.com/totallynotdavid/botkit/internal/bot"
+)
+
+const (
+	handshakeTimeout = 45 * time.Second
+	closeTimeout     = 5 * time.Second
+)
+
+// session is one Connect: disgo's client and the handler its events go to.
+type session struct {
+	client *disgobot.Client
+
+	// mu orders the events and guards the fields below.
+	mu     sync.Mutex
+	handle func(bot.Event)
+	// closed stops the events. disgo may still be reconnecting when the session
+	// closes.
+	closed bool
+	// ready is set between a Connected event and the next Disconnected.
+	ready bool
+}
+
+// open connects to Discord. It returns once the bot is authenticated.
+func (c *Client) open(ctx context.Context, handle func(bot.Event)) (*session, error) {
+	started := &session{handle: handle}
+
+	options := append([]disgobot.ConfigOpt{
+		disgobot.WithLogger(c.log),
+		disgobot.WithGatewayConfigOpts(
+			gateway.WithIntents(
+				gateway.IntentGuilds,
+				gateway.IntentGuildMembers,
+				gateway.IntentGuildMessages,
+				gateway.IntentDirectMessages,
+				gateway.IntentMessageContent,
+			),
+			gateway.WithDialer(started.dialer()),
+		),
+		disgobot.WithGatewayCloseHandler(started.onClose),
+		// Members are read from the API when a permission depends on them, so a
+		// role taken away a moment ago counts.
+		disgobot.WithCacheConfigOpts(cache.WithCaches(cache.FlagGuilds, cache.FlagRoles, cache.FlagChannels)),
+		disgobot.WithEventListenerFunc(func(*events.Ready) { started.onReady() }),
+		disgobot.WithEventListenerFunc(func(*events.Resumed) { started.onReady() }),
+		disgobot.WithEventListenerFunc(started.onMessage),
+		disgobot.WithEventListenerFunc(started.onJoin),
+	}, c.options...)
+
+	client, err := disgo.New(c.token, options...)
+	if err != nil {
+		if isMalformedToken(err) {
+			return nil, &bot.SessionEndedError{Reason: bot.LoggedOut, Detail: "malformed token", Remedy: tokenRemedy}
+		}
+
+		return nil, fmt.Errorf("set up the discord client: %w", err)
+	}
+
+	started.client = client
+
+	err = client.OpenGateway(ctx)
+	if err != nil {
+		started.close() //nolint:contextcheck // ctx may be why the dial failed, and closing needs time.
+
+		end := sessionEnd(err)
+		if end != nil {
+			return nil, &bot.SessionEndedError{Reason: end.Reason, Detail: end.Detail, Remedy: end.Remedy}
+		}
+
+		return nil, fmt.Errorf("connect to discord: %w", err)
+	}
+
+	return started, nil
+}
+
+func (s *session) close() {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+	defer cancel()
+
+	s.client.Close(ctx)
+}
+
+// emit gives event to the handler, one at a time, until the session closes.
+func (s *session) emit(event bot.Event) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if !s.closed {
+		s.handle(event)
+	}
+}
+
+func (s *session) onReady() {
+	s.mu.Lock()
+	s.ready = true
+	s.mu.Unlock()
+
+	s.emit(bot.Connected{})
+}
+
+// onDrop runs each time a gateway socket closes.
+func (s *session) onDrop() {
+	s.mu.Lock()
+	dropped := s.ready
+	s.ready = false
+	s.mu.Unlock()
+
+	if dropped {
+		s.emit(bot.Disconnected{})
+	}
+}
+
+// onClose runs when disgo gives up on the connection.
+func (s *session) onClose(_ gateway.Gateway, err error) {
+	if errors.Is(err, net.ErrClosed) {
+		return
+	}
+
+	end := sessionEnd(err)
+	if end == nil {
+		end = &bot.SessionEnded{Reason: bot.Refused, Detail: err.Error(), Remedy: "check the log, then start the bot again"}
+	}
+
+	s.emit(*end)
+}
+
+// dialer returns gorilla's default dialer with sockets that report when they
+// close. disgo reconnects on its own without telling anyone, and this is the
+// only place that sees every drop.
+func (s *session) dialer() *websocket.Dialer {
+	return &websocket.Dialer{
+		Proxy:            http.ProxyFromEnvironment,
+		HandshakeTimeout: handshakeTimeout,
+		NetDialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			var dialer net.Dialer
+
+			socket, err := dialer.DialContext(ctx, network, addr)
+			if err != nil {
+				return nil, fmt.Errorf("dial the gateway: %w", err)
+			}
+
+			return &watchedConn{Conn: socket, closed: sync.OnceFunc(s.onDrop)}, nil
+		},
+	}
+}
+
+type watchedConn struct {
+	net.Conn
+
+	closed func()
+}
+
+func (c *watchedConn) Close() error {
+	defer c.closed()
+
+	return c.Conn.Close() //nolint:wrapcheck // the wrapper must look like the socket it wraps.
+}
+
+const (
+	tokenRemedy = "copy a new token from the bot's page in Discord's developer portal into " + KeyToken
+
+	intentsRemedy = "turn on the Server Members and Message Content intents on the bot's page in Discord's developer portal"
+)
+
+// sessionEnd reads the close code that tells a bot not to come back. It returns
+// nil for any other error.
+func sessionEnd(err error) *bot.SessionEnded {
+	closed, ok := errors.AsType[*websocket.CloseError](err)
+	if !ok {
+		return nil
+	}
+
+	code := gateway.CloseEventCodeByCode(closed.Code)
+	if code.Reconnect {
+		return nil
+	}
+
+	end := &bot.SessionEnded{Reason: bot.Refused, Detail: fmt.Sprintf("%d %s", closed.Code, closed.Text)}
+
+	switch code {
+	case gateway.CloseEventCodeAuthenticationFailed:
+		end.Reason, end.Remedy = bot.LoggedOut, tokenRemedy
+	case gateway.CloseEventCodeDisallowedIntent, gateway.CloseEventCodeInvalidIntent:
+		end.Remedy = intentsRemedy
+	case gateway.CloseEventCodeInvalidAPIVersion:
+		end.Reason, end.Remedy = bot.Outdated, "update botkit"
+	default:
+		end.Remedy = "look the code up in Discord's gateway documentation"
+	}
+
+	return end
+}
+
+// isMalformedToken reports whether disgo could not read the application's ID
+// out of the token. Its error has no type or value to compare with.
+func isMalformedToken(err error) bool {
+	return errors.Is(err, api.ErrNoBotToken) || strings.Contains(err.Error(), "application id from")
+}

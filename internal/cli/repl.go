@@ -34,8 +34,9 @@ func RunREPL(ctx context.Context, cmd Command, env *config.Env, log *slog.Logger
 }
 
 func repl(ctx context.Context, cfg settings, log *slog.Logger, input io.Reader, out io.Writer, opts replOptions) (err error) {
+	user := replUser(cfg.platform, opts.owner)
 	if opts.owner {
-		cfg.shared.Owners = append(cfg.shared.Owners, cfg.platform.REPLUser)
+		cfg.shared.Owners = append(cfg.shared.Owners, user)
 	}
 
 	setup, err := prepare(ctx, cfg, log)
@@ -46,21 +47,21 @@ func repl(ctx context.Context, cfg settings, log *slog.Logger, input io.Reader, 
 	defer func() { err = errors.Join(err, setup.close()) }()
 
 	if !opts.owner {
-		err = registerREPLUser(ctx, setup.users, cfg)
+		err = registerREPLUser(ctx, setup.users, cfg.ranks, user)
 		if err != nil {
 			return err
 		}
 	}
 
-	return runREPLSession(ctx, setup, cfg, log, input, out)
+	return runREPLSession(ctx, setup, cfg, newScene(cfg.platform, user), log, input, out)
 }
 
-func registerREPLUser(ctx context.Context, users *auth.Service, cfg settings) error {
-	if len(cfg.ranks) == 0 {
+func registerREPLUser(ctx context.Context, users *auth.Service, ranks []auth.Rank, user bot.Address) error {
+	if len(ranks) == 0 {
 		return nil
 	}
 
-	err := users.RegisterUser(ctx, string(cfg.platform.REPLUser), cfg.ranks[0].Name, "offline-repl")
+	err := users.RegisterUser(ctx, string(user), ranks[0].Name, "offline-repl")
 	if errors.Is(err, auth.ErrUserExists) {
 		return nil
 	}
@@ -72,16 +73,14 @@ func registerREPLUser(ctx context.Context, users *auth.Service, cfg settings) er
 	return nil
 }
 
-func runREPLSession(ctx context.Context, setup prepared, cfg settings, log *slog.Logger, input io.Reader, out io.Writer) error {
-	client := fake.New()
-
+func runREPLSession(ctx context.Context, setup prepared, cfg settings, stage scene, log *slog.Logger, input io.Reader, out io.Writer) error {
 	runCtx, stop := context.WithCancel(ctx)
 
 	defer stop()
 
-	done := startREPLRuntime(runCtx, client, setup, cfg, log)
+	done := startREPLRuntime(runCtx, stage.transport, setup, cfg, log)
 
-	err := client.WaitConnected(runCtx)
+	err := stage.client.WaitConnected(runCtx)
 	if err != nil {
 		runErr := stopREPLRuntime(stop, done)
 		if runErr != nil {
@@ -91,7 +90,7 @@ func runREPLSession(ctx context.Context, setup prepared, cfg settings, log *slog
 		return fmt.Errorf("wait for fake connection: %w", err)
 	}
 
-	err = writeREPLHeader(out)
+	err = writeREPLHeader(out, stage.hint)
 	if err != nil {
 		runErr := stopREPLRuntime(stop, done)
 		if runErr != nil {
@@ -101,7 +100,7 @@ func runREPLSession(ctx context.Context, setup prepared, cfg settings, log *slog
 		return err
 	}
 
-	loopErr := runREPLLoop(runCtx, client, cfg.platform.REPLUser, input, out)
+	loopErr := runREPLLoop(runCtx, stage, input, out)
 
 	runErr := stopREPLRuntime(stop, done)
 
@@ -123,7 +122,7 @@ func stopREPLRuntime(stop context.CancelFunc, done <-chan error) error {
 	return nil
 }
 
-func startREPLRuntime(ctx context.Context, client *fake.Client, setup prepared, cfg settings, log *slog.Logger) <-chan error {
+func startREPLRuntime(ctx context.Context, client bot.Transport, setup prepared, cfg settings, log *slog.Logger) <-chan error {
 	runtime := bot.New(client, setup.built.App, log, bot.Options{
 		Groups:      cfg.groups,
 		OwnMessages: cfg.shared.OwnMessages,
@@ -138,8 +137,13 @@ func startREPLRuntime(ctx context.Context, client *fake.Client, setup prepared, 
 	return done
 }
 
-func writeREPLHeader(out io.Writer) error {
-	_, err := fmt.Fprintln(out, "Offline bot REPL — no login is used. Type :quit to exit.")
+func writeREPLHeader(out io.Writer, hint string) error {
+	header := "Offline bot REPL — no login is used. Type :quit to exit."
+	if hint != "" {
+		header += "\n" + hint
+	}
+
+	_, err := fmt.Fprintln(out, header)
 	if err != nil {
 		return fmt.Errorf("write REPL header: %w", err)
 	}
@@ -147,7 +151,7 @@ func writeREPLHeader(out io.Writer) error {
 	return nil
 }
 
-func runREPLLoop(ctx context.Context, client *fake.Client, user bot.Address, input io.Reader, out io.Writer) error {
+func runREPLLoop(ctx context.Context, stage scene, input io.Reader, out io.Writer) error {
 	scanner := bufio.NewScanner(input)
 
 	for {
@@ -169,7 +173,7 @@ func runREPLLoop(ctx context.Context, client *fake.Client, user bot.Address, inp
 			continue
 		}
 
-		err = runREPLTurn(ctx, client, user, text, out)
+		err = runREPLTurn(ctx, stage, text, out)
 		if err != nil {
 			return err
 		}
@@ -192,23 +196,24 @@ func writePrompt(out io.Writer) error {
 	return nil
 }
 
-func runREPLTurn(ctx context.Context, client *fake.Client, user bot.Address, text string, out io.Writer) error {
-	beforeSent := len(client.Sent())
-	beforeReactions := len(client.Reactions())
-	client.Deliver(bot.Message{Sender: user, PushName: "REPL user", Text: text})
+func runREPLTurn(ctx context.Context, stage scene, text string, out io.Writer) error {
+	beforeSent := len(stage.client.Sent())
+	beforeReactions := len(stage.client.Reactions())
 
-	err := client.WaitForWork(ctx)
+	stage.act(text)
+
+	err := stage.client.WaitForWork(ctx)
 	if err != nil {
 		return fmt.Errorf("wait for bot reply: %w", err)
 	}
 
-	return printReplies(out, client, beforeSent, beforeReactions)
+	return printReplies(out, stage, beforeSent, beforeReactions)
 }
 
-func printReplies(out io.Writer, client *fake.Client, sent, reactions int) error {
-	replies := client.Sent()[sent:]
+func printReplies(out io.Writer, stage scene, sent, reactions int) error {
+	replies := stage.client.Sent()[sent:]
 
-	newReactions := client.Reactions()[reactions:]
+	newReactions := stage.client.Reactions()[reactions:]
 	if len(replies) == 0 && len(newReactions) == 0 {
 		_, err := fmt.Fprintln(out, "bot> (no reply)")
 		if err != nil {
@@ -217,7 +222,7 @@ func printReplies(out io.Writer, client *fake.Client, sent, reactions int) error
 	}
 
 	for _, reply := range replies {
-		err := printReply(out, reply)
+		err := printReply(out, stage.chat, reply)
 		if err != nil {
 			return err
 		}
@@ -233,17 +238,19 @@ func printReplies(out io.Writer, client *fake.Client, sent, reactions int) error
 	return nil
 }
 
-func printReply(out io.Writer, reply fake.Sent) error {
+// printReply writes what the bot sent. It names the chat when that is not the
+// one the user writes in.
+func printReply(out io.Writer, chat bot.Address, reply fake.Sent) error {
+	body := reply.Text
 	if reply.Image != nil {
-		_, err := fmt.Fprintf(out, "bot> [image %s, %d bytes]\n", reply.Image.MIME, len(reply.Image.Data))
-		if err != nil {
-			return fmt.Errorf("write bot reply: %w", err)
-		}
-
-		return nil
+		body = fmt.Sprintf("[image %s, %d bytes]", reply.Image.MIME, len(reply.Image.Data))
 	}
 
-	_, err := fmt.Fprintf(out, "bot> %s\n", reply.Text)
+	if reply.To != chat {
+		body = "#" + string(reply.To) + " " + body
+	}
+
+	_, err := fmt.Fprintf(out, "bot> %s\n", body)
 	if err != nil {
 		return fmt.Errorf("write bot reply: %w", err)
 	}

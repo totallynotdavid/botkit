@@ -1,0 +1,329 @@
+package community_test
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
+	"github.com/totallynotdavid/botkit/internal/community"
+	"github.com/totallynotdavid/botkit/internal/ratelimit"
+	"github.com/totallynotdavid/botkit/internal/sqlite"
+)
+
+const (
+	done    = "✅"
+	failed  = "❌"
+	refused = "🚫"
+
+	// noPermission is in the reply to a member who may not use a command.
+	noPermission = "permission"
+)
+
+var errService = errors.New("the service is down")
+
+// room is the bot running in a made-up server.
+type room struct {
+	*fake.Server
+
+	app *community.App
+}
+
+func open(t *testing.T) *room {
+	t.Helper()
+
+	return openLimited(t, nil)
+}
+
+func openLimited(t *testing.T, limiter *ratelimit.Limiter) *room {
+	t.Helper()
+
+	database, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "community.db"), sqlite.WithoutSync())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	log := slog.New(slog.DiscardHandler)
+
+	app, err := community.New(t.Context(), database, community.Config{Prefix: "!"}, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server := fake.NewServer()
+	runtime := bot.New(server, app, log, bot.Options{Groups: true, Limiter: limiter})
+	ctx, stop := context.WithCancel(t.Context())
+	stopped := make(chan error, 1)
+
+	go func() { stopped <- runtime.Run(ctx) }()
+
+	t.Cleanup(func() {
+		stop()
+
+		runErr := <-stopped
+		if !errors.Is(runErr, context.Canceled) {
+			t.Errorf("Run() = %v, want context canceled", runErr)
+		}
+
+		closeErr := database.Close()
+		if closeErr != nil {
+			t.Errorf("close database: %v", closeErr)
+		}
+	})
+
+	err = server.WaitConnected(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return &room{Server: server, app: app}
+}
+
+// answer is what the bot did about one message.
+type answer struct {
+	replies  []fake.Sent
+	reaction string
+}
+
+// says posts text in #general and returns the answer once the bot is done.
+func (r *room) says(t *testing.T, from bot.Address, text string) answer {
+	t.Helper()
+
+	return r.saysAt(t, from, text, time.Now())
+}
+
+func (r *room) saysAt(t *testing.T, from bot.Address, text string, when time.Time) answer {
+	t.Helper()
+
+	before := len(r.Sent())
+	msg := r.Deliver(bot.Message{
+		Chat: fake.General, Sender: from, PushName: string(from), Group: true, Community: fake.Community,
+		Text: text, Time: when,
+	})
+	r.settle(t)
+
+	got := answer{replies: r.Sent()[before:]}
+
+	for _, reaction := range r.Reactions() {
+		if reaction.MessageID == msg.ID {
+			got.reaction = reaction.Emoji
+		}
+	}
+
+	return got
+}
+
+// set runs a command of the owner that must succeed.
+func (r *room) set(t *testing.T, text string) {
+	t.Helper()
+
+	got := r.says(t, fake.Owner, text)
+	if got.reaction != done {
+		t.Fatalf("%q got %+v, want %s", text, got, done)
+	}
+}
+
+func (r *room) settle(t *testing.T) {
+	t.Helper()
+
+	err := r.WaitForWork(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestANewMemberIsGreetedAndGetsTheAutomaticRole(t *testing.T) {
+	t.Parallel()
+
+	chat := open(t)
+	chat.set(t, "!welcome set Hi {user}, read the rules")
+	chat.set(t, "!autorole @gamers")
+
+	chat.Join("rosa")
+	chat.settle(t)
+	chat.set(t, "!welcome channel #announcements")
+	chat.Join("pedro")
+	chat.settle(t)
+
+	want := []fake.Sent{
+		{To: fake.General, Text: "Hi @rosa, read the rules"},
+		{To: fake.Announcements, Text: "Hi @pedro, read the rules"},
+	}
+	for _, greeting := range want {
+		if !slices.ContainsFunc(chat.Sent(), func(sent fake.Sent) bool {
+			return sent.To == greeting.To && sent.Text == greeting.Text
+		}) {
+			t.Errorf("sent %+v, want %+v among them", chat.Sent(), greeting)
+		}
+	}
+
+	if roles := chat.Members()["rosa"].Roles; !slices.Equal(roles, []bot.Address{fake.Gamers}) {
+		t.Errorf("rosa has roles %v, want %v", roles, fake.Gamers)
+	}
+}
+
+func TestANewMemberIsLeftAloneByDefault(t *testing.T) {
+	t.Parallel()
+
+	chat := open(t)
+	chat.Join("rosa")
+	chat.settle(t)
+
+	if sent := chat.Sent(); len(sent) != 0 {
+		t.Errorf("sent %+v, want nothing", sent)
+	}
+}
+
+func TestChatterIsNotAnsweredAndNotCounted(t *testing.T) {
+	t.Parallel()
+
+	limiter, err := ratelimit.NewLimiter(1, time.Hour, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	chat := openLimited(t, limiter)
+
+	for _, text := range []string{"good morning", "!!!", "!nosuchcommand", "wow!"} {
+		got := chat.says(t, fake.Ana, text)
+		if len(got.replies) != 0 || got.reaction != "" {
+			t.Errorf("%q got %+v, want no answer", text, got)
+		}
+	}
+
+	if got := chat.says(t, fake.Ana, "!warnings"); len(got.replies) != 1 {
+		t.Errorf("the first command got %+v, want one reply", got)
+	}
+}
+
+func TestMembersPickOnlyTheRolesOnOffer(t *testing.T) {
+	t.Parallel()
+
+	chat := open(t)
+
+	if got := chat.says(t, fake.Ana, "!join gamers"); got.reaction != failed {
+		t.Errorf("join before the role is on offer got %+v, want %s", got, failed)
+	}
+
+	chat.set(t, "!roles add @gamers")
+
+	if got := chat.says(t, fake.Ana, "!join gamers"); got.reaction != done {
+		t.Errorf("join got %+v, want %s", got, done)
+	}
+
+	if roles := chat.Members()[fake.Ana].Roles; !slices.Equal(roles, []bot.Address{fake.Gamers}) {
+		t.Errorf("ana has roles %v, want %v", roles, fake.Gamers)
+	}
+
+	if got := chat.says(t, fake.Ana, "!leave gamers"); got.reaction != done {
+		t.Errorf("leave got %+v, want %s", got, done)
+	}
+
+	if roles := chat.Members()[fake.Ana].Roles; len(roles) != 0 {
+		t.Errorf("ana still has roles %v", roles)
+	}
+}
+
+func TestModerationActsOnTheMemberAndIsLogged(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.March, 2, 12, 0, 0, 0, time.UTC)
+	chat := open(t)
+	chat.set(t, "!modlog #mod-log")
+
+	steps := []struct {
+		command string
+		log     string
+		check   func(members map[bot.Address]fake.Member) bool
+	}{
+		{
+			command: "!warn @luis Keep it civil", log: "owner warned luis: Keep it civil",
+			check: func(members map[bot.Address]fake.Member) bool { return members[fake.Luis].Muted.IsZero() },
+		},
+		{
+			command: "!timeout @luis 2d Spam", log: "owner timed out luis for 2d: Spam",
+			check: func(members map[bot.Address]fake.Member) bool {
+				return members[fake.Luis].Muted.Equal(now.Add(48 * time.Hour))
+			},
+		},
+		{
+			command: "!timeout @luis off", log: "owner lifted the timeout of luis",
+			check: func(members map[bot.Address]fake.Member) bool { return members[fake.Luis].Muted.IsZero() },
+		},
+		{
+			command: "!kick @luis Enough", log: "owner kicked luis: Enough",
+			check: func(members map[bot.Address]fake.Member) bool {
+				_, here := members[fake.Luis]
+
+				return !here
+			},
+		},
+	}
+
+	// The steps share one member, so they run in order.
+	for _, step := range steps {
+		got := chat.saysAt(t, fake.Owner, step.command, now)
+		if got.reaction != done {
+			t.Fatalf("%q got %+v, want %s", step.command, got, done)
+		}
+
+		last := got.replies[len(got.replies)-1]
+		if last.To != fake.ModLog || last.Text != step.log {
+			t.Errorf("%q logged %+v, want %q", step.command, last, step.log)
+		}
+
+		if !step.check(chat.Members()) {
+			t.Errorf("after %q the members are %+v", step.command, chat.Members())
+		}
+	}
+}
+
+func TestRequestsThatCannotBeDoneAreRefusedWithAReason(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		from     bot.Address
+		command  string
+		reaction string
+		reply    string
+	}{
+		"a member moderates":            {fake.Ana, "!kick @luis", refused, noPermission},
+		"a member configures":           {fake.Ana, "!welcome set hi", refused, noPermission},
+		"a member reads another's file": {fake.Ana, "!warnings @luis", refused, noPermission},
+		"the owner is the target":       {fake.Owner, "!kick @owner", refused, "owner"},
+		"a role above the bot's":        {fake.Owner, "!roles add @staff", refused, "above"},
+		"an unknown member":             {fake.Owner, "!warn @nobody hi", failed, "@nobody"},
+		"a warning with no reason":      {fake.Owner, "!warn @luis", failed, "!help warn"},
+		"a timeout over 28 days":        {fake.Owner, "!timeout @luis 29d", failed, "28 days"},
+		"a time that does not exist":    {fake.Owner, "!post daily 25:00 #general hi", failed, "25:00"},
+		"a day that does not exist":     {fake.Owner, "!post weekly someday 09:00 #general hi", failed, "someday"},
+		"the clock of the host":         {fake.Owner, "!timezone Local", failed, "Local"},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			chat := open(t)
+
+			got := chat.says(t, test.from, test.command)
+			if got.reaction != test.reaction {
+				t.Errorf("reaction = %q, want %q", got.reaction, test.reaction)
+			}
+
+			if len(got.replies) != 1 || !strings.Contains(got.replies[0].Text, test.reply) {
+				t.Errorf("replies = %+v, want one with %q", got.replies, test.reply)
+			}
+
+			if len(chat.Members()) != 3 {
+				t.Errorf("members = %+v, want nobody removed", chat.Members())
+			}
+		})
+	}
+}

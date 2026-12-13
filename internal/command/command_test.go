@@ -56,7 +56,8 @@ func (broken) Info() command.Info { return command.Info{Description: "Always fai
 
 func (broken) Run(context.Context, bot.Message, string, *bot.Chat) error { return errBroken }
 
-// handled collects the outcome of every message the router finished.
+// handled collects the outcome of every message the router finished or did not
+// want.
 type handled struct {
 	mu       sync.Mutex
 	outcomes []error
@@ -64,7 +65,7 @@ type handled struct {
 }
 
 func (h *handled) Record(_ context.Context, name string, attrs ...slog.Attr) {
-	if name != "message_handled" {
+	if name != "message_handled" && name != "message_dropped" {
 		return
 	}
 
@@ -515,9 +516,9 @@ func TestHelpListsCommandsInOrderWithoutItself(t *testing.T) {
 
 	client, _ := chat(t, member, "!help")
 
-	want := "*Available Commands*\n\n" +
-		"• *echo* - Repeat the text\n" +
-		"• *broken* - Always fails\n" +
+	want := "Available commands:\n\n" +
+		"• `!echo` - Repeat the text\n" +
+		"• `!broken` - Always fails\n" +
 		"\nUse `!help <command>` for detailed usage."
 	if got := texts(client.Sent()); !slices.Equal(got, []string{want}) {
 		t.Errorf("help sent %q, want %q", got, want)
@@ -532,14 +533,14 @@ func TestHelpDescribesOneCommand(t *testing.T) {
 	sent := texts(client.Sent())
 	slices.Sort(sent)
 
-	wantEcho := "*echo Command*\n\nRepeat the text\n\n*Usage:* `!echo <text>`\n\n*Examples:*\n`!echo hi`\n"
+	wantEcho := "`!echo`: Repeat the text\n\nUsage: `!echo <text>`\n\nExamples:\n`!echo hi`\n"
 
 	if !slices.Contains(sent, wantEcho) {
 		t.Errorf("no description of echo in %q", sent)
 	}
 
 	if !slices.ContainsFunc(sent, func(s string) bool {
-		return strings.HasPrefix(s, "*help Command*") && strings.Contains(s, "`!help [command]`")
+		return strings.HasPrefix(s, "`!help`: ") && strings.Contains(s, "`!help [command]`")
 	}) {
 		t.Errorf("no description of help in %q", sent)
 	}
@@ -555,7 +556,7 @@ func TestHelpNamesTheCommandUpToTheFirstWhitespace(t *testing.T) {
 	client, _ := chat(t, member, "!help echo\nextra", "!help echo\textra")
 
 	for _, sent := range texts(client.Sent()) {
-		if !strings.HasPrefix(sent, "*echo Command*") {
+		if !strings.HasPrefix(sent, "`!echo`: ") {
 			t.Errorf("help sent %q, want the description of echo", sent)
 		}
 	}
