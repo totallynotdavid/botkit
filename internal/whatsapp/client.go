@@ -15,6 +15,7 @@ import (
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
 )
@@ -29,6 +30,8 @@ type Client struct {
 	wa *whatsmeow.Client
 	// dial opens wa's socket. Tests replace it so nothing leaves the process.
 	dial func(ctx context.Context) error
+	// groups is wa. Tests replace it for the same reason.
+	groups groups
 	// lids is the store's LID-to-phone map. A device only references it once
 	// paired, so the client keeps its own handle.
 	lids store.LIDStore
@@ -64,10 +67,11 @@ func Open(ctx context.Context, database *sql.DB, log *slog.Logger) (*Client, err
 	wa := whatsmeow.NewClient(device, waLogger{log: log, module: "Client"})
 
 	return &Client{
-		wa:   wa,
-		dial: wa.ConnectContext,
-		lids: container.LIDMap,
-		log:  log,
+		wa:     wa,
+		dial:   wa.ConnectContext,
+		groups: wa,
+		lids:   container.LIDMap,
+		log:    log,
 	}, nil
 }
 
@@ -129,7 +133,7 @@ func (c *Client) SendText(ctx context.Context, recipient bot.Address, text strin
 		return err
 	}
 
-	_, err = c.wa.SendMessage(ctx, jid, &waE2E.Message{Conversation: new(text)})
+	_, err = c.wa.SendMessage(ctx, jid, c.textMessage(ctx, jid, text))
 	if err != nil {
 		return fmt.Errorf("send text to %s: %w", recipient, err)
 	}
@@ -217,6 +221,14 @@ func (c *Client) endLocked() {
 
 func (c *Client) receiver(ctx context.Context, handle func(bot.Event)) func(any) {
 	return func(raw any) {
+		if change, isGroup := raw.(*events.GroupInfo); isGroup {
+			for _, joined := range c.joins(ctx, change) {
+				handle(joined)
+			}
+
+			return
+		}
+
 		evt, ok := translate(raw)
 		if !ok {
 			return

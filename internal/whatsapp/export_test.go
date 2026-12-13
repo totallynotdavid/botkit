@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	waLog "go.mau.fi/whatsmeow/util/log"
 
@@ -24,6 +25,15 @@ func NewLogger(log *slog.Logger, module string) waLog.Logger {
 func (c *Client) PairOffline(own types.JID, dial func(context.Context) error) {
 	c.wa.Store.ID = &own
 	c.dial = dial
+}
+
+// UseGroups makes c read and change groups through server, which answers as
+// whatsmeow would.
+func (c *Client) UseGroups(server groups) { c.groups = server }
+
+// TextMessage returns what SendText sends.
+func (c *Client) TextMessage(ctx context.Context, recipient types.JID, text string) *waE2E.Message {
+	return c.textMessage(ctx, recipient, text)
 }
 
 // Dispatch hands evt to the handlers whatsmeow has registered, as its socket

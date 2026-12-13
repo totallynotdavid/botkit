@@ -86,17 +86,23 @@ func toMessage(evt *events.Message) (bot.Message, bool) {
 		return bot.Message{}, false
 	}
 
+	var community bot.Address
+	if info.Chat.Server == types.GroupServer {
+		community = address(info.Chat)
+	}
+
 	return bot.Message{
-		ID:       info.ID,
-		Chat:     bot.Address(info.Chat.ToNonAD().String()),
-		Sender:   bot.Address(info.Sender.ToNonAD().String()),
-		User:     bot.Address(phoneJID(info.Sender, info.SenderAlt).String()),
-		PushName: info.PushName,
-		Group:    info.IsGroup,
-		FromMe:   info.IsFromMe,
-		Text:     text,
-		Media:    media,
-		Time:     info.Timestamp,
+		ID:        info.ID,
+		Chat:      address(info.Chat),
+		Sender:    address(info.Sender),
+		User:      address(phoneJID(info.Sender, info.SenderAlt)),
+		PushName:  info.PushName,
+		Group:     info.IsGroup,
+		Community: community,
+		FromMe:    info.IsFromMe,
+		Text:      text,
+		Media:     media,
+		Time:      info.Timestamp,
 	}, true
 }
 
