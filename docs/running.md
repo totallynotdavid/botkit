@@ -2,9 +2,9 @@
 
 Give the bot an account on each platform it runs on: [pair](pairing.md) it with
 WhatsApp, or [create its user](discord.md) on Discord. The community bot runs on
-Discord. The others run on WhatsApp unless
-[`BOTKIT_PLATFORMS`](configuration.md#shared-by-every-bot) names Discord or
-both. Then start it:
+Discord and the others on WhatsApp, unless
+[`BOTKIT_PLATFORMS`](configuration.md#shared-by-every-bot) says otherwise. Then
+start it:
 
 ```bash
 mise exec -- bin/botkit-community run
@@ -66,12 +66,12 @@ mise run install:units   # contrib/systemd/*.service into $UNIT_DIR, default /et
 `/usr/local/bin/botkit-<bot> run` as the `botkit` user, which must exist, with
 `WorkingDirectory=/var/lib/botkit-<bot>` that systemd creates through
 `StateDirectory=`, and `EnvironmentFile=/etc/botkit/<bot>.env`. Create the
-environment file. The community bot needs only `DISCORD_TOKEN` in it. A file
-that holds the token must be readable by root alone. A bot on WhatsApp must
-[pair](pairing.md) as the `botkit` user, from the working directory and with the
-unit's environment file, so the session lands in the database that the service
-opens. The shell inside the quotes loads the file, because `sudo` does not pass
-your environment on. Then enable the unit:
+environment file. On Discord, the community bot needs only `DISCORD_TOKEN` in
+it. A file that holds the token must be readable by root alone. A bot on
+WhatsApp must [pair](pairing.md) as the `botkit` user, from the working
+directory and with the unit's environment file, so the session lands in the
+database that the service opens. The shell inside the quotes loads the file,
+because `sudo` does not pass your environment on. Then enable the unit:
 
 ```bash
 sudo install -d -o botkit /var/lib/botkit-latex

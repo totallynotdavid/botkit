@@ -71,7 +71,7 @@ func Bots() []Bot {
 
 	communityBot := cli.Command{
 		Name:      "community",
-		Platforms: []cli.Platform{discord.Platform()},
+		Platforms: []cli.Platform{discord.Platform(), whatsapp.Platform()},
 		Community: true,
 		RateLimit: community.DefaultRateLimit(),
 		Configure: func(env *config.Env) cli.Build {
@@ -95,8 +95,7 @@ type doc struct{ key, text string }
 //
 //nolint:gochecknoglobals // a read-only table.
 var docs = []doc{
-	{config.KeyPlatforms, "Comma-separated platforms the bot runs on at once, such as whatsapp,discord. " +
-		"The community bot runs on discord only."},
+	{config.KeyPlatforms, "Comma-separated platforms the bot runs on at once, such as whatsapp,discord."},
 	{discord.KeyToken, "Token of the bot's Discord application, from the Bot page of the developer portal. " +
 		"A bot does not start on Discord without it. Anyone who has it controls the bot."},
 	{config.KeyStore, "SQLite file holding the bot's session, users and ranks."},

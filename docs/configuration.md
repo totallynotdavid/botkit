@@ -22,19 +22,19 @@ status 1.
 
 ## Shared by every bot
 
-| Variable                     | Default                                | Meaning                                                                                                                  |
-| ---------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `BOTKIT_PLATFORMS`           | community `discord`, others `whatsapp` | Comma-separated platforms the bot runs on at once, such as `whatsapp,discord`. The community bot runs on `discord` only. |
-| `DISCORD_TOKEN`              | none                                   | Token of the bot's Discord application ([Discord](discord.md)). A bot does not start on Discord without it.              |
-| `BOTKIT_STORE_PATH`          | `botkit.db`                            | SQLite file holding the bot's session, users, ranks, and state.                                                          |
-| `BOTKIT_LOG_LEVEL`           | `info`                                 | Level of the logs on stderr.                                                                                             |
-| `BOTKIT_OWNERS`              | none                                   | Users registered as owners on every start. Without one, nobody can run a latex command until a user is added.            |
-| `BOTKIT_RATE_LIMIT_REQUESTS` | latex `5`, others `20`                 | Messages each user may send per period, at least 1.                                                                      |
-| `BOTKIT_RATE_LIMIT_PERIOD`   | `1m`                                   | How long a message counts against the limit, at least 1ms.                                                               |
-| `BOTKIT_RATE_LIMIT_COOLDOWN` | latex `5m`, others `1m`                | Least time between two notices to a user who stays over the limit.                                                       |
-| `BOTKIT_MAX_IN_FLIGHT`       | `10`                                   | Messages handled at once, at least 1. Beyond it the bot reacts ⚠️ and sends a busy notice.                               |
-| `BOTKIT_OWN_MESSAGES`        | `false`                                | Answer messages sent from the bot's own account.                                                                         |
-| `BOTKIT_ALLOW_ONLY`          | none                                   | Users the bot answers. Everyone else is ignored. Empty answers everyone.                                                 |
+| Variable                     | Default                                | Meaning                                                                                                       |
+| ---------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `BOTKIT_PLATFORMS`           | community `discord`, others `whatsapp` | Comma-separated platforms the bot runs on at once, such as `whatsapp,discord`.                                |
+| `DISCORD_TOKEN`              | none                                   | Token of the bot's Discord application ([Discord](discord.md)). A bot does not start on Discord without it.   |
+| `BOTKIT_STORE_PATH`          | `botkit.db`                            | SQLite file holding the bot's session, users, ranks, and state.                                               |
+| `BOTKIT_LOG_LEVEL`           | `info`                                 | Level of the logs on stderr.                                                                                  |
+| `BOTKIT_OWNERS`              | none                                   | Users registered as owners on every start. Without one, nobody can run a latex command until a user is added. |
+| `BOTKIT_RATE_LIMIT_REQUESTS` | latex `5`, others `20`                 | Messages each user may send per period, at least 1.                                                           |
+| `BOTKIT_RATE_LIMIT_PERIOD`   | `1m`                                   | How long a message counts against the limit, at least 1ms.                                                    |
+| `BOTKIT_RATE_LIMIT_COOLDOWN` | latex `5m`, others `1m`                | Least time between two notices to a user who stays over the limit.                                            |
+| `BOTKIT_MAX_IN_FLIGHT`       | `10`                                   | Messages handled at once, at least 1. Beyond it the bot reacts ⚠️ and sends a busy notice.                    |
+| `BOTKIT_OWN_MESSAGES`        | `false`                                | Answer messages sent from the bot's own account.                                                              |
+| `BOTKIT_ALLOW_ONLY`          | none                                   | Users the bot answers. Everyone else is ignored. Empty answers everyone.                                      |
 
 A user over the rate limit gets a ⚠️ reaction, and a text notice at most once
 per cooldown.
@@ -45,7 +45,7 @@ per cooldown.
 | ------------------ | ------- | --------------------------- |
 | `COMMUNITY_PREFIX` | `!`     | Text that starts a command. |
 
-Everything else is set from the chat, per server
+Everything else is set from the chat, per server or group
 ([the community bot](community-bot.md)).
 
 ## Latex bot

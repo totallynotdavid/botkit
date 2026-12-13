@@ -1,7 +1,9 @@
-// Command community is the Discord bot that helps run a server: it greets
-// members, lets them pick roles, helps moderators and posts on a schedule.
+// Command community is the bot that helps run a Discord server or a WhatsApp
+// group: it greets members, lets them pick roles, helps moderators and posts on
+// a schedule.
 //
-//	community [run]      run the bot
+//	community [run]                      run the bot
+//	community pair [--phone +<digits>]   link a WhatsApp account
 //
 // Its exit statuses are those of package cli.
 package main
@@ -17,6 +19,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/discord"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/internal/whatsapp"
 )
 
 func main() {
@@ -26,7 +29,7 @@ func main() {
 func botCommand() cli.Command {
 	return cli.Command{
 		Name:      "community",
-		Platforms: []cli.Platform{discord.Platform()},
+		Platforms: []cli.Platform{discord.Platform(), whatsapp.Platform()},
 		Community: true,
 		RateLimit: community.DefaultRateLimit(),
 		Configure: configure,

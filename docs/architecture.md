@@ -28,7 +28,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`internal/bot`](../internal/bot)               | The runtime: events, filtering, handler goroutines, the `Transport` interface.                                                                                   |
 | [`internal/bot/fake`](../internal/bot/fake)     | An in-memory `Transport` and a made-up community for the REPL and the tests.                                                                                     |
 | [`internal/bot/hub`](../internal/bot/hub)       | Joining the transports of several platforms into one.                                                                                                            |
-| [`internal/whatsapp`](../internal/whatsapp)     | The WhatsApp platform, and the only package that imports whatsmeow: connection, pairing, addresses, event translation.                                           |
+| [`internal/whatsapp`](../internal/whatsapp)     | The WhatsApp platform, and the only package that imports whatsmeow: connection, pairing, addresses, event translation, and group admins.                         |
 | [`internal/discord`](../internal/discord)       | The Discord platform, and the only package that imports disgo: the gateway session, addresses, event translation, permissions, and role order.                   |
 | [`internal/community`](../internal/community)   | The community bot's list of modules.                                                                                                                             |
 | [`internal/module`](../internal/module)         | Building a bot from modules, the commands that work inside a community, and the settings of each community. Each module is a package under it.                   |
@@ -81,10 +81,15 @@ implements it over whatsmeow, `internal/discord` over disgo, and
 library.
 
 A transport whose groups are communities the bot can manage also implements
-[`bot.Community`](../internal/bot/community.go): it finds members, roles, and
-channels, changes them, and says whether a member may do an action. An app
-reaches it through `bot.Chat`. An app that implements `bot.JoinHandler` hears
-about new members.
+[`bot.Community`](../internal/bot/community.go): it finds members, removes them,
+and says whether a member may do an action. What only some services have is an
+interface of its own: `bot.Roles`, `bot.Channels`, and `bot.TimeOuts`. Discord
+implements all three and WhatsApp none. A command that needs one asks for it and
+answers that the community has none when it is missing, so a module runs
+everywhere and never asks which service it is on.
+
+An app reaches the community through `bot.Chat`. An app that implements
+`bot.JoinHandler` hears about new members.
 
 A `bot.Address` names a user or a chat. It ends with its service, as in
 `80351110224678912@discord`. Only the platform that made it reads the rest. The
@@ -110,7 +115,8 @@ The flow bot defines no rank and does not call `internal/auth` to decide.
 The community bot does not use `internal/auth` either. Its router lets everyone
 run a command, and each command asks `bot.Community.Authorize` about the action
 and its target. `internal/discord` answers from the server's permissions and
-role order, so a server's own roles stay the only list of moderators.
+role order, and `internal/whatsapp` from the group's admins, so the community's
+own settings stay the only list of moderators.
 
 ## Modules
 

@@ -4,8 +4,9 @@ botkit is a set of self-hosted chat bots written in Go, on one shared runtime. A
 bot is written once and runs on WhatsApp, on Discord, or on both at the same
 time. Each bot is one binary and keeps its data in one SQLite file.
 
-- **community** helps run a Discord server: it greets members, lets them pick
-  roles, helps moderators, and posts on a schedule. It runs on Discord only.
+- **community** helps run a Discord server or a WhatsApp group: it greets
+  members, helps moderators, and posts on a schedule. On Discord it also lets
+  members pick roles.
 - **flow** walks everyone who messages it through a conversation that you write
   as a JSON file.
 - **latex** answers `!latex <equation>` with the equation rendered as a PNG. It
@@ -81,10 +82,11 @@ BOTKIT_PLATFORMS=whatsapp,discord mise exec -- bin/botkit-flow run
 
 - One process serves WhatsApp and Discord, with one database and one list of
   owners.
-- Community: greetings, an automatic role, and roles members pick themselves.
-- Community: warnings, timeouts, kicks, and a moderation log. Discord's own
-  permissions decide who can use them.
-- Community: daily and weekly posts on the server's clock.
+- Community: greetings, warnings, kicks, and a moderation log. Discord's
+  permissions, or the admins of the WhatsApp group, decide who can use them.
+- Community: daily and weekly posts on the community's clock.
+- Community, on Discord: timeouts, an automatic role, and roles members pick
+  themselves.
 - Flow: a conversation graph in JSON, with exact, keyword, regex, and media
   conditions. A keyword tolerates typos.
 - Flow: per-user state and message history in SQLite, payment images saved to
