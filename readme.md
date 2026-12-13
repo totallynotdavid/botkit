@@ -7,6 +7,8 @@ time. Each bot is one binary and keeps its data in one SQLite file.
 - **community** helps run a Discord server or a WhatsApp group: it greets
   members, helps moderators, and posts on a schedule. On Discord it also lets
   members pick roles.
+- **team** tells people what they have to do, from the chat or from another
+  program over HTTP, and they mark it done.
 - **flow** walks everyone who messages it through a conversation that you write
   as a JSON file.
 - **latex** answers `!latex <equation>` with the equation rendered as a PNG. It
@@ -28,8 +30,8 @@ mise install
 mise run build
 ```
 
-The build writes `bin/botkit-community`, `bin/botkit-flow`, and
-`bin/botkit-latex`. `mise install` installs Go, Typst, and the other tools
+The build writes `bin/botkit-community`, `bin/botkit-team`, `bin/botkit-flow`,
+and `bin/botkit-latex`. `mise install` installs Go, Typst, and the other tools
 pinned in [`mise.toml`](mise.toml).
 
 ## Try a bot
@@ -87,6 +89,8 @@ BOTKIT_PLATFORMS=whatsapp,discord mise exec -- bin/botkit-flow run
 - Community: daily and weekly posts on the community's clock.
 - Community, on Discord: timeouts, an automatic role, and roles members pick
   themselves.
+- Team: tasks with an owner, given from the chat or with one HTTP request, and
+  finished from any account the person linked.
 - Flow: a conversation graph in JSON, with exact, keyword, regex, and media
   conditions. A keyword tolerates typos.
 - Flow: per-user state and message history in SQLite, payment images saved to

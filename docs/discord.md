@@ -54,9 +54,9 @@ settings for each; see [the community bot](community-bot.md).
 
 ## Slash commands
 
-The community and the latex bot publish their commands as slash commands each
-time they connect. The list replaces the one the application had, so two bots
-must not share an application. A typed command such as `!warn` works too.
+Every bot but flow publishes its commands as slash commands each time it
+connects. The list replaces the one the application had, so two bots must not
+share an application. A typed command such as `!warn` works too.
 
 The bot shows "thinking" until it answers. A command with nothing to say shows
 ✅ or ❌ there. Everyone in the channel sees the answer. If Discord refuses the

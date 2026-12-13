@@ -1,0 +1,17 @@
+[Unit]
+Description=botkit team bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=botkit
+StateDirectory=botkit-team
+WorkingDirectory=/var/lib/botkit-team
+EnvironmentFile=/etc/botkit/team.env
+ExecStart=/usr/local/bin/botkit-team run
+Restart=on-failure
+# Status 78 means the Discord session needs the operator: restarting cannot fix it.
+RestartPreventExitStatus=78
+
+[Install]
+WantedBy=multi-user.target

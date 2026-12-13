@@ -20,7 +20,7 @@ depends = ["build"]
 run = '''
 prefix="${PREFIX:-/usr/local}"
 install -d "$prefix/bin"
-install -m 0755 bin/botkit-latex bin/botkit-flow bin/botkit-community "$prefix/bin"
+install -m 0755 bin/botkit-latex bin/botkit-flow bin/botkit-community bin/botkit-team "$prefix/bin"
 '''
 
 [tasks."install:units"]
@@ -42,6 +42,10 @@ run = "go run ./cmd/flow"
 [tasks."dev:community"]
 description = "Start the community bot locally"
 run = "go run ./cmd/community"
+
+[tasks."dev:team"]
+description = "Start the team bot locally"
+run = "go run ./cmd/team"
 
 [tasks."env:example"]
 description = "Rewrite .env.example from the settings the bots read"
@@ -74,9 +78,13 @@ run = "go build -o bin/botkit-flow ./cmd/flow"
 description = "Build the community bot into bin/"
 run = "go build -o bin/botkit-community ./cmd/community"
 
+[tasks."build:team"]
+description = "Build the team bot into bin/"
+run = "go build -o bin/botkit-team ./cmd/team"
+
 [tasks.build]
 description = "Build the bots into bin/"
-depends = ["build:latex", "build:flow", "build:community"]
+depends = ["build:latex", "build:flow", "build:community", "build:team"]
 
 [tasks.lint]
 description = "Check the Go code, Markdown, YAML and JSON without changing them"

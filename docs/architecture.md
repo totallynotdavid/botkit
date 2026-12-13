@@ -1,11 +1,12 @@
 # Architecture
 
-botkit has three bot binaries, one maintenance utility, and one shared runtime.
-A bot binary describes its bot and lists the platforms it can run on. The
-utility generates `.env.example`. The runtime owns the connection, message
-filtering, concurrency, shutdown, and exit status. This document maps the code.
-For what the bots do, read [the community bot](community-bot.md),
-[the flow bot](flow-bot.md), and [the latex bot](latex-bot.md).
+botkit has four bot binaries, one maintenance utility, and one shared runtime. A
+bot binary describes its bot and lists the platforms it can run on. The utility
+generates `.env.example`. The runtime owns the connection, message filtering,
+concurrency, shutdown, and exit status. This document maps the code. For what
+the bots do, read [the community bot](community-bot.md),
+[the team bot](team-bot.md), [the flow bot](flow-bot.md), and
+[the latex bot](latex-bot.md).
 
 The code, not this document, says which package imports which. Print each
 package with its imports:
@@ -20,6 +21,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`cmd/envfile`](../cmd/envfile/main.go)         | Generating `.env.example` from the settings the bots read.                                                                                                       |
 | [`cmd/community`](../cmd/community/main.go)     | The community bot's platforms and rate limit.                                                                                                                    |
+| [`cmd/team`](../cmd/team/main.go)               | The team bot's platforms, rate limit, and HTTP requests.                                                                                                         |
 | [`cmd/latex`](../cmd/latex/main.go)             | The latex bot's ranks, its `!` command router, and group support.                                                                                                |
 | [`cmd/flow`](../cmd/flow/main.go)               | The flow bot's flow loading, store, and actions. It accepts direct messages only.                                                                                |
 | [`internal/cli`](../internal/cli)               | The subcommands `run`, `pair`, `user`, `group`, and `--repl`, the assembly of a bot, and the exit status. A bot adds its own subcommands, as `handoff` for flow. |
@@ -31,6 +33,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`internal/whatsapp`](../internal/whatsapp)     | The WhatsApp platform, and the only package that imports whatsmeow: connection, pairing, addresses, event translation, and group admins.                         |
 | [`internal/discord`](../internal/discord)       | The Discord platform, and the only package that imports disgo: the gateway session, addresses, event translation, permissions, and role order.                   |
 | [`internal/community`](../internal/community)   | The community bot's list of modules.                                                                                                                             |
+| [`internal/team`](../internal/team)             | The team bot's list of modules.                                                                                                                                  |
 | [`internal/module`](../internal/module)         | Building a bot from modules, the commands that work inside a community, and the settings of each community. Each module is a package under it.                   |
 | [`internal/sqlite`](../internal/sqlite)         | Opening the shared database with foreign keys, WAL mode, and a busy timeout, or only if it exists.                                                               |
 | [`internal/ratelimit`](../internal/ratelimit)   | The per-user sliding-window limiter.                                                                                                                             |
@@ -59,6 +62,13 @@ A [`cli.Job`](../internal/cli/jobs.go) is work a bot repeats while it is
 connected. A job runs in one goroutine, so it never overlaps itself, and every
 job stops before the app closes. A failed run is logged and tried again at the
 next interval.
+
+A [`cli.Hook`](../internal/cli/http.go) is an HTTP request a bot answers, so
+another program can make it act. `internal/cli` owns the listener, the token,
+the limits, and the statuses, and a hook sees only requests that carry the
+token. The port opens before the bot connects, so a request that comes too early
+fails and can be sent again. It closes before the app does, and the requests in
+progress get 5 seconds to finish.
 
 ## Runtime boundary
 
@@ -121,24 +131,27 @@ decision into a reply or runs the command.
 
 The flow bot defines no rank and does not call `internal/auth` to decide.
 
-The community bot does not use `internal/auth` either. Its router lets everyone
-run a command, and each command asks `bot.Community.Authorize` about the action
-and its target. `internal/discord` answers from the server's permissions and
-role order, and `internal/whatsapp` from the group's admins, so the community's
-own settings stay the only list of moderators.
+A bot made of modules does not use `internal/auth` either. Its router lets
+everyone run a command, and each command asks `bot.Community.Authorize` about
+the action and its target. `internal/discord` answers from the server's
+permissions and role order, and `internal/whatsapp` from the group's admins, so
+the community's own settings stay the only list of moderators.
 
 ## Modules
 
 A [`module.Module`](../internal/module/module.go) is one feature of a bot: its
-commands, what it does when a member joins, and its jobs. `module.Build` makes a
-bot of a list of them, so a new bot picks the features it needs and adds its
-own. `internal/community` is such a list: `roles`, `moderation`, `welcome`,
-`posts`, and `identity`.
+commands, what it does when a member joins, its jobs, and its hooks.
+`module.Build` makes a bot of a list of them, so a new bot picks the features it
+needs and adds its own. `internal/community` is such a list: `roles`,
+`moderation`, `welcome`, `posts`, and `identity`. `internal/team` is another:
+`tasks`, `posts`, and `identity`.
 
-A module creates its own tables and reads no other module's. `module.Settings`
-keeps the values a community changes from the chat, under the community's
-address and the module's name, so one process serves several communities. When a
-member joins, every module runs, even when another fails.
+A module creates its own tables and reads no other module's. It asks the other
+package instead, as `tasks` asks `identity.People` which accounts are one
+person's. `module.Settings` keeps the values a community changes from the chat,
+under the community's address and the module's name, so one process serves
+several communities. When a member joins, every module runs, even when another
+fails.
 
 The `scheduled-posts` job of [`posts`](../internal/module/posts/posts.go) runs
 every minute. A post is moved to its next time before it is sent, so a crash
@@ -148,8 +161,13 @@ tries again for up to 15 minutes.
 [`identity`](../internal/module/identity/identity.go) keeps which accounts
 belong to one person. It works on addresses, which name their service, so it
 knows no platform. Both accounts write to the bot, so each service vouches for
-its own side, and no website has to sign anyone in. Its commands are `Direct`:
+its own side, and no website has to sign anyone in. Its commands are `InDirect`:
 the router refuses them in a group, where others would read the code.
+
+[`tasks`](../internal/module/tasks/tasks.go) saves a task before it announces
+it, since the announcement shows the number. A program's task that cannot be
+announced is removed again, so the program can retry without leaving a task that
+nobody heard of.
 
 ## Flow app
 
@@ -226,7 +244,7 @@ internal/flow      user_state, conversation_history, voucher files in FLOW_VOUCH
 internal/latex     latex_user_state
 internal/module    module_settings, and the tables of each module under it:
                    offered_roles, warnings, posts, post_zones,
-                   linked_accounts, link_codes
+                   linked_accounts, link_codes, tasks, task_channels
 ```
 
 The CLI opens one SQLite database for the session and the app's data.

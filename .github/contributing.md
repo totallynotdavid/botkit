@@ -19,13 +19,14 @@ is the C compiler for `go test -race`, which needs cgo, so a clean host needs no
 | `mise run lint`              | Checks Go formatting and lint rules, and the Markdown.                          |
 | `mise run fix`               | Formats the Go code and the documents, applies lint fixes.                      |
 | `mise run test`              | Runs `go test -race ./...` with Zig as the C compiler.                          |
-| `mise run build`             | Builds `bin/botkit-community`, `bin/botkit-flow`, and `bin/botkit-latex`.       |
+| `mise run build`             | Builds each bot as `bin/botkit-<bot>`.                                          |
 | `mise run check`             | Runs `lint`, `test`, `build`, and `check:env-example`. Changes no tracked file. |
 | `mise run install:bin`       | Builds and installs the bots into `$PREFIX/bin`.                                |
 | `mise run install:units`     | Installs the systemd units into `$UNIT_DIR`.                                    |
 | `mise run env:example`       | Rewrites `.env.example` from the settings the bots read.                        |
 | `mise run check:env-example` | Checks `.env.example` against the settings the bots read.                       |
 | `mise run dev:community`     | Runs the community bot from source, loading `.env`.                             |
+| `mise run dev:team`          | Runs the team bot from source, loading `.env`.                                  |
 | `mise run dev:flow`          | Runs the flow bot from source, loading `.env`.                                  |
 | `mise run dev:latex`         | Runs the latex bot from source, loading `.env`.                                 |
 

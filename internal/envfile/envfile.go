@@ -16,6 +16,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/discord"
 	"github.com/totallynotdavid/botkit/internal/flow"
 	"github.com/totallynotdavid/botkit/internal/latex"
+	"github.com/totallynotdavid/botkit/internal/team"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
 )
 
@@ -81,10 +82,24 @@ func Bots() []Bot {
 		},
 	}
 
+	teamBot := cli.Command{
+		Name:      "team",
+		Platforms: []cli.Platform{discord.Platform(), whatsapp.Platform()},
+		Community: true,
+		HTTP:      true,
+		RateLimit: team.DefaultRateLimit(),
+		Configure: func(env *config.Env) cli.Build {
+			team.ConfigFromEnv(env)
+
+			return nil
+		},
+	}
+
 	return []Bot{
 		{Name: latexBot.Name, Entries: cli.Describe(latexBot)},
 		{Name: flowBot.Name, Entries: cli.Describe(flowBot)},
 		{Name: communityBot.Name, Entries: cli.Describe(communityBot)},
+		{Name: teamBot.Name, Entries: cli.Describe(teamBot)},
 	}
 }
 
@@ -127,6 +142,12 @@ var docs = []doc{
 	{flow.KeyTypingDelay, "How long the bot waits before each reply, as a Go duration. 0s replies at once."},
 
 	{community.KeyPrefix, "Text that starts a command."},
+
+	{team.KeyPrefix, "Text that starts a command."},
+	{config.KeyHTTPAddr, "Address where the bot answers other programs, such as 127.0.0.1:8080. Empty answers " +
+		"none. The connection is not encrypted: keep it on the machine, or behind a proxy that adds TLS."},
+	{config.KeyHTTPToken, "Token those programs send as \"Authorization: Bearer TOKEN\". Required with an address. " +
+		"Make one with: openssl rand -hex 32"},
 }
 
 // Example renders .env.example for bots. It fails when a bot reads a setting
