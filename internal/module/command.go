@@ -11,9 +11,39 @@ import (
 	"github.com/totallynotdavid/botkit/internal/command"
 )
 
-// maxText bounds what a community stores, so a message with it fits in one
-// Discord message of 2000 characters.
-const maxText = 1500
+const (
+	// maxText bounds what a community stores, so a message with it fits in one
+	// Discord message of 2000 characters.
+	maxText = 1500
+
+	previewLength = 60
+)
+
+// Place says where a command works.
+type Place int
+
+const (
+	// InCommunity is the place of a command that says nothing.
+	InCommunity Place = iota
+	// InDirect is a direct chat with the bot, for what the others in a community
+	// should not read. Its requests have no Server.
+	InDirect
+	// InBoth is either. Only the requests from a community have a Server.
+	InBoth
+)
+
+func (p Place) scope() bot.Scope {
+	switch p {
+	case InDirect:
+		return bot.OnlyDirect
+	case InBoth:
+		return bot.Anywhere
+	case InCommunity:
+		return bot.OnlyCommunity
+	}
+
+	return bot.OnlyCommunity
+}
 
 const (
 	// here is how a user names the chat they write in.
@@ -25,9 +55,7 @@ const (
 type Command struct {
 	Name        string
 	Description string
-	// Direct makes the command work only in a direct chat with the bot, for what
-	// the others in a community should not read. Its requests have no Server.
-	Direct bool
+	Place       Place
 	// Usage and Examples start with the name and leave out the prefix.
 	Usage    string
 	Examples []string
@@ -49,10 +77,7 @@ func (c *routed) Name() string { return c.Command.Name }
 
 func (c *routed) Info() command.Info {
 	info := command.Info{
-		Description: c.Description, Usage: c.prefix + c.Usage, Scope: bot.OnlyCommunity, Params: c.Params,
-	}
-	if c.Direct {
-		info.Scope = bot.OnlyDirect
+		Description: c.Description, Usage: c.prefix + c.Usage, Scope: c.Place.scope(), Params: c.Params,
 	}
 
 	for _, example := range c.Examples {
@@ -65,11 +90,11 @@ func (c *routed) Info() command.Info {
 func (c *routed) Run(ctx context.Context, msg bot.Message, args string, chat *bot.Chat) error {
 	req := Request{Message: msg, Args: args, Chat: chat, Prefix: c.prefix, command: c.Command.Name}
 
-	if c.Direct {
-		if msg.Group {
-			return bot.Refuse("Write me that in a direct message, not here.")
-		}
+	if c.Place == InDirect && msg.Group {
+		return bot.Refuse("Write me that in a direct message, not here.")
+	}
 
+	if c.Place != InCommunity && !msg.Group {
 		return c.Command.Run(ctx, req)
 	}
 
@@ -209,6 +234,16 @@ func CutWord(text string) (word, rest string) {
 	}
 
 	return text[:end], strings.TrimSpace(text[end:])
+}
+
+// Preview is the start of text, on one line, for a list.
+func Preview(text string) string {
+	runes := []rune(strings.Join(strings.Fields(text), " "))
+	if len(runes) <= previewLength {
+		return string(runes)
+	}
+
+	return string(runes[:previewLength]) + "…"
 }
 
 // CheckLength refuses a text that is too long to store and send again.

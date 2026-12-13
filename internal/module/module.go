@@ -1,6 +1,6 @@
 // Package module builds a bot out of features. A module is one feature with its
-// commands, what it does when a member joins, its jobs and its tables. A bot is
-// a list of modules.
+// commands, what it does when a member joins, its jobs, the HTTP requests it
+// answers and its tables. A bot is a list of modules.
 package module
 
 import (
@@ -19,6 +19,8 @@ import (
 type Host struct {
 	Database *sql.DB
 	Log      *slog.Logger
+	// Prefix starts a command.
+	Prefix string
 }
 
 // Module is one feature of a bot. Every field is optional.
@@ -28,19 +30,21 @@ type Module struct {
 	// when it fails.
 	OnJoin func(ctx context.Context, join bot.MemberJoined, chat *bot.Chat) error
 	Jobs   []cli.Job
+	Hooks  []cli.Hook
 }
 
 // New sets a module up.
 type New func(ctx context.Context, host Host) (Module, error)
 
-// Build makes a bot of parts. A message that starts with prefix runs a command,
-// and help lists the commands in the order of parts. Two parts with a command of
-// the same name are a programming error, and Build panics.
-func Build(ctx context.Context, host Host, prefix string, parts ...New) (cli.Built, error) {
+// Build makes a bot of parts. Help lists the commands in the order of parts. Two
+// parts with a command of the same name are a programming error, and Build
+// panics.
+func Build(ctx context.Context, host Host, parts ...New) (cli.Built, error) {
 	var (
 		commands []command.Command
 		joined   app
 		jobs     []cli.Job
+		hooks    []cli.Hook
 	)
 
 	for _, part := range parts {
@@ -50,7 +54,7 @@ func Build(ctx context.Context, host Host, prefix string, parts ...New) (cli.Bui
 		}
 
 		for _, cmd := range built.Commands {
-			commands = append(commands, &routed{Command: cmd, prefix: prefix})
+			commands = append(commands, &routed{Command: cmd, prefix: host.Prefix})
 		}
 
 		if built.OnJoin != nil {
@@ -58,13 +62,14 @@ func Build(ctx context.Context, host Host, prefix string, parts ...New) (cli.Bui
 		}
 
 		jobs = append(jobs, built.Jobs...)
+		hooks = append(hooks, built.Hooks...)
 	}
 
 	// Each command checks the service's own permissions.
-	joined.Router = command.NewRouter(prefix, command.Everyone{}, commands...)
+	joined.Router = command.NewRouter(host.Prefix, command.Everyone{}, commands...)
 	joined.IgnoreUnknown = true
 
-	return cli.Built{App: &joined, Jobs: jobs}, nil
+	return cli.Built{App: &joined, Jobs: jobs, Hooks: hooks}, nil
 }
 
 // app is the bot.App of a list of modules.

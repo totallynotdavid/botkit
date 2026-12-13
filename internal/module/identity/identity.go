@@ -44,12 +44,47 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	return module.Module{Commands: feature.commands()}, nil
 }
 
+// People tells another module which accounts are one person's.
+type People struct {
+	store *store
+}
+
+// OpenPeople reads the links in the host's database.
+func OpenPeople(ctx context.Context, host module.Host) (*People, error) {
+	store, err := newStore(ctx, host.Database)
+	if err != nil {
+		return nil, err
+	}
+
+	return &People{store: store}, nil
+}
+
+// Accounts returns every account of the person that address belongs to, which is
+// only address until they link another.
+func (p *People) Accounts(ctx context.Context, address bot.Address) ([]bot.Address, error) {
+	linked, err := p.store.accounts(ctx, address)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(linked) == 0 {
+		return []bot.Address{address}, nil
+	}
+
+	addresses := make([]bot.Address, 0, len(linked))
+	for _, each := range linked {
+		addresses = append(addresses, each.address)
+	}
+
+	return addresses, nil
+}
+
 func (i *identity) commands() []module.Command {
 	return []module.Command{
 		{
 			Name:        "link",
 			Description: "Link your accounts on several services, in a direct message",
-			Direct:      true,
+			Place:       module.InDirect,
 			Usage:       "link [<code> | confirm]",
 			Examples:    []string{"link", "link 7KQ2M4XD", "link confirm"},
 			Params:      []bot.Param{{Name: "code", Description: "The code from your other account, or confirm"}},
@@ -58,14 +93,14 @@ func (i *identity) commands() []module.Command {
 		{
 			Name:        "accounts",
 			Description: "Show the accounts you linked, in a direct message",
-			Direct:      true,
+			Place:       module.InDirect,
 			Usage:       "accounts",
 			Run:         i.list,
 		},
 		{
 			Name:        "unlink",
 			Description: "Unlink this account, or another from the list, in a direct message",
-			Direct:      true,
+			Place:       module.InDirect,
 			Usage:       "unlink [number]",
 			Examples:    []string{"unlink", "unlink 2"},
 			Params:      []bot.Param{{Name: "number", Description: "The account's number in the list"}},

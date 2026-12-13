@@ -24,8 +24,7 @@ const (
 	// bot was down or the service refused it.
 	lateness = 15 * time.Minute
 
-	previewLength = 60
-	nextLayout    = "Mon 2006-01-02 15:04"
+	nextLayout = "Mon 2006-01-02 15:04"
 )
 
 type posts struct {
@@ -179,7 +178,7 @@ func (p *posts) list(ctx context.Context, req module.Request) error {
 	for i := range planned {
 		entry := &planned[i]
 		fmt.Fprintf(&list, "\n%d. %s, next %s: %s",
-			entry.id, entry.plan, entry.next.In(zone).Format(nextLayout), preview(entry.text))
+			entry.id, entry.plan, entry.next.In(zone).Format(nextLayout), module.Preview(entry.text))
 	}
 
 	return req.Reply(ctx, "Scheduled posts (%s):%s", zone, list.String())
@@ -279,14 +278,4 @@ func (p *posts) send(ctx context.Context, transport bot.Transport, planned post,
 	_, restoreErr := p.store.move(context.WithoutCancel(ctx), claimed, planned.next)
 
 	return errors.Join(fmt.Errorf("send post %d to %s: %w", planned.id, planned.channel, err), restoreErr)
-}
-
-// preview is the start of text, on one line.
-func preview(text string) string {
-	runes := []rune(strings.Join(strings.Fields(text), " "))
-	if len(runes) <= previewLength {
-		return string(runes)
-	}
-
-	return string(runes[:previewLength]) + "…"
 }

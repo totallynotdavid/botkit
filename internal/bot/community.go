@@ -7,9 +7,31 @@ import (
 	"time"
 )
 
-// ErrNoCommunity is returned by Chat.Community when the service the event came
-// from has no communities the bot can manage.
+// ErrNoCommunity is returned by CommunityAt when the service has no communities
+// the bot can manage.
 var ErrNoCommunity = errors.New("the transport cannot manage a community")
+
+// CommunityAt returns the operations of community, which transport reaches, or
+// ErrNoCommunity.
+//
+//nolint:ireturn // the capability is an interface each transport implements.
+func CommunityAt(transport Transport, community Address) (Community, error) {
+	if host, joined := transport.(CommunityHost); joined {
+		found, err := host.CommunityOf(community)
+		if err != nil {
+			return nil, fmt.Errorf("find the community: %w", err)
+		}
+
+		return found, nil
+	}
+
+	found, ok := transport.(Community)
+	if !ok {
+		return nil, ErrNoCommunity
+	}
+
+	return found, nil
+}
 
 // Community is an optional Transport capability: a service whose groups have
 // members the bot can look up and remove, such as a Discord server or a

@@ -78,21 +78,7 @@ func (c *Chat) Community() (Community, error) {
 		return nil, err
 	}
 
-	if host, joined := c.client.(CommunityHost); joined {
-		community, hostErr := host.CommunityOf(c.msg.Community)
-		if hostErr != nil {
-			return nil, fmt.Errorf("find the community: %w", hostErr)
-		}
-
-		return community, nil
-	}
-
-	community, ok := c.client.(Community)
-	if !ok {
-		return nil, ErrNoCommunity
-	}
-
-	return community, nil
+	return CommunityAt(c.client, c.msg.Community)
 }
 
 // SendImage answers the message with img.
