@@ -29,6 +29,8 @@ const (
 // session is one Connect: disgo's client and the handler its events go to.
 type session struct {
 	client *disgobot.Client
+	// offered are the slash commands.
+	offered []bot.CommandSpec
 
 	// mu orders the events and guards the fields below.
 	mu     sync.Mutex
@@ -42,7 +44,7 @@ type session struct {
 
 // open connects to Discord. It returns once the bot is authenticated.
 func (c *Client) open(ctx context.Context, handle func(bot.Event)) (*session, error) {
-	started := &session{handle: handle}
+	started := &session{handle: handle, offered: c.offered}
 
 	options := append([]disgobot.ConfigOpt{
 		disgobot.WithLogger(c.log),
@@ -64,6 +66,11 @@ func (c *Client) open(ctx context.Context, handle func(bot.Event)) (*session, er
 		disgobot.WithEventListenerFunc(func(*events.Resumed) { started.onReady() }),
 		disgobot.WithEventListenerFunc(started.onMessage),
 		disgobot.WithEventListenerFunc(started.onJoin),
+		//nolint:contextcheck // ctx bounds the connecting, and commands arrive long after it.
+		disgobot.WithEventListenerFunc(func(event *events.ApplicationCommandInteractionCreate) {
+			// The answer to Discord is a request, and the gateway must not wait for it.
+			go c.onCommand(started, event)
+		}),
 	}, c.options...)
 
 	client, err := disgo.New(c.token, options...)
@@ -88,6 +95,8 @@ func (c *Client) open(ctx context.Context, handle func(bot.Event)) (*session, er
 
 		return nil, fmt.Errorf("connect to discord: %w", err)
 	}
+
+	c.publish(ctx, client)
 
 	return started, nil
 }

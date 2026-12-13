@@ -1,0 +1,239 @@
+package discord
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	api "github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/events"
+	"github.com/disgoorg/disgo/rest"
+	"github.com/disgoorg/snowflake/v2"
+
+	"github.com/totallynotdavid/botkit/internal/bot"
+)
+
+const (
+	// answerLifetime is how long an answer can use the interaction. Discord
+	// allows 15 minutes; a later answer is an ordinary message.
+	answerLifetime = 14 * time.Minute
+	// deferTimeout is how long Discord waits for the first response.
+	deferTimeout = 3 * time.Second
+)
+
+// interaction is a slash command that the user sees as "thinking" until it is
+// answered.
+type interaction struct {
+	application snowflake.ID
+	token       string
+	expires     time.Time
+
+	// mu orders the answers and guards answered.
+	mu sync.Mutex
+	// answered is whether the first answer has replaced the "thinking" notice.
+	answered bool
+}
+
+// interactions holds those that can still be answered, by the ID of the message
+// the app received for them.
+type interactions struct {
+	mu   sync.Mutex
+	open map[string]*interaction
+}
+
+func (i *interactions) add(message string, added *interaction) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+
+	now := time.Now()
+
+	for id, known := range i.open {
+		if now.After(known.expires) {
+			delete(i.open, id)
+		}
+	}
+
+	if i.open == nil {
+		i.open = map[string]*interaction{}
+	}
+
+	i.open[message] = added
+}
+
+// get returns nil for an ordinary message and for an interaction that expired.
+func (i *interactions) get(message string) *interaction {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+
+	found := i.open[message]
+	if found == nil || time.Now().After(found.expires) {
+		return nil
+	}
+
+	return found
+}
+
+// onCommand turns a slash command into the message the user would have typed.
+func (c *Client) onCommand(running *session, event *events.ApplicationCommandInteractionCreate) {
+	data, isSlash := event.Data.(api.SlashCommandInteractionData)
+	if !isSlash {
+		return
+	}
+
+	spec, offered := running.offer(data.CommandName())
+	if !offered {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), deferTimeout)
+	defer cancel()
+
+	err := event.Respond(api.InteractionResponseTypeDeferredCreateMessage, nil, rest.WithCtx(ctx))
+	if err != nil {
+		c.log.Warn("could not accept a slash command", slog.String("command", spec.Name), slog.Any("error", err))
+
+		return
+	}
+
+	received := picked(event)
+	received.Text = typed(spec, data)
+
+	c.interactions.add(received.ID, &interaction{
+		application: event.ApplicationID(), token: event.Token(), expires: time.Now().Add(answerLifetime),
+	})
+
+	running.emit(bot.MessageReceived{Message: received})
+}
+
+// picked is the message for an interaction, without its text.
+func picked(event *events.ApplicationCommandInteractionCreate) bot.Message {
+	user := event.User()
+	author := address(user.ID)
+	received := bot.Message{
+		ID:       event.ID().String(),
+		Chat:     address(event.Channel().ID()),
+		Sender:   author,
+		User:     author,
+		Account:  user.Username + " on Discord",
+		PushName: user.EffectiveName(),
+		Time:     event.CreatedAt(),
+	}
+
+	if server := event.GuildID(); server != nil {
+		received.Group = true
+		received.Community = address(*server)
+	}
+
+	if member := event.Member(); member != nil {
+		received.PushName = member.EffectiveName()
+	}
+
+	return received
+}
+
+// typed writes the options in the order the command declares them. Discord
+// shows the required ones first.
+func typed(spec bot.CommandSpec, data api.SlashCommandInteractionData) string {
+	words := []string{spec.Typed}
+
+	for _, param := range spec.Params {
+		option, filled := data.Option(param.Name)
+		if !filled {
+			continue
+		}
+
+		switch param.Kind {
+		case bot.Member:
+			words = append(words, api.UserMention(option.Snowflake()))
+		case bot.Role:
+			words = append(words, api.RoleMention(option.Snowflake()))
+		case bot.Channel:
+			words = append(words, api.ChannelMention(option.Snowflake()))
+		case bot.Text:
+			words = append(words, option.String())
+		}
+	}
+
+	return strings.Join(words, " ")
+}
+
+// ReplyText answers a slash command in its own message, and any other message
+// in the channel.
+func (c *Client) ReplyText(ctx context.Context, msg bot.Message, text string) error {
+	asked := c.interactions.get(msg.ID)
+	if asked == nil {
+		return c.SendText(ctx, msg.Chat, text)
+	}
+
+	return c.answer(ctx, asked, textMessages(text))
+}
+
+func (c *Client) ReplyImage(ctx context.Context, msg bot.Message, img bot.Image) error {
+	asked := c.interactions.get(msg.ID)
+	if asked == nil {
+		return c.SendImage(ctx, msg.Chat, img)
+	}
+
+	return c.answer(ctx, asked, imageMessages(img))
+}
+
+// answer sends messages as the answer to asked. The first replaces the
+// "thinking" notice and the others follow it.
+func (c *Client) answer(ctx context.Context, asked *interaction, messages []api.MessageCreate) error {
+	disgo, err := c.connected()
+	if err != nil {
+		return err
+	}
+
+	asked.mu.Lock()
+	defer asked.mu.Unlock()
+
+	for i := range messages {
+		message := &messages[i]
+		message.AllowedMentions = pingUsers()
+
+		if asked.answered {
+			_, err = disgo.Rest.CreateFollowupMessage(asked.application, asked.token, *message, rest.WithCtx(ctx))
+		} else {
+			_, err = disgo.Rest.UpdateInteractionResponse(asked.application, asked.token, api.MessageUpdate{
+				Content: &message.Content, Files: message.Files, AllowedMentions: message.AllowedMentions,
+			}, rest.WithCtx(ctx))
+		}
+
+		if err != nil {
+			return fmt.Errorf("answer a slash command: %w", err)
+		}
+
+		asked.answered = true
+	}
+
+	return nil
+}
+
+// mark shows emoji in place of the "thinking" notice, for a slash command has no
+// message to react to. An answer replaces it, and nothing replaces an answer.
+func (c *Client) mark(ctx context.Context, asked *interaction, emoji string) error {
+	disgo, err := c.connected()
+	if err != nil {
+		return err
+	}
+
+	asked.mu.Lock()
+	defer asked.mu.Unlock()
+
+	if asked.answered || emoji == "" {
+		return nil
+	}
+
+	_, err = disgo.Rest.UpdateInteractionResponse(
+		asked.application, asked.token, api.MessageUpdate{Content: &emoji}, rest.WithCtx(ctx),
+	)
+	if err != nil {
+		return fmt.Errorf("mark a slash command: %w", err)
+	}
+
+	return nil
+}

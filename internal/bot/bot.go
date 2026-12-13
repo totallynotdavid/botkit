@@ -166,6 +166,8 @@ func (b *Bot) Run(ctx context.Context) error {
 
 	b.ctx, b.cancel = runCtx, cancel
 
+	b.offerCommands()
+
 	connectErr := b.client.Connect(runCtx, b.onEvent)
 	if end, ok := errors.AsType[*SessionEndedError](connectErr); ok {
 		b.end(end)

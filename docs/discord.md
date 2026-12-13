@@ -17,9 +17,9 @@ is no pairing. Create one application for each bot.
 
 ## Invite the bot to a server
 
-On the OAuth2 page, under URL Generator, choose the scope `bot` and the
-permissions the bot needs. Open the URL and pick a server where you have Manage
-Server.
+On the OAuth2 page, under URL Generator, choose the scopes `bot` and
+`applications.commands` and the permissions the bot needs. Open the URL and pick
+a server where you have Manage Server.
 
 | Permission           | Bot       | Needed for                          |
 | -------------------- | --------- | ----------------------------------- |
@@ -51,6 +51,16 @@ otherwise. `whatsapp,discord` runs a bot on both at once.
 
 One process serves every server the bot is in. The community bot keeps separate
 settings for each; see [the community bot](community-bot.md).
+
+## Slash commands
+
+The community and the latex bot publish their commands as slash commands each
+time they connect. The list replaces the one the application had, so two bots
+must not share an application. A typed command such as `!warn` works too.
+
+The bot shows "thinking" until it answers. A command with nothing to say shows
+✅ or ❌ there. Everyone in the channel sees the answer. If Discord refuses the
+list, the bot logs a warning and runs on typed commands alone.
 
 ## Addresses
 

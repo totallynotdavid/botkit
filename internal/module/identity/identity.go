@@ -52,6 +52,7 @@ func (i *identity) commands() []module.Command {
 			Direct:      true,
 			Usage:       "link [<code> | confirm]",
 			Examples:    []string{"link", "link 7KQ2M4XD", "link confirm"},
+			Params:      []bot.Param{{Name: "code", Description: "The code from your other account, or confirm"}},
 			Run:         i.link,
 		},
 		{
@@ -67,6 +68,7 @@ func (i *identity) commands() []module.Command {
 			Direct:      true,
 			Usage:       "unlink [number]",
 			Examples:    []string{"unlink", "unlink 2"},
+			Params:      []bot.Param{{Name: "number", Description: "The account's number in the list"}},
 			Run:         i.unlink,
 		},
 	}

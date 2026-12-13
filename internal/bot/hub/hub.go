@@ -54,6 +54,8 @@ type link struct {
 var (
 	_ bot.Transport     = (*Hub)(nil)
 	_ bot.CommunityHost = (*Hub)(nil)
+	_ bot.CommandMenu   = (*Hub)(nil)
+	_ bot.Replier       = (*Hub)(nil)
 )
 
 // origin is the Raw value of the media the hub delivers.
@@ -132,6 +134,23 @@ func (h *Hub) SendText(ctx context.Context, recipient bot.Address, text string) 
 
 func (h *Hub) SendImage(ctx context.Context, recipient bot.Address, img bot.Image) error {
 	return h.through(recipient, func(to bot.Transport) error { return to.SendImage(ctx, recipient, img) })
+}
+
+func (h *Hub) ReplyText(ctx context.Context, msg bot.Message, text string) error {
+	return h.through(msg.Chat, func(to bot.Transport) error { return bot.ReplyText(ctx, to, msg, text) })
+}
+
+func (h *Hub) ReplyImage(ctx context.Context, msg bot.Message, img bot.Image) error {
+	return h.through(msg.Chat, func(to bot.Transport) error { return bot.ReplyImage(ctx, to, msg, img) })
+}
+
+// OfferCommands gives the commands to each platform that has a menu for them.
+func (h *Hub) OfferCommands(specs []bot.CommandSpec) {
+	for _, each := range h.links {
+		if menu, ok := each.Transport.(bot.CommandMenu); ok {
+			menu.OfferCommands(specs)
+		}
+	}
 }
 
 func (h *Hub) React(ctx context.Context, msg bot.Message, emoji string) error {

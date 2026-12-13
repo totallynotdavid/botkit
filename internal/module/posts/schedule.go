@@ -73,6 +73,16 @@ func parseWeekday(name string) (time.Weekday, bool) {
 	return 0, false
 }
 
+// weekdays are the names of the days, Monday first.
+func weekdays() []string {
+	names := make([]string, 0, time.Saturday+1)
+	for day := time.Monday; day <= time.Saturday; day++ {
+		names = append(names, shortDay(day))
+	}
+
+	return append(names, shortDay(time.Sunday))
+}
+
 func shortDay(day time.Weekday) string {
 	const letters = 3
 

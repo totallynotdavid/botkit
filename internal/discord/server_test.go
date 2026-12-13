@@ -113,6 +113,12 @@ func (s *service) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
+	if strings.HasSuffix(request.URL.Path, "/commands") {
+		answer(writer, http.StatusOK, []object{})
+
+		return
+	}
+
 	writer.WriteHeader(http.StatusNoContent)
 }
 
@@ -268,11 +274,15 @@ func (s *service) client(token string) (client *discord.Client, handle func(bot.
 	return client, func(event bot.Event) { received <- event }, received
 }
 
-// connect returns a client that knows the server, and the events that follow.
-func (s *service) connect(t *testing.T) (client *discord.Client, received <-chan bot.Event) {
+// connect returns a client that offers commands and knows the server, and the
+// events that follow.
+func (s *service) connect(
+	t *testing.T, commands ...bot.CommandSpec,
+) (client *discord.Client, received <-chan bot.Event) {
 	t.Helper()
 
 	client, handle, received := s.client(validToken)
+	client.OfferCommands(commands)
 
 	err := client.Connect(t.Context(), handle)
 	if err != nil {

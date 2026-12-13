@@ -49,11 +49,13 @@ var (
 )
 
 var (
-	_ bot.Transport = (*Client)(nil)
-	_ bot.Community = (*Client)(nil)
-	_ bot.Roles     = (*Client)(nil)
-	_ bot.Channels  = (*Client)(nil)
-	_ bot.TimeOuts  = (*Client)(nil)
+	_ bot.Transport   = (*Client)(nil)
+	_ bot.Community   = (*Client)(nil)
+	_ bot.Roles       = (*Client)(nil)
+	_ bot.Channels    = (*Client)(nil)
+	_ bot.TimeOuts    = (*Client)(nil)
+	_ bot.CommandMenu = (*Client)(nil)
+	_ bot.Replier     = (*Client)(nil)
 )
 
 // Client is a Discord bot user. Its only credential is the token, so it keeps
@@ -65,12 +67,15 @@ type Client struct {
 	// options are added to disgo's. Tests use them to reach a local server.
 	options []disgobot.ConfigOpt
 
-	// mu orders Connect and Disconnect. It is held through the dial.
-	mu sync.Mutex
+	// mu orders Connect and Disconnect, and guards offered. It is held through
+	// the dial.
+	mu      sync.Mutex
+	offered []bot.CommandSpec
 	// session is read without mu, so a send never waits for a dial.
 	session atomic.Pointer[session]
 
-	reactions reactions
+	reactions    reactions
+	interactions interactions
 }
 
 // New returns a Client for the bot user that token belongs to. It does not
@@ -117,45 +122,55 @@ func (c *Client) Disconnect() {
 // SendText sends text to the channel recipient, in several messages when it is
 // longer than Discord allows in one.
 func (c *Client) SendText(ctx context.Context, recipient bot.Address, text string) error {
-	for _, part := range split(text, maxText) {
-		err := c.send(ctx, recipient, api.MessageCreate{Content: part})
-		if err != nil {
-			return fmt.Errorf("send text to %s: %w", recipient, err)
-		}
+	err := c.send(ctx, recipient, textMessages(text))
+	if err != nil {
+		return fmt.Errorf("send text to %s: %w", recipient, err)
 	}
 
 	return nil
 }
 
 func (c *Client) SendImage(ctx context.Context, recipient bot.Address, img bot.Image) error {
-	caption, more := "", []string(nil)
-	if parts := split(img.Caption, maxText); len(parts) > 0 {
-		caption, more = parts[0], parts[1:]
-	}
-
-	_, extension, _ := strings.Cut(img.MIME, "/")
-
-	err := c.send(ctx, recipient, api.MessageCreate{
-		Content: caption,
-		Files:   []*api.File{api.NewFile("image."+extension, "", bytes.NewReader(img.Data))},
-	})
+	err := c.send(ctx, recipient, imageMessages(img))
 	if err != nil {
 		return fmt.Errorf("send image to %s: %w", recipient, err)
-	}
-
-	for _, part := range more {
-		err = c.SendText(ctx, recipient, part)
-		if err != nil {
-			return err
-		}
 	}
 
 	return nil
 }
 
+func textMessages(text string) []api.MessageCreate {
+	parts := split(text, maxText)
+	messages := make([]api.MessageCreate, 0, len(parts))
+
+	for _, part := range parts {
+		messages = append(messages, api.MessageCreate{Content: part})
+	}
+
+	return messages
+}
+
+// imageMessages puts the image in the first message, with as much of the caption
+// as fits.
+func imageMessages(img bot.Image) []api.MessageCreate {
+	messages := textMessages(img.Caption)
+	if len(messages) == 0 {
+		messages = make([]api.MessageCreate, 1)
+	}
+
+	_, extension, _ := strings.Cut(img.MIME, "/")
+	messages[0].Files = []*api.File{api.NewFile("image."+extension, "", bytes.NewReader(img.Data))}
+
+	return messages
+}
+
 // React replaces the bot's reaction. Discord keeps every reaction a user adds,
 // so the client removes the one it set before.
 func (c *Client) React(ctx context.Context, msg bot.Message, emoji string) error {
+	if asked := c.interactions.get(msg.ID); asked != nil {
+		return c.mark(ctx, asked, emoji)
+	}
+
 	disgo, err := c.connected()
 	if err != nil {
 		return err
@@ -232,7 +247,7 @@ func (c *Client) Download(ctx context.Context, media *bot.Media) ([]byte, error)
 	return data, nil
 }
 
-func (c *Client) send(ctx context.Context, recipient bot.Address, message api.MessageCreate) error {
+func (c *Client) send(ctx context.Context, recipient bot.Address, messages []api.MessageCreate) error {
 	disgo, err := c.connected()
 	if err != nil {
 		return err
@@ -243,15 +258,22 @@ func (c *Client) send(ctx context.Context, recipient bot.Address, message api.Me
 		return err
 	}
 
-	// Replies repeat what users typed, so they never ping a role or everyone.
-	message.AllowedMentions = &api.AllowedMentions{Parse: []api.AllowedMentionType{api.AllowedMentionTypeUsers}}
+	for i := range messages {
+		messages[i].AllowedMentions = pingUsers()
 
-	_, err = disgo.Rest.CreateMessage(channel, message, rest.WithCtx(ctx))
-	if err != nil {
-		return fmt.Errorf("create message: %w", err)
+		_, err = disgo.Rest.CreateMessage(channel, messages[i], rest.WithCtx(ctx))
+		if err != nil {
+			return fmt.Errorf("create message: %w", err)
+		}
 	}
 
 	return nil
+}
+
+// pingUsers keeps a message from pinging a role or everyone, because the bots
+// repeat what users typed.
+func pingUsers() *api.AllowedMentions {
+	return &api.AllowedMentions{Parse: []api.AllowedMentionType{api.AllowedMentionTypeUsers}}
 }
 
 // connected returns disgo's client of the running session.

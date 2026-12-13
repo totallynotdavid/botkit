@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -18,11 +20,16 @@ const (
 	reactionDenied = "🚫"
 )
 
-// Info describes a command for the help listing.
+// Info describes a command for the help listing and for a service's menu.
 type Info struct {
 	Description string
 	Usage       string
 	Examples    []string
+	Scope       bot.Scope
+	// Params are the values a menu asks for. They are joined into args in this
+	// order. Without them, the menu of a command whose Usage has arguments asks
+	// for one text.
+	Params []bot.Param
 }
 
 // Command is one "!name" a user can run.
@@ -71,8 +78,9 @@ type Router struct {
 }
 
 var (
-	_ bot.App       = (*Router)(nil)
-	_ bot.Selective = (*Router)(nil)
+	_ bot.App           = (*Router)(nil)
+	_ bot.Selective     = (*Router)(nil)
+	_ bot.CommandLister = (*Router)(nil)
 )
 
 // NewRouter routes messages that start with prefix to cmds and to a help
@@ -99,6 +107,27 @@ func (r *Router) Wants(msg bot.Message) bool {
 	}
 
 	return ok
+}
+
+// ListCommands implements bot.CommandLister.
+func (r *Router) ListCommands() []bot.CommandSpec {
+	specs := make([]bot.CommandSpec, 0, len(r.commands))
+
+	for _, name := range slices.Sorted(maps.Keys(r.commands)) {
+		info := r.commands[name].Info()
+		typed := r.prefix + name
+
+		params := info.Params
+		if usage := strings.TrimSpace(strings.TrimPrefix(info.Usage, typed)); params == nil && usage != "" {
+			params = []bot.Param{{Name: "text", Description: usage}}
+		}
+
+		specs = append(specs, bot.CommandSpec{
+			Name: name, Description: info.Description, Typed: typed, Scope: info.Scope, Params: params,
+		})
+	}
+
+	return specs
 }
 
 // Handle implements bot.App. It ignores a message the router does not want.

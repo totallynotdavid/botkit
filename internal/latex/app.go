@@ -38,8 +38,9 @@ type App struct {
 }
 
 var (
-	_ bot.App       = (*App)(nil)
-	_ bot.Selective = (*App)(nil)
+	_ bot.App           = (*App)(nil)
+	_ bot.Selective     = (*App)(nil)
+	_ bot.CommandLister = (*App)(nil)
 )
 
 // NewApp creates an App backed by database. The database also holds auth and
@@ -66,6 +67,16 @@ func (a *App) Wants(msg bot.Message) bool {
 	selective, ok := a.router.(bot.Selective)
 
 	return !ok || selective.Wants(msg)
+}
+
+// ListCommands implements bot.CommandLister.
+func (a *App) ListCommands() []bot.CommandSpec {
+	lister, ok := a.router.(bot.CommandLister)
+	if !ok {
+		return nil
+	}
+
+	return lister.ListCommands()
 }
 
 // Handle authorizes a greeting before it can produce any reply. This keeps

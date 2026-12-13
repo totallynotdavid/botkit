@@ -96,6 +96,23 @@ func waitForTurn(t *testing.T, client *fake.Client, sent, reactions int) {
 	}
 }
 
+func TestAppListsTheCommandsOfItsRouter(t *testing.T) {
+	t.Parallel()
+
+	allow := permissions(func(context.Context, string, string, string) (auth.Decision, error) {
+		return auth.Allowed, nil
+	})
+
+	app, err := latex.NewApp(t.Context(), command.NewRouter("!", allow), allow, newDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if specs := app.ListCommands(); len(specs) != 1 || specs[0].Name != "help" {
+		t.Errorf("commands = %+v, want the router's help", specs)
+	}
+}
+
 func TestAppGuidesAUserThroughAnOfflineConversation(t *testing.T) {
 	t.Parallel()
 

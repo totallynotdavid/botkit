@@ -1,6 +1,7 @@
 package hub_test
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"slices"
@@ -96,6 +97,60 @@ func TestAnAnswerGoesToThePlatformThatAsked(t *testing.T) {
 	err := joined.SendText(t.Context(), elsewhere, "hi")
 	if !errors.Is(err, hub.ErrUnownedAddress) {
 		t.Errorf("SendText(%s) = %v, want ErrUnownedAddress", elsewhere, err)
+	}
+}
+
+// menu is a platform that shows commands and answers in a place of its own.
+type menu struct {
+	*fake.Client
+
+	offered []bot.CommandSpec
+	replies []string
+}
+
+func (m *menu) OfferCommands(specs []bot.CommandSpec) { m.offered = specs }
+
+func (m *menu) ReplyText(_ context.Context, _ bot.Message, text string) error {
+	m.replies = append(m.replies, text)
+
+	return nil
+}
+
+func (*menu) ReplyImage(context.Context, bot.Message, bot.Image) error { return nil }
+
+func TestAPlatformWithAMenuWorksBesideOneWithout(t *testing.T) {
+	t.Parallel()
+
+	withMenu, plain := &menu{Client: fake.New()}, fake.New()
+	joined := hub.New(slog.New(slog.DiscardHandler),
+		hub.Link{Name: "Menu", Transport: withMenu, Owns: func(addr bot.Address) bool { return addr == elsewhere }},
+		hub.Link{Name: "Phone", Transport: plain, Owns: func(addr bot.Address) bool { return addr == phone }},
+	)
+
+	joined.OfferCommands([]bot.CommandSpec{{Name: "help"}})
+
+	if len(withMenu.offered) != 1 {
+		t.Errorf("offered %v, want the one command", withMenu.offered)
+	}
+
+	err := joined.Connect(t.Context(), func(bot.Event) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, chat := range []bot.Address{elsewhere, phone} {
+		err = joined.ReplyText(t.Context(), bot.Message{Chat: chat}, "to "+string(chat))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if want := []string{"to " + string(elsewhere)}; !slices.Equal(withMenu.replies, want) || len(withMenu.Sent()) != 0 {
+		t.Errorf("menu platform replied %q and sent %v, want only %q replied", withMenu.replies, withMenu.Sent(), want)
+	}
+
+	if want := []fake.Sent{{To: phone, Text: "to " + string(phone)}}; !slices.Equal(plain.Sent(), want) {
+		t.Errorf("phone sent %v, want %v", plain.Sent(), want)
 	}
 }
 

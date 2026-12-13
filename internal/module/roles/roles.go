@@ -16,6 +16,9 @@ import (
 // autoKey is the role every new member gets.
 const autoKey = "auto"
 
+// roleParam names the parameter that takes a role.
+const roleParam = "role"
+
 type roles struct {
 	store    *store
 	settings *module.Settings
@@ -39,19 +42,26 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 }
 
 func (r *roles) commands() []module.Command {
+	picked := []bot.Param{{Name: roleParam, Description: "A role from the list", Kind: bot.Role, Required: true}}
+
 	return []module.Command{
 		{
 			Name:        "roles",
 			Description: "Show the roles you can pick, or change the list",
 			Usage:       "roles [add <@role> | remove <@role>]",
 			Examples:    []string{"roles", "roles add @Gamers", "roles remove @Gamers"},
-			Run:         r.list,
+			Params: []bot.Param{
+				{Name: "change", Description: "What to do with the role", Choices: []string{"add", "remove"}},
+				{Name: roleParam, Description: "The role to add or remove", Kind: bot.Role},
+			},
+			Run: r.list,
 		},
 		{
 			Name:        "join",
 			Description: "Pick a role for yourself",
 			Usage:       "join <role>",
 			Examples:    []string{"join Gamers"},
+			Params:      picked,
 			Run:         r.join,
 		},
 		{
@@ -59,6 +69,7 @@ func (r *roles) commands() []module.Command {
 			Description: "Drop a role you picked",
 			Usage:       "leave <role>",
 			Examples:    []string{"leave Gamers"},
+			Params:      picked,
 			Run:         r.leave,
 		},
 		{
@@ -66,6 +77,7 @@ func (r *roles) commands() []module.Command {
 			Description: "Give a role to every new member",
 			Usage:       "autorole <@role> | off",
 			Examples:    []string{"autorole @Member", "autorole off"},
+			Params:      []bot.Param{{Name: roleParam, Description: "A role's name or mention, or off", Required: true}},
 			Run:         r.configureAutomatic,
 		},
 	}

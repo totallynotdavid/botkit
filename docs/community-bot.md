@@ -20,6 +20,9 @@ others never there. `!help <command>` shows the usage and examples. The bot
 reacts ✅ to a command that worked and ❌ to one that did not, and ignores a
 command it does not know, since another bot may own it.
 
+On Discord, the same commands are also
+[slash commands](discord.md#slash-commands), such as `/warn`.
+
 A role or channel is written as a mention, an ID, or a name. A member is written
 as a mention or an ID, since two members can share a name. On WhatsApp, a phone
 number such as `+51999999999` works too. `here` is the chat the command is

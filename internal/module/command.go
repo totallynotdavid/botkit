@@ -31,6 +31,9 @@ type Command struct {
 	// Usage and Examples start with the name and leave out the prefix.
 	Usage    string
 	Examples []string
+	// Params are what a service with a command menu asks for, in the order Run
+	// reads them. See command.Info.
+	Params []bot.Param
 	// Run handles one use. The user sees the outcome as command.Command says.
 	Run func(ctx context.Context, req Request) error
 }
@@ -45,7 +48,13 @@ type routed struct {
 func (c *routed) Name() string { return c.Command.Name }
 
 func (c *routed) Info() command.Info {
-	info := command.Info{Description: c.Description, Usage: c.prefix + c.Usage}
+	info := command.Info{
+		Description: c.Description, Usage: c.prefix + c.Usage, Scope: bot.OnlyCommunity, Params: c.Params,
+	}
+	if c.Direct {
+		info.Scope = bot.OnlyDirect
+	}
+
 	for _, example := range c.Examples {
 		info.Examples = append(info.Examples, c.prefix+example)
 	}

@@ -27,14 +27,16 @@ const (
 
 	wait = 5 * time.Second
 
-	echoHi = "!echo hi"
+	echoName   = "echo"
+	brokenName = "broken"
+	echoHi     = "!echo hi"
 )
 
 var errBroken = errors.New("broken")
 
 type echo struct{}
 
-func (echo) Name() string { return "echo" }
+func (echo) Name() string { return echoName }
 
 func (echo) Info() command.Info {
 	return command.Info{Description: "Repeat the text", Usage: "!echo <text>", Examples: []string{echoHi}}
@@ -51,7 +53,7 @@ func (echo) Run(ctx context.Context, _ bot.Message, args string, chat *bot.Chat)
 
 type broken struct{}
 
-func (broken) Name() string       { return "broken" }
+func (broken) Name() string       { return brokenName }
 func (broken) Info() command.Info { return command.Info{Description: "Always fails", Usage: "!broken"} }
 
 func (broken) Run(context.Context, bot.Message, string, *bot.Chat) error { return errBroken }

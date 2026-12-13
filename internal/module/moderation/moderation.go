@@ -50,12 +50,19 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 }
 
 func (m *moderation) commands() []module.Command {
+	member := bot.Param{Name: "member", Description: "Who", Kind: bot.Member, Required: true}
+	reason := bot.Param{Name: "reason", Description: "Why, for the record and the member"}
+
+	anyone, because := member, reason
+	anyone.Required, because.Required = false, true
+
 	return []module.Command{
 		{
 			Name:        "warnings",
 			Description: "Show your warnings, or a member's",
 			Usage:       "warnings [@member]",
 			Examples:    []string{"warnings", "warnings @luis"},
+			Params:      []bot.Param{anyone},
 			Run:         m.warnings,
 		},
 		{
@@ -63,6 +70,7 @@ func (m *moderation) commands() []module.Command {
 			Description: "Warn a member and keep a record",
 			Usage:       "warn <@member> <reason>",
 			Examples:    []string{"warn @luis Please keep it civil"},
+			Params:      []bot.Param{member, because},
 			Run:         m.warn,
 		},
 		{
@@ -70,6 +78,7 @@ func (m *moderation) commands() []module.Command {
 			Description: "Remove a member's latest warning",
 			Usage:       "unwarn <@member>",
 			Examples:    []string{"unwarn @luis"},
+			Params:      []bot.Param{member},
 			Run:         m.unwarn,
 		},
 		{
@@ -77,13 +86,17 @@ func (m *moderation) commands() []module.Command {
 			Description: "Stop a member from writing for a while",
 			Usage:       "timeout <@member> <10m | 2h | 7d | off> [reason]",
 			Examples:    []string{"timeout @luis 10m Spam", "timeout @luis off"},
-			Run:         m.timeOut,
+			Params: []bot.Param{
+				member, {Name: "duration", Description: "Such as 10m, 2h or 7d, or off to end it", Required: true}, reason,
+			},
+			Run: m.timeOut,
 		},
 		{
 			Name:        "kick",
 			Description: "Remove a member from the community",
 			Usage:       "kick <@member> [reason]",
 			Examples:    []string{"kick @luis Spam"},
+			Params:      []bot.Param{member, reason},
 			Run:         m.kick,
 		},
 		{
@@ -91,6 +104,7 @@ func (m *moderation) commands() []module.Command {
 			Description: "Report every moderation action in a channel",
 			Usage:       "modlog <#channel | here> | off",
 			Examples:    []string{"modlog #mod-log", "modlog off"},
+			Params:      []bot.Param{{Name: "channel", Description: "A channel, here, or off", Required: true}},
 			Run:         m.configureLog,
 		},
 	}

@@ -25,6 +25,7 @@ func (h *help) Info() Info {
 		Description: "Show available commands and their usage",
 		Usage:       h.prefix + "help [command]",
 		Examples:    []string{h.prefix + "help", h.prefix + "help " + h.firstListed()},
+		Params:      []bot.Param{{Name: "command", Description: "The command to describe"}},
 	}
 }
 

@@ -38,9 +38,19 @@ type Chat struct {
 	ended func() *SessionEndedError
 }
 
-// Send replies with text in the chat the message came from.
+// Send answers the message with text.
 func (c *Chat) Send(ctx context.Context, text string) error {
-	return c.SendTo(ctx, c.msg.Chat, text)
+	err := c.check()
+	if err != nil {
+		return err
+	}
+
+	err = ReplyText(ctx, c.client, c.msg, text)
+	if err != nil {
+		return fmt.Errorf("send text: %w", err)
+	}
+
+	return nil
 }
 
 // SendTo sends text to another chat, such as a channel of the community.
@@ -85,14 +95,14 @@ func (c *Chat) Community() (Community, error) {
 	return community, nil
 }
 
-// SendImage replies with img in the chat the message came from.
+// SendImage answers the message with img.
 func (c *Chat) SendImage(ctx context.Context, img Image) error {
 	err := c.check()
 	if err != nil {
 		return err
 	}
 
-	err = c.client.SendImage(ctx, c.msg.Chat, img)
+	err = ReplyImage(ctx, c.client, c.msg, img)
 	if err != nil {
 		return fmt.Errorf("send image: %w", err)
 	}

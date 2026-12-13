@@ -40,6 +40,10 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 			Examples: []string{
 				"welcome set Hi {user}, read #rules first!", "welcome channel #general", "welcome test", "welcome off",
 			},
+			Params: []bot.Param{
+				{Name: "change", Description: "What to do", Choices: []string{"set", "channel", "test", "off"}},
+				{Name: "value", Description: "The greeting for set, or the channel for channel"},
+			},
 			Run: feature.configure,
 		}},
 		OnJoin: feature.greet,

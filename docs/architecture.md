@@ -103,6 +103,15 @@ whose session ends is left out until the next start, and the others go on. The
 session of the bot ends when the last one does. Any other failure to connect
 stops the bot, and the service manager starts it again.
 
+An app writes its commands once, as text. An app that implements
+[`bot.CommandLister`](../internal/bot/menu.go) also describes them, and a
+transport that implements `bot.CommandMenu` shows them in the service's own
+menu. Discord shows slash commands and WhatsApp has no menu. The transport turns
+a picked command into the message the user would have typed, so permissions,
+rate limits, and the command itself do not know the difference. `bot.Replier`
+lets the transport answer such a message in its own place. `Chat.Send` and
+`Chat.React` use it.
+
 ## Authentication and commands
 
 `internal/auth` checks a user, then the rank's command list, then the group

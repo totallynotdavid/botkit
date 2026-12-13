@@ -58,6 +58,13 @@ func (p *posts) commands() []module.Command {
 			Examples: []string{
 				"post daily 09:00 #general Good morning!", "post weekly fri 18:00 #general Game night in an hour",
 			},
+			Params: []bot.Param{
+				{Name: "every", Description: "How often", Required: true, Choices: []string{daily, weekly}},
+				{Name: "day", Description: "The day of a weekly post", Choices: weekdays()},
+				{Name: "time", Description: "Such as 18:00", Required: true},
+				{Name: "channel", Description: "Where to post", Kind: bot.Channel, Required: true},
+				{Name: "text", Description: "What to post", Required: true},
+			},
 			Run: p.plan,
 		},
 		{
@@ -72,6 +79,7 @@ func (p *posts) commands() []module.Command {
 			Description: "Remove a scheduled post",
 			Usage:       "unpost <number>",
 			Examples:    []string{"unpost 3"},
+			Params:      []bot.Param{{Name: "number", Description: "The post's number in the list", Required: true}},
 			Run:         p.remove,
 		},
 		{
@@ -79,6 +87,7 @@ func (p *posts) commands() []module.Command {
 			Description: "Show or set the clock the posts follow",
 			Usage:       "timezone [Area/City]",
 			Examples:    []string{"timezone", "timezone America/Lima"},
+			Params:      []bot.Param{{Name: "zone", Description: "Such as America/Lima"}},
 			Run:         p.timezone,
 		},
 	}
