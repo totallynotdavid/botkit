@@ -21,10 +21,13 @@ const (
 	thisChat = "this chat"
 )
 
-// Command is a command that works inside a community.
+// Command is a command that works inside a community, or in a direct chat.
 type Command struct {
 	Name        string
 	Description string
+	// Direct makes the command work only in a direct chat with the bot, for what
+	// the others in a community should not read. Its requests have no Server.
+	Direct bool
 	// Usage and Examples start with the name and leave out the prefix.
 	Usage    string
 	Examples []string
@@ -51,6 +54,16 @@ func (c *routed) Info() command.Info {
 }
 
 func (c *routed) Run(ctx context.Context, msg bot.Message, args string, chat *bot.Chat) error {
+	req := Request{Message: msg, Args: args, Chat: chat, Prefix: c.prefix, command: c.Command.Name}
+
+	if c.Direct {
+		if msg.Group {
+			return bot.Refuse("Write me that in a direct message, not here.")
+		}
+
+		return c.Command.Run(ctx, req)
+	}
+
 	if msg.Community == "" {
 		return bot.Refuse("That only works inside a server or a group.")
 	}
@@ -60,17 +73,18 @@ func (c *routed) Run(ctx context.Context, msg bot.Message, args string, chat *bo
 		return fmt.Errorf("reach the community: %w", err)
 	}
 
-	return c.Command.Run(ctx, Request{
-		Message: msg, Args: args, Chat: chat, Server: server, Prefix: c.prefix, command: c.Command.Name,
-	})
+	req.Server = server
+
+	return c.Command.Run(ctx, req)
 }
 
-// Request is one use of a command inside a community.
+// Request is one use of a command.
 type Request struct {
 	Message bot.Message
 	// Args is the text after the command's name.
-	Args   string
-	Chat   *bot.Chat
+	Args string
+	Chat *bot.Chat
+	// Server is the community the request came from, or nil in a direct chat.
 	Server bot.Community
 	// Prefix starts a command, for a reply that names one.
 	Prefix string

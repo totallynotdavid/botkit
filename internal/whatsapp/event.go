@@ -91,11 +91,14 @@ func toMessage(evt *events.Message) (bot.Message, bool) {
 		community = address(info.Chat)
 	}
 
+	user := phoneJID(info.Sender, info.SenderAlt)
+
 	return bot.Message{
 		ID:        info.ID,
 		Chat:      address(info.Chat),
 		Sender:    address(info.Sender),
-		User:      address(phoneJID(info.Sender, info.SenderAlt)),
+		User:      address(user),
+		Account:   account(user),
 		PushName:  info.PushName,
 		Group:     info.IsGroup,
 		Community: community,
@@ -114,6 +117,15 @@ func phoneJID(sender, alt types.JID) types.JID {
 	}
 
 	return sender.ToNonAD()
+}
+
+// account is the bot.Message Account of user.
+func account(user types.JID) string {
+	if user.Server != types.DefaultUserServer {
+		return "a hidden number on WhatsApp"
+	}
+
+	return "+" + user.User + " on WhatsApp"
 }
 
 func content(msg *waE2E.Message) (string, *bot.Media) {

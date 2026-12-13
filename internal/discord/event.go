@@ -30,6 +30,7 @@ func (s *session) onMessage(event *events.MessageCreate) {
 		Chat:     address(message.ChannelID),
 		Sender:   author,
 		User:     author,
+		Account:  message.Author.Username + " on Discord",
 		PushName: message.Author.EffectiveName(),
 		Text:     message.Content,
 		Media:    media,

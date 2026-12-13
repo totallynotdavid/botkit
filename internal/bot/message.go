@@ -22,7 +22,11 @@ type Message struct {
 	// User is the author's lasting address: the phone-number JID on WhatsApp when
 	// it disclosed one, and Sender otherwise. Users, ranks and rate limits key on
 	// it.
-	User     Address
+	User Address
+	// Account is how people tell User's account apart on its service, with the
+	// service: "+51999999999 on WhatsApp". Unlike PushName, the author cannot make
+	// it read as someone else's.
+	Account  string
 	PushName string
 	// Group is set when the chat has more members than the author and the bot.
 	Group bool

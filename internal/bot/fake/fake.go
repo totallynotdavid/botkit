@@ -195,7 +195,7 @@ func (c *Client) Emit(evt bot.Event) {
 
 // Deliver emits msg as a received message and returns it as delivered. Empty
 // fields are filled the way a direct message arrives: a generated ID, Chat
-// and User equal to Sender, and the current time.
+// and User equal to Sender, Account to User, and the current time.
 func (c *Client) Deliver(msg bot.Message) bot.Message {
 	c.mu.Lock()
 	if msg.ID == "" {
@@ -210,6 +210,10 @@ func (c *Client) Deliver(msg bot.Message) bot.Message {
 
 	if msg.User == "" {
 		msg.User = msg.Sender
+	}
+
+	if msg.Account == "" {
+		msg.Account = string(msg.User)
 	}
 
 	if msg.Time.IsZero() {

@@ -34,7 +34,7 @@ func TestWhatMembersWriteIsReceived(t *testing.T) {
 
 	want := bot.Message{
 		ID: "10", Chat: at(lobbyID), Sender: at(plain), User: at(plain), PushName: "Anita", Text: "hello", Group: true,
-		Community: at(guildID), Time: time.Date(2026, time.March, 2, 12, 0, 0, 0, time.UTC),
+		Account: "user3 on Discord", Community: at(guildID), Time: time.Date(2026, time.March, 2, 12, 0, 0, 0, time.UTC),
 	}
 
 	got := await[bot.MessageReceived](t, received).Message

@@ -50,6 +50,7 @@ func text(body string) *waE2E.Message { return &waE2E.Message{Conversation: new(
 func direct(change func(*bot.Message)) bot.Message {
 	msg := bot.Message{
 		ID: "MSG1", Chat: alicePhone, Sender: alicePhone, User: alicePhone, PushName: "Alice", Time: sentAt(),
+		Account: "+51900000001 on WhatsApp",
 	}
 	change(&msg)
 
@@ -137,6 +138,7 @@ func TestTranslateMessages(t *testing.T) {
 				msg.Chat = aliceLID
 				msg.Sender = aliceLID
 				msg.User = aliceLID
+				msg.Account = "a hidden number on WhatsApp"
 				msg.Text = "hi"
 			}),
 		},
