@@ -53,6 +53,8 @@ version = "2"
     # These two create an error, as errors.New does. There is nothing to wrap.
     [linters.settings.wrapcheck]
       extra-ignore-sigs = ["internal/bot.Refuse(", "internal/bot.Deny("]
+      # Errors of this package already say what failed.
+      ignore-package-globs = ["github.com/totallynotdavid/botkit/internal/module"]
 
     [linters.settings.revive]
       rules = [

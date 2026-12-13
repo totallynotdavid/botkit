@@ -11,14 +11,18 @@ import (
 // planned is 08:00 on a Monday in Lima, which is five hours behind UTC.
 func planned() time.Time { return time.Date(2026, time.March, 2, 13, 0, 0, 0, time.UTC) }
 
-// due runs the job at when and returns what it sent.
+// due runs the bot's jobs at when and returns what they sent.
 func (r *room) due(t *testing.T, when time.Time) ([]fake.Sent, error) {
 	t.Helper()
 
 	before := len(r.Sent())
-	err := r.app.SendDue(t.Context(), r.Server, when)
 
-	return r.Sent()[before:], err //nolint:wrapcheck // the tests read SendDue's error as it is.
+	var err error
+	for _, job := range r.jobs {
+		err = errors.Join(err, job.Run(t.Context(), r.Server, when))
+	}
+
+	return r.Sent()[before:], err
 }
 
 func openWithPost(t *testing.T, plan string) *room {
@@ -111,7 +115,7 @@ func TestAPostThatFailedIsTriedAgainUntilItIsTooLate(t *testing.T) {
 
 			_, err := chat.due(t, nine)
 			if !errors.Is(err, errService) {
-				t.Fatalf("SendDue() = %v, want %v", err, errService)
+				t.Fatalf("the job returned %v, want %v", err, errService)
 			}
 
 			chat.FailSends(nil)

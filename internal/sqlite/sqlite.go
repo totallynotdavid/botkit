@@ -68,6 +68,21 @@ func OpenExisting(ctx context.Context, path string, opts ...Option) (*sql.DB, er
 	return Open(ctx, path, slices.Concat(opts, []Option{readWrite})...)
 }
 
+// Change runs a statement that writes and reports whether it changed a row.
+func Change(ctx context.Context, database *sql.DB, query string, args ...any) (bool, error) {
+	result, err := database.ExecContext(ctx, query, args...)
+	if err != nil {
+		return false, fmt.Errorf("write: %w", err)
+	}
+
+	count, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("count changed rows: %w", err)
+	}
+
+	return count > 0, nil
+}
+
 func connect(ctx context.Context, path, dsn string) (*sql.DB, error) {
 	database, err := sql.Open("sqlite", dsn)
 	if err != nil {

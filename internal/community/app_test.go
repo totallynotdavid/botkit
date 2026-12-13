@@ -12,7 +12,9 @@ import (
 
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
+	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/community"
+	"github.com/totallynotdavid/botkit/internal/module"
 	"github.com/totallynotdavid/botkit/internal/ratelimit"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 )
@@ -32,7 +34,7 @@ var errService = errors.New("the service is down")
 type room struct {
 	*fake.Server
 
-	app *community.App
+	jobs []cli.Job
 }
 
 func open(t *testing.T) *room {
@@ -51,13 +53,13 @@ func openLimited(t *testing.T, limiter *ratelimit.Limiter) *room {
 
 	log := slog.New(slog.DiscardHandler)
 
-	app, err := community.New(t.Context(), database, community.Config{Prefix: "!"}, log)
+	built, err := community.New(t.Context(), module.Host{Database: database, Log: log}, community.Config{Prefix: "!"})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	server := fake.NewServer()
-	runtime := bot.New(server, app, log, bot.Options{Groups: true, Limiter: limiter})
+	runtime := bot.New(server, built.App, log, bot.Options{Groups: true, Limiter: limiter})
 	ctx, stop := context.WithCancel(t.Context())
 	stopped := make(chan error, 1)
 
@@ -82,7 +84,7 @@ func openLimited(t *testing.T, limiter *ratelimit.Limiter) *room {
 		t.Fatal(err)
 	}
 
-	return &room{Server: server, app: app}
+	return &room{Server: server, jobs: built.Jobs}
 }
 
 // answer is what the bot did about one message.

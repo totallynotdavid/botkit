@@ -1,4 +1,4 @@
-package community
+package posts
 
 import (
 	"fmt"
@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/module"
 )
 
 const (
@@ -27,7 +28,7 @@ type schedule struct {
 // parseSchedule reads "daily 09:00" or "weekly mon 09:00" from the start of text
 // and returns what follows it.
 func parseSchedule(text string) (plan schedule, rest string, err error) {
-	kind, rest := cutWord(text)
+	kind, rest := module.CutWord(text)
 
 	switch strings.ToLower(kind) {
 	case daily:
@@ -35,7 +36,7 @@ func parseSchedule(text string) (plan schedule, rest string, err error) {
 	case weekly:
 		var day string
 
-		day, rest = cutWord(rest)
+		day, rest = module.CutWord(rest)
 
 		weekday, found := parseWeekday(day)
 		if !found {
@@ -47,7 +48,7 @@ func parseSchedule(text string) (plan schedule, rest string, err error) {
 		return schedule{}, "", bot.Refuse("Say `daily` or `weekly` first, as in `daily 09:00` or `weekly mon 09:00`.")
 	}
 
-	clock, rest := cutWord(rest)
+	clock, rest := module.CutWord(rest)
 
 	at, err := time.Parse(clockLayout, clock)
 	if err != nil {
