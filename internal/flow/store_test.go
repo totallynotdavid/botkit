@@ -16,9 +16,9 @@ import (
 )
 
 const (
-	phoneAna         = "51900000001"
-	userAna  bot.JID = phoneAna + "@s.whatsapp.net"
-	userLuis bot.JID = "51900000002@s.whatsapp.net"
+	phoneAna             = "51900000001"
+	userAna  bot.Address = phoneAna + "@s.whatsapp.net"
+	userLuis bot.Address = "51900000002@s.whatsapp.net"
 )
 
 // waitLimit bounds every wait in the concurrency tests, so a store that
@@ -51,7 +51,7 @@ func newStore(t *testing.T) *flow.Store {
 var errDeclined = errors.New("the flow declined the message")
 
 // moveTo runs a turn that places user at node and stores messages.
-func moveTo(t *testing.T, store *flow.Store, user bot.JID, node string, messages ...flow.StoredMessage) error {
+func moveTo(t *testing.T, store *flow.Store, user bot.Address, node string, messages ...flow.StoredMessage) error {
 	t.Helper()
 
 	//nolint:wrapcheck // The helper hands Turn's error to the test as it is.
@@ -238,7 +238,7 @@ func TestTurnStoresTheStateAndMessagesInOneTransaction(t *testing.T) {
 }
 
 // assertStored checks the node and the history size stored for user.
-func assertStored(t *testing.T, store *flow.Store, user bot.JID, wantNode string, wantCount int) {
+func assertStored(t *testing.T, store *flow.Store, user bot.Address, wantNode string, wantCount int) {
 	t.Helper()
 
 	got, err := store.Load(t.Context(), user)
@@ -519,7 +519,7 @@ func TestMessageCountIsPerUser(t *testing.T) {
 	store := newStore(t)
 
 	turns := []struct {
-		user     bot.JID
+		user     bot.Address
 		messages int
 	}{{userAna, 3}, {userLuis, 1}}
 
@@ -590,7 +590,7 @@ func TestNewStoreKeepsWhatIsStored(t *testing.T) {
 	}
 }
 
-func handOff(t *testing.T, store *flow.Store, user bot.JID, node, name string, messages ...flow.StoredMessage) {
+func handOff(t *testing.T, store *flow.Store, user bot.Address, node, name string, messages ...flow.StoredMessage) {
 	t.Helper()
 
 	err := store.Turn(t.Context(), user, func(state *flow.State) ([]flow.StoredMessage, error) {
@@ -696,7 +696,7 @@ func TestClearHandoffRefusesAUserWhoIsNotWaiting(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for name, user := range map[string]bot.JID{"cleared already": userAna, "never seen": "51900000099@s.whatsapp.net"} {
+	for name, user := range map[string]bot.Address{"cleared already": userAna, "never seen": "51900000099@s.whatsapp.net"} {
 		err = store.ClearHandoff(t.Context(), user)
 		if !errors.Is(err, flow.ErrNoHandoff) {
 			t.Errorf("ClearHandoff() of a user %s = %v, want %v", name, err, flow.ErrNoHandoff)

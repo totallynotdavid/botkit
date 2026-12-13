@@ -2,19 +2,18 @@
 // its bot with a [Command] and calls [Main]:
 //
 //	<name> [run]          run the bot
-//	<name> pair [--phone +<digits>]
-//	                      link the bot to a WhatsApp account
 //	<name> --repl [--owner]
 //	                      chat with the bot through an in-memory transport
-//	<name> user add <jid> [--rank <rank>] | remove <jid> | list
+//	<name> user add <user> [--rank <rank>] | remove <user> | list
 //	                      register the users of a bot with ranks
-//	<name> group add <jid> | remove <jid> | list
+//	<name> group add <group> | remove <group> | list
 //	                      register the groups of a bot with groups
 //
-// A bot adds subcommands of its own with [Command.Subcommands].
+// The bot's [Platform] adds subcommands, such as linking an account, and so
+// does the bot with [Command.Subcommands].
 //
-// The exit status is 0 after SIGINT or SIGTERM, 78 when the WhatsApp session
-// ended and needs the operator, 1 for any other failure and 2 for bad usage.
+// The exit status is 0 after SIGINT or SIGTERM, 78 when the bot's session ended
+// and needs the operator, 1 for any other failure and 2 for bad usage.
 package cli
 
 import (
@@ -40,10 +39,12 @@ import (
 const runName = "run"
 
 // Command is what makes one binary its bot. Everything else, from the
-// subcommands to the store and the WhatsApp connection, is the same for all.
+// subcommands to the store and the shutdown, is the same for all.
 type Command struct {
 	// Name is the binary's name, which its messages start with.
 	Name string
+	// Platform is the messaging service the bot runs on.
+	Platform Platform
 	// Ranks are the ranks the bot's users hold besides owner. A bot with ranks
 	// decides by rank what each user may run, and gains the user subcommands.
 	Ranks []auth.Rank
@@ -54,7 +55,8 @@ type Command struct {
 	// BOTKIT_RATE_LIMIT_* keys still override. The zero value keeps the shared
 	// default.
 	RateLimit config.RateLimit
-	// Subcommands are the bot's own tasks for the operator, beside run and pair.
+	// Subcommands are the bot's own tasks for the operator, beside run and the
+	// platform's.
 	Subcommands []Subcommand
 	// Store changes how every subcommand opens the store. Nil for a bot that
 	// runs; tests set sqlite.WithoutSync.
@@ -72,18 +74,23 @@ type Build func(ctx context.Context, database *sql.DB, users *auth.Service, log 
 // Built is what a bot supplies to run.
 type Built struct {
 	App bot.App
-	// Close releases what the app holds. Nil when it holds nothing.
+	// Jobs are what the bot does on its own while it runs.
+	Jobs []Job
+	// Close releases what the app holds, after the last job has finished. Nil
+	// when it holds nothing.
 	Close func() error
 }
 
 // settings is everything the bot reads from the environment, beside what its
 // Command fixes.
 type settings struct {
-	shared config.Shared
-	store  []sqlite.Option
-	ranks  []auth.Rank
-	groups bool
-	build  Build
+	shared   config.Shared
+	platform Platform
+	store    []sqlite.Option
+	ranks    []auth.Rank
+	groups   bool
+	open     OpenClient
+	build    Build
 }
 
 // readSettings reads the environment. It fails naming every bad key.
@@ -107,11 +114,13 @@ func read(cmd Command, env *config.Env) settings {
 	}
 
 	return settings{
-		shared: env.Shared(defaults),
-		store:  cmd.Store,
-		ranks:  cmd.Ranks,
-		groups: cmd.Groups,
-		build:  cmd.Configure(env),
+		shared:   env.Shared(defaults, cmd.Platform.ParseUser),
+		platform: cmd.Platform,
+		store:    cmd.Store,
+		ranks:    cmd.Ranks,
+		groups:   cmd.Groups,
+		open:     cmd.Platform.Configure(env),
+		build:    cmd.Configure(env),
 	}
 }
 
@@ -148,18 +157,15 @@ func Execute(ctx context.Context, cmd Command, args []string, out io.Writer) int
 		name, rest = args[0], args[1:]
 	}
 
-	switch name {
-	case runName:
+	if name == runName {
 		return runCommand(ctx, cmd, rest)
-	case "pair":
-		return pairCommand(ctx, cmd, rest)
 	}
 
 	all := subcommands(cmd)
 
 	index := slices.IndexFunc(all, func(sub Subcommand) bool { return sub.Name == name })
 	if index < 0 {
-		names := []string{runName, "pair"}
+		names := []string{runName}
 		for _, sub := range all {
 			names = append(names, sub.Name)
 		}
@@ -213,7 +219,7 @@ func runCommand(ctx context.Context, cmd Command, args []string) int {
 		return ExitFailure
 	}
 
-	err = run(ctx, cfg, log, openWhatsApp)
+	err = run(ctx, cfg, log, cfg.open)
 
 	status := ExitStatus(ctx, err)
 	if status == ExitFailure {
@@ -221,32 +227,6 @@ func runCommand(ctx context.Context, cmd Command, args []string) int {
 	}
 
 	return status
-}
-
-func pairCommand(ctx context.Context, cmd Command, args []string) int {
-	flags := flag.NewFlagSet(cmd.Name+" pair", flag.ContinueOnError)
-	phone := flags.String("phone", "", "link with a pairing code for this number, +<digits>, instead of a QR code")
-
-	err := flags.Parse(args)
-	if err != nil || flags.NArg() > 0 {
-		return ExitUsage
-	}
-
-	cfg, log, err := setup(cmd)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, cmd.Name+":", err)
-
-		return ExitFailure
-	}
-
-	err = pair(ctx, cfg, log, *phone)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, cmd.Name+" pair:", err)
-
-		return ExitFailure
-	}
-
-	return ExitOK
 }
 
 // setup reads the environment and builds the one logger, which writes to

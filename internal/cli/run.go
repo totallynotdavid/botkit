@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot"
@@ -15,7 +14,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 )
 
-// Run is the run subcommand with the environment, the logger and the WhatsApp
+// Run is the run subcommand with the environment, the logger and the
 // connection supplied. It returns what the bot returned, for ExitStatus.
 func Run(ctx context.Context, cmd Command, env *config.Env, log *slog.Logger, open OpenClient) error {
 	cfg, err := readSettings(cmd, env)
@@ -26,7 +25,7 @@ func Run(ctx context.Context, cmd Command, env *config.Env, log *slog.Logger, op
 	return run(ctx, cfg, log, open)
 }
 
-// run builds the bot from cfg and runs it until ctx is done or the WhatsApp
+// run builds the bot from cfg and runs it until ctx is done or the bot's
 // session ends.
 func run(ctx context.Context, cfg settings, log *slog.Logger, open OpenClient) (err error) {
 	setup, err := prepare(ctx, cfg, log)
@@ -38,7 +37,7 @@ func run(ctx context.Context, cfg settings, log *slog.Logger, open OpenClient) (
 
 	client, err := open(ctx, setup.database, log)
 	if err != nil {
-		return fmt.Errorf("open whatsapp: %w", err)
+		return fmt.Errorf("open %s: %w", cfg.platform.Name, err)
 	}
 
 	return runBot(ctx, client, setup.built, setup.limiter, cfg, log)
@@ -49,10 +48,6 @@ type prepared struct {
 	users    *auth.Service
 	built    Built
 	limiter  *ratelimit.Limiter
-}
-
-type followUpRunner interface {
-	FollowUp(ctx context.Context, transport bot.Transport, now time.Time) (int, error)
 }
 
 func (p prepared) close() error {
@@ -101,55 +96,26 @@ func closeBuilt(built Built) error {
 	return built.Close()
 }
 
+// runBot runs the bot and its jobs. The jobs stop before it returns, so none
+// uses the store after run closes it.
 func runBot(ctx context.Context, client bot.Transport, built Built, limiter *ratelimit.Limiter, cfg settings, log *slog.Logger) error {
-	allowOnly := make([]bot.JID, len(cfg.shared.AllowOnly))
-	for i, jid := range cfg.shared.AllowOnly {
-		allowOnly[i] = bot.JID(jid)
-	}
-
 	runtime := bot.New(client, built.App, log, bot.Options{
 		Groups:      cfg.groups,
 		OwnMessages: cfg.shared.OwnMessages,
-		AllowOnly:   allowOnly,
+		AllowOnly:   cfg.shared.AllowOnly,
 		Limiter:     limiter,
 		MaxInFlight: cfg.shared.MaxInFlight,
 	})
 
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	jobCtx, stopJobs := context.WithCancel(ctx)
+	defer stopJobs()
 
-	followUpDone := make(chan struct{})
-	if app, ok := built.App.(followUpRunner); ok {
-		go runFollowUps(runCtx, client, app, log, followUpDone)
-	} else {
-		close(followUpDone)
-	}
+	waitForJobs := startJobs(jobCtx, client, built.Jobs, log)
 
-	err := runtime.Run(runCtx)
+	err := runtime.Run(ctx)
 
-	cancel()
-	<-followUpDone
+	stopJobs()
+	waitForJobs()
 
 	return err //nolint:wrapcheck // ExitStatus reads the runtime's own errors.
-}
-
-// runFollowUps wakes hourly. Keep the scheduler here so the flow app remains
-// usable by the offline REPL and tests without owning the process lifetime.
-func runFollowUps(ctx context.Context, client bot.Transport, app followUpRunner, log *slog.Logger, done chan<- struct{}) {
-	defer close(done)
-
-	ticker := time.NewTicker(time.Hour)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ticker.C:
-			_, err := app.FollowUp(ctx, client, time.Now())
-			if err != nil {
-				log.ErrorContext(ctx, "proactive flow follow-up failed", "error", err)
-			}
-		case <-ctx.Done():
-			return
-		}
-	}
 }

@@ -73,7 +73,10 @@ func Open(ctx context.Context, database *sql.DB, log *slog.Logger) (*Client, err
 
 func (c *Client) Connect(ctx context.Context, handle func(bot.Event)) error {
 	if c.wa.Store.ID == nil {
-		return &bot.SessionEndedError{Reason: bot.NotPaired}
+		return &bot.SessionEndedError{
+			Reason: bot.NotPaired,
+			Remedy: "no WhatsApp account is linked; run the pair command",
+		}
 	}
 
 	// Held through the dial so a Disconnect cannot interleave with it.
@@ -111,16 +114,16 @@ func (c *Client) Disconnect() {
 	c.endLocked()
 }
 
-func (c *Client) OwnJID() bot.JID {
+func (c *Client) OwnAddress() bot.Address {
 	own := c.wa.Store.GetJID()
 	if own.IsEmpty() {
 		return ""
 	}
 
-	return bot.JID(own.ToNonAD().String())
+	return bot.Address(own.ToNonAD().String())
 }
 
-func (c *Client) SendText(ctx context.Context, recipient bot.JID, text string) error {
+func (c *Client) SendText(ctx context.Context, recipient bot.Address, text string) error {
 	jid, err := parseJID(recipient)
 	if err != nil {
 		return err
@@ -134,7 +137,7 @@ func (c *Client) SendText(ctx context.Context, recipient bot.JID, text string) e
 	return nil
 }
 
-func (c *Client) SendImage(ctx context.Context, recipient bot.JID, img bot.Image) error {
+func (c *Client) SendImage(ctx context.Context, recipient bot.Address, img bot.Image) error {
 	jid, err := parseJID(recipient)
 	if err != nil {
 		return err
@@ -230,7 +233,7 @@ func (c *Client) receiver(ctx context.Context, handle func(bot.Event)) func(any)
 
 // phoneUser maps a LID user to the phone number whatsmeow learned for it, for
 // senders whose message did not carry the phone number itself.
-func (c *Client) phoneUser(ctx context.Context, user bot.JID) bot.JID {
+func (c *Client) phoneUser(ctx context.Context, user bot.Address) bot.Address {
 	lid, err := types.ParseJID(string(user))
 	if err != nil || lid.Server != types.HiddenUserServer {
 		return user
@@ -247,10 +250,10 @@ func (c *Client) phoneUser(ctx context.Context, user bot.JID) bot.JID {
 		return user
 	}
 
-	return bot.JID(phone.ToNonAD().String())
+	return bot.Address(phone.ToNonAD().String())
 }
 
-func parseJID(raw bot.JID) (types.JID, error) {
+func parseJID(raw bot.Address) (types.JID, error) {
 	jid, err := types.ParseJID(string(raw))
 	if err != nil {
 		return types.JID{}, fmt.Errorf("parse JID %q: %w", raw, err)

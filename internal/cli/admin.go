@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
+	"github.com/totallynotdavid/botkit/internal/bot"
 )
 
 // adminLabel is the registered_by of everyone the operator registers.
@@ -20,7 +21,7 @@ var errChangeRank = errors.New("remove the user first to change the rank")
 func userSubcommand(rank string) Subcommand {
 	return Subcommand{
 		Name:  "user",
-		Usage: "add <jid> [--rank <rank>] | remove <jid> | list",
+		Usage: "add <user> [--rank <rank>] | remove <user> | list",
 		Run: func(ctx context.Context, operator Operator, args []string) error {
 			action, rest, err := choose(args, "add", "remove", "list")
 			if err != nil {
@@ -43,35 +44,35 @@ func addUser(ctx context.Context, operator Operator, args []string, defaultRank 
 	flags := flag.NewFlagSet("user add", flag.ContinueOnError)
 	rank := flags.String("rank", defaultRank, "the rank the user gets")
 
-	jid, err := jidOperand(flags, args)
+	user, err := addressOperand(flags, args, operator.ParseUser)
 	if err != nil {
 		return err
 	}
 
-	err = operator.Users.RegisterUser(ctx, jid, *rank, adminLabel)
+	err = operator.Users.RegisterUser(ctx, user, *rank, adminLabel)
 	if errors.Is(err, auth.ErrRankNotFound) {
 		return fmt.Errorf("rank %q: %w", *rank, err)
 	}
 
 	if err != nil {
-		return describeAuthError(err, jid)
+		return describeAuthError(err, user)
 	}
 
-	return operator.say("added %s as %s\n", jid, *rank)
+	return operator.say("added %s as %s\n", user, *rank)
 }
 
 func removeUser(ctx context.Context, operator Operator, args []string) error {
-	jid, err := jidOperand(flag.NewFlagSet("user remove", flag.ContinueOnError), args)
+	user, err := addressOperand(flag.NewFlagSet("user remove", flag.ContinueOnError), args, operator.ParseUser)
 	if err != nil {
 		return err
 	}
 
-	err = operator.Users.DeactivateUser(ctx, jid)
+	err = operator.Users.DeactivateUser(ctx, user)
 	if err != nil {
-		return describeAuthError(err, jid)
+		return describeAuthError(err, user)
 	}
 
-	return operator.say("removed %s\n", jid)
+	return operator.say("removed %s\n", user)
 }
 
 func listUsers(ctx context.Context, operator Operator, args []string) error {
@@ -84,7 +85,7 @@ func listUsers(ctx context.Context, operator Operator, args []string) error {
 		return fmt.Errorf("list users: %w", err)
 	}
 
-	rows := [][]string{{"JID", "RANK", "SINCE", "BY"}}
+	rows := [][]string{{"USER", "RANK", "SINCE", "BY"}}
 	for _, user := range users {
 		rows = append(rows, []string{user.ID, user.Rank, user.RegisteredAt.Format(time.DateOnly), user.RegisteredBy})
 	}
@@ -95,7 +96,7 @@ func listUsers(ctx context.Context, operator Operator, args []string) error {
 func groupSubcommand() Subcommand {
 	return Subcommand{
 		Name:  "group",
-		Usage: "add <jid> | remove <jid> | list",
+		Usage: "add <group> | remove <group> | list",
 		Run: func(ctx context.Context, operator Operator, args []string) error {
 			action, rest, err := choose(args, "add", "remove", "list")
 			if err != nil {
@@ -115,31 +116,31 @@ func groupSubcommand() Subcommand {
 }
 
 func addGroup(ctx context.Context, operator Operator, args []string) error {
-	jid, err := jidOperand(flag.NewFlagSet("group add", flag.ContinueOnError), args)
+	group, err := addressOperand(flag.NewFlagSet("group add", flag.ContinueOnError), args, operator.ParseGroup)
 	if err != nil {
 		return err
 	}
 
-	err = operator.Users.RegisterGroup(ctx, jid, adminLabel)
+	err = operator.Users.RegisterGroup(ctx, group, adminLabel)
 	if err != nil {
-		return describeAuthError(err, jid)
+		return describeAuthError(err, group)
 	}
 
-	return operator.say("added group %s\n", jid)
+	return operator.say("added group %s\n", group)
 }
 
 func removeGroup(ctx context.Context, operator Operator, args []string) error {
-	jid, err := jidOperand(flag.NewFlagSet("group remove", flag.ContinueOnError), args)
+	group, err := addressOperand(flag.NewFlagSet("group remove", flag.ContinueOnError), args, operator.ParseGroup)
 	if err != nil {
 		return err
 	}
 
-	err = operator.Users.DeactivateGroup(ctx, jid)
+	err = operator.Users.DeactivateGroup(ctx, group)
 	if err != nil {
-		return describeAuthError(err, jid)
+		return describeAuthError(err, group)
 	}
 
-	return operator.say("removed group %s\n", jid)
+	return operator.say("removed group %s\n", group)
 }
 
 func listGroups(ctx context.Context, operator Operator, args []string) error {
@@ -152,7 +153,7 @@ func listGroups(ctx context.Context, operator Operator, args []string) error {
 		return fmt.Errorf("list groups: %w", err)
 	}
 
-	rows := [][]string{{"JID", "SINCE", "BY"}}
+	rows := [][]string{{"GROUP", "SINCE", "BY"}}
 	for _, group := range groups {
 		rows = append(rows, []string{group.ID, group.RegisteredAt.Format(time.DateOnly), group.RegisteredBy})
 	}
@@ -169,34 +170,36 @@ func (o Operator) say(format string, args ...any) error {
 	return nil
 }
 
-func jidOperand(flags *flag.FlagSet, args []string) (string, error) {
+// addressOperand parses the arguments of a subcommand that takes one address
+// and flags, and returns the address as auth stores it.
+func addressOperand(flags *flag.FlagSet, args []string, parse func(string) (bot.Address, error)) (string, error) {
 	operand, err := parseOperand(flags, args)
 	if err != nil {
 		return "", err
 	}
 
 	if operand == "" {
-		return "", fmt.Errorf("%w: a JID is required", ErrUsage)
+		return "", fmt.Errorf("%w: an address is required", ErrUsage)
 	}
 
-	jid, err := auth.ParseJID(operand)
+	address, err := parse(operand)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", ErrUsage, err)
+		return "", err
 	}
 
-	return jid, nil
+	return string(address), nil
 }
 
-// describeAuthError names the JID in a refusal from auth, and says how to get
-// past it when there is a way.
-func describeAuthError(err error, jid string) error {
+// describeAuthError names the address in a refusal from auth, and says how to
+// get past it when there is a way.
+func describeAuthError(err error, address string) error {
 	switch {
 	case errors.Is(err, auth.ErrUserExists):
-		return fmt.Errorf("%s: %w; %w", jid, err, errChangeRank)
-	case errors.Is(err, auth.ErrInvalidJID):
+		return fmt.Errorf("%s: %w; %w", address, err, errChangeRank)
+	case errors.Is(err, auth.ErrInvalidInput):
 		return fmt.Errorf("%w: %w", ErrUsage, err)
 	case errors.Is(err, auth.ErrGroupExists), errors.Is(err, auth.ErrUserNotFound), errors.Is(err, auth.ErrGroupNotRegistered):
-		return fmt.Errorf("%s: %w", jid, err)
+		return fmt.Errorf("%s: %w", address, err)
 	default:
 		return err
 	}

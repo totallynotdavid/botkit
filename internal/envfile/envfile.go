@@ -14,6 +14,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/flow"
 	"github.com/totallynotdavid/botkit/internal/latex"
+	"github.com/totallynotdavid/botkit/internal/whatsapp"
 )
 
 const (
@@ -46,7 +47,8 @@ type Bot struct {
 // Bots returns the bots as their binaries configure them.
 func Bots() []Bot {
 	latexBot := cli.Command{
-		Name: "latex",
+		Name:     "latex",
+		Platform: whatsapp.Platform(),
 		Configure: func(env *config.Env) cli.Build {
 			latex.ConfigFromEnv(env)
 
@@ -56,6 +58,7 @@ func Bots() []Bot {
 
 	flowBot := cli.Command{
 		Name:      "flow",
+		Platform:  whatsapp.Platform(),
 		RateLimit: flow.DefaultRateLimit(),
 		Configure: func(env *config.Env) cli.Build {
 			flow.ConfigFromEnv(env)
@@ -77,20 +80,20 @@ type doc struct{ key, text string }
 //
 //nolint:gochecknoglobals // a read-only table.
 var docs = []doc{
-	{config.KeyStore, "SQLite file holding the WhatsApp session, users and ranks."},
+	{config.KeyStore, "SQLite file holding the bot's session, users and ranks."},
 	{config.KeyLogLevel, "debug, info, warn or error."},
-	{config.KeyOwners, "Comma-separated JIDs registered as owners on every start, for example " +
-		"51999999999@s.whatsapp.net. Without one, nobody can run a command until a user is added to the " +
-		"database by hand."},
+	{config.KeyOwners, "Comma-separated users registered as owners on every start, for example " +
+		"51999999999@s.whatsapp.net on WhatsApp. Without one, nobody can run a command of a bot with ranks " +
+		"until its user subcommand adds someone."},
 	{config.KeyRateLimitRequests, "Requests each user may send per period. Over the limit the bot reacts " +
 		"with a warning and sends one notice per cooldown."},
 	{config.KeyRateLimitPeriod, "How long a request counts against the limit, as a Go duration."},
 	{config.KeyRateLimitCooldown, "Least time between two notices to a user who stays over the limit, " +
 		"as a Go duration."},
 	{config.KeyMaxInFlight, `Messages handled at once. Beyond it the bot answers "too many requests".`},
-	{config.KeyOwnMessages, "Answer messages sent from the bot's own WhatsApp account."},
-	{config.KeyAllowOnly, "Comma-separated JIDs the bot answers. Messages from anyone else are ignored. " +
-		"Empty answers everyone. Useful to test a bot on a number others also message."},
+	{config.KeyOwnMessages, "Answer messages sent from the bot's own account."},
+	{config.KeyAllowOnly, "Comma-separated users the bot answers. Messages from anyone else are ignored. " +
+		"Empty answers everyone. Useful to test a bot on an account others also message."},
 
 	{latex.KeyTypst, "The typst executable, as a path or a name looked up on PATH. Set the path of the " +
 		"binary itself where PATH holds only a version-manager shim, such as under a service manager."},

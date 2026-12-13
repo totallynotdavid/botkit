@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
-	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
 )
 
 // ended is what a handler saw once its context was cancelled.
@@ -47,36 +46,19 @@ func TestEndSessionStopsRunWithSessionEndedError(t *testing.T) {
 func TestSessionEndLogsReasonDetailAndRemedy(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		reason bot.SessionEndReason
-		remedy string
-	}{
-		{bot.LoggedOut, "pair"},
-		{bot.Replaced, "stop it"},
-		{bot.Banned, "ban expires"},
-		{bot.Outdated, "update"},
+	env := start(t, appFunc(idle), bot.Options{})
+
+	env.client.EndSession(bot.Replaced, "detail-x")
+	env.wait(t)
+
+	records := env.logs.at(slog.LevelError)
+	if len(records) != 1 {
+		t.Fatalf("got %d ERROR records, want 1", len(records))
 	}
 
-	for _, scenario := range cases {
-		t.Run(scenario.reason.String(), func(t *testing.T) {
-			t.Parallel()
-
-			env := start(t, appFunc(idle), bot.Options{})
-
-			env.client.EndSession(scenario.reason, "detail-x")
-			env.wait(t)
-
-			records := env.logs.at(slog.LevelError)
-			if len(records) != 1 {
-				t.Fatalf("got %d ERROR records, want 1", len(records))
-			}
-
-			record := records[0]
-			if attr(record, "reason") != scenario.reason.String() || attr(record, "detail") != "detail-x" ||
-				!strings.Contains(attr(record, "remedy"), scenario.remedy) {
-				t.Errorf("ERROR record %q lacks reason, detail or remedy %q", record.Message, scenario.remedy)
-			}
-		})
+	record := records[0]
+	if attr(record, "reason") != "replaced" || attr(record, "detail") != "detail-x" || attr(record, "remedy") != fake.Remedy {
+		t.Errorf("ERROR record %v lacks the reason, the detail or the transport's remedy", record)
 	}
 }
 
@@ -127,7 +109,7 @@ func TestSessionEndReleasesBlockedHandlersWithCause(t *testing.T) {
 
 	env := start(t, app, bot.Options{})
 
-	for _, from := range []bot.JID{alice, bob, "51900000003@s.whatsapp.net"} {
+	for _, from := range []bot.Address{alice, bob, "51900000003@s.whatsapp.net"} {
 		env.client.Deliver(direct(from, "!wait"))
 	}
 
@@ -257,8 +239,8 @@ func TestUnpairedRunReturnsNotPairedUnchanged(t *testing.T) {
 	}
 
 	records := sink.at(slog.LevelError)
-	if len(records) != 1 || !strings.Contains(attr(records[0], "remedy"), "pair") {
-		t.Errorf("ERROR records %v do not name the pair command", records)
+	if len(records) != 1 || attr(records[0], "remedy") != fake.Remedy {
+		t.Errorf("ERROR records %v do not name the remedy", records)
 	}
 
 	if got := len(rec.named("session_ended")); got != 1 {
@@ -340,8 +322,8 @@ func TestSessionEndDuringABlockedConnectStopsRun(t *testing.T) {
 	}
 
 	records := sink.at(slog.LevelError)
-	if len(records) != 1 || !strings.Contains(attr(records[0], "remedy"), "pair") {
-		t.Errorf("ERROR records %v do not name the pair command", records)
+	if len(records) != 1 || attr(records[0], "remedy") != fake.Remedy {
+		t.Errorf("ERROR records %v do not name the remedy", records)
 	}
 }
 
@@ -377,7 +359,7 @@ func TestSessionEndWinsOverACancelledContext(t *testing.T) {
 	// either at random, so one pass proves little.
 	for attempt := range 50 {
 		client := fake.New()
-		client.EmitOnConnect(bot.SessionEnded{Reason: bot.LoggedOut, Detail: "401"})
+		client.EmitOnConnect(bot.SessionEnded{Reason: bot.LoggedOut, Detail: "401", Remedy: fake.Remedy})
 
 		rec, sink := &recorder{}, &logs{}
 		ctx, cancel := context.WithCancel(t.Context())
@@ -391,8 +373,8 @@ func TestSessionEndWinsOverACancelledContext(t *testing.T) {
 		}
 
 		records := sink.at(slog.LevelError)
-		if len(records) != 1 || !strings.Contains(attr(records[0], "remedy"), "pair") {
-			t.Fatalf("attempt %d: ERROR records %v do not name the pair command", attempt, records)
+		if len(records) != 1 || attr(records[0], "remedy") != fake.Remedy {
+			t.Fatalf("attempt %d: ERROR records %v do not name the remedy", attempt, records)
 		}
 
 		if got := len(rec.named("session_ended")); got != 1 {

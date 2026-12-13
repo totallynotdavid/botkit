@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/ratelimit"
-	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
 )
 
 var errBoom = errors.New("boom")
@@ -34,12 +34,12 @@ func TestFiltersDropWhatTheOptionsExclude(t *testing.T) {
 		msg    bot.Message
 		reason string // "" when the app must get the message
 	}{
-		{"own message by default", bot.Options{}, bot.Message{Sender: fake.OwnJID, FromMe: true}, "from_me"},
-		{"own message when enabled", bot.Options{OwnMessages: true}, bot.Message{Sender: fake.OwnJID, FromMe: true}, ""},
+		{"own message by default", bot.Options{}, bot.Message{Sender: fake.OwnAddress, FromMe: true}, "from_me"},
+		{"own message when enabled", bot.Options{OwnMessages: true}, bot.Message{Sender: fake.OwnAddress, FromMe: true}, ""},
 		{"group by default", bot.Options{}, bot.Message{Sender: alice, Chat: group, Group: true}, "group"},
 		{"group when enabled", bot.Options{Groups: true}, bot.Message{Sender: alice, Chat: group, Group: true}, ""},
-		{"sender outside allow list", bot.Options{AllowOnly: []bot.JID{bob}}, bot.Message{Sender: alice}, "not_allowed"},
-		{"sender on allow list", bot.Options{AllowOnly: []bot.JID{bob}}, bot.Message{Sender: bob}, ""},
+		{"sender outside allow list", bot.Options{AllowOnly: []bot.Address{bob}}, bot.Message{Sender: alice}, "not_allowed"},
+		{"sender on allow list", bot.Options{AllowOnly: []bot.Address{bob}}, bot.Message{Sender: bob}, ""},
 		{"anyone when the allow list is empty", bot.Options{}, bot.Message{Sender: alice}, ""},
 	}
 
@@ -96,7 +96,7 @@ func TestFiltersApplyInOrder(t *testing.T) {
 
 	var handled atomic.Int32
 
-	env := start(t, count(&handled), bot.Options{AllowOnly: []bot.JID{bob}})
+	env := start(t, count(&handled), bot.Options{AllowOnly: []bot.Address{bob}})
 
 	// Own, in a group and off the allow list: the first step names the drop.
 	env.client.Deliver(bot.Message{Sender: alice, Chat: group, Group: true, FromMe: true})
@@ -210,7 +210,7 @@ func TestMaxInFlightHolds(t *testing.T) {
 	env := start(t, app, bot.Options{MaxInFlight: limit})
 
 	for i := range messages {
-		env.client.Deliver(direct(bot.JID(fmt.Sprintf("519000010%02d@s.whatsapp.net", i)), "!work"))
+		env.client.Deliver(direct(bot.Address(fmt.Sprintf("519000010%02d@s.whatsapp.net", i)), "!work"))
 	}
 
 	eventually(t, "the slots to fill", func() bool { return load.running.Load() == limit })
@@ -274,21 +274,21 @@ func TestRefusalRepliesAreBounded(t *testing.T) {
 		// handled is how many messages reach the app, so how many are not refused.
 		handled int
 		// sender is who sends message i.
-		sender func(i int) bot.JID
+		sender func(i int) bot.Address
 	}{
 		{
 			name:    "busy",
 			opts:    bot.Options{MaxInFlight: limit},
 			reason:  reasonBusy,
 			handled: limit,
-			sender:  func(i int) bot.JID { return bot.JID(fmt.Sprintf("519000010%02d@s.whatsapp.net", i)) },
+			sender:  func(i int) bot.Address { return bot.Address(fmt.Sprintf("519000010%02d@s.whatsapp.net", i)) },
 		},
 		{
 			name:    "rate limited",
 			opts:    bot.Options{Limiter: hourlyLimiter(t, 1)},
 			reason:  reasonRateLimited,
 			handled: 1,
-			sender:  func(int) bot.JID { return alice },
+			sender:  func(int) bot.Address { return alice },
 		},
 	}
 

@@ -15,15 +15,15 @@ import (
 
 	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/command"
 	"github.com/totallynotdavid/botkit/internal/latex"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/internal/typst"
-	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
 )
 
 const (
-	member bot.JID = "51900000002@s.whatsapp.net"
+	member bot.Address = "51900000002@s.whatsapp.net"
 
 	// wait bounds one message: a render, plus the runner's kill delay.
 	wait = 30 * time.Second

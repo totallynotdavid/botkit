@@ -1,29 +1,31 @@
-// Package bot is the runtime both bots share. It defines the messages and
-// events an app sees and the Transport it needs from a WhatsApp connection, so
-// apps and their tests never depend on whatsmeow.
+// Package bot is the runtime every bot shares. It defines the messages and
+// events an app sees and the Transport it needs from a messaging service, so
+// apps and their tests never depend on a service's library.
 package bot
 
 import "time"
 
-// JID is a WhatsApp address such as "51999999999@s.whatsapp.net" or
-// "120363000000000000@g.us", without a device part.
-type JID string
+// Address names a user or a chat on the bot's service. Each Transport has its
+// own form, such as "51999999999@s.whatsapp.net" on WhatsApp. The runtime and
+// the apps only compare and store it.
+type Address string
 
 // Message is an incoming message that carries text, media, or both.
 type Message struct {
 	ID string
 	// Chat is where replies go: the group, or the other party of a direct chat.
-	Chat JID
-	// Sender is the author's address as WhatsApp delivered it, which may be a
-	// LID ("...@lid"). Reactions need it.
-	Sender JID
-	// User is the author's phone-number JID when WhatsApp disclosed it, and
-	// Sender otherwise. Users, ranks and rate limits key on it.
-	User     JID
+	Chat Address
+	// Sender is the author's address as the service delivered it. On WhatsApp it
+	// may be a LID ("...@lid"), which reactions need.
+	Sender Address
+	// User is the author's lasting address: the phone-number JID on WhatsApp when
+	// it disclosed one, and Sender otherwise. Users, ranks and rate limits key on
+	// it.
+	User     Address
 	PushName string
 	Group    bool
 	// FromMe is set for messages sent by the bot's own account, for example
-	// typed on the paired phone.
+	// typed on the phone a WhatsApp bot is paired with.
 	FromMe bool
 	// Text is the message body or the media caption.
 	Text  string

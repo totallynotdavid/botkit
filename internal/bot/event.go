@@ -20,11 +20,14 @@ type Connected struct{}
 type Disconnected struct{}
 
 // SessionEnded reports that the session is gone and will not come back without
-// the operator: the device must be paired again, or another process must stop.
+// the operator.
 type SessionEnded struct {
 	Reason SessionEndReason
-	// Detail is the server's reason code or ban expiry, for the operator.
+	// Detail is the service's reason code or ban expiry, for the operator.
 	Detail string
+	// Remedy tells the operator what to do. Only the Transport knows it, because
+	// each service links, bans and replaces accounts in its own way.
+	Remedy string
 }
 
 func (MessageReceived) event() {}
@@ -36,18 +39,17 @@ func (SessionEnded) event()    {}
 type SessionEndReason int
 
 const (
-	// NotPaired means the store holds no device.
+	// NotPaired means the bot has no account to connect with.
 	NotPaired SessionEndReason = iota + 1
-	// LoggedOut means the device was unlinked from the phone or by WhatsApp.
-	// The store has already deleted it.
+	// LoggedOut means the service no longer accepts the bot's credentials.
 	LoggedOut
-	// Replaced means another process connected with the same device keys.
+	// Replaced means another process connected with the same credentials.
 	Replaced
-	// Banned means WhatsApp temporarily banned the account.
+	// Banned means the service temporarily banned the account.
 	Banned
-	// Outdated means WhatsApp rejected the client version.
+	// Outdated means the service rejected the client version.
 	Outdated
-	// Refused means WhatsApp rejected the connection for another reason and
+	// Refused means the service rejected the connection for another reason and
 	// the client will not retry.
 	Refused
 )
@@ -71,16 +73,18 @@ func (r SessionEndReason) String() string {
 	}
 }
 
-// SessionEndedError is returned when work stops because the session ended.
+// SessionEndedError is returned when work stops because the session ended. Its
+// fields are those of the SessionEnded event.
 type SessionEndedError struct {
 	Reason SessionEndReason
 	Detail string
+	Remedy string
 }
 
 func (e *SessionEndedError) Error() string {
 	if e.Detail == "" {
-		return "whatsapp session ended: " + e.Reason.String()
+		return "session ended: " + e.Reason.String()
 	}
 
-	return fmt.Sprintf("whatsapp session ended: %s (%s)", e.Reason, e.Detail)
+	return fmt.Sprintf("session ended: %s (%s)", e.Reason, e.Detail)
 }

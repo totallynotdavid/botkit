@@ -11,10 +11,10 @@ import (
 
 	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/command"
 	"github.com/totallynotdavid/botkit/internal/latex"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
-	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
 )
 
 type welcomeRouter func(context.Context, bot.Message, *bot.Chat) error
@@ -104,7 +104,7 @@ func TestAppGuidesAUserThroughAnOfflineConversation(t *testing.T) {
 		return auth.Allowed, nil
 	})
 	client, stop, done := startApp(t, database, allow)
-	user := bot.JID("51900000001@s.whatsapp.net")
+	user := bot.Address("51900000001@s.whatsapp.net")
 
 	client.Deliver(bot.Message{Sender: lidAlice, User: user, Text: "hola"})
 	waitForTurn(t, client, 0, 0)

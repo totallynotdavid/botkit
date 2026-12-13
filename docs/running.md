@@ -84,7 +84,7 @@ the path of the `typst` binary itself.
 | 0      | The process stopped after SIGINT or SIGTERM, or the command completed. |
 | 1      | Configuration, database, connection, pairing, or application failure.  |
 | 2      | An unknown subcommand, flag, or positional argument.                   |
-| 78     | The WhatsApp session ended and needs the operator.                     |
+| 78     | The session ended and needs the operator.                              |
 
 Status 78 means the session ended for one of these reasons. The error log names
 it and says what to do.

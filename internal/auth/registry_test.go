@@ -13,22 +13,20 @@ const (
 	registryGroup = "120363000000000011@g.us"
 )
 
-func TestRegisterRejectsAJIDThatCanNeverMatch(t *testing.T) {
+func TestRegisterRejectsAnEmptyOrSpacedID(t *testing.T) {
 	t.Parallel()
 
 	service, _ := newService(t)
 
-	for _, jid := range []string{"", "15550000011", "15550000011:7@s.whatsapp.net", "a b@s.whatsapp.net"} {
-		err := service.RegisterUser(t.Context(), jid, rankUser, "cli")
-		if !errors.Is(err, auth.ErrInvalidJID) {
-			t.Errorf("RegisterUser(%q) = %v, want ErrInvalidJID", jid, err)
+	for _, address := range []string{"", " ", "a b", "15550000011\n"} {
+		err := service.RegisterUser(t.Context(), address, rankUser, "cli")
+		if !errors.Is(err, auth.ErrInvalidInput) {
+			t.Errorf("RegisterUser(%q) = %v, want ErrInvalidInput", address, err)
 		}
-	}
 
-	for _, jid := range []string{"", "nonsense", registryUser} {
-		err := service.RegisterGroup(t.Context(), jid, "cli")
-		if !errors.Is(err, auth.ErrInvalidJID) {
-			t.Errorf("RegisterGroup(%q) = %v, want ErrInvalidJID", jid, err)
+		err = service.RegisterGroup(t.Context(), address, "cli")
+		if !errors.Is(err, auth.ErrInvalidInput) {
+			t.Errorf("RegisterGroup(%q) = %v, want ErrInvalidInput", address, err)
 		}
 	}
 }

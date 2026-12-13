@@ -17,7 +17,7 @@ import (
 type selectiveFollowUpTransport struct {
 	bot.Transport
 
-	fail bot.JID
+	fail bot.Address
 }
 
 type cancelAfterSendTransport struct {
@@ -28,7 +28,7 @@ type cancelAfterSendTransport struct {
 
 var errFollowUpUnavailable = errors.New("follow-up recipient unavailable")
 
-func (t selectiveFollowUpTransport) SendText(ctx context.Context, recipient bot.JID, text string) error {
+func (t selectiveFollowUpTransport) SendText(ctx context.Context, recipient bot.Address, text string) error {
 	if recipient == t.fail {
 		return errFollowUpUnavailable
 	}
@@ -41,7 +41,7 @@ func (t selectiveFollowUpTransport) SendText(ctx context.Context, recipient bot.
 	return nil
 }
 
-func requireLastFollowUpNull(t *testing.T, env *rig, user bot.JID, wantNull bool) {
+func requireLastFollowUpNull(t *testing.T, env *rig, user bot.Address, wantNull bool) {
 	t.Helper()
 
 	var isNull bool
@@ -56,7 +56,7 @@ func requireLastFollowUpNull(t *testing.T, env *rig, user bot.JID, wantNull bool
 	}
 }
 
-func (t cancelAfterSendTransport) SendText(ctx context.Context, recipient bot.JID, text string) error {
+func (t cancelAfterSendTransport) SendText(ctx context.Context, recipient bot.Address, text string) error {
 	err := t.Transport.SendText(ctx, recipient, text)
 	t.cancel()
 
@@ -231,7 +231,7 @@ func TestFollowUpReleasesOnlyFailedClaimsAndStoresSuccessfulHistory(t *testing.T
 	t.Parallel()
 
 	env := start(t, withFlow(engagingFlow(t)))
-	for _, user := range []bot.JID{userAna, userLuis} {
+	for _, user := range []bot.Address{userAna, userLuis} {
 		err := env.store.Turn(t.Context(), user, func(state *flow.State) ([]flow.StoredMessage, error) {
 			state.CurrentNode = "WELCOME"
 			state.LastChoice = "MYSTERY"
@@ -381,7 +381,7 @@ func TestClaimFollowUpsReleasesEarlierClaimsWhenALaterClaimCannotLock(t *testing
 	t.Parallel()
 
 	env := start(t, withFlow(engagingFlow(t)))
-	for _, user := range []bot.JID{userAna, userLuis} {
+	for _, user := range []bot.Address{userAna, userLuis} {
 		err := env.store.Turn(t.Context(), user, func(state *flow.State) ([]flow.StoredMessage, error) {
 			state.CurrentNode = "WELCOME"
 			state.FollowUpOptIn = true

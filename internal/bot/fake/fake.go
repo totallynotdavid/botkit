@@ -14,8 +14,11 @@ import (
 	"github.com/totallynotdavid/botkit/internal/bot"
 )
 
-// OwnJID is the account a paired fake client is logged in as.
-const OwnJID bot.JID = "51900000000@s.whatsapp.net"
+// OwnAddress is the account a paired fake client is logged in as.
+const OwnAddress bot.Address = "51900000000@s.whatsapp.net"
+
+// Remedy is what the operator is told when a fake session ends.
+const Remedy = "link the fake account again"
 
 var (
 	// ErrNotConnected is returned by sends outside Connect and Disconnect.
@@ -34,14 +37,14 @@ var (
 
 // Sent is one message the bot sent. Exactly one of Text and Image is set.
 type Sent struct {
-	To    bot.JID
+	To    bot.Address
 	Text  string
 	Image *bot.Image
 }
 
 // Reaction is one reaction the bot set.
 type Reaction struct {
-	Chat      bot.JID
+	Chat      bot.Address
 	MessageID string
 	Emoji     string
 }
@@ -173,7 +176,7 @@ func (c *Client) Connected() bool {
 	return c.handle != nil
 }
 
-func (c *Client) OwnJID() bot.JID {
+func (c *Client) OwnAddress() bot.Address {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -181,7 +184,7 @@ func (c *Client) OwnJID() bot.JID {
 		return ""
 	}
 
-	return OwnJID
+	return OwnAddress
 }
 
 // Emit hands evt to the connected handler and returns once the handler does.
@@ -229,10 +232,10 @@ func (c *Client) Deliver(msg bot.Message) bot.Message {
 	return msg
 }
 
-// EndSession emits a SessionEnded event, as WhatsApp does when the device is
-// unlinked, replaced or banned.
+// EndSession emits a SessionEnded event with Remedy, as a service does when the
+// account is unlinked, replaced or banned.
 func (c *Client) EndSession(reason bot.SessionEndReason, detail string) {
-	c.Emit(bot.SessionEnded{Reason: reason, Detail: detail})
+	c.Emit(bot.SessionEnded{Reason: reason, Detail: detail, Remedy: Remedy})
 }
 
 // FailSends makes every later send and reaction return err, until it is
@@ -244,11 +247,11 @@ func (c *Client) FailSends(err error) {
 	c.sendErr = err
 }
 
-func (c *Client) SendText(_ context.Context, recipient bot.JID, text string) error {
+func (c *Client) SendText(_ context.Context, recipient bot.Address, text string) error {
 	return c.record(func() { c.sent = append(c.sent, Sent{To: recipient, Text: text}) })
 }
 
-func (c *Client) SendImage(_ context.Context, recipient bot.JID, img bot.Image) error {
+func (c *Client) SendImage(_ context.Context, recipient bot.Address, img bot.Image) error {
 	return c.record(func() { c.sent = append(c.sent, Sent{To: recipient, Image: &img}) })
 }
 
@@ -410,7 +413,7 @@ func (c *Client) attach(handle func(bot.Event)) (stalled bool, queued []bot.Even
 	defer c.mu.Unlock()
 
 	if !c.paired {
-		return false, nil, &bot.SessionEndedError{Reason: bot.NotPaired}
+		return false, nil, &bot.SessionEndedError{Reason: bot.NotPaired, Remedy: Remedy}
 	}
 
 	if c.handle != nil {

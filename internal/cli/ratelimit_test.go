@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
 )
 
 // withLimit is a command that has its own rate-limit defaults.

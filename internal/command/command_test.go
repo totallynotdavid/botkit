@@ -15,15 +15,15 @@ import (
 
 	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/command"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
-	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
 )
 
 const (
-	owner  bot.JID = "51900000001@s.whatsapp.net"
-	member bot.JID = "51900000002@s.whatsapp.net"
-	guest  bot.JID = "51900000003@s.whatsapp.net"
+	owner  bot.Address = "51900000001@s.whatsapp.net"
+	member bot.Address = "51900000002@s.whatsapp.net"
+	guest  bot.Address = "51900000003@s.whatsapp.net"
 
 	wait = 5 * time.Second
 
@@ -169,14 +169,14 @@ func runBot(t *testing.T, service *auth.Service, inFlight int, recorder bot.Reco
 // chat delivers one message per text from sender to the router and returns the
 // client and each message's outcome once the router has finished with all of
 // them.
-func chat(t *testing.T, sender bot.JID, texts ...string) (*fake.Client, []error) {
+func chat(t *testing.T, sender bot.Address, texts ...string) (*fake.Client, []error) {
 	t.Helper()
 
 	return chatOver(t, newService(t), sender, texts...)
 }
 
 // chatOver is chat with the router checking permissions in service.
-func chatOver(t *testing.T, service *auth.Service, sender bot.JID, texts ...string) (*fake.Client, []error) {
+func chatOver(t *testing.T, service *auth.Service, sender bot.Address, texts ...string) (*fake.Client, []error) {
 	t.Helper()
 
 	return deliver(t, service, bot.Message{Sender: sender}, texts...)
@@ -282,8 +282,8 @@ func TestUnregisteredUserIsDeniedEveryCommand(t *testing.T) {
 }
 
 const (
-	registeredGroup   bot.JID = "120363000000000001@g.us"
-	unregisteredGroup bot.JID = "120363000000000002@g.us"
+	registeredGroup   bot.Address = "120363000000000001@g.us"
+	unregisteredGroup bot.Address = "120363000000000002@g.us"
 )
 
 // denied asserts that the router refused with 🚫 and one notice containing

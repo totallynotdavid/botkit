@@ -13,15 +13,17 @@ import (
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/internal/whatsapp"
 )
 
 // ranked is a command with two ranks and groups: the first rank is what a
 // user gets without --rank.
 func ranked() cli.Command {
 	return cli.Command{
-		Name:   "ranked",
-		Store:  []sqlite.Option{sqlite.WithoutSync()},
-		Groups: true,
+		Name:     "ranked",
+		Platform: whatsapp.Platform(),
+		Store:    []sqlite.Option{sqlite.WithoutSync()},
+		Groups:   true,
 		Ranks: []auth.Rank{
 			{Name: "member", Level: 1, Commands: []string{"help"}},
 			{Name: "admin", Level: 2, Commands: []string{"*"}},

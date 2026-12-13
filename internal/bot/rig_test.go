@@ -9,13 +9,13 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
-	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
 )
 
 const (
-	alice bot.JID = "51900000001@s.whatsapp.net"
-	bob   bot.JID = "51900000002@s.whatsapp.net"
-	group bot.JID = "120363000000000000@g.us"
+	alice bot.Address = "51900000001@s.whatsapp.net"
+	bob   bot.Address = "51900000002@s.whatsapp.net"
+	group bot.Address = "120363000000000000@g.us"
 
 	wait = 5 * time.Second
 
@@ -194,6 +194,6 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-func direct(from bot.JID, text string) bot.Message {
+func direct(from bot.Address, text string) bot.Message {
 	return bot.Message{Sender: from, Text: text}
 }

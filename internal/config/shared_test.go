@@ -4,13 +4,30 @@ import (
 	"errors"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/auth"
+	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/config"
 )
+
+const (
+	ana  bot.Address = "ana"
+	luis bot.Address = "luis"
+)
+
+var errNotAUser = errors.New("not a user")
+
+// parseUser stands in for a platform's parser: a user is any text without "@".
+func parseUser(raw string) (bot.Address, error) {
+	if strings.Contains(raw, "@") {
+		return "", errNotAUser
+	}
+
+	return bot.Address(raw), nil
+}
 
 func TestSharedOverridesEachType(t *testing.T) {
 	t.Parallel()
@@ -18,8 +35,8 @@ func TestSharedOverridesEachType(t *testing.T) {
 	env := fromMap(map[string]string{
 		config.KeyStore:             "/var/lib/bot/state.db",
 		config.KeyLogLevel:          "debug",
-		config.KeyOwners:            "51900000001@s.whatsapp.net, 51900000002@s.whatsapp.net",
-		config.KeyAllowOnly:         "51900000003@s.whatsapp.net",
+		config.KeyOwners:            "ana, luis",
+		config.KeyAllowOnly:         "rosa",
 		config.KeyRateLimitRequests: "20",
 		config.KeyRateLimitPeriod:   "30s",
 		config.KeyRateLimitCooldown: "2m",
@@ -27,13 +44,13 @@ func TestSharedOverridesEachType(t *testing.T) {
 		config.KeyOwnMessages:       "true",
 	})
 
-	got := env.Shared(config.DefaultShared())
+	got := env.Shared(config.DefaultShared(), parseUser)
 
 	want := config.Shared{
 		Store:       "/var/lib/bot/state.db",
 		LogLevel:    slog.LevelDebug,
-		Owners:      []string{"51900000001@s.whatsapp.net", "51900000002@s.whatsapp.net"},
-		AllowOnly:   []string{"51900000003@s.whatsapp.net"},
+		Owners:      []bot.Address{ana, luis},
+		AllowOnly:   []bot.Address{"rosa"},
 		RateLimit:   config.RateLimit{Requests: 20, Period: 30 * time.Second, Cooldown: 2 * time.Minute},
 		MaxInFlight: 3,
 		OwnMessages: true,
@@ -55,10 +72,29 @@ func TestSharedKeepsCallerDefaults(t *testing.T) {
 	def := config.DefaultShared()
 	def.RateLimit.Requests = 60
 
-	got := fromMap(map[string]string{config.KeyMaxInFlight: "2"}).Shared(def)
+	got := fromMap(map[string]string{config.KeyMaxInFlight: "2"}).Shared(def, parseUser)
 
 	if got.RateLimit.Requests != 60 || got.MaxInFlight != 2 {
 		t.Errorf("Shared() requests = %d, in flight = %d, want 60 and 2", got.RateLimit.Requests, got.MaxInFlight)
+	}
+}
+
+func TestSharedUserListsSkipBlankEntries(t *testing.T) {
+	t.Parallel()
+
+	for raw, want := range map[string][]bot.Address{
+		"":               nil,
+		" , ,":           nil,
+		" ana , luis ":   {ana, luis},
+		"ana,,  ,":       {ana},
+		"ana\t,\nluis\n": {ana, luis},
+	} {
+		env := fromMap(map[string]string{config.KeyOwners: raw})
+
+		got := env.Shared(config.DefaultShared(), parseUser).Owners
+		if !slices.Equal(got, want) || env.Err() != nil {
+			t.Errorf("%s=%q: owners = %v, Err() = %v, want %v", config.KeyOwners, raw, got, env.Err(), want)
+		}
 	}
 }
 
@@ -74,11 +110,11 @@ func TestSharedBadValuesNameTheirKey(t *testing.T) {
 		{config.KeyRateLimitPeriod, "soon", nil},
 		{config.KeyMaxInFlight, "many", nil},
 		{config.KeyOwnMessages, "maybe", nil},
-		{config.KeyOwners, "user@server:3", auth.ErrInvalidJID},
-		{config.KeyAllowOnly, "user@server:3", auth.ErrInvalidJID},
+		{config.KeyOwners, "ana,@luis", errNotAUser},
+		{config.KeyAllowOnly, "@luis", errNotAUser},
 	} {
 		env := fromMap(map[string]string{test.key: test.value})
-		env.Shared(config.DefaultShared())
+		env.Shared(config.DefaultShared(), parseUser)
 
 		err := env.Err()
 		if err == nil || !strings.Contains(err.Error(), test.key+"=") {

@@ -13,7 +13,7 @@ import (
 // the zero State with only UserID set, so CurrentNode is empty until the flow
 // places them.
 type State struct {
-	UserID           bot.JID
+	UserID           bot.Address
 	CurrentNode      string
 	UserName         string
 	CourseInterest   string

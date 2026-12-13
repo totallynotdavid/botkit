@@ -11,9 +11,9 @@ import (
 	"testing"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/flow"
 	"github.com/totallynotdavid/botkit/internal/flow/fsm"
-	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
 )
 
 func photo(data string) bot.Message {
@@ -207,7 +207,7 @@ func TestApplySavePaymentVoucherFileName(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		user       bot.JID
+		user       bot.Address
 		pushName   string
 		wantPrefix string
 	}{

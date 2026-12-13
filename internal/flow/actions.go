@@ -200,7 +200,7 @@ func writeVoucher(dir, pattern string, data []byte) (string, error) {
 // voucherPattern names a voucher {phone}_{profile name}_{unix seconds}_*.jpeg,
 // where * becomes a random number. The profile name keeps only ASCII letters,
 // digits, hyphens and underscores, and spaces become underscores.
-func voucherPattern(user bot.JID, pushName string) string {
+func voucherPattern(user bot.Address, pushName string) string {
 	phone, _, _ := strings.Cut(string(user), "@")
 
 	name := strings.Trim(voucherUnsafe.ReplaceAllString(strings.ReplaceAll(pushName, " ", "_"), ""), "_")

@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
-	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
 )
 
-const alice bot.JID = "51900000001@s.whatsapp.net"
+const alice bot.Address = "51900000001@s.whatsapp.net"
 
-// errRejected stands in for a send WhatsApp refused.
+// errRejected stands in for a send the service refused.
 var errRejected = errors.New("rejected")
 
 func TestUnpairedConnectFails(t *testing.T) {
@@ -29,8 +29,8 @@ func TestUnpairedConnectFails(t *testing.T) {
 		t.Fatalf("Connect() error = %v, want reason not_paired", err)
 	}
 
-	if client.Connected() || client.OwnJID() != "" {
-		t.Errorf("unpaired client: Connected() = %v, OwnJID() = %q", client.Connected(), client.OwnJID())
+	if client.Connected() || client.OwnAddress() != "" {
+		t.Errorf("unpaired client: Connected() = %v, OwnAddress() = %q", client.Connected(), client.OwnAddress())
 	}
 }
 
@@ -55,7 +55,7 @@ func TestEventsReachHandlerOnlyWhileConnected(t *testing.T) {
 
 	want := []bot.Event{
 		bot.MessageReceived{Message: msg},
-		bot.SessionEnded{Reason: bot.LoggedOut, Detail: "401"},
+		bot.SessionEnded{Reason: bot.LoggedOut, Detail: "401", Remedy: fake.Remedy},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("handler got %#v\nwant %#v", got, want)
@@ -348,7 +348,8 @@ func TestStalledConnectStillDeliversEvents(t *testing.T) {
 
 	client.EndSession(bot.LoggedOut, "401")
 
-	if evt, want := <-got, (bot.SessionEnded{Reason: bot.LoggedOut, Detail: "401"}); evt != want {
+	want := bot.SessionEnded{Reason: bot.LoggedOut, Detail: "401", Remedy: fake.Remedy}
+	if evt := <-got; evt != want {
 		t.Errorf("handler got %#v while dialing, want %#v", evt, want)
 	}
 

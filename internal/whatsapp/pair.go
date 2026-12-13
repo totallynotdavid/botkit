@@ -72,7 +72,7 @@ func Pair(ctx context.Context, database *sql.DB, log *slog.Logger, opts PairOpti
 	}
 
 	if client.wa.Store.ID != nil {
-		return fmt.Errorf("%w: %s", ErrAlreadyPaired, client.OwnJID())
+		return fmt.Errorf("%w: %s", ErrAlreadyPaired, client.OwnAddress())
 	}
 
 	return client.pair(ctx, opts)
@@ -132,7 +132,7 @@ func (c *Client) onPairItem(ctx context.Context, item whatsmeow.QRChannelItem, o
 
 		return false, c.showPairingCode(ctx, opts)
 	case whatsmeow.QRChannelSuccess.Event:
-		return true, printLine(opts.Out, "Paired as "+string(c.OwnJID())+".")
+		return true, printLine(opts.Out, "Paired as "+string(c.OwnAddress())+".")
 	case whatsmeow.QRChannelTimeout.Event:
 		return true, ErrPairTimeout
 	case whatsmeow.QRChannelEventError:

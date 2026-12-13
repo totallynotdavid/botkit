@@ -15,10 +15,10 @@ gets a 🚫 reaction and a reply that names the reason.
 | `user`  | `help`, `latex` |
 | `owner` | every command   |
 
-Set `BOTKIT_OWNER_JIDS` to register owners on every start:
+Set `BOTKIT_OWNERS` to register owners on every start:
 
 ```dotenv
-BOTKIT_OWNER_JIDS=51999999999@s.whatsapp.net
+BOTKIT_OWNERS=51999999999@s.whatsapp.net
 ```
 
 The seed creates a missing owner. It leaves a user who already has another rank,

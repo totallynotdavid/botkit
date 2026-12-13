@@ -16,16 +16,17 @@ import (
 
 	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
-	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
+	"github.com/totallynotdavid/botkit/internal/whatsapp"
 )
 
 const (
-	alice bot.JID = "51900000001@s.whatsapp.net"
-	bob   bot.JID = "51900000002@s.whatsapp.net"
-	group bot.JID = "120363000000000000@g.us"
+	alice bot.Address = "51900000001@s.whatsapp.net"
+	bob   bot.Address = "51900000002@s.whatsapp.net"
+	group bot.Address = "120363000000000000@g.us"
 )
 
 var (
@@ -36,10 +37,10 @@ var (
 type opener = func(context.Context, *sql.DB, *slog.Logger) (bot.Transport, error)
 
 type spy struct {
-	handled chan bot.JID
+	handled chan bot.Address
 }
 
-func newSpy() *spy { return &spy{handled: make(chan bot.JID, 16)} }
+func newSpy() *spy { return &spy{handled: make(chan bot.Address, 16)} }
 
 func (s *spy) Handle(_ context.Context, msg bot.Message, _ *bot.Chat) error {
 	s.handled <- msg.User
@@ -51,9 +52,10 @@ func (s *spy) Handle(_ context.Context, msg bot.Message, _ *bot.Chat) error {
 // closed.
 func spyCommand(app bot.App, groups bool, closed *atomic.Bool) cli.Command {
 	return cli.Command{
-		Name:   "spy",
-		Store:  []sqlite.Option{sqlite.WithoutSync()},
-		Groups: groups,
+		Name:     "spy",
+		Platform: whatsapp.Platform(),
+		Store:    []sqlite.Option{sqlite.WithoutSync()},
+		Groups:   groups,
 		Configure: func(*config.Env) cli.Build {
 			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
 				return cli.Built{
@@ -124,7 +126,7 @@ func stopped(t *testing.T, done <-chan error) error {
 	}
 }
 
-func handledBy(t *testing.T, app *spy) bot.JID {
+func handledBy(t *testing.T, app *spy) bot.Address {
 	t.Helper()
 
 	select {
@@ -273,7 +275,8 @@ func TestRunBuildFailureExits1(t *testing.T) {
 
 	ctx := t.Context()
 	cmd := cli.Command{
-		Name: "spy",
+		Name:     "spy",
+		Platform: whatsapp.Platform(),
 		Configure: func(*config.Env) cli.Build {
 			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
 				return cli.Built{}, errBuild
@@ -316,7 +319,7 @@ func TestRunBadSettingsFailBeforeAnythingOpens(t *testing.T) {
 	}
 
 	if opened.Load() {
-		t.Error("the WhatsApp connection was opened with bad settings")
+		t.Error("the connection was opened with bad settings")
 	}
 }
 
@@ -326,7 +329,7 @@ func TestRunBadSettingsFailBeforeAnythingOpens(t *testing.T) {
 //
 // A refused message is refused as it arrives and stopping waits for running
 // handlers, so a message that should not be handled has been by then.
-func handledFrom(t *testing.T, groups bool, allow string, send []bot.Message, want int) []bot.JID {
+func handledFrom(t *testing.T, groups bool, allow string, send []bot.Message, want int) []bot.Address {
 	t.Helper()
 
 	ctx, stop := context.WithCancel(t.Context())
@@ -341,7 +344,7 @@ func handledFrom(t *testing.T, groups bool, allow string, send []bot.Message, wa
 		client.Deliver(send[i])
 	}
 
-	got := make([]bot.JID, 0, want)
+	got := make([]bot.Address, 0, want)
 	for range want {
 		got = append(got, handledBy(t, app))
 	}
@@ -369,25 +372,25 @@ func TestRunAnswersOnlyWhoIsAllowedAndWhereTheBotSays(t *testing.T) {
 		groups bool
 		allow  string
 		send   []bot.Message
-		want   []bot.JID
+		want   []bot.Address
 	}{
 		"everyone when the list is empty": {
 			send: []bot.Message{{Sender: alice}, {Sender: bob}},
-			want: []bot.JID{alice, bob},
+			want: []bot.Address{alice, bob},
 		},
 		"only who is listed": {
 			allow: string(bob),
 			send:  []bot.Message{{Sender: alice}, {Sender: bob}},
-			want:  []bot.JID{bob},
+			want:  []bot.Address{bob},
 		},
 		"groups when the bot takes them": {
 			groups: true,
 			send:   []bot.Message{{Sender: alice, Chat: group, Group: true}, {Sender: bob}},
-			want:   []bot.JID{alice, bob},
+			want:   []bot.Address{alice, bob},
 		},
 		"no groups when the bot does not": {
 			send: []bot.Message{{Sender: alice, Chat: group, Group: true}, {Sender: bob}},
-			want: []bot.JID{bob},
+			want: []bot.Address{bob},
 		},
 	}
 

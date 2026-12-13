@@ -14,10 +14,11 @@ import (
 
 	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
-	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
+	"github.com/totallynotdavid/botkit/internal/whatsapp"
 )
 
 var errRunBuild = errors.New("cannot build the app")
@@ -50,8 +51,9 @@ func runEnvironment(t *testing.T, vars map[string]string) *config.Env {
 
 func runCommand(app bot.App, closeApp func() error) cli.Command {
 	return cli.Command{
-		Name:  runTestName,
-		Store: []sqlite.Option{sqlite.WithoutSync()},
+		Name:     runTestName,
+		Platform: whatsapp.Platform(),
+		Store:    []sqlite.Option{sqlite.WithoutSync()},
 		Configure: func(*config.Env) cli.Build {
 			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
 				return cli.Built{App: app, Close: closeApp}, nil
@@ -85,8 +87,9 @@ func TestRunClosesBuiltAppBeforeDatabase(t *testing.T) {
 
 	app := runApp(func(context.Context, bot.Message, *bot.Chat) error { return nil })
 	cmd := cli.Command{
-		Name:  runTestName,
-		Store: []sqlite.Option{sqlite.WithoutSync()},
+		Name:     runTestName,
+		Platform: whatsapp.Platform(),
+		Store:    []sqlite.Option{sqlite.WithoutSync()},
 		Configure: func(*config.Env) cli.Build {
 			return func(_ context.Context, db *sql.DB, _ *auth.Service, _ *slog.Logger) (cli.Built, error) {
 				database = db
@@ -133,6 +136,75 @@ func TestRunClosesBuiltAppBeforeDatabase(t *testing.T) {
 	}
 }
 
+// A failed job runs again at its next turn, and no job still uses the store
+// once the bot closes it.
+func TestRunRepeatsJobsAndStopsThemBeforeTheAppCloses(t *testing.T) {
+	t.Parallel()
+
+	var closed, ranAfterClose atomic.Bool
+
+	turns := make(chan struct{}, 2)
+	job := cli.Job{
+		Name:  "sweep",
+		Every: time.Millisecond,
+		Run: func(ctx context.Context, transport bot.Transport, _ time.Time) error {
+			select {
+			case turns <- struct{}{}:
+				return transport.SendText(ctx, alice, "due")
+			default:
+			}
+
+			<-ctx.Done()
+			time.Sleep(10 * time.Millisecond)
+			ranAfterClose.Store(closed.Load())
+
+			return ctx.Err()
+		},
+	}
+
+	cmd := runCommand(nil, nil)
+	cmd.Configure = func(*config.Env) cli.Build {
+		return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
+			return cli.Built{
+				App:  runApp(func(context.Context, bot.Message, *bot.Chat) error { return nil }),
+				Jobs: []cli.Job{job},
+				Close: func() error {
+					closed.Store(true)
+
+					return nil
+				},
+			}, nil
+		}
+	}
+
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+
+	client := fake.New()
+	client.FailSends(errOpen)
+
+	done := started(ctx, cmd, runEnvironment(t, nil), using(client))
+
+	for range cap(turns) {
+		select {
+		case <-turns:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the job did not run again after it failed")
+		}
+	}
+
+	stop()
+
+	err := stopped(t, done)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run() = %v, want context.Canceled", err)
+	}
+
+	if !closed.Load() || ranAfterClose.Load() {
+		t.Errorf("app closed = %t, job ran after that = %t, want true and false", closed.Load(), ranAfterClose.Load())
+	}
+}
+
 func TestRunPrepareErrors(t *testing.T) {
 	t.Parallel()
 
@@ -147,7 +219,8 @@ func TestRunPrepareErrors(t *testing.T) {
 		},
 		"build": {
 			cmd: cli.Command{
-				Name: runTestName,
+				Name:     runTestName,
+				Platform: whatsapp.Platform(),
 				Configure: func(*config.Env) cli.Build {
 					return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
 						return cli.Built{}, errRunBuild
@@ -159,6 +232,7 @@ func TestRunPrepareErrors(t *testing.T) {
 		"rate limit": {
 			cmd: cli.Command{
 				Name:      runTestName,
+				Platform:  whatsapp.Platform(),
 				RateLimit: config.RateLimit{Period: time.Second},
 				Configure: func(*config.Env) cli.Build {
 					return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {

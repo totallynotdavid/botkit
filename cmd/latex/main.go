@@ -20,6 +20,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/command"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/latex"
+	"github.com/totallynotdavid/botkit/internal/whatsapp"
 )
 
 const userRankLevel = 100
@@ -30,7 +31,8 @@ func main() {
 
 func botCommand() cli.Command {
 	return cli.Command{
-		Name: "latex",
+		Name:     "latex",
+		Platform: whatsapp.Platform(),
 		Ranks: []auth.Rank{{
 			Name:        "user",
 			Level:       userRankLevel,

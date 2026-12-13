@@ -6,8 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/auth"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/flow"
 )
@@ -20,7 +18,7 @@ const hintWidth = 40
 func handoffSubcommand() cli.Subcommand {
 	return cli.Subcommand{
 		Name:  "handoff",
-		Usage: "list | clear <jid>",
+		Usage: "list | clear <user>",
 		Run:   runHandoff,
 	}
 }
@@ -37,7 +35,7 @@ func runHandoff(ctx context.Context, operator cli.Operator, args []string) error
 	case len(args) == 2 && args[0] == "clear":
 		return clearHandoff(ctx, store, operator, args[1])
 	default:
-		return fmt.Errorf("%w: want list or clear <jid>", cli.ErrUsage)
+		return fmt.Errorf("%w: want list or clear <user>", cli.ErrUsage)
 	}
 }
 
@@ -47,7 +45,7 @@ func listHandoffs(ctx context.Context, store *flow.Store, operator cli.Operator)
 		return fmt.Errorf("list hand-offs: %w", err)
 	}
 
-	rows := [][]string{{"JID", "NAME", "NODE", "SINCE", "LAST MESSAGE"}}
+	rows := [][]string{{"USER", "NAME", "NODE", "SINCE", "LAST MESSAGE"}}
 	for _, handoff := range handoffs {
 		rows = append(rows, []string{
 			string(handoff.User), handoff.Name, handoff.Node,
@@ -64,17 +62,17 @@ func listHandoffs(ctx context.Context, store *flow.Store, operator cli.Operator)
 }
 
 func clearHandoff(ctx context.Context, store *flow.Store, operator cli.Operator, operand string) error {
-	jid, err := auth.ParseJID(operand)
+	user, err := operator.ParseUser(operand)
 	if err != nil {
-		return fmt.Errorf("%w: %w", cli.ErrUsage, err)
+		return err //nolint:wrapcheck // it already says what is wrong with the operand.
 	}
 
-	err = store.ClearHandoff(ctx, bot.JID(jid))
+	err = store.ClearHandoff(ctx, user)
 	if err != nil {
 		return fmt.Errorf("clear hand-off: %w", err)
 	}
 
-	_, err = fmt.Fprintf(operator.Out, "cleared %s\n", jid)
+	_, err = fmt.Fprintf(operator.Out, "cleared %s\n", user)
 	if err != nil {
 		return fmt.Errorf("write result: %w", err)
 	}

@@ -1,10 +1,10 @@
 # Architecture
 
 botkit has two bot binaries, one maintenance utility, and one shared runtime. A
-bot binary describes its bot. The utility generates `.env.example`. The runtime
-owns the WhatsApp connection, message filtering, concurrency, shutdown, and exit
-status. This document maps the code. For what the bots do, read
-[the latex bot](latex-bot.md) and [the flow bot](flow-bot.md).
+bot binary describes its bot and names the platform it runs on. The utility
+generates `.env.example`. The runtime owns the connection, message filtering,
+concurrency, shutdown, and exit status. This document maps the code. For what
+the bots do, read [the latex bot](latex-bot.md) and [the flow bot](flow-bot.md).
 
 The code, not this document, says which package imports which. Print each
 package with its imports:
@@ -15,34 +15,43 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 
 ## Packages
 
-| Package                                               | Owns                                                                                                                                                             |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`cmd/envfile`](../cmd/envfile/main.go)               | Generating `.env.example` from the settings the bots read.                                                                                                       |
-| [`cmd/latex`](../cmd/latex/main.go)                   | The latex bot's ranks, its `!` command router, and group support.                                                                                                |
-| [`cmd/flow`](../cmd/flow/main.go)                     | The flow bot's flow loading, store, and actions. It accepts direct messages only.                                                                                |
-| [`internal/cli`](../internal/cli)                     | The subcommands `run`, `pair`, `user`, `group`, and `--repl`, the assembly of a bot, and the exit status. A bot adds its own subcommands, as `handoff` for flow. |
-| [`internal/config`](../internal/config)               | Typed environment settings. It collects every malformed value before anything is opened.                                                                         |
-| [`internal/envfile`](../internal/envfile)             | `.env.example`, generated from the settings the bots read.                                                                                                       |
-| [`internal/bot`](../internal/bot)                     | The runtime: events, filtering, handler goroutines, the `Transport` interface.                                                                                   |
-| [`internal/whatsapp`](../internal/whatsapp)           | The only package that imports whatsmeow: connection, pairing, event translation.                                                                                 |
-| [`internal/whatsapp/fake`](../internal/whatsapp/fake) | An in-memory `Transport` for the REPL and the tests.                                                                                                             |
-| [`internal/sqlite`](../internal/sqlite)               | Opening the shared database with foreign keys, WAL mode, and a busy timeout, or only if it exists.                                                               |
-| [`internal/ratelimit`](../internal/ratelimit)         | The per-user sliding-window limiter.                                                                                                                             |
-| [`internal/auth`](../internal/auth)                   | Users, ranks, registered groups, and the authorization decision.                                                                                                 |
-| [`internal/command`](../internal/command)             | Routing `!name args` to commands, the permission check, reactions, and `help`.                                                                                   |
-| [`internal/latex`](../internal/latex)                 | The `latex` command, its limits, the embedded Mitex package, and the welcome.                                                                                    |
-| [`internal/typst`](../internal/typst)                 | Running the `typst` binary under resource limits in a private directory.                                                                                         |
-| [`internal/flow`](../internal/flow)                   | User state, conversation history, actions, templates, and replies.                                                                                               |
-| [`internal/flow/fsm`](../internal/flow/fsm)           | Parsing and validating a flow, and choosing the next node.                                                                                                       |
-| [`internal/flow/names`](../internal/flow/names)       | Picking a first name from typed text or a profile name.                                                                                                          |
+| Package                                         | Owns                                                                                                                                                             |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`cmd/envfile`](../cmd/envfile/main.go)         | Generating `.env.example` from the settings the bots read.                                                                                                       |
+| [`cmd/latex`](../cmd/latex/main.go)             | The latex bot's ranks, its `!` command router, and group support.                                                                                                |
+| [`cmd/flow`](../cmd/flow/main.go)               | The flow bot's flow loading, store, and actions. It accepts direct messages only.                                                                                |
+| [`internal/cli`](../internal/cli)               | The subcommands `run`, `pair`, `user`, `group`, and `--repl`, the assembly of a bot, and the exit status. A bot adds its own subcommands, as `handoff` for flow. |
+| [`internal/config`](../internal/config)         | Typed environment settings. It collects every malformed value before anything is opened.                                                                         |
+| [`internal/envfile`](../internal/envfile)       | `.env.example`, generated from the settings the bots read.                                                                                                       |
+| [`internal/bot`](../internal/bot)               | The runtime: events, filtering, handler goroutines, the `Transport` interface.                                                                                   |
+| [`internal/bot/fake`](../internal/bot/fake)     | An in-memory `Transport` for the REPL and the tests.                                                                                                             |
+| [`internal/whatsapp`](../internal/whatsapp)     | The WhatsApp platform, and the only package that imports whatsmeow: connection, pairing, addresses, event translation.                                           |
+| [`internal/sqlite`](../internal/sqlite)         | Opening the shared database with foreign keys, WAL mode, and a busy timeout, or only if it exists.                                                               |
+| [`internal/ratelimit`](../internal/ratelimit)   | The per-user sliding-window limiter.                                                                                                                             |
+| [`internal/auth`](../internal/auth)             | Users, ranks, registered groups, and the authorization decision.                                                                                                 |
+| [`internal/command`](../internal/command)       | Routing `!name args` to commands, the permission check, reactions, and `help`.                                                                                   |
+| [`internal/latex`](../internal/latex)           | The `latex` command, its limits, the embedded Mitex package, and the welcome.                                                                                    |
+| [`internal/typst`](../internal/typst)           | Running the `typst` binary under resource limits in a private directory.                                                                                         |
+| [`internal/flow`](../internal/flow)             | User state, conversation history, actions, templates, and replies.                                                                                               |
+| [`internal/flow/fsm`](../internal/flow/fsm)     | Parsing and validating a flow, and choosing the next node.                                                                                                       |
+| [`internal/flow/names`](../internal/flow/names) | Picking a first name from typed text or a profile name.                                                                                                          |
 
 ## Assembly
 
 A binary builds a [`cli.Command`](../internal/cli/cli.go) and calls `cli.Main`.
 `internal/cli` reads the settings, opens SQLite, sets up authentication, seeds
-the owners, builds the app, creates the rate limiter, opens the WhatsApp
-transport, and starts the runtime. The binaries hold no connection or process
-lifecycle code.
+the owners, builds the app, creates the rate limiter, opens the platform's
+transport, and starts the runtime and the bot's jobs. The binaries hold no
+connection or process lifecycle code.
+
+A [`cli.Platform`](../internal/cli/platform.go) is the service a bot runs on. It
+opens the transport, parses the addresses an operator types, and adds its own
+subcommands: `pair` belongs to WhatsApp. `internal/cli` imports no platform.
+
+A [`cli.Job`](../internal/cli/jobs.go) is work a bot repeats while it is
+connected. A job runs in one goroutine, so it never overlaps itself, and every
+job stops before the app closes. A failed run is logged and tried again at the
+next interval.
 
 ## Runtime boundary
 
@@ -58,10 +67,14 @@ session end stops it and returns a
 [`SessionEndedError`](../internal/bot/event.go), which `internal/cli` turns into
 exit status 78.
 
-`bot.Transport` is the boundary to WhatsApp. `internal/whatsapp` implements it
-over whatsmeow, and `internal/whatsapp/fake` implements it in memory. A lint
-rule in [`.golangci.toml`](../.golangci.toml) stops other packages from
+`bot.Transport` is the boundary to the messaging service. `internal/whatsapp`
+implements it over whatsmeow, and `internal/bot/fake` implements it in memory. A
+lint rule in [`.golangci.toml`](../.golangci.toml) stops other packages from
 importing whatsmeow.
+
+A `bot.Address` names a user or a chat. Only the platform that made it reads its
+format. The transport also says how an ended session is fixed, since the answer
+differs by service.
 
 ## Authentication and commands
 
@@ -116,9 +129,8 @@ therefore resumes the live flow. A user who returns after that day starts again.
 ### Reminders
 
 [`App.FollowUp`](../internal/flow/app.go) sends one reminder to each user who
-has opted in and has had none for 24 hours. `runFollowUps` in
-[`internal/cli/run.go`](../internal/cli/run.go) calls it every hour while `run`
-is active. A reminder moves in three steps:
+has opted in and has had none for 24 hours. The bot's `follow-up` job calls it
+every hour while `run` is active. A reminder moves in three steps:
 
 1. **Claim.** Under the lock, the store sets `last_follow_up` to `now` for each
    eligible user. The write leaves `last_updated` alone.

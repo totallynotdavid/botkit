@@ -9,30 +9,31 @@ Copy [`.env.example`](../.env.example) to `.env` for local use.
 read it; export the variables or point a service manager's `EnvironmentFile=` at
 the file.
 
-The process reads and validates every setting before it opens SQLite or
-WhatsApp. A malformed value names its key, and the process exits with status 1.
+The process reads and validates every setting before it opens SQLite or the
+connection. A malformed value names its key, and the process exits with
+status 1.
 
-| Type     | Syntax                                                        |
-| -------- | ------------------------------------------------------------- |
-| Duration | Go syntax, such as `10s` or `5m`.                             |
-| JID list | Comma-separated `user@server` entries, without a device part. |
-| Bytes    | A plain base-10 integer.                                      |
-| Boolean  | `1`, `t`, `true`, `0`, `f`, or `false`, in any case.          |
-| Level    | `debug`, `info`, `warn`, or `error`, in any case.             |
+| Type     | Syntax                                                                                                     |
+| -------- | ---------------------------------------------------------------------------------------------------------- |
+| Duration | Go syntax, such as `10s` or `5m`.                                                                          |
+| Users    | Comma-separated addresses. On WhatsApp, a JID such as `51999999999@s.whatsapp.net`, without a device part. |
+| Bytes    | A plain base-10 integer.                                                                                   |
+| Boolean  | `1`, `t`, `true`, `0`, `f`, or `false`, in any case.                                                       |
+| Level    | `debug`, `info`, `warn`, or `error`, in any case.                                                          |
 
 ## Shared by every bot
 
-| Variable                     | Default               | Meaning                                                                                                |
-| ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------ |
-| `BOTKIT_STORE_PATH`          | `botkit.db`           | SQLite file holding the WhatsApp session, users, ranks, and bot state.                                 |
-| `BOTKIT_LOG_LEVEL`           | `info`                | Level of the logs on stderr.                                                                           |
-| `BOTKIT_OWNER_JIDS`          | none                  | JIDs registered as owners on every start. Without one, nobody can run a command until a user is added. |
-| `BOTKIT_RATE_LIMIT_REQUESTS` | latex `5`, flow `20`  | Messages each user may send per period, at least 1.                                                    |
-| `BOTKIT_RATE_LIMIT_PERIOD`   | `1m`                  | How long a message counts against the limit, at least 1ms.                                             |
-| `BOTKIT_RATE_LIMIT_COOLDOWN` | latex `5m`, flow `1m` | Least time between two notices to a user who stays over the limit.                                     |
-| `BOTKIT_MAX_IN_FLIGHT`       | `10`                  | Messages handled at once, at least 1. Beyond it the bot reacts ⚠️ and sends a busy notice.             |
-| `BOTKIT_OWN_MESSAGES`        | `false`               | Answer messages sent from the bot's own WhatsApp account.                                              |
-| `BOTKIT_ALLOW_ONLY`          | none                  | JIDs the bot answers. Everyone else is ignored. Empty answers everyone.                                |
+| Variable                     | Default               | Meaning                                                                                                 |
+| ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------- |
+| `BOTKIT_STORE_PATH`          | `botkit.db`           | SQLite file holding the bot's session, users, ranks, and state.                                         |
+| `BOTKIT_LOG_LEVEL`           | `info`                | Level of the logs on stderr.                                                                            |
+| `BOTKIT_OWNERS`              | none                  | Users registered as owners on every start. Without one, nobody can run a command until a user is added. |
+| `BOTKIT_RATE_LIMIT_REQUESTS` | latex `5`, flow `20`  | Messages each user may send per period, at least 1.                                                     |
+| `BOTKIT_RATE_LIMIT_PERIOD`   | `1m`                  | How long a message counts against the limit, at least 1ms.                                              |
+| `BOTKIT_RATE_LIMIT_COOLDOWN` | latex `5m`, flow `1m` | Least time between two notices to a user who stays over the limit.                                      |
+| `BOTKIT_MAX_IN_FLIGHT`       | `10`                  | Messages handled at once, at least 1. Beyond it the bot reacts ⚠️ and sends a busy notice.              |
+| `BOTKIT_OWN_MESSAGES`        | `false`               | Answer messages sent from the bot's own account.                                                        |
+| `BOTKIT_ALLOW_ONLY`          | none                  | Users the bot answers. Everyone else is ignored. Empty answers everyone.                                |
 
 A user over the rate limit gets a ⚠️ reaction, and a text notice at most once
 per cooldown.

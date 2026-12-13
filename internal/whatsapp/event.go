@@ -39,15 +39,33 @@ func translate(evt any) (bot.Event, bool) {
 func sessionEnded(evt events.PermanentDisconnect) bot.SessionEnded {
 	switch typed := evt.(type) {
 	case *events.LoggedOut:
-		return bot.SessionEnded{Reason: bot.LoggedOut, Detail: typed.Reason.String()}
+		return bot.SessionEnded{
+			Reason: bot.LoggedOut,
+			Detail: typed.Reason.String(),
+			Remedy: "the device was unlinked from the account; run the pair command to link it again",
+		}
 	case *events.StreamReplaced:
-		return bot.SessionEnded{Reason: bot.Replaced}
+		return bot.SessionEnded{
+			Reason: bot.Replaced,
+			Remedy: "another process is using this session; stop it, then start the bot again",
+		}
 	case *events.TemporaryBan:
-		return bot.SessionEnded{Reason: bot.Banned, Detail: typed.String()}
+		return bot.SessionEnded{
+			Reason: bot.Banned,
+			Detail: typed.String(),
+			Remedy: "WhatsApp banned the account for now; start the bot again after the ban expires",
+		}
 	case *events.ClientOutdated:
-		return bot.SessionEnded{Reason: bot.Outdated}
+		return bot.SessionEnded{
+			Reason: bot.Outdated,
+			Remedy: "WhatsApp rejected this client version; update the bot",
+		}
 	default:
-		return bot.SessionEnded{Reason: bot.Refused, Detail: evt.PermanentDisconnectDescription()}
+		return bot.SessionEnded{
+			Reason: bot.Refused,
+			Detail: evt.PermanentDisconnectDescription(),
+			Remedy: "WhatsApp refused the connection; check the detail, then start the bot again",
+		}
 	}
 }
 
@@ -70,9 +88,9 @@ func toMessage(evt *events.Message) (bot.Message, bool) {
 
 	return bot.Message{
 		ID:       info.ID,
-		Chat:     bot.JID(info.Chat.ToNonAD().String()),
-		Sender:   bot.JID(info.Sender.ToNonAD().String()),
-		User:     bot.JID(phoneJID(info.Sender, info.SenderAlt).String()),
+		Chat:     bot.Address(info.Chat.ToNonAD().String()),
+		Sender:   bot.Address(info.Sender.ToNonAD().String()),
+		User:     bot.Address(phoneJID(info.Sender, info.SenderAlt).String()),
 		PushName: info.PushName,
 		Group:    info.IsGroup,
 		FromMe:   info.IsFromMe,

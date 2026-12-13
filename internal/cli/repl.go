@@ -11,12 +11,8 @@ import (
 
 	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
-)
-
-const (
-	replUser bot.JID = "51900000001@s.whatsapp.net"
 )
 
 type replOptions struct {
@@ -24,8 +20,8 @@ type replOptions struct {
 }
 
 // RunREPL builds a bot over SQLite state and an in-memory transport. It never
-// opens a WhatsApp session, so callers can run a complete text conversation
-// without pairing a phone. The REPL user is a normal configured rank by
+// connects to the bot's platform, so callers can run a complete text
+// conversation without an account. The REPL user is a normal configured rank by
 // default; the command-line runner exposes an owner switch for administration
 // and debugging.
 func RunREPL(ctx context.Context, cmd Command, env *config.Env, log *slog.Logger, input io.Reader, out io.Writer) error {
@@ -39,7 +35,7 @@ func RunREPL(ctx context.Context, cmd Command, env *config.Env, log *slog.Logger
 
 func repl(ctx context.Context, cfg settings, log *slog.Logger, input io.Reader, out io.Writer, opts replOptions) (err error) {
 	if opts.owner {
-		cfg.shared.Owners = append(cfg.shared.Owners, string(replUser))
+		cfg.shared.Owners = append(cfg.shared.Owners, cfg.platform.REPLUser)
 	}
 
 	setup, err := prepare(ctx, cfg, log)
@@ -64,7 +60,7 @@ func registerREPLUser(ctx context.Context, users *auth.Service, cfg settings) er
 		return nil
 	}
 
-	err := users.RegisterUser(ctx, string(replUser), cfg.ranks[0].Name, "offline-repl")
+	err := users.RegisterUser(ctx, string(cfg.platform.REPLUser), cfg.ranks[0].Name, "offline-repl")
 	if errors.Is(err, auth.ErrUserExists) {
 		return nil
 	}
@@ -105,7 +101,7 @@ func runREPLSession(ctx context.Context, setup prepared, cfg settings, log *slog
 		return err
 	}
 
-	loopErr := runREPLLoop(runCtx, client, input, out)
+	loopErr := runREPLLoop(runCtx, client, cfg.platform.REPLUser, input, out)
 
 	runErr := stopREPLRuntime(stop, done)
 
@@ -131,7 +127,7 @@ func startREPLRuntime(ctx context.Context, client *fake.Client, setup prepared, 
 	runtime := bot.New(client, setup.built.App, log, bot.Options{
 		Groups:      cfg.groups,
 		OwnMessages: cfg.shared.OwnMessages,
-		AllowOnly:   toJIDs(cfg.shared.AllowOnly),
+		AllowOnly:   cfg.shared.AllowOnly,
 		Limiter:     setup.limiter,
 		MaxInFlight: cfg.shared.MaxInFlight,
 	})
@@ -142,17 +138,8 @@ func startREPLRuntime(ctx context.Context, client *fake.Client, setup prepared, 
 	return done
 }
 
-func toJIDs(values []string) []bot.JID {
-	result := make([]bot.JID, len(values))
-	for i, value := range values {
-		result[i] = bot.JID(value)
-	}
-
-	return result
-}
-
 func writeREPLHeader(out io.Writer) error {
-	_, err := fmt.Fprintln(out, "Offline bot REPL — no WhatsApp login is used. Type :quit to exit.")
+	_, err := fmt.Fprintln(out, "Offline bot REPL — no login is used. Type :quit to exit.")
 	if err != nil {
 		return fmt.Errorf("write REPL header: %w", err)
 	}
@@ -160,7 +147,7 @@ func writeREPLHeader(out io.Writer) error {
 	return nil
 }
 
-func runREPLLoop(ctx context.Context, client *fake.Client, input io.Reader, out io.Writer) error {
+func runREPLLoop(ctx context.Context, client *fake.Client, user bot.Address, input io.Reader, out io.Writer) error {
 	scanner := bufio.NewScanner(input)
 
 	for {
@@ -182,7 +169,7 @@ func runREPLLoop(ctx context.Context, client *fake.Client, input io.Reader, out 
 			continue
 		}
 
-		err = runREPLTurn(ctx, client, text, out)
+		err = runREPLTurn(ctx, client, user, text, out)
 		if err != nil {
 			return err
 		}
@@ -205,10 +192,10 @@ func writePrompt(out io.Writer) error {
 	return nil
 }
 
-func runREPLTurn(ctx context.Context, client *fake.Client, text string, out io.Writer) error {
+func runREPLTurn(ctx context.Context, client *fake.Client, user bot.Address, text string, out io.Writer) error {
 	beforeSent := len(client.Sent())
 	beforeReactions := len(client.Reactions())
-	client.Deliver(bot.Message{Sender: replUser, PushName: "REPL user", Text: text})
+	client.Deliver(bot.Message{Sender: user, PushName: "REPL user", Text: text})
 
 	err := client.WaitForWork(ctx)
 	if err != nil {

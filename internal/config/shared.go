@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot"
 )
 
@@ -13,7 +12,7 @@ import (
 const (
 	KeyStore             = "BOTKIT_STORE_PATH"
 	KeyLogLevel          = "BOTKIT_LOG_LEVEL"
-	KeyOwners            = "BOTKIT_OWNER_JIDS"
+	KeyOwners            = "BOTKIT_OWNERS"
 	KeyRateLimitRequests = "BOTKIT_RATE_LIMIT_REQUESTS"
 	KeyRateLimitPeriod   = "BOTKIT_RATE_LIMIT_PERIOD"
 	KeyRateLimitCooldown = "BOTKIT_RATE_LIMIT_COOLDOWN"
@@ -32,18 +31,17 @@ type RateLimit struct {
 
 // Shared is the configuration every bot has.
 type Shared struct {
-	// Store is the path of the SQLite file holding the WhatsApp session and
-	// the bot's data.
+	// Store is the path of the SQLite file holding the bot's session and data.
 	Store       string
 	LogLevel    slog.Level
-	Owners      []string
+	Owners      []bot.Address
 	RateLimit   RateLimit
 	MaxInFlight int
 	// OwnMessages makes the bot answer messages sent from its own account.
 	OwnMessages bool
-	// AllowOnly limits the senders the bot answers to these JIDs. Empty means
+	// AllowOnly limits the senders the bot answers to these users. Empty means
 	// everyone.
-	AllowOnly []string
+	AllowOnly []bot.Address
 }
 
 const (
@@ -66,14 +64,14 @@ func DefaultShared() Shared {
 }
 
 // Shared reads the shared settings, each falling back to its value in def.
-// The JID lists are checked here so a malformed JID fails startup with the key
-// named.
-func (e *Env) Shared(def Shared) Shared {
-	shared := Shared{
+// parseUser checks each user in a list here, so a malformed one fails startup
+// with the key named.
+func (e *Env) Shared(def Shared, parseUser func(raw string) (bot.Address, error)) Shared {
+	return Shared{
 		Store:     e.String(KeyStore, def.Store),
 		LogLevel:  e.Level(KeyLogLevel, def.LogLevel),
-		Owners:    def.Owners,
-		AllowOnly: def.AllowOnly,
+		Owners:    e.users(KeyOwners, def.Owners, parseUser),
+		AllowOnly: e.users(KeyAllowOnly, def.AllowOnly, parseUser),
 		RateLimit: RateLimit{
 			Requests: e.Int(KeyRateLimitRequests, def.RateLimit.Requests, 1),
 			Period:   e.Duration(KeyRateLimitPeriod, def.RateLimit.Period, time.Millisecond),
@@ -82,29 +80,40 @@ func (e *Env) Shared(def Shared) Shared {
 		MaxInFlight: e.Int(KeyMaxInFlight, def.MaxInFlight, 1),
 		OwnMessages: e.Bool(KeyOwnMessages, def.OwnMessages),
 	}
-
-	e.jids(KeyOwners, &shared.Owners)
-	e.jids(KeyAllowOnly, &shared.AllowOnly)
-
-	return shared
 }
 
-// jids reads the JID list at key into list, which keeps its value when the key
-// is unset or malformed.
-func (e *Env) jids(key string, list *[]string) {
-	e.record(key, strings.Join(*list, ","))
+// users reads the comma-separated users at key, skipping blank entries. It
+// returns def when the key is unset or an entry is malformed.
+func (e *Env) users(key string, def []bot.Address, parse func(raw string) (bot.Address, error)) []bot.Address {
+	names := make([]string, len(def))
+	for i, user := range def {
+		names[i] = string(user)
+	}
+
+	e.record(key, strings.Join(names, ","))
 
 	raw, set := e.value(key)
 	if !set {
-		return
+		return def
 	}
 
-	parsed, err := auth.ParseJIDs(raw)
-	if err != nil {
-		e.fail(key, raw, err)
+	var users []bot.Address
 
-		return
+	for entry := range strings.SplitSeq(raw, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+
+		user, err := parse(entry)
+		if err != nil {
+			e.fail(key, raw, err)
+
+			return def
+		}
+
+		users = append(users, user)
 	}
 
-	*list = parsed
+	return users
 }

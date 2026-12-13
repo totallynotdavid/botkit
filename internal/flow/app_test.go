@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/flow"
 	"github.com/totallynotdavid/botkit/internal/flow/fsm"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
-	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
 )
 
 const (
@@ -212,7 +212,7 @@ func (r *rig) state(t *testing.T) *flow.State {
 	return r.stateFor(t, userAna)
 }
 
-func (r *rig) stateFor(t *testing.T, user bot.JID) *flow.State {
+func (r *rig) stateFor(t *testing.T, user bot.Address) *flow.State {
 	t.Helper()
 	state, err := r.store.Load(t.Context(), user)
 	if err != nil {
@@ -222,7 +222,7 @@ func (r *rig) stateFor(t *testing.T, user bot.JID) *flow.State {
 	return state
 }
 
-func (r *rig) historyFor(t *testing.T, user bot.JID) []flow.StoredMessage {
+func (r *rig) historyFor(t *testing.T, user bot.Address) []flow.StoredMessage {
 	t.Helper()
 	history, err := r.store.History(t.Context(), user)
 	if err != nil {

@@ -4,7 +4,7 @@
 //	flow [run]           run the bot
 //	flow pair [--phone +<digits>]
 //	                     link the bot to a WhatsApp account
-//	flow handoff list | clear <jid>
+//	flow handoff list | clear <user>
 //	                     show the users waiting for a person, or record that
 //	                     a person took one over
 //
@@ -16,12 +16,15 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
+	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/flow"
 	"github.com/totallynotdavid/botkit/internal/flow/fsm"
+	"github.com/totallynotdavid/botkit/internal/whatsapp"
 )
 
 func main() {
@@ -31,6 +34,7 @@ func main() {
 func botCommand() cli.Command {
 	return cli.Command{
 		Name:        "flow",
+		Platform:    whatsapp.Platform(),
 		RateLimit:   flow.DefaultRateLimit(),
 		Subcommands: []cli.Subcommand{handoffSubcommand()},
 		Configure:   configure,
@@ -53,7 +57,26 @@ func configure(env *config.Env) cli.Build {
 			return cli.Built{}, fmt.Errorf("set up flow store: %w", err)
 		}
 
-		return cli.Built{App: flow.New(definition, store, actions, cfg, log)}, nil
+		app := flow.New(definition, store, actions, cfg, log)
+
+		return cli.Built{App: app, Jobs: []cli.Job{followUpJob(app)}}, nil
+	}
+}
+
+// followUpJob writes to the users who asked to hear from the bot again. The app
+// decides who is due; the job only wakes it.
+func followUpJob(app *flow.App) cli.Job {
+	return cli.Job{
+		Name:  "follow-up",
+		Every: time.Hour,
+		Run: func(ctx context.Context, transport bot.Transport, now time.Time) error {
+			_, err := app.FollowUp(ctx, transport, now)
+			if err != nil {
+				return fmt.Errorf("follow up: %w", err)
+			}
+
+			return nil
+		},
 	}
 }
 

@@ -6,10 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 )
-
-// groupServer is the server part of a group's JID.
-const groupServer = "@g.us"
 
 type Service struct {
 	repo *Repository
@@ -89,11 +87,22 @@ func (s *Service) Authorize(ctx context.Context, user, group, command string) (D
 	return Allowed, nil
 }
 
+// validateID refuses an ID that is empty or holds whitespace. Whether an ID
+// could exist is the messaging service's to say, so the caller checks that.
+func validateID(id string) error {
+	if id == "" || strings.ContainsFunc(id, unicode.IsSpace) {
+		return fmt.Errorf("%w: ID %q", ErrInvalidInput, id)
+	}
+
+	return nil
+}
+
 // RegisterUser gives userID the rank rankName. registeredBy says who did it:
-// a JID or a label such as "cli". A user who was deactivated is registered
-// again with the new rank. One who is active fails with ErrUserExists.
+// a user's ID or a label such as "cli". A user who was deactivated is
+// registered again with the new rank. One who is active fails with
+// ErrUserExists.
 func (s *Service) RegisterUser(ctx context.Context, userID, rankName, registeredBy string) error {
-	userID, err := ParseJID(userID)
+	err := validateID(userID)
 	if err != nil {
 		return err
 	}
@@ -124,18 +133,13 @@ func (s *Service) RegisterUser(ctx context.Context, userID, rankName, registered
 	return s.repo.CreateUser(ctx, userID, rankName, registeredBy)
 }
 
-// RegisterGroup lets commands run in the group groupID, a JID ending in
-// "@g.us". registeredBy says who did it: a JID or a label such as "cli". A
-// group that was deactivated is registered again. One that is active fails
-// with ErrGroupExists.
+// RegisterGroup lets commands run in the group groupID. registeredBy says who
+// did it: a user's ID or a label such as "cli". A group that was deactivated is
+// registered again. One that is active fails with ErrGroupExists.
 func (s *Service) RegisterGroup(ctx context.Context, groupID, registeredBy string) error {
-	groupID, err := ParseJID(groupID)
+	err := validateID(groupID)
 	if err != nil {
 		return err
-	}
-
-	if !strings.HasSuffix(groupID, groupServer) {
-		return fmt.Errorf("%w: %q is not a group, want a JID ending in %s", ErrInvalidJID, groupID, groupServer)
 	}
 
 	exists, err := s.repo.GroupExists(ctx, groupID)

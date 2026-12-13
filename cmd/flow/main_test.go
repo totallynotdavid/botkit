@@ -15,16 +15,16 @@ import (
 
 	flowcmd "github.com/totallynotdavid/botkit/cmd/flow"
 	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/flow"
-	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
 )
 
 const (
-	alice bot.JID = "51900000001@s.whatsapp.net"
-	bob   bot.JID = "51900000002@s.whatsapp.net"
-	group bot.JID = "120363000000000000@g.us"
+	alice bot.Address = "51900000001@s.whatsapp.net"
+	bob   bot.Address = "51900000002@s.whatsapp.net"
+	group bot.Address = "120363000000000000@g.us"
 
 	// greeting is the stable opening shared by the built-in flow.
 	greeting = "¡Bienvenidx! Es un placer ayudarte a empezar."
@@ -127,20 +127,20 @@ func TestRunAnswersDirectMessagesFromAllowedSenders(t *testing.T) {
 	tests := map[string]struct {
 		vars map[string]string
 		send []bot.Message
-		want []bot.JID
+		want []bot.Address
 	}{
 		"a new user gets the greeting": {
 			send: []bot.Message{{Sender: alice, Text: hello}},
-			want: []bot.JID{alice},
+			want: []bot.Address{alice},
 		},
 		"a group message gets no reply": {
 			send: []bot.Message{{Sender: alice, Chat: group, Group: true, Text: hello}, {Sender: bob, Text: hello}},
-			want: []bot.JID{bob},
+			want: []bot.Address{bob},
 		},
 		"a sender outside BOTKIT_ALLOW_ONLY gets no reply": {
 			vars: map[string]string{config.KeyAllowOnly: string(bob)},
 			send: []bot.Message{{Sender: alice, Text: hello}, {Sender: bob, Text: hello}},
-			want: []bot.JID{bob},
+			want: []bot.Address{bob},
 		},
 	}
 
@@ -151,7 +151,7 @@ func TestRunAnswersDirectMessagesFromAllowedSenders(t *testing.T) {
 			vars := map[string]string{}
 			maps.Copy(vars, test.vars)
 
-			got := make([]bot.JID, 0, len(test.want))
+			got := make([]bot.Address, 0, len(test.want))
 
 			for _, reply := range converse(t, vars, test.send, len(test.want)) {
 				got = append(got, reply.To)

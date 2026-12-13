@@ -13,14 +13,14 @@ import (
 
 	latexcmd "github.com/totallynotdavid/botkit/cmd/latex"
 	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/latex"
-	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
 )
 
 const (
-	owner bot.JID = "51900000001@s.whatsapp.net"
-	group bot.JID = "120363000000000000@g.us"
+	owner bot.Address = "51900000001@s.whatsapp.net"
+	group bot.Address = "120363000000000000@g.us"
 
 	// help is a command every bot answers.
 	help = "!help"

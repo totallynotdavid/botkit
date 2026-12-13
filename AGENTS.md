@@ -8,6 +8,6 @@ are in [.github/contributing.md](.github/contributing.md).
   `internal/envfile/envfile.go`, and run `mise run env:example`.
 - Import whatsmeow only in `internal/whatsapp`. Other packages use the types in
   `internal/bot`. The linter enforces this.
-- Tests do not connect to WhatsApp. Use `internal/whatsapp/fake`.
+- Tests do not connect to a messaging service. Use `internal/bot/fake`.
 - Keep `docs/` in step with the behavior it describes, in the same change.
 - Format Markdown the way `.github/contributing.md` says.

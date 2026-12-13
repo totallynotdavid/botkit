@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -60,7 +61,7 @@ type Options struct {
 	OwnMessages bool
 	// AllowOnly limits the senders (Message.User) the bot answers. Empty
 	// means everyone.
-	AllowOnly []JID
+	AllowOnly []Address
 	// Limiter limits requests per user. Nil disables the limit.
 	Limiter *ratelimit.Limiter
 	// Recorder receives the runtime's events. Nil logs them at debug level.
@@ -206,18 +207,18 @@ func (b *Bot) onEvent(evt Event) {
 	case MessageReceived:
 		b.onMessage(evt.Message)
 	case Connected:
-		b.log.Info("whatsapp connected")
+		b.log.Info("connected")
 		b.rec.Record(b.ctx, "connected")
 	case Disconnected:
-		b.log.Warn("whatsapp disconnected, waiting for it to reconnect")
+		b.log.Warn("disconnected, waiting to reconnect")
 		b.rec.Record(b.ctx, "disconnected")
 	case SessionEnded:
-		b.end(&SessionEndedError{Reason: evt.Reason, Detail: evt.Detail})
+		b.end(&SessionEndedError{Reason: evt.Reason, Detail: evt.Detail, Remedy: evt.Remedy})
 	}
 }
 
 // onMessage runs on the connection's goroutine, so it only decides. Anything
-// that talks to WhatsApp runs on a handler goroutine.
+// that talks to the service runs on a handler goroutine.
 func (b *Bot) onMessage(msg Message) {
 	b.rec.Record(b.ctx, "message_received", messageAttrs(msg)...)
 	b.beginWork()
@@ -462,30 +463,11 @@ func (b *Bot) reportSessionEnd(ctx context.Context, end *SessionEndedError) {
 		slog.String("detail", end.Detail),
 	)
 
-	b.log.ErrorContext(ctx, "whatsapp session ended",
+	b.log.ErrorContext(ctx, "session ended",
 		"reason", end.Reason.String(),
 		"detail", end.Detail,
-		"remedy", remedy(end.Reason),
+		"remedy", cmp.Or(end.Remedy, "start the bot again"),
 	)
-}
-
-func remedy(reason SessionEndReason) string {
-	switch reason {
-	case NotPaired:
-		return "no WhatsApp account is linked; run the pair command"
-	case LoggedOut:
-		return "the device was unlinked from the account; run the pair command to link it again"
-	case Replaced:
-		return "another process is using this session; stop it, then start the bot again"
-	case Banned:
-		return "WhatsApp banned the account for now; start the bot again after the ban expires"
-	case Outdated:
-		return "WhatsApp rejected this client version; update the bot"
-	case Refused:
-		return "WhatsApp refused the connection; check the detail, then start the bot again"
-	default:
-		return "start the bot again"
-	}
 }
 
 func messageAttrs(m Message) []slog.Attr {

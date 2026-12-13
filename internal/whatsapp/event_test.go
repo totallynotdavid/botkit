@@ -276,6 +276,10 @@ func TestTranslateSessionEnds(t *testing.T) {
 			if !strings.Contains(ended.Detail, testCase.detailHas) {
 				t.Errorf("detail = %q, want it to contain %q", ended.Detail, testCase.detailHas)
 			}
+
+			if ended.Remedy == "" {
+				t.Error("no remedy, so the operator is not told what to do")
+			}
 		})
 	}
 }

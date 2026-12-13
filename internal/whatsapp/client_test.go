@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -91,12 +92,16 @@ func TestConnectUnpaired(t *testing.T) {
 		t.Fatalf("Connect() error = %v, want a SessionEndedError with reason not_paired", err)
 	}
 
+	if !strings.Contains(ended.Remedy, "pair command") {
+		t.Errorf("remedy = %q, want it to name the pair command", ended.Remedy)
+	}
+
 	if client.IsConnected() {
 		t.Error("client connected without a paired device")
 	}
 
-	if got := client.OwnJID(); got != "" {
-		t.Errorf("OwnJID() = %q, want empty before pairing", got)
+	if got := client.OwnAddress(); got != "" {
+		t.Errorf("OwnAddress() = %q, want empty before pairing", got)
 	}
 }
 

@@ -7,12 +7,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"slices"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
+	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 )
@@ -21,26 +23,57 @@ import (
 // not accept. The command line answers it with the usage and exit status 2.
 var ErrUsage = errors.New("usage")
 
-// Subcommand is a task for the operator that a bot adds to the command line,
-// beside run and pair. It works on the bot's database while the bot runs or
-// stops.
+// Subcommand is a task for the operator that a bot or its platform adds to the
+// command line, beside run. It works on the bot's database while the bot runs
+// or stops.
 type Subcommand struct {
 	// Name is the word after the binary's name.
 	Name string
 	// Usage is what follows Name in the usage message, for example
-	// "list | clear <jid>".
+	// "list | clear <user>".
 	Usage string
+	// Check refuses arguments before the store is opened, so a mistyped
+	// subcommand that creates the store leaves no file behind. Nil when Run
+	// checks them.
+	Check func(args []string) error
+	// CreatesStore lets the subcommand run before the bot ever has. Without it
+	// a missing store is an error.
+	CreatesStore bool
 	// Run does the task. It writes its result to op.Out and wraps ErrUsage in
 	// the error for arguments it does not accept.
 	Run func(ctx context.Context, op Operator, args []string) error
 }
 
 // Operator is what a subcommand works with: the bot's open database, the
-// users and ranks in it, and where the result goes.
+// users and ranks in it, the log, and where the result goes.
 type Operator struct {
 	Database *sql.DB
 	Users    *auth.Service
+	Log      *slog.Logger
 	Out      io.Writer
+
+	platform Platform
+}
+
+// ParseUser reads a user's address as the bot's platform writes it. Its error
+// wraps ErrUsage.
+func (o Operator) ParseUser(raw string) (bot.Address, error) {
+	return parseAddress(raw, o.platform.ParseUser)
+}
+
+// ParseGroup reads a group's address as the bot's platform writes it. Its error
+// wraps ErrUsage.
+func (o Operator) ParseGroup(raw string) (bot.Address, error) {
+	return parseAddress(raw, o.platform.ParseGroup)
+}
+
+func parseAddress(raw string, parse func(string) (bot.Address, error)) (bot.Address, error) {
+	address, err := parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrUsage, err)
+	}
+
+	return address, nil
 }
 
 // Table writes rows to Out as aligned columns.
@@ -64,10 +97,10 @@ func (o Operator) Table(rows ...[]string) error {
 
 const tablePadding = 2
 
-// subcommands are all the subcommands cmd has: the user and group commands
-// for a bot that decides by rank, then the bot's own.
+// subcommands are all the subcommands cmd has: the platform's, the user and
+// group commands for a bot that decides by rank, then the bot's own.
 func subcommands(cmd Command) []Subcommand {
-	var all []Subcommand
+	all := slices.Clone(cmd.Platform.Subcommands)
 
 	if len(cmd.Ranks) > 0 {
 		all = append(all, userSubcommand(cmd.Ranks[0].Name))
@@ -81,15 +114,26 @@ func subcommands(cmd Command) []Subcommand {
 }
 
 func subcommandCommand(ctx context.Context, cmd Command, sub Subcommand, args []string, out io.Writer) int {
-	cfg, _, err := setup(cmd)
+	if sub.Check != nil {
+		err := sub.Check(args)
+		if err != nil {
+			return subcommandStatus(cmd, sub, err)
+		}
+	}
+
+	cfg, log, err := setup(cmd)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, cmd.Name+":", err)
 
 		return ExitFailure
 	}
 
-	err = runSubcommand(ctx, cfg, sub, args, out)
+	return subcommandStatus(cmd, sub, runSubcommand(ctx, cfg, sub, args, log, out))
+}
 
+// subcommandStatus reports err to the operator and returns the exit status for
+// it.
+func subcommandStatus(cmd Command, sub Subcommand, err error) int {
 	switch {
 	case err == nil:
 		return ExitOK
@@ -104,8 +148,13 @@ func subcommandCommand(ctx context.Context, cmd Command, sub Subcommand, args []
 	}
 }
 
-func runSubcommand(ctx context.Context, cfg settings, sub Subcommand, args []string, out io.Writer) (err error) {
-	database, err := sqlite.OpenExisting(ctx, cfg.shared.Store, cfg.store...)
+func runSubcommand(ctx context.Context, cfg settings, sub Subcommand, args []string, log *slog.Logger, out io.Writer) (err error) {
+	open := sqlite.OpenExisting
+	if sub.CreatesStore {
+		open = sqlite.Open
+	}
+
+	database, err := open(ctx, cfg.shared.Store, cfg.store...)
 	if errors.Is(err, sqlite.ErrNoStore) {
 		return fmt.Errorf("open store: %w; run the command in the bot's working directory or with its %s", err, config.KeyStore)
 	}
@@ -121,7 +170,9 @@ func runSubcommand(ctx context.Context, cfg settings, sub Subcommand, args []str
 		return fmt.Errorf("set up auth: %w", err)
 	}
 
-	return sub.Run(ctx, Operator{Database: database, Users: users, Out: out}, args)
+	operator := Operator{Database: database, Users: users, Log: log, Out: out, platform: cfg.platform}
+
+	return sub.Run(ctx, operator, args)
 }
 
 // parseOperand parses the arguments of a subcommand that takes one operand
