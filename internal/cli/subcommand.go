@@ -105,7 +105,7 @@ func subcommandCommand(ctx context.Context, cmd Command, sub Subcommand, args []
 }
 
 func runSubcommand(ctx context.Context, cfg settings, sub Subcommand, args []string, out io.Writer) (err error) {
-	database, err := sqlite.OpenExisting(ctx, cfg.shared.Store)
+	database, err := sqlite.OpenExisting(ctx, cfg.shared.Store, cfg.store...)
 	if errors.Is(err, sqlite.ErrNoStore) {
 		return fmt.Errorf("open store: %w; run the command in the bot's working directory or with its %s", err, config.KeyStore)
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
 )
 
@@ -49,7 +50,8 @@ func runEnvironment(t *testing.T, vars map[string]string) *config.Env {
 
 func runCommand(app bot.App, closeApp func() error) cli.Command {
 	return cli.Command{
-		Name: runTestName,
+		Name:  runTestName,
+		Store: []sqlite.Option{sqlite.WithoutSync()},
 		Configure: func(*config.Env) cli.Build {
 			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
 				return cli.Built{App: app, Close: closeApp}, nil
@@ -83,7 +85,8 @@ func TestRunClosesBuiltAppBeforeDatabase(t *testing.T) {
 
 	app := runApp(func(context.Context, bot.Message, *bot.Chat) error { return nil })
 	cmd := cli.Command{
-		Name: runTestName,
+		Name:  runTestName,
+		Store: []sqlite.Option{sqlite.WithoutSync()},
 		Configure: func(*config.Env) cli.Build {
 			return func(_ context.Context, db *sql.DB, _ *auth.Service, _ *slog.Logger) (cli.Built, error) {
 				database = db

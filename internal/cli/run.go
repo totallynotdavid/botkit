@@ -65,7 +65,7 @@ func (p prepared) close() error {
 }
 
 func prepare(ctx context.Context, cfg settings, log *slog.Logger) (prepared, error) {
-	database, err := sqlite.Open(ctx, cfg.shared.Store)
+	database, err := sqlite.Open(ctx, cfg.shared.Store, cfg.store...)
 	if err != nil {
 		return prepared{}, fmt.Errorf("open store: %w", err)
 	}

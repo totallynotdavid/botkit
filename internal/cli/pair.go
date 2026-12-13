@@ -12,7 +12,7 @@ import (
 )
 
 func pair(ctx context.Context, cfg settings, log *slog.Logger, phone string) (err error) {
-	database, err := sqlite.Open(ctx, cfg.shared.Store)
+	database, err := sqlite.Open(ctx, cfg.shared.Store, cfg.store...)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}

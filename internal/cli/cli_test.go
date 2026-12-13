@@ -18,6 +18,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/internal/whatsapp/fake"
 )
 
@@ -51,6 +52,7 @@ func (s *spy) Handle(_ context.Context, msg bot.Message, _ *bot.Chat) error {
 func spyCommand(app bot.App, groups bool, closed *atomic.Bool) cli.Command {
 	return cli.Command{
 		Name:   "spy",
+		Store:  []sqlite.Option{sqlite.WithoutSync()},
 		Groups: groups,
 		Configure: func(*config.Env) cli.Build {
 			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {

@@ -84,7 +84,7 @@ func TestHandoffFailsWhenTheStoreDoesNotExist(t *testing.T) { //nolint:parallelt
 func TestHandoffRefusesBadArguments(t *testing.T) { //nolint:paralleltest // The store path comes from the environment.
 	path := filepath.Join(t.TempDir(), "bot.db")
 
-	database, err := sqlite.Open(t.Context(), path)
+	database, err := sqlite.Open(t.Context(), path, sqlite.WithoutSync())
 	if err != nil {
 		t.Fatal(err)
 	}

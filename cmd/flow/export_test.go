@@ -6,13 +6,20 @@ import (
 
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/internal/sqlite"
 )
 
 // Run is the run subcommand with the environment and the WhatsApp connection
 // the caller supplies.
 func Run(ctx context.Context, env *config.Env, log *slog.Logger, open cli.OpenClient) error {
-	return cli.Run(ctx, botCommand(), env, log, open) //nolint:wrapcheck // the tests read Run's error as it is.
+	return cli.Run(ctx, Command(), env, log, open) //nolint:wrapcheck // the tests read Run's error as it is.
 }
 
-// Command is the bot's description as the binary runs it.
-func Command() cli.Command { return botCommand() }
+// Command is the bot's description as the binary runs it, over a store that
+// does not wait for the disk.
+func Command() cli.Command {
+	cmd := botCommand()
+	cmd.Store = []sqlite.Option{sqlite.WithoutSync()}
+
+	return cmd
+}

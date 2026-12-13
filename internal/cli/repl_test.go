@@ -15,6 +15,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/internal/sqlite"
 )
 
 type replApp func(context.Context, bot.Message, *bot.Chat) error
@@ -25,7 +26,8 @@ func (f replApp) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) er
 
 func replCommand(app bot.App) cli.Command {
 	return cli.Command{
-		Name: "testbot",
+		Name:  "testbot",
+		Store: []sqlite.Option{sqlite.WithoutSync()},
 		Configure: func(*config.Env) cli.Build {
 			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
 				return cli.Built{App: app}, nil

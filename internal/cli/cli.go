@@ -33,6 +33,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/internal/sqlite"
 )
 
 // runName is the subcommand a command line without one means.
@@ -55,6 +56,9 @@ type Command struct {
 	RateLimit config.RateLimit
 	// Subcommands are the bot's own tasks for the operator, beside run and pair.
 	Subcommands []Subcommand
+	// Store changes how every subcommand opens the store. Nil for a bot that
+	// runs; tests set sqlite.WithoutSync.
+	Store []sqlite.Option
 	// Configure reads the bot's own settings from env, together with the shared
 	// ones, so one error names every bad key before anything is opened. It
 	// returns the function that builds the bot once the store is open.
@@ -72,9 +76,11 @@ type Built struct {
 	Close func() error
 }
 
-// settings is everything the bot reads from the environment.
+// settings is everything the bot reads from the environment, beside what its
+// Command fixes.
 type settings struct {
 	shared config.Shared
+	store  []sqlite.Option
 	ranks  []auth.Rank
 	groups bool
 	build  Build
@@ -102,6 +108,7 @@ func read(cmd Command, env *config.Env) settings {
 
 	return settings{
 		shared: env.Shared(defaults),
+		store:  cmd.Store,
 		ranks:  cmd.Ranks,
 		groups: cmd.Groups,
 		build:  cmd.Configure(env),

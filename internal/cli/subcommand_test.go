@@ -20,6 +20,7 @@ import (
 func ranked() cli.Command {
 	return cli.Command{
 		Name:   "ranked",
+		Store:  []sqlite.Option{sqlite.WithoutSync()},
 		Groups: true,
 		Ranks: []auth.Rank{
 			{Name: "member", Level: 1, Commands: []string{"help"}},
@@ -48,7 +49,7 @@ func useStore(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "bot.db")
 
-	database, err := sqlite.Open(t.Context(), path)
+	database, err := sqlite.Open(t.Context(), path, sqlite.WithoutSync())
 	if err != nil {
 		t.Fatal(err)
 	}
