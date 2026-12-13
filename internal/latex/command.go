@@ -26,7 +26,7 @@ const (
 	limitNotice = "That equation took too long or used too many resources to render. Try a shorter or simpler expression."
 	mitexTrap   = "wasm `unreachable` instruction executed"
 
-	document = `#import "@preview/mitex:0.2.7": mitex
+	document = `#import "@preview/mitex:0.2.8": mitex
 #set page(width: auto, height: auto, margin: 8pt, fill: white)
 #set text(size: 14pt)
 #mitex(read("` + inputFile + `"))

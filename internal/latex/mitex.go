@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 )
 
-// mitexPackages is the typst package tree with mitex 0.2.7 vendored from
-// https://packages.typst.org/preview/mitex-0.2.7.tar.gz, without its README
+// mitexPackages is the typst package tree with mitex 0.2.8 vendored from
+// https://packages.typst.org/preview/mitex-0.2.8.tar.gz, without its README
 // and CHANGELOG. Its layout is what typst expects under --package-path.
 //
 //go:embed mitex

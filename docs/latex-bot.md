@@ -72,14 +72,17 @@ not run `help` get no reply.
 
 ## Equations
 
-The bot renders one math expression with Typst and the Mitex 0.2.7 package,
+The bot renders one math expression with Typst and the Mitex 0.2.8 package,
 which is embedded in the binary. It handles fractions, roots, sums, integrals,
 matrices, `align`, `\text{...}`, and `\textbf{...}`. The bot also defines the
 `physics` macros `\abs`, `\norm`, `\dv`, and `\pdv`.
 
-Mitex does not know `\usepackage`, `\begin{document}`, `mhchem`'s `\ce`, or the
-`physics` macro `\qty`. The bot replies with the first line of the renderer's
-message and no image. It never downloads packages.
+Mitex ignores `\usepackage` and reads the body of `\begin{document}` as text, so
+math in it needs `$...$`.
+
+Mitex does not know `mhchem`'s `\ce` or the `physics` macro `\qty`. The bot
+replies with the first line of the renderer's message and no image. It never
+downloads packages.
 
 ## Limits
 

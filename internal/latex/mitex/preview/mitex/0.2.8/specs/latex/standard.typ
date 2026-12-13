@@ -79,13 +79,16 @@
   alias: none,
   handle: math.mat.with(delim: delim),
 )
-#let call-or-ignore(fn) = (..args) => if args.pos().len() > 0 {
-  fn(..args)
-} else {
-  math.zws
-}
+#let call-or-ignore(fn) = (
+  (..args) => if args.pos().len() > 0 {
+    fn(..args)
+  } else {
+    math.zws
+  }
+)
 #let ignore-me = (..args) => { }
 #let ignore-sym = define-sym("")
+#let ignore-command(n, alias: none) = define-cmd(n, alias: alias, handle: ignore-me)
 
 // 2. Standard package definitions, generate specs and scopes,
 //    for parser/convert and typst respectively
@@ -110,12 +113,13 @@
   enumerate: define-env(none, kind: "is-enumerate"),
   quote: define-env(none, alias: "quote(block: true)"),
   abstract: define-env(none, alias: "quote(block: true)"),
+  document: define-env(none, alias: ""),
   figure: define-glob-env("{,b}", kind: "is-figure", alias: "figure"),
   table: define-glob-env("{,b}", kind: "is-figure", alias: "figure"),
   tabular: define-env(1, kind: "is-table", alias: "table"),
+  center: define-env(none, alias: "align(center)"),
   // commands for figure
   centering: ignore-sym,
-  textwidth: sym,
   caption: define-cmd(1, alias: "mitexcaption", handle: ignore-me),
   includegraphics: define-glob-cmd("{,b}t", "#miteximage", handle: ignore-me),
   // commands for tabular
@@ -164,8 +168,8 @@
   lvert: of-sym(math.class("opening", "|")),
   rvert: of-sym(math.class("closing", "|")),
   Vert: define-sym("||"),
-  lVert: of-sym(math.class("opening", "||")),
-  rVert: of-sym(math.class("closing", "||")),
+  lVert: of-sym(math.class("opening", math.bar.v.double)),
+  rVert: of-sym(math.class("closing", math.bar.v.double)),
   lparen: define-sym("paren.l"),
   rparen: define-sym("paren.r"),
   lceil: define-sym("⌈"),
@@ -548,10 +552,10 @@
   ngtr: define-sym("gt.not"),
   gnsim: define-sym("gt.ntilde"),
   gtrsim: define-sym("gt.tilde"),
-  vartriangleright: define-sym("gt.tri"),
-  trianglerighteq: define-sym("gt.tri.eq"),
-  ntrianglerighteq: define-sym("gt.tri.eq.not"),
-  ntriangleright: define-sym("gt.tri.not"),
+  vartriangleright: define-sym("gt.closed"),
+  trianglerighteq: define-sym("gt.closed.eq"),
+  ntrianglerighteq: define-sym("gt.closed.eq.not"),
+  ntriangleright: define-sym("gt.closed.not"),
   ggg: define-sym("gt.triple"),
   lessdot: define-sym("lt.dot"),
   ll: define-sym("lt.double"),
@@ -565,10 +569,10 @@
   nless: define-sym("lt.not"),
   lnsim: define-sym("lt.ntilde"),
   lesssim: define-sym("lt.tilde"),
-  vartriangleleft: define-sym("lt.tri"),
-  trianglelefteq: define-sym("lt.tri.eq"),
-  ntrianglelefteq: define-sym("lt.tri.eq.not"),
-  ntriangleleft: define-sym("lt.tri.not"),
+  vartriangleleft: define-sym("lt.closed"),
+  trianglelefteq: define-sym("lt.closed.eq"),
+  ntrianglelefteq: define-sym("lt.closed.eq.not"),
+  ntriangleleft: define-sym("lt.closed.not"),
   lll: define-sym("lt.triple"),
   approxeq: define-sym("approx.eq"),
   prec: define-sym("prec"),
@@ -940,6 +944,7 @@
   textquoteleft: define-sym("quote.l.single"),
   textquoteright: define-sym("quote.r.single"),
   textregistered: define-sym("®"),
+  textperthousand: define-sym("permille"),
   textsterling: define-sym("pound"),
   textunderscore: define-sym("\\_"),
   thetasym: define-sym("theta.alt"),
@@ -947,8 +952,8 @@
   uArr: define-sym("arrow.t.double"),
   uarr: define-sym("arrow.t"),
   ulcorner: define-sym("⌜"),
-  unlhd: define-sym("lt.tri.eq"),
-  unrhd: define-sym("gt.tri.eq"),
+  unlhd: define-sym("lt.closed.eq"),
+  unrhd: define-sym("gt.closed.eq"),
   urcorner: define-sym("⌝"),
   varpropto: define-sym("prop"),
   varsubsetneq: define-sym("subset.neq"),
@@ -1013,7 +1018,7 @@
   xlongequal: arrow-handle(math.eq),
   pmod: define-cmd(1, handle: it => $quad (mod thick it)$),
   pod: define-cmd(1, handle: it => $quad (it)$),
-  "set": define-cmd(1, handle: it => $\{it\}$),
+  "set": define-cmd(1, alias: "mitexset", handle: it => $\{it\}$),
   Set: define-cmd(1, handle: it => $lr(\{it\})$),
   bra: define-cmd(1, handle: it => $chevron.l it|$),
   Bra: define-cmd(1, handle: it => $lr(chevron.l it|)$),
@@ -1070,6 +1075,7 @@
   "equation*": define-env(none, kind: "is-math", alias: "aligned"),
   split: define-env(none, kind: "is-math", alias: "aligned"),
   gather: define-env(none, kind: "is-math", alias: "aligned"),
+  "gather*": define-env(none, kind: "is-math", alias: "aligned"),
   gathered: define-env(none, kind: "is-math", alias: "aligned"),
   cases: define-env(none, kind: "is-cases", alias: "cases"),
   rcases: define-env(none, kind: "is-cases", alias: "rcases", handle: math.cases.with(reverse: true)),
@@ -1133,10 +1139,6 @@
   ProvideTextCommandDefault: ignore-sym,
   providecommand: ignore-sym,
   "providecommand*": ignore-sym,
-  newenvironment: ignore-sym,
-  "newenvironment*": ignore-sym,
-  renewenvironment: ignore-sym,
-  "renewenvironment*": ignore-sym,
   AtEndOfClass: ignore-sym,
   AtEndOfPackage: ignore-sym,
   AtBeginDocument: ignore-sym,
@@ -1181,6 +1183,39 @@
   ProvidesClass: ignore-sym,
   LoadClass: ignore-sym,
   LoadClassWithOptions: ignore-sym,
+
+  title: ignore-command(1),
+  author: ignore-command(1),
+  date: ignore-command(1),
+  usepackage: ignore-command(1),
+  thanks: ignore-command(1),
+  comment: define-env(none, alias: "mitexcomment", handle: ignore-me),
+
+  // todo: set/length commands
+  topmargin: ignore-sym,
+  oddsidemargin: ignore-sym,
+  textwidth: ignore-sym,
+  today: ignore-sym,
+  maketitle: ignore-sym,
+  textheight: ignore-sym,
+  footskip: ignore-sym,
+  interfootnotelinepenalty: ignore-sym,
+
+  makeatother: ignore-sym,
+  makeatletter: ignore-sym,
+  "env@matrix": ignore-command(1),
+  arraystretch: ignore-command(1),
+  bibliography: ignore-command(1, alias: "mitexbibliography"),
+  bibliographystyle: ignore-command(1),
+  arraycolsep: ignore-sym,
+  "@ifnextchar": ignore-sym,
+  "new@ifnextchar": ignore-sym,
+  // TODO(testset): model TeX register-style commands from matrix preambles.
+  "c@MaxMatrixCols": ignore-sym,
+  // \edef\arraystretch{#1}%
+  "let": ignore-sym,
+  edef: ignore-sym,
+  // todo: \newcommand{\newtheorem}[2]{\newenvironment{#1}{}{}}
 ))
 
 // export: include package name, spec and scope
