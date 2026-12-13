@@ -34,7 +34,7 @@ func main() {
 	if *stdout {
 		_, err = os.Stdout.WriteString(text)
 	} else {
-		err = os.WriteFile(".env.example", []byte(text), exampleMode)
+		err = os.WriteFile(".env.example", []byte(text), exampleMode) //nolint:gosec // a committed example with no secret in it.
 	}
 
 	if err != nil {
