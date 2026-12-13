@@ -1,0 +1,35 @@
+// Command <<.Name>> is a chat bot for Discord and WhatsApp.
+package main
+
+import (
+	"context"
+
+	"github.com/totallynotdavid/botkit"
+	"github.com/totallynotdavid/botkit/discord"
+	"github.com/totallynotdavid/botkit/features"
+	"github.com/totallynotdavid/botkit/whatsapp"
+)
+
+func main() {
+	botkit.Main(newBot())
+}
+
+func newBot() botkit.Bot {
+	return botkit.Bot{
+		Name:      "<<.Name>>",
+		Platforms: []botkit.Platform{discord.Platform(), whatsapp.Platform()},
+		Modules:   []botkit.New{hello, features.Welcome},
+	}
+}
+
+func hello(context.Context, botkit.Host) (botkit.Module, error) {
+	return botkit.Module{Commands: []botkit.Command{{
+		Name:        "hello",
+		Description: "Say hello",
+		Usage:       "hello",
+		Place:       botkit.InBoth,
+		Run: func(ctx context.Context, req botkit.Request) error {
+			return req.Reply(ctx, "Hello, %s!", req.Message.PushName)
+		},
+	}}}, nil
+}

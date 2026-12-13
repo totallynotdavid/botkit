@@ -86,6 +86,12 @@ version = "2"
       path = "^example_test\\.go$"
       linters = ["testableexamples", "wrapcheck"]
 
+    # This test writes a Go module in its own temporary directory and runs go on
+    # it. No path or argument comes from outside.
+    [[linters.exclusions.rules]]
+      path = "^cmd/new/main_test\\.go$"
+      linters = ["gosec"]
+
 [formatters]
   enable = ["gofumpt", "goimports", "gci"]
   [formatters.settings.gofumpt]

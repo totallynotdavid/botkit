@@ -6,53 +6,30 @@ platform you list.
 
 ## Start
 
-Make a Go module and add botkit:
+You need Go 1.26 or later. Make a bot called greeter:
 
 ```bash
-mkdir greeter && cd greeter
-go mod init example.org/greeter
-go get github.com/totallynotdavid/botkit@master
+go run github.com/totallynotdavid/botkit/cmd/new@master greeter
+cd greeter
+go mod tidy
 ```
 
-Save this as `main.go`:
+Its `main.go` describes the bot:
 
 ```go
-package main
-
-import (
-	"context"
-
-	"github.com/totallynotdavid/botkit"
-	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/features"
-	"github.com/totallynotdavid/botkit/whatsapp"
-)
-
-func main() {
-	botkit.Main(botkit.Bot{
+func newBot() botkit.Bot {
+	return botkit.Bot{
 		Name:      "greeter",
 		Platforms: []botkit.Platform{discord.Platform(), whatsapp.Platform()},
 		Modules:   []botkit.New{hello, features.Welcome},
-	})
-}
-
-func hello(context.Context, botkit.Host) (botkit.Module, error) {
-	return botkit.Module{Commands: []botkit.Command{{
-		Name:        "hello",
-		Description: "Say hello",
-		Usage:       "hello",
-		Place:       botkit.InBoth,
-		Run: func(ctx context.Context, req botkit.Request) error {
-			return req.Reply(ctx, "Hello, %s!", req.Message.PushName)
-		},
-	}}}, nil
+	}
 }
 ```
 
-Try it without an account:
+`hello` is a module in the same file, with one command. Try it without an
+account:
 
 ```bash
-go mod tidy
 go run . --repl
 ```
 
@@ -127,6 +104,29 @@ other error is logged, and the user learns only that the command failed.
 
 `Params` gives each value its own field in Discord's menu. The command still
 reads them from `Args`, in order, so it does not change.
+
+## Test it
+
+`botkittest` runs your bot in a made-up community, with a database that the test
+throws away:
+
+```go
+func TestHelloGreetsTheWriterByName(t *testing.T) {
+	room := botkittest.NewServer(t, newBot())
+
+	got := room.Write("ana", "!hello")
+	if got.Text() != "Hello, ana!" {
+		t.Errorf("the bot said %q", got.Text())
+	}
+}
+```
+
+`owner` may do everything there. `ana` and `luis` are members without
+permissions. `Write` returns the messages the bot sent and its reaction.
+`WriteDirect` writes to the bot in private, and `Join` adds a member.
+
+`NewServer` has channels and roles, as Discord has. `NewGroup` has neither, as
+WhatsApp. Run a test in both when a command asks for a role or a channel.
 
 ## What differs between platforms
 

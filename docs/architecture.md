@@ -1,12 +1,12 @@
 # Architecture
 
-botkit has four bot binaries, one maintenance utility, and one shared runtime. A
-bot binary describes its bot and lists the platforms it can run on. The utility
-generates `.env.example`. The runtime owns the connection, message filtering,
-concurrency, shutdown, and exit status. This document maps the code. For what
-the bots do, read [the community bot](community-bot.md),
-[the team bot](team-bot.md), [the flow bot](flow-bot.md), and
-[the latex bot](latex-bot.md).
+botkit has four bot binaries, two utilities, and one shared runtime. A bot
+binary describes its bot and lists the platforms it can run on. One utility
+generates `.env.example`, and the other starts a new bot. The runtime owns the
+connection, message filtering, concurrency, shutdown, and exit status. This
+document maps the code. For what the bots do, read
+[the community bot](community-bot.md), [the team bot](team-bot.md),
+[the flow bot](flow-bot.md), and [the latex bot](latex-bot.md).
 
 The code, not this document, says which package imports which. Print each
 package with its imports:
@@ -20,6 +20,8 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | Package                                                     | Owns                                                                                                                                                             |
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`cmd/envfile`](../cmd/envfile/main.go)                     | Generating `.env.example` from the settings the bots read.                                                                                                       |
+| [`cmd/new`](../cmd/new/main.go)                             | Writing the files of a new bot from its templates.                                                                                                               |
+| [`botkittest`](../botkittest/botkittest.go)                 | Running a bot in a made-up community, for the tests of its author.                                                                                               |
 | [`botkit`](../botkit.go), `discord`, `whatsapp`, `features` | The public API, for bots written outside this repository.                                                                                                        |
 | [`cmd/community`](../cmd/community/main.go)                 | Starting the community bot.                                                                                                                                      |
 | [`cmd/team`](../cmd/team/main.go)                           | Starting the team bot.                                                                                                                                           |
@@ -54,6 +56,11 @@ and `features`. They hold no logic: their names are aliases of the types under
 promise to keep it, so add one when a bot needs it. Everything else stays
 internal and can change. The community bot and the team bot are described with
 the same [`module.Bot`](../internal/module/bot.go) that an outside bot uses.
+
+`botkittest` is public too. It starts the bot through `cli.Run`, as the binary
+does, over the in-memory transport. The templates of `cmd/new` are code that
+uses the API, and its test builds them against the checkout, so a change that
+breaks a new bot fails there.
 
 How to use it is in [writing a bot](writing-a-bot.md).
 

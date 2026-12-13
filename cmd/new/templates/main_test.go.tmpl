@@ -1,0 +1,16 @@
+package main
+
+import (
+	"testing"
+
+	"github.com/totallynotdavid/botkit/botkittest"
+)
+
+func TestHelloGreetsTheWriterByName(t *testing.T) {
+	room := botkittest.NewServer(t, newBot())
+
+	got := room.Write("ana", "!hello")
+	if got.Text() != "Hello, ana!" {
+		t.Errorf("the bot said %q", got.Text())
+	}
+}

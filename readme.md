@@ -16,8 +16,18 @@ func main() {
 
 `newKudos` is [a feature you write](example_test.go). The others come with
 botkit. A person can link their Discord and WhatsApp accounts, once they prove
-that both are theirs, and your bot then knows them as one person. Start with
-[writing a bot](docs/writing-a-bot.md).
+that both are theirs, and your bot then knows them as one person.
+
+Start your own with Go 1.26 or later, and talk to it without an account:
+
+```bash
+go run github.com/totallynotdavid/botkit/cmd/new@master greeter
+cd greeter
+go mod tidy
+go run . --repl
+```
+
+[Writing a bot](docs/writing-a-bot.md) goes on from there.
 
 Four bots are ready to run:
 
