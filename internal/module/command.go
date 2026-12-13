@@ -15,6 +15,12 @@ import (
 // Discord message of 2000 characters.
 const maxText = 1500
 
+const (
+	// here is how a user names the chat they write in.
+	here     = "here"
+	thisChat = "this chat"
+)
+
 // Command is a command that works inside a community.
 type Command struct {
 	Name        string
@@ -46,7 +52,7 @@ func (c *routed) Info() command.Info {
 
 func (c *routed) Run(ctx context.Context, msg bot.Message, args string, chat *bot.Chat) error {
 	if msg.Community == "" {
-		return bot.Refuse("That only works inside a server.")
+		return bot.Refuse("That only works inside a server or a group.")
 	}
 
 	server, err := chat.Community()
@@ -92,9 +98,29 @@ func (r Request) Member(ctx context.Context, ref string) (bot.Entity, error) {
 	return member, nil
 }
 
+// Roles returns the community's roles, or refuses where the service has none.
+//
+//nolint:ireturn // the capability is an interface each transport implements.
+func (r Request) Roles() (bot.Roles, error) {
+	return capability[bot.Roles](r, "There are no roles here.")
+}
+
+// TimeOuts returns the community's timeouts, or refuses where the service has
+// none.
+//
+//nolint:ireturn // the capability is an interface each transport implements.
+func (r Request) TimeOuts() (bot.TimeOuts, error) {
+	return capability[bot.TimeOuts](r, "I can't time out members here.")
+}
+
 // Role finds the role the user named.
 func (r Request) Role(ctx context.Context, ref string) (bot.Entity, error) {
-	role, err := r.Server.FindRole(ctx, r.Message.Community, ref)
+	roles, err := r.Roles()
+	if err != nil {
+		return bot.Entity{}, err
+	}
+
+	role, err := roles.FindRole(ctx, r.Message.Community, ref)
 	if err != nil {
 		return bot.Entity{}, fmt.Errorf("find role: %w", err)
 	}
@@ -102,9 +128,19 @@ func (r Request) Role(ctx context.Context, ref string) (bot.Entity, error) {
 	return role, nil
 }
 
-// Channel finds the channel the user named.
+// Channel finds the channel the user named. The word "here" names the chat of
+// the request, which is the only channel where a community is one chat.
 func (r Request) Channel(ctx context.Context, ref string) (bot.Entity, error) {
-	channel, err := r.Server.FindChannel(ctx, r.Message.Community, ref)
+	if strings.EqualFold(ref, here) {
+		return bot.Entity{Address: r.Message.Chat, Name: thisChat, Mention: thisChat}, nil
+	}
+
+	channels, err := capability[bot.Channels](r, "There are no channels here. Write `here` for this chat.")
+	if err != nil {
+		return bot.Entity{}, err
+	}
+
+	channel, err := channels.FindChannel(ctx, r.Message.Community, ref)
 	if err != nil {
 		return bot.Entity{}, fmt.Errorf("find channel: %w", err)
 	}
@@ -125,6 +161,19 @@ func (r Request) Reply(ctx context.Context, format string, args ...any) error {
 // Incomplete refuses a request that lacks an argument.
 func (r Request) Incomplete() error {
 	return bot.Refuse("Something is missing there. See `%shelp %s`.", r.Prefix, r.command)
+}
+
+// capability returns the community as a T, or refuses with the given text where
+// the service cannot do what T does.
+//
+//nolint:ireturn // T is one of the capability interfaces in package bot.
+func capability[T any](r Request, refusal string) (T, error) {
+	able, ok := r.Server.(T)
+	if !ok {
+		return able, bot.Refuse("%s", refusal)
+	}
+
+	return able, nil
 }
 
 // CutWord splits text at its first run of white space.

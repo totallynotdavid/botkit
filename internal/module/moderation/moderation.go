@@ -81,7 +81,7 @@ func (m *moderation) commands() []module.Command {
 		},
 		{
 			Name:        "kick",
-			Description: "Remove a member from the server",
+			Description: "Remove a member from the community",
 			Usage:       "kick <@member> [reason]",
 			Examples:    []string{"kick @luis Spam"},
 			Run:         m.kick,
@@ -89,7 +89,7 @@ func (m *moderation) commands() []module.Command {
 		{
 			Name:        "modlog",
 			Description: "Report every moderation action in a channel",
-			Usage:       "modlog <#channel> | off",
+			Usage:       "modlog <#channel | here> | off",
 			Examples:    []string{"modlog #mod-log", "modlog off"},
 			Run:         m.configureLog,
 		},
@@ -185,6 +185,11 @@ func (m *moderation) warnings(ctx context.Context, req module.Request) error {
 }
 
 func (m *moderation) timeOut(ctx context.Context, req module.Request) error {
+	server, err := req.TimeOuts()
+	if err != nil {
+		return err
+	}
+
 	member, rest, err := target(ctx, req, bot.TimeOutMember)
 	if err != nil {
 		return err
@@ -209,7 +214,7 @@ func (m *moderation) timeOut(ctx context.Context, req module.Request) error {
 		done = "timed out " + member.Name + " for " + span
 	}
 
-	err = req.Server.TimeOut(ctx, req.Message.Community, member.Address, until, reason)
+	err = server.TimeOut(ctx, req.Message.Community, member.Address, until, reason)
 	if err != nil {
 		return fmt.Errorf("time out: %w", err)
 	}

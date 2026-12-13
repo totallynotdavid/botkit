@@ -46,6 +46,24 @@ func open(t *testing.T) *room {
 func openLimited(t *testing.T, limiter *ratelimit.Limiter) *room {
 	t.Helper()
 
+	server := fake.NewServer()
+
+	return run(t, server, server, limiter)
+}
+
+// openGroup is open on a service without roles, channels or timeouts.
+func openGroup(t *testing.T) *room {
+	t.Helper()
+
+	server := fake.NewServer()
+
+	return run(t, server, server.Group(), nil)
+}
+
+// run starts the bot on transport, which is how it reaches server.
+func run(t *testing.T, server *fake.Server, transport bot.Transport, limiter *ratelimit.Limiter) *room {
+	t.Helper()
+
 	database, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "community.db"), sqlite.WithoutSync())
 	if err != nil {
 		t.Fatal(err)
@@ -58,8 +76,7 @@ func openLimited(t *testing.T, limiter *ratelimit.Limiter) *room {
 		t.Fatal(err)
 	}
 
-	server := fake.NewServer()
-	runtime := bot.New(server, built.App, log, bot.Options{Groups: true, Limiter: limiter})
+	runtime := bot.New(transport, built.App, log, bot.Options{Groups: true, Limiter: limiter})
 	ctx, stop := context.WithCancel(t.Context())
 	stopped := make(chan error, 1)
 
@@ -282,6 +299,50 @@ func TestModerationActsOnTheMemberAndIsLogged(t *testing.T) {
 
 		if !step.check(chat.Members()) {
 			t.Errorf("after %q the members are %+v", step.command, chat.Members())
+		}
+	}
+}
+
+func TestAGroupGetsWhatItsServiceHas(t *testing.T) {
+	t.Parallel()
+
+	chat := openGroup(t)
+	chat.set(t, "!welcome set Hi {user}")
+	chat.set(t, "!welcome channel here")
+	chat.set(t, "!modlog here")
+	chat.set(t, "!kick @luis Spam")
+
+	if _, stayed := chat.Members()[fake.Luis]; stayed {
+		t.Error("luis is still in the group")
+	}
+
+	chat.Join("rosa")
+	chat.settle(t)
+
+	want := []fake.Sent{
+		{To: fake.General, Text: "owner kicked luis: Spam"},
+		{To: fake.General, Text: "Hi @rosa"},
+	}
+	if sent := chat.Sent(); !slices.Equal(sent, want) {
+		t.Errorf("sent %+v, want %+v", sent, want)
+	}
+
+	const (
+		noRoles    = "no roles"
+		noChannels = "`here`"
+	)
+
+	for command, reason := range map[string]string{
+		"!timeout @ana 10m":     "time out",
+		"!roles":                noRoles,
+		"!join gamers":          noRoles,
+		"!autorole @gamers":     noRoles,
+		"!modlog #mod-log":      noChannels,
+		"!welcome channel #any": noChannels,
+	} {
+		got := chat.says(t, fake.Owner, command)
+		if got.reaction != failed || len(got.replies) != 1 || !strings.Contains(got.replies[0].Text, reason) {
+			t.Errorf("%q got %+v, want %s and %q", command, got, failed, reason)
 		}
 	}
 }

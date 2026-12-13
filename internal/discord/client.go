@@ -51,6 +51,9 @@ var (
 var (
 	_ bot.Transport = (*Client)(nil)
 	_ bot.Community = (*Client)(nil)
+	_ bot.Roles     = (*Client)(nil)
+	_ bot.Channels  = (*Client)(nil)
+	_ bot.TimeOuts  = (*Client)(nil)
 )
 
 // Client is a Discord bot user. Its only credential is the token, so it keeps

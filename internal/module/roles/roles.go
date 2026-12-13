@@ -87,6 +87,11 @@ func (r *roles) list(ctx context.Context, req module.Request) error {
 }
 
 func (r *roles) show(ctx context.Context, req module.Request) error {
+	_, err := req.Roles()
+	if err != nil {
+		return err
+	}
+
 	offered, err := r.store.offered(ctx, req.Message.Community)
 	if err != nil {
 		return err
@@ -142,12 +147,17 @@ func (r *roles) withdraw(ctx context.Context, req module.Request, ref string) er
 }
 
 func (r *roles) join(ctx context.Context, req module.Request) error {
+	server, err := req.Roles()
+	if err != nil {
+		return err
+	}
+
 	role, err := r.picked(ctx, req)
 	if err != nil {
 		return err
 	}
 
-	err = req.Server.GiveRole(ctx, req.Message.Community, req.Message.User, role)
+	err = server.GiveRole(ctx, req.Message.Community, req.Message.User, role)
 	if err != nil {
 		return fmt.Errorf("give role: %w", err)
 	}
@@ -156,12 +166,17 @@ func (r *roles) join(ctx context.Context, req module.Request) error {
 }
 
 func (r *roles) leave(ctx context.Context, req module.Request) error {
+	server, err := req.Roles()
+	if err != nil {
+		return err
+	}
+
 	role, err := r.picked(ctx, req)
 	if err != nil {
 		return err
 	}
 
-	err = req.Server.TakeRole(ctx, req.Message.Community, req.Message.User, role)
+	err = server.TakeRole(ctx, req.Message.Community, req.Message.User, role)
 	if err != nil {
 		return fmt.Errorf("take role: %w", err)
 	}
@@ -219,9 +234,14 @@ func (r *roles) giveAutomatic(ctx context.Context, join bot.MemberJoined, chat *
 		return err
 	}
 
-	server, err := chat.Community()
+	community, err := chat.Community()
 	if err != nil {
 		return fmt.Errorf("reach the community: %w", err)
+	}
+
+	server, ok := community.(bot.Roles)
+	if !ok {
+		return nil
 	}
 
 	err = server.GiveRole(ctx, join.Community, join.User, bot.Address(role))

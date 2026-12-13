@@ -54,7 +54,7 @@ func (p *posts) commands() []module.Command {
 		{
 			Name:        "post",
 			Description: "Post a message every day or every week",
-			Usage:       "post daily <hh:mm> <#channel> <text> | weekly <day> <hh:mm> <#channel> <text>",
+			Usage:       "post daily <hh:mm> <#channel | here> <text> | weekly <day> <hh:mm> <#channel | here> <text>",
 			Examples: []string{
 				"post daily 09:00 #general Good morning!", "post weekly fri 18:00 #general Game night in an hour",
 			},

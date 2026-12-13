@@ -29,7 +29,14 @@ const (
 	Staff  bot.Address = "staff"
 )
 
-var _ bot.Community = (*Server)(nil)
+var (
+	_ bot.Community = (*Server)(nil)
+	_ bot.Roles     = (*Server)(nil)
+	_ bot.Channels  = (*Server)(nil)
+	_ bot.TimeOuts  = (*Server)(nil)
+
+	_ bot.Community = (*Group)(nil)
+)
 
 // Member is a member of a Server's community.
 type Member struct {
@@ -52,6 +59,31 @@ func NewServer() *Server {
 		Client:  New(),
 		members: map[bot.Address]Member{Owner: {}, Ana: {}, Luis: {}},
 	}
+}
+
+// Group is the Transport of a Server on a service whose communities have only
+// members, such as WhatsApp.
+type Group struct {
+	*Client
+
+	server *Server
+}
+
+// Group returns s without its roles, channels and timeouts.
+func (s *Server) Group() *Group { return &Group{Client: s.Client, server: s} }
+
+func (g *Group) FindMember(ctx context.Context, community bot.Address, ref string) (bot.Entity, error) {
+	return g.server.FindMember(ctx, community, ref)
+}
+
+func (g *Group) Authorize(
+	ctx context.Context, community, actor bot.Address, action bot.Action, target bot.Address,
+) error {
+	return g.server.Authorize(ctx, community, actor, action, target)
+}
+
+func (g *Group) Kick(ctx context.Context, community, member bot.Address, reason string) error {
+	return g.server.Kick(ctx, community, member, reason)
 }
 
 // Post delivers text as from's message in channel.

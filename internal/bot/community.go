@@ -7,32 +7,56 @@ import (
 	"time"
 )
 
-// ErrNoCommunity is returned by Chat.Community when the bot's service has no
-// communities the bot can manage.
+// ErrNoCommunity is returned by Chat.Community when the service the event came
+// from has no communities the bot can manage.
 var ErrNoCommunity = errors.New("the transport cannot manage a community")
 
 // Community is an optional Transport capability: a service whose groups have
-// members with roles and several channels, such as a Discord server. The app
-// reaches it with Chat.Community.
+// members the bot can look up and remove, such as a Discord server or a
+// WhatsApp group. The app reaches it with Chat.Community.
+//
+// Every such service has these operations. What only some have is an interface
+// of its own, which the app finds with a type assertion: Roles, Channels and
+// TimeOuts.
 //
 // An error for the user to read, such as an unknown role or a missing
 // permission, is a *RefusalError.
 type Community interface {
-	// FindMember, FindRole and FindChannel turn what a user typed, a mention or
-	// an ID, into an entity of community. A role may also be given by name.
+	// FindMember turns what a user typed, a mention or an ID, into a member of
+	// community. FindRole and FindChannel do the same for theirs.
 	FindMember(ctx context.Context, community Address, ref string) (Entity, error)
-	FindRole(ctx context.Context, community Address, ref string) (Entity, error)
-	FindChannel(ctx context.Context, community Address, ref string) (Entity, error)
 	// Authorize refuses action unless the service's own permissions let both
 	// actor and the bot do it to target, which is the member or role that action
 	// names and "" for ManageCommunity.
 	Authorize(ctx context.Context, community, actor Address, action Action, target Address) error
+	Kick(ctx context.Context, community, member Address, reason string) error
+}
+
+// Roles is a Community whose members have roles.
+type Roles interface {
+	// FindRole also takes the role's name.
+	FindRole(ctx context.Context, community Address, ref string) (Entity, error)
 	GiveRole(ctx context.Context, community, member, role Address) error
 	TakeRole(ctx context.Context, community, member, role Address) error
+}
+
+// Channels is a Community with several chats.
+type Channels interface {
+	FindChannel(ctx context.Context, community Address, ref string) (Entity, error)
+}
+
+// TimeOuts is a Community that can keep one member from writing.
+type TimeOuts interface {
 	// TimeOut stops member from writing until the given time. The zero time lifts
 	// a timeout.
 	TimeOut(ctx context.Context, community, member Address, until time.Time, reason string) error
-	Kick(ctx context.Context, community, member Address, reason string) error
+}
+
+// CommunityHost is an optional capability of a Transport that joins several
+// services. Each community is managed by the service it lives on.
+type CommunityHost interface {
+	// CommunityOf returns ErrNoCommunity when that service has none.
+	CommunityOf(community Address) (Community, error)
 }
 
 // Entity is a member, a role or a channel of a community.

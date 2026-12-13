@@ -36,7 +36,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		Commands: []module.Command{{
 			Name:        "welcome",
 			Description: "Greet new members",
-			Usage:       "welcome [set <text> | channel <#channel> | test | off]",
+			Usage:       "welcome [set <text> | channel <#channel | here> | test | off]",
 			Examples: []string{
 				"welcome set Hi {user}, read #rules first!", "welcome channel #general", "welcome test", "welcome off",
 			},

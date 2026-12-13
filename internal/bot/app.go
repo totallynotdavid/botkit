@@ -58,13 +58,23 @@ func (c *Chat) SendTo(ctx context.Context, recipient Address, text string) error
 	return nil
 }
 
-// Community returns the transport's community operations, or ErrNoCommunity.
+// Community returns the operations of the community the event came from, or
+// ErrNoCommunity.
 //
 //nolint:ireturn // the capability is an interface each transport implements.
 func (c *Chat) Community() (Community, error) {
 	err := c.check()
 	if err != nil {
 		return nil, err
+	}
+
+	if host, joined := c.client.(CommunityHost); joined {
+		community, hostErr := host.CommunityOf(c.msg.Community)
+		if hostErr != nil {
+			return nil, fmt.Errorf("find the community: %w", hostErr)
+		}
+
+		return community, nil
 	}
 
 	community, ok := c.client.(Community)

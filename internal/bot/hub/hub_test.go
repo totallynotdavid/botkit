@@ -127,24 +127,29 @@ func TestACommunityIsManagedOnItsOwnPlatform(t *testing.T) {
 
 	joined := connected(t)
 
-	err := joined.GiveRole(t.Context(), fake.Community, fake.Ana, fake.Gamers)
+	server, err := joined.CommunityOf(fake.Community)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if roles := joined.server.Members()[fake.Ana].Roles; !slices.Equal(roles, []bot.Address{fake.Gamers}) {
-		t.Errorf("Ana has roles %v, want %s", roles, fake.Gamers)
+	// What only the server's platform can do must be reachable through the hub.
+	roles, ok := server.(bot.Roles)
+	if !ok {
+		t.Fatalf("CommunityOf(the server) is a %T without roles", server)
 	}
 
-	// What the platform answers for the user must stay readable.
-	_, err = joined.FindMember(t.Context(), fake.Community, "@nobody")
-	if _, ok := errors.AsType[*bot.RefusalError](err); !ok {
-		t.Errorf("FindMember(nobody) = %v, want a refusal", err)
+	err = roles.GiveRole(t.Context(), fake.Community, fake.Ana, fake.Gamers)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	err = joined.Kick(t.Context(), phone, phone, "")
+	if held := joined.server.Members()[fake.Ana].Roles; !slices.Equal(held, []bot.Address{fake.Gamers}) {
+		t.Errorf("Ana has roles %v, want %s", held, fake.Gamers)
+	}
+
+	_, err = joined.CommunityOf(phone)
 	if !errors.Is(err, bot.ErrNoCommunity) {
-		t.Errorf("Kick on the phone = %v, want ErrNoCommunity", err)
+		t.Errorf("CommunityOf(a phone) = %v, want ErrNoCommunity", err)
 	}
 }
 

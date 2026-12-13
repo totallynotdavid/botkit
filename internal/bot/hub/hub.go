@@ -52,8 +52,8 @@ type link struct {
 }
 
 var (
-	_ bot.Transport = (*Hub)(nil)
-	_ bot.Community = (*Hub)(nil)
+	_ bot.Transport     = (*Hub)(nil)
+	_ bot.CommunityHost = (*Hub)(nil)
 )
 
 // origin is the Raw value of the media the hub delivers.
@@ -153,6 +153,23 @@ func (h *Hub) Download(ctx context.Context, media *bot.Media) ([]byte, error) {
 	}
 
 	return data, nil
+}
+
+// CommunityOf returns the platform of community, which manages it.
+//
+//nolint:ireturn // the capability is an interface each transport implements.
+func (h *Hub) CommunityOf(community bot.Address) (bot.Community, error) {
+	owner, err := h.owner(community)
+	if err != nil {
+		return nil, err
+	}
+
+	in, ok := owner.Transport.(bot.Community)
+	if !ok {
+		return nil, fmt.Errorf("%s: %w", owner.Name, bot.ErrNoCommunity)
+	}
+
+	return in, nil
 }
 
 func (h *Hub) start() error {
