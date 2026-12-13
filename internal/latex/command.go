@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -46,9 +47,17 @@ var (
 	ErrEmpty = errors.New("no LaTeX given")
 	// ErrTooLong is returned by Run for input over Config.MaxLength.
 	ErrTooLong = errors.New("LaTeX is too long")
+	// ErrTextEnvironment is returned by Run for input that uses a text
+	// environment, such as document or itemize.
+	ErrTextEnvironment = errors.New("LaTeX uses a text environment")
 	// ErrInvalidConfig is returned by New for a Config that cannot work.
 	ErrInvalidConfig = errors.New("invalid latex config")
 )
+
+// textEnvironment matches the environments mitex converts to Typst markup.
+// Inside an equation that markup draws a wrong image and reports no error.
+var textEnvironment = regexp.MustCompile(
+	`\\begin\s*\{(abstract|center|document|enumerate|figure|itemize|quote|table|tabular)\*?\}`)
 
 // Config bounds what the command renders.
 type Config struct {
@@ -121,6 +130,11 @@ func (c *Command) Run(ctx context.Context, _ bot.Message, args string, chat *bot
 
 	if utf8.RuneCountInString(args) > c.maxLength {
 		return refuse(ctx, chat, ErrTooLong, fmt.Sprintf("That equation is longer than %d characters. Try a shorter one.", c.maxLength))
+	}
+
+	if match := textEnvironment.FindStringSubmatch(args); match != nil {
+		return refuse(ctx, chat, ErrTextEnvironment,
+			fmt.Sprintf("I only render equations. Send the math without `\\begin{%s}`.", match[1]))
 	}
 
 	png, err := c.runner.Render(ctx, document, map[string]string{inputFile: preamble + args})

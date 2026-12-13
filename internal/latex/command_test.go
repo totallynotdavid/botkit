@@ -306,6 +306,24 @@ func TestMaxLengthCountsCharactersNotBytes(t *testing.T) {
 	wantNotice(t, render(t, config, "éééé"), latex.ErrTooLong, "longer than 3 characters")
 }
 
+func TestTextEnvironmentIsRefused(t *testing.T) {
+	t.Parallel()
+
+	for _, input := range []string{
+		`\documentclass{article}\usepackage{amsmath}\begin{document}$x^2$\end{document}`,
+		`\begin{center}x^2\end{center}`,
+		`\begin{itemize}\item x^2\end{itemize}`,
+	} {
+		wantNotice(t, render(t, latex.DefaultConfig(), input), latex.ErrTextEnvironment, "I only render equations")
+	}
+}
+
+func TestMathEnvironmentRenders(t *testing.T) {
+	t.Parallel()
+
+	wantOneImage(t, render(t, latex.DefaultConfig(), `\usepackage{amsmath}\begin{align}x^2 &= y\end{align}`))
+}
+
 func TestEmptyInputGetsUsage(t *testing.T) {
 	t.Parallel()
 

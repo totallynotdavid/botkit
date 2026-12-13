@@ -77,8 +77,9 @@ which is embedded in the binary. It handles fractions, roots, sums, integrals,
 matrices, `align`, `\text{...}`, and `\textbf{...}`. The bot also defines the
 `physics` macros `\abs`, `\norm`, `\dv`, and `\pdv`.
 
-Mitex ignores `\usepackage` and reads the body of `\begin{document}` as text, so
-math in it needs `$...$`.
+Mitex ignores `\usepackage`. The bot refuses text environments, such as
+`document`, `center`, `itemize`, and `tabular`, because Mitex draws the math in
+them wrong.
 
 Mitex does not know `mhchem`'s `\ce` or the `physics` macro `\qty`. The bot
 replies with the first line of the renderer's message and no image. It never
@@ -93,6 +94,7 @@ gets one of these replies:
 | ---------------------------------------- | -------------------------------------------- |
 | No expression after `!latex`             | A request for LaTeX, with an example.        |
 | More than `LATEX_MAX_LENGTH` characters  | The limit and a request for a shorter input. |
+| A text environment                       | A request for the math without it.           |
 | Time or memory limit, or a runaway macro | A notice to try a shorter or simpler input.  |
 | An image over the pixel or byte limit    | A notice that the equation is too large.     |
 | Any other Typst or Mitex error           | The first line of the renderer's message.    |
