@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -120,7 +121,8 @@ func stopped(t *testing.T, done <-chan error) error {
 	case err := <-done:
 		return err
 	case <-time.After(10 * time.Second):
-		t.Fatal("Run did not return")
+		stacks := make([]byte, 1<<20)
+		t.Fatalf("Run did not return:\n%s", stacks[:runtime.Stack(stacks, true)])
 
 		return nil
 	}
@@ -277,6 +279,7 @@ func TestRunBuildFailureExits1(t *testing.T) {
 	cmd := cli.Command{
 		Name:      "spy",
 		Platforms: []cli.Platform{whatsapp.Platform()},
+		Store:     []sqlite.Option{sqlite.WithoutSync()},
 		Configure: func(*config.Env) cli.Build {
 			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
 				return cli.Built{}, errBuild
