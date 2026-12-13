@@ -79,6 +79,7 @@ func (p *pair) tell(t *testing.T, client *fake.Client, msg bot.Message) answer {
 
 	before := len(client.Sent())
 	msg = client.Deliver(msg)
+
 	p.settle(t)
 
 	got := answer{replies: client.Sent()[before:]}

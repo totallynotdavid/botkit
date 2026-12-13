@@ -123,8 +123,8 @@ own settings stay the only list of moderators.
 A [`module.Module`](../internal/module/module.go) is one feature of a bot: its
 commands, what it does when a member joins, and its jobs. `module.Build` makes a
 bot of a list of them, so a new bot picks the features it needs and adds its
-own. `internal/community` is such a list: `roles`, `moderation`, `welcome`, and
-`posts`.
+own. `internal/community` is such a list: `roles`, `moderation`, `welcome`,
+`posts`, and `identity`.
 
 A module creates its own tables and reads no other module's. `module.Settings`
 keeps the values a community changes from the chat, under the community's
@@ -135,6 +135,12 @@ The `scheduled-posts` job of [`posts`](../internal/module/posts/posts.go) runs
 every minute. A post is moved to its next time before it is sent, so a crash
 loses one and never repeats it. A failed send moves it back, and the next run
 tries again for up to 15 minutes.
+
+[`identity`](../internal/module/identity/identity.go) keeps which accounts
+belong to one person. It works on addresses, which name their service, so it
+knows no platform. Both accounts write to the bot, so each service vouches for
+its own side, and no website has to sign anyone in. Its commands are `Direct`:
+the router refuses them in a group, where others would read the code.
 
 ## Flow app
 
@@ -210,7 +216,8 @@ internal/auth      users, ranks, registered_groups
 internal/flow      user_state, conversation_history, voucher files in FLOW_VOUCHER_DIR
 internal/latex     latex_user_state
 internal/module    module_settings, and the tables of each module under it:
-                   offered_roles, warnings, posts, post_zones
+                   offered_roles, warnings, posts, post_zones,
+                   linked_accounts, link_codes
 ```
 
 The CLI opens one SQLite database for the session and the app's data.

@@ -20,7 +20,7 @@ import (
 
 // New builds the bot, which keeps its state in the host's database.
 func New(ctx context.Context, host module.Host, cfg Config) (cli.Built, error) {
-	built, err := module.Build(ctx, host, cfg.Prefix, 
+	built, err := module.Build(ctx, host, cfg.Prefix,
 		roles.New, moderation.New, welcome.New, posts.New, identity.New)
 	if err != nil {
 		return cli.Built{}, fmt.Errorf("set up the community bot: %w", err)

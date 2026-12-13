@@ -1,9 +1,10 @@
 # The community bot
 
 The community bot helps run a Discord server or a WhatsApp group. It greets new
-members, lets members pick roles, helps moderators, and posts on a schedule.
-Each community, meaning one server or one group, configures it from the chat.
-Its settings apply to that community only.
+members, lets members pick roles, helps moderators, posts on a schedule, and
+links the accounts one person has on both platforms. Each community, meaning one
+server or one group, configures it from the chat. Its settings apply to that
+community only.
 
 It runs on Discord unless `BOTKIT_PLATFORMS` says otherwise. First
 [create its Discord user](discord.md), or [pair it](pairing.md) with a WhatsApp
@@ -13,10 +14,11 @@ account, use the [REPL](repl.md#a-made-up-server).
 ## Commands
 
 Commands start with `!`, or with `COMMUNITY_PREFIX`. They work in a group, or in
-any channel the bot can read, and not in a direct message. `!help <command>`
-shows the usage and examples. The bot reacts ✅ to a command that worked and ❌
-to one that did not, and ignores a command it does not know, since another bot
-may own it.
+any channel the bot can read. The commands for
+[linked accounts](#linked-accounts) work only in a direct message, and the
+others never there. `!help <command>` shows the usage and examples. The bot
+reacts ✅ to a command that worked and ❌ to one that did not, and ignores a
+command it does not know, since another bot may own it.
 
 A role or channel is written as a mention, an ID, or a name. A member is written
 as a mention or an ID, since two members can share a name. On WhatsApp, a phone
@@ -43,6 +45,9 @@ written in.
 | `!post weekly <day> <hh:mm> <#channel \| here> <text>` | Posts a text every week.                              |
 | `!posts`, `!unpost <number>`                           | Lists or removes scheduled posts.                     |
 | `!timezone`, `!timezone <Area/City>`                   | Shows or sets the clock the posts follow.             |
+| `!link`, `!link <code>`, `!link confirm`               | Links two of your accounts.                           |
+| `!accounts`                                            | Lists the accounts you linked.                        |
+| `!unlink`, `!unlink <number>`                          | Unlinks this account, or another from the list.       |
 
 A timeout length is a number with `m`, `h`, or `d`, such as `10m`, `2h`, or
 `7d`, up to 28 days. A greeting, a warning's reason, and a post hold up to 1500
@@ -92,8 +97,33 @@ post that is more than 15 minutes late, because the bot was down or the service
 kept refusing it, is skipped until its next time. If the bot crashes while it
 sends a post, that post is lost and not repeated.
 
+## Linked accounts
+
+A person who is on Discord and on WhatsApp can tell the bot that both accounts
+are theirs. The bot must run on both at once, with
+`BOTKIT_PLATFORMS=discord,whatsapp`. The person proves each account by writing
+from it:
+
+1. From one account, they send `!link` to the bot in a direct message. It
+   answers with a code that works once, for 10 minutes. A new code replaces the
+   earlier one.
+2. From the other account, they send `!link <code>`. The bot names the account
+   that asked for the code.
+3. If that account is theirs, they send `!link confirm`. The bot tells the first
+   account too.
+
+The third step protects a person who is handed a stranger's code. Anyone who
+confirms it joins the stranger's accounts.
+
+A third account joins the other two the same way. A person who lost a phone
+removes its number from another account with `!unlink <number>`.
+
+A link gives no permission. A moderator on Discord is a plain member in a
+WhatsApp group until its admins say otherwise.
+
 ## What the bot stores
 
-The settings, the roles to pick, the warnings with their reasons, and the
-scheduled posts live in the SQLite file. The bot stores no other messages. A
-warning stays after the member leaves.
+The settings, the roles to pick, the warnings with their reasons, the scheduled
+posts, and the linked accounts live in the SQLite file. A linked account is its
+address and its name or phone number. `!unlink` deletes it. The bot stores no
+other messages. A warning stays after the member leaves.
