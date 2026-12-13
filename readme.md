@@ -1,18 +1,19 @@
 # botkit
 
-botkit is a set of self-hosted chat bots written in Go, on one shared runtime.
-Each bot is one binary and keeps its data in one SQLite file.
+botkit is a set of self-hosted chat bots written in Go, on one shared runtime. A
+bot is written once and runs on WhatsApp, on Discord, or on both at the same
+time. Each bot is one binary and keeps its data in one SQLite file.
 
 - **community** helps run a Discord server: it greets members, lets them pick
-  roles, helps moderators, and posts on a schedule.
-- **flow** walks everyone who messages it on WhatsApp through a conversation
-  that you write as a JSON file.
-- **latex** answers `!latex <equation>` on WhatsApp with the equation rendered
-  as a PNG. It serves registered users and groups.
+  roles, helps moderators, and posts on a schedule. It runs on Discord only.
+- **flow** walks everyone who messages it through a conversation that you write
+  as a JSON file.
+- **latex** answers `!latex <equation>` with the equation rendered as a PNG. It
+  serves registered users and groups.
 
-The WhatsApp bots link to your own account as a linked device through
-[whatsmeow](https://github.com/tulir/whatsmeow). They do not use the WhatsApp
-Business API. The Discord bot signs in as a bot user through
+On WhatsApp, a bot links to your own account as a linked device through
+[whatsmeow](https://github.com/tulir/whatsmeow). It does not use the WhatsApp
+Business API. On Discord, it signs in as a bot user through
 [disgo](https://github.com/disgoorg/disgo).
 
 The latex bot needs Linux and `prlimit` from util-linux.
@@ -68,8 +69,18 @@ mise exec -- bin/botkit-flow run
 `pair` shows a QR code to scan in WhatsApp under Linked devices. `run` answers
 messages until SIGINT or SIGTERM.
 
+## Run one bot on both
+
+Pair it, set its `DISCORD_TOKEN`, and name both platforms:
+
+```bash
+BOTKIT_PLATFORMS=whatsapp,discord mise exec -- bin/botkit-flow run
+```
+
 ## Features
 
+- One process serves WhatsApp and Discord, with one database and one list of
+  owners.
 - Community: greetings, an automatic role, and roles members pick themselves.
 - Community: warnings, timeouts, kicks, and a moderation log. Discord's own
   permissions decide who can use them.

@@ -32,6 +32,7 @@ and exits with status 0.
 - the store already holds a device.
 - the code expires unused, or WhatsApp ends the pairing.
 
-`run` does not pair. With no device in its store it exits with status 78. When
-WhatsApp logs the device out, the store deletes the device, so `pair` works
-again on the same file.
+`run` does not pair. With no device in its store it exits with status 78, or
+runs without WhatsApp when the bot has
+[another platform](running.md#exit-statuses). When WhatsApp logs the device out,
+the store deletes the device, so `pair` works again on the same file.

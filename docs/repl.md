@@ -50,10 +50,11 @@ the warnings, and the other settings stay in the database.
 
 ## Rank
 
-With the WhatsApp bots, the REPL user is `51900000001@s.whatsapp.net`. The REPL
-registers it with the first rank the bot defines besides `owner`: `user` for the
-latex bot. The flow bot defines no such rank and checks no rank. Add `--owner`
-to run as an owner:
+In the flow and the latex bot, the REPL user is `51900000001@s.whatsapp.net`, or
+`100000000000000001@discord` when `BOTKIT_PLATFORMS` names Discord first. The
+REPL registers it with the first rank the bot defines besides `owner`: `user`
+for the latex bot. The flow bot defines no such rank and checks no rank. Add
+`--owner` to run as an owner:
 
 ```bash
 mise exec -- bin/botkit-latex --repl --owner

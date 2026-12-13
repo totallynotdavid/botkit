@@ -75,10 +75,10 @@ mise exec -- bin/botkit-flow handoff list
 mise exec -- bin/botkit-flow handoff clear 51999999999@s.whatsapp.net
 ```
 
-`list` shows each user's JID, name, node, when they last wrote, and a shortened
-last message, the longest wait first. `clear` exits with status 1 when that user
-is not waiting. A clear holds: a later message from the user raises the flag
-again only if that message escalates.
+`list` shows each user's address, name, node, when they last wrote, and a
+shortened last message, the longest wait first. `clear` exits with status 1 when
+that user is not waiting. A clear holds: a later message from the user raises
+the flag again only if that message escalates.
 
 The commands run beside the bot and open its existing database only, so run them
 in the bot's working directory or with its environment
@@ -89,12 +89,13 @@ flag.
 ## Vouchers
 
 `save_payment_voucher` saves an image a user sends, such as a payment receipt.
-The file is named `{phone}_{profile name}_{unix seconds}_{random}.jpeg`, with
-the profile name cut to ASCII letters, digits, hyphens, and underscores (`user`
-when nothing is left). It lives in `FLOW_VOUCHER_DIR` with mode 0600. The bot
-creates the directory with mode 0700 when the first voucher arrives, because the
-file names carry phone numbers. It leaves the mode of an existing directory as
-it is. The `voucher_path` column holds the user's latest voucher.
+The file is named `{id}_{profile name}_{unix seconds}_{random}.jpeg`. The ID is
+the user's phone number on WhatsApp and user ID on Discord, and the profile name
+is cut to ASCII letters, digits, hyphens, and underscores (`user` when nothing
+is left). It lives in `FLOW_VOUCHER_DIR` with mode 0600. The bot creates the
+directory with mode 0700 when the first voucher arrives, because the file names
+carry phone numbers. It leaves the mode of an existing directory as it is. The
+`voucher_path` column holds the user's latest voucher.
 
 ## Stored data
 

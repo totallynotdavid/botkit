@@ -3,9 +3,8 @@
 Read these documents in order when operating or changing botkit:
 
 1. [Offline REPL](repl.md) runs a bot in the terminal without an account.
-2. [Pairing](pairing.md) links the flow or the latex bot to a WhatsApp account.
-3. [Discord](discord.md) creates the community bot's user and invites it to a
-   server.
+2. [Pairing](pairing.md) links a bot to a WhatsApp account.
+3. [Discord](discord.md) creates a bot user and invites it to a server.
 4. [Running](running.md) covers starting, stopping, logs, the systemd unit, and
    exit statuses.
 5. [Configuration](configuration.md) lists every environment variable and its

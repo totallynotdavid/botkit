@@ -197,16 +197,17 @@ func writeVoucher(dir, pattern string, data []byte) (string, error) {
 	return file.Name(), nil
 }
 
-// voucherPattern names a voucher {phone}_{profile name}_{unix seconds}_*.jpeg,
-// where * becomes a random number. The profile name keeps only ASCII letters,
+// voucherPattern names a voucher {id}_{profile name}_{unix seconds}_*.jpeg,
+// where id is the user's address without its service, such as a phone number,
+// and * becomes a random number. The profile name keeps only ASCII letters,
 // digits, hyphens and underscores, and spaces become underscores.
 func voucherPattern(user bot.Address, pushName string) string {
-	phone, _, _ := strings.Cut(string(user), "@")
+	userID, _, _ := strings.Cut(string(user), "@")
 
 	name := strings.Trim(voucherUnsafe.ReplaceAllString(strings.ReplaceAll(pushName, " ", "_"), ""), "_")
 	if name == "" {
 		name = "user"
 	}
 
-	return fmt.Sprintf("%s_%s_%d_*.jpeg", phone, name, time.Now().Unix())
+	return fmt.Sprintf("%s_%s_%d_*.jpeg", userID, name, time.Now().Unix())
 }

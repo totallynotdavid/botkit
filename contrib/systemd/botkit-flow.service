@@ -10,7 +10,7 @@ WorkingDirectory=/var/lib/botkit-flow
 EnvironmentFile=/etc/botkit/flow.env
 ExecStart=/usr/local/bin/botkit-flow run
 Restart=on-failure
-# Status 78 means the WhatsApp session needs the operator: restarting cannot fix it.
+# Status 78 means the session needs the operator: restarting cannot fix it.
 RestartPreventExitStatus=78
 
 [Install]

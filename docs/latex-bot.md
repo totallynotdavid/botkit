@@ -18,8 +18,10 @@ gets a 🚫 reaction and a reply that names the reason.
 Set `BOTKIT_OWNERS` to register owners on every start:
 
 ```dotenv
-BOTKIT_OWNERS=51999999999@s.whatsapp.net
+BOTKIT_OWNERS=51999999999@s.whatsapp.net,80351110224678912@discord
 ```
+
+An owner on two platforms has two addresses, and each is registered.
 
 The seed creates a missing owner. It leaves a user who already has another rank,
 or who is deactivated, unchanged, and logs a warning.
@@ -37,10 +39,12 @@ mise exec -- bin/botkit-latex group list
 mise exec -- bin/botkit-latex group remove 120363000000000000@g.us
 ```
 
-`user add` gives the `user` rank unless `--rank` names another. A group JID ends
-in `@g.us`. `remove` deactivates the row, so the user or group can no longer use
-the bot, and `add` registers it again. To change a rank, remove the user, then
-add them again. The tables are owned by [`internal/auth`](../internal/auth).
+`user add` gives the `user` rank unless `--rank` names another. A WhatsApp
+group's JID ends in `@g.us`. A group on Discord is one channel, given by its
+[ID](discord.md#addresses). `remove` deactivates the row, so the user or group
+can no longer use the bot, and `add` registers it again. To change a rank,
+remove the user, then add them again. The tables are owned by
+[`internal/auth`](../internal/auth).
 
 The commands open the bot's database and fail with an error naming the path when
 it does not exist; they never create one. Run them in the bot's working

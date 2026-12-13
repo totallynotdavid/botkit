@@ -12,37 +12,38 @@ The process reads and validates every setting before it opens SQLite or the
 connection. A malformed value names its key, and the process exits with
 status 1.
 
-| Type     | Syntax                                                                                                                                                        |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Duration | Go syntax, such as `10s` or `5m`.                                                                                                                             |
-| Users    | Comma-separated addresses. On WhatsApp, a JID such as `51999999999@s.whatsapp.net`, without a device part. On Discord, a user ID such as `80351110224678912`. |
-| Bytes    | A plain base-10 integer.                                                                                                                                      |
-| Boolean  | `1`, `t`, `true`, `0`, `f`, or `false`, in any case.                                                                                                          |
-| Level    | `debug`, `info`, `warn`, or `error`, in any case.                                                                                                             |
+| Type     | Syntax                                                                                                                                                                                                                           |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Duration | Go syntax, such as `10s` or `5m`.                                                                                                                                                                                                |
+| Users    | Comma-separated addresses, from any platform of the bot. On WhatsApp, a JID such as `51999999999@s.whatsapp.net`, without a device part. On Discord, a user ID such as `80351110224678912`, with or without `@discord` after it. |
+| Bytes    | A plain base-10 integer.                                                                                                                                                                                                         |
+| Boolean  | `1`, `t`, `true`, `0`, `f`, or `false`, in any case.                                                                                                                                                                             |
+| Level    | `debug`, `info`, `warn`, or `error`, in any case.                                                                                                                                                                                |
 
 ## Shared by every bot
 
-| Variable                     | Default                 | Meaning                                                                                                       |
-| ---------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `BOTKIT_STORE_PATH`          | `botkit.db`             | SQLite file holding the bot's session, users, ranks, and state.                                               |
-| `BOTKIT_LOG_LEVEL`           | `info`                  | Level of the logs on stderr.                                                                                  |
-| `BOTKIT_OWNERS`              | none                    | Users registered as owners on every start. Without one, nobody can run a latex command until a user is added. |
-| `BOTKIT_RATE_LIMIT_REQUESTS` | latex `5`, others `20`  | Messages each user may send per period, at least 1.                                                           |
-| `BOTKIT_RATE_LIMIT_PERIOD`   | `1m`                    | How long a message counts against the limit, at least 1ms.                                                    |
-| `BOTKIT_RATE_LIMIT_COOLDOWN` | latex `5m`, others `1m` | Least time between two notices to a user who stays over the limit.                                            |
-| `BOTKIT_MAX_IN_FLIGHT`       | `10`                    | Messages handled at once, at least 1. Beyond it the bot reacts ⚠️ and sends a busy notice.                    |
-| `BOTKIT_OWN_MESSAGES`        | `false`                 | Answer messages sent from the bot's own account.                                                              |
-| `BOTKIT_ALLOW_ONLY`          | none                    | Users the bot answers. Everyone else is ignored. Empty answers everyone.                                      |
+| Variable                     | Default                                | Meaning                                                                                                                  |
+| ---------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `BOTKIT_PLATFORMS`           | community `discord`, others `whatsapp` | Comma-separated platforms the bot runs on at once, such as `whatsapp,discord`. The community bot runs on `discord` only. |
+| `DISCORD_TOKEN`              | none                                   | Token of the bot's Discord application ([Discord](discord.md)). A bot does not start on Discord without it.              |
+| `BOTKIT_STORE_PATH`          | `botkit.db`                            | SQLite file holding the bot's session, users, ranks, and state.                                                          |
+| `BOTKIT_LOG_LEVEL`           | `info`                                 | Level of the logs on stderr.                                                                                             |
+| `BOTKIT_OWNERS`              | none                                   | Users registered as owners on every start. Without one, nobody can run a latex command until a user is added.            |
+| `BOTKIT_RATE_LIMIT_REQUESTS` | latex `5`, others `20`                 | Messages each user may send per period, at least 1.                                                                      |
+| `BOTKIT_RATE_LIMIT_PERIOD`   | `1m`                                   | How long a message counts against the limit, at least 1ms.                                                               |
+| `BOTKIT_RATE_LIMIT_COOLDOWN` | latex `5m`, others `1m`                | Least time between two notices to a user who stays over the limit.                                                       |
+| `BOTKIT_MAX_IN_FLIGHT`       | `10`                                   | Messages handled at once, at least 1. Beyond it the bot reacts ⚠️ and sends a busy notice.                               |
+| `BOTKIT_OWN_MESSAGES`        | `false`                                | Answer messages sent from the bot's own account.                                                                         |
+| `BOTKIT_ALLOW_ONLY`          | none                                   | Users the bot answers. Everyone else is ignored. Empty answers everyone.                                                 |
 
 A user over the rate limit gets a ⚠️ reaction, and a text notice at most once
 per cooldown.
 
 ## Community bot
 
-| Variable           | Default | Meaning                                                                                                  |
-| ------------------ | ------- | -------------------------------------------------------------------------------------------------------- |
-| `DISCORD_TOKEN`    | none    | Token of the bot's Discord application ([Discord](discord.md)). Without it the bot exits with status 78. |
-| `COMMUNITY_PREFIX` | `!`     | Text that starts a command.                                                                              |
+| Variable           | Default | Meaning                     |
+| ------------------ | ------- | --------------------------- |
+| `COMMUNITY_PREFIX` | `!`     | Text that starts a command. |
 
 Everything else is set from the chat, per server
 ([the community bot](community-bot.md)).

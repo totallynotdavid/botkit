@@ -1,10 +1,10 @@
 # Architecture
 
 botkit has three bot binaries, one maintenance utility, and one shared runtime.
-A bot binary describes its bot and names the platform it runs on. The utility
-generates `.env.example`. The runtime owns the connection, message filtering,
-concurrency, shutdown, and exit status. This document maps the code. For what
-the bots do, read [the community bot](community-bot.md),
+A bot binary describes its bot and lists the platforms it can run on. The
+utility generates `.env.example`. The runtime owns the connection, message
+filtering, concurrency, shutdown, and exit status. This document maps the code.
+For what the bots do, read [the community bot](community-bot.md),
 [the flow bot](flow-bot.md), and [the latex bot](latex-bot.md).
 
 The code, not this document, says which package imports which. Print each
@@ -19,7 +19,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | Package                                         | Owns                                                                                                                                                             |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`cmd/envfile`](../cmd/envfile/main.go)         | Generating `.env.example` from the settings the bots read.                                                                                                       |
-| [`cmd/community`](../cmd/community/main.go)     | The community bot's platform and rate limit.                                                                                                                     |
+| [`cmd/community`](../cmd/community/main.go)     | The community bot's platforms and rate limit.                                                                                                                    |
 | [`cmd/latex`](../cmd/latex/main.go)             | The latex bot's ranks, its `!` command router, and group support.                                                                                                |
 | [`cmd/flow`](../cmd/flow/main.go)               | The flow bot's flow loading, store, and actions. It accepts direct messages only.                                                                                |
 | [`internal/cli`](../internal/cli)               | The subcommands `run`, `pair`, `user`, `group`, and `--repl`, the assembly of a bot, and the exit status. A bot adds its own subcommands, as `handoff` for flow. |
@@ -27,6 +27,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`internal/envfile`](../internal/envfile)       | `.env.example`, generated from the settings the bots read.                                                                                                       |
 | [`internal/bot`](../internal/bot)               | The runtime: events, filtering, handler goroutines, the `Transport` interface.                                                                                   |
 | [`internal/bot/fake`](../internal/bot/fake)     | An in-memory `Transport` and a made-up community for the REPL and the tests.                                                                                     |
+| [`internal/bot/hub`](../internal/bot/hub)       | Joining the transports of several platforms into one.                                                                                                            |
 | [`internal/whatsapp`](../internal/whatsapp)     | The WhatsApp platform, and the only package that imports whatsmeow: connection, pairing, addresses, event translation.                                           |
 | [`internal/discord`](../internal/discord)       | The Discord platform, and the only package that imports disgo: the gateway session, addresses, event translation, permissions, and role order.                   |
 | [`internal/community`](../internal/community)   | The community bot's list of modules.                                                                                                                             |
@@ -45,13 +46,14 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 
 A binary builds a [`cli.Command`](../internal/cli/cli.go) and calls `cli.Main`.
 `internal/cli` reads the settings, opens SQLite, sets up authentication, seeds
-the owners, builds the app, creates the rate limiter, opens the platform's
-transport, and starts the runtime and the bot's jobs. The binaries hold no
-connection or process lifecycle code.
+the owners, builds the app, creates the rate limiter, opens the transport of
+each chosen platform, and starts the runtime and the bot's jobs. The binaries
+hold no connection or process lifecycle code.
 
-A [`cli.Platform`](../internal/cli/platform.go) is the service a bot runs on. It
-opens the transport, parses the addresses an operator types, and adds its own
-subcommands: `pair` belongs to WhatsApp. `internal/cli` imports no platform.
+A [`cli.Platform`](../internal/cli/platform.go) is a service a bot can run on.
+It opens the transport, parses the addresses an operator types, and adds its own
+subcommands: `pair` belongs to WhatsApp. `internal/cli` imports no platform. A
+bot lists the platforms it supports, and `BOTKIT_PLATFORMS` chooses among them.
 
 A [`cli.Job`](../internal/cli/jobs.go) is work a bot repeats while it is
 connected. A job runs in one goroutine, so it never overlaps itself, and every
@@ -84,9 +86,17 @@ channels, changes them, and says whether a member may do an action. An app
 reaches it through `bot.Chat`. An app that implements `bot.JoinHandler` hears
 about new members.
 
-A `bot.Address` names a user or a chat. Only the platform that made it reads its
-format. The transport also says how an ended session is fixed, since the answer
-differs by service.
+A `bot.Address` names a user or a chat. It ends with its service, as in
+`80351110224678912@discord`. Only the platform that made it reads the rest. The
+transport also says how an ended session is fixed, since the answer differs by
+service.
+
+A bot on several platforms gets one transport, the
+[`hub`](../internal/bot/hub/hub.go). It sends through the platform that owns the
+recipient's address, so the app never asks where a message came from. A platform
+whose session ends is left out until the next start, and the others go on. The
+session of the bot ends when the last one does. Any other failure to connect
+stops the bot, and the service manager starts it again.
 
 ## Authentication and commands
 
