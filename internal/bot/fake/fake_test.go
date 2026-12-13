@@ -29,8 +29,8 @@ func TestUnpairedConnectFails(t *testing.T) {
 		t.Fatalf("Connect() error = %v, want reason not_paired", err)
 	}
 
-	if client.Connected() || client.OwnAddress() != "" {
-		t.Errorf("unpaired client: Connected() = %v, OwnAddress() = %q", client.Connected(), client.OwnAddress())
+	if client.Connected() {
+		t.Error("an unpaired client is connected")
 	}
 }
 

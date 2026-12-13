@@ -176,17 +176,6 @@ func (c *Client) Connected() bool {
 	return c.handle != nil
 }
 
-func (c *Client) OwnAddress() bot.Address {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	if !c.paired {
-		return ""
-	}
-
-	return OwnAddress
-}
-
 // Emit hands evt to the connected handler and returns once the handler does.
 // Like a closed connection, a disconnected client drops it.
 func (c *Client) Emit(evt bot.Event) {

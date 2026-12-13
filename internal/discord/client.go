@@ -111,15 +111,6 @@ func (c *Client) Disconnect() {
 	}
 }
 
-func (c *Client) OwnAddress() bot.Address {
-	running := c.session.Load()
-	if running == nil || running.client.ID() == 0 {
-		return ""
-	}
-
-	return address(running.client.ID())
-}
-
 // SendText sends text to the channel recipient, in several messages when it is
 // longer than Discord allows in one.
 func (c *Client) SendText(ctx context.Context, recipient bot.Address, text string) error {

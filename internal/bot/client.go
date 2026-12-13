@@ -21,8 +21,6 @@ type Transport interface {
 	// connection's goroutine, so a slow handle delays every later event.
 	Connect(ctx context.Context, handle func(Event)) error
 	Disconnect()
-	// OwnAddress is the bot's account, or "" while the bot has none.
-	OwnAddress() Address
 	SendText(ctx context.Context, recipient Address, text string) error
 	SendImage(ctx context.Context, recipient Address, img Image) error
 	// React sets emoji as the bot's reaction to msg. An empty emoji removes it.
