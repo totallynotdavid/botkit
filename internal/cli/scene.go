@@ -7,8 +7,16 @@ import (
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 )
 
-// joinCommand makes someone join the REPL's community, as in ":join rosa".
-const joinCommand = ":join"
+const (
+	// joinCommand makes someone join the REPL's community, as in ":join rosa".
+	joinCommand = ":join"
+	// directCommand writes to the bot in private as someone, as in ":dm rosa hi".
+	directCommand = ":dm"
+
+	// directChat starts the address of a person's direct chat in the community's
+	// scene, where a plain name is a channel.
+	directChat = "@"
+)
 
 // scene is the fake service a REPL talks in.
 type scene struct {
@@ -20,6 +28,8 @@ type scene struct {
 	say func(text string)
 	// join adds a member to the community. Nil for a bot that manages none.
 	join func(name string)
+	// direct sends text to the bot in private as name. Nil when join is.
+	direct func(name, text string)
 	// hint tells the user who and what is there.
 	hint string
 }
@@ -58,20 +68,39 @@ func newScene(cfg settings, user bot.Address) scene {
 		chat:      fake.General,
 		say:       func(text string) { server.Post(user, fake.General, text) },
 		join:      server.Join,
+		direct: func(name, text string) {
+			server.Deliver(bot.Message{
+				Sender: bot.Address(name), Chat: bot.Address(directChat + name), PushName: name, Text: text,
+			})
+		},
 		hint: "You are " + string(user) + " in #general of a made-up server.\n" +
 			"Members: owner, ana, luis. Channels: general, announcements, mod-log. Roles: gamers, staff.\n" +
-			"Type " + joinCommand + " <name> to make someone join.",
+			"Type " + joinCommand + " <name> to make someone join, and " +
+			directCommand + " <name> <text> to write to the bot in private as them.",
 	}
 }
 
-// act does what line asks: it makes someone join, or says line as the user.
+// act does what line asks: it makes someone join, writes to the bot in private,
+// or says line as the user.
 func (s scene) act(line string) {
-	name, joining := strings.CutPrefix(line, joinCommand+" ")
-	if joining && s.join != nil {
-		s.join(strings.TrimSpace(name))
+	verb, rest, _ := strings.Cut(line, " ")
 
-		return
+	switch {
+	case verb == joinCommand && s.join != nil:
+		s.join(strings.TrimSpace(rest))
+	case verb == directCommand && s.direct != nil:
+		name, text, _ := strings.Cut(strings.TrimSpace(rest), " ")
+		s.direct(name, strings.TrimSpace(text))
+	default:
+		s.say(line)
+	}
+}
+
+// label names a chat the user does not write in, as the REPL shows it.
+func label(chat bot.Address) string {
+	if strings.HasPrefix(string(chat), directChat) {
+		return string(chat)
 	}
 
-	s.say(line)
+	return "#" + string(chat)
 }

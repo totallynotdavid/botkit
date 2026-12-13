@@ -44,6 +44,16 @@ Type `:join NAME` to make someone join, which triggers the greeting and the
 automatic role. A message the bot sends to another channel shows that channel
 first, as `bot> #mod-log owner warned luis: Spam`.
 
+Type `:dm NAME TEXT` to write to the bot in private as someone. Two names stand
+for two accounts, which is enough to try
+[linking](community-bot.md#linked-accounts). The answer shows whose direct chat
+it went to:
+
+```text
+you> :dm ana !link
+bot> @ana Write me `!link SPTJ44FC` from your other account in the next 10 minutes. …
+```
+
 You are `ana`, a plain member. With `--owner` you are `owner`, who owns the
 server and can use every command. The server is new each time, but the greeting,
 the warnings, and the other settings stay in the database.

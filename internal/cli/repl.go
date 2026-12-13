@@ -247,7 +247,7 @@ func printReply(out io.Writer, chat bot.Address, reply fake.Sent) error {
 	}
 
 	if reply.To != chat {
-		body = "#" + string(reply.To) + " " + body
+		body = label(reply.To) + " " + body
 	}
 
 	_, err := fmt.Fprintf(out, "bot> %s\n", body)
