@@ -3,7 +3,7 @@ _.file = ".env"
 
 [tools]
 go = "1.27.5"
-golangci-lint = "2.15.0"
+golangci-lint = "2.16.0"
 typst = "0.15.1"
 sqlite = "3.55.0"
 zig = "0.17.1"
