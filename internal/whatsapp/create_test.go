@@ -13,9 +13,10 @@ import (
 	"github.com/totallynotdavid/botkit/internal/bot"
 )
 
-// newGroupJID is the group or community the server makes on request, and
-// newNewsChat the announcement group of such a community.
+// newGroupJID is the group or community called newName that the server makes on
+// request, and newNewsChat the announcement group of such a community.
 const (
+	newName     = "Readers"
 	newGroupJID = "120363000000000004@g.us"
 	newNewsChat = "120363000000000005@g.us"
 	inviteLink  = whatsmeow.InviteLinkPrefix + "Made"
@@ -26,10 +27,10 @@ func TestWhoeverAsksForAPlaceIsItsAdmin(t *testing.T) {
 
 	for name, create := range map[string]func(bot.Founder, bot.ChatMaker) (bot.NewPlace, error){
 		"a community": func(founder bot.Founder, _ bot.ChatMaker) (bot.NewPlace, error) {
-			return founder.CreateCommunity(t.Context(), alicePhone, "Readers")
+			return founder.CreateCommunity(t.Context(), alicePhone, newName)
 		},
 		"a group in a community": func(_ bot.Founder, maker bot.ChatMaker) (bot.NewPlace, error) {
-			return maker.CreateChat(t.Context(), communityJID, alicePhone, "Readers")
+			return maker.CreateChat(t.Context(), communityJID, alicePhone, bot.ChatSpec{Name: newName})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -44,7 +45,7 @@ func TestWhoeverAsksForAPlaceIsItsAdmin(t *testing.T) {
 			}
 
 			want := bot.NewPlace{
-				Entity: bot.Entity{Address: newGroupJID, Name: "Readers", Mention: "Readers"}, Link: inviteLink,
+				Entity: bot.Entity{Address: newGroupJID, Name: newName, Mention: newName}, Link: inviteLink,
 			}
 			if made != want {
 				t.Errorf("made %+v, want %+v", made, want)
@@ -57,6 +58,25 @@ func TestWhoeverAsksForAPlaceIsItsAdmin(t *testing.T) {
 	}
 }
 
+func TestOnlyAdminsWriteInAGroupForAnnouncements(t *testing.T) {
+	t.Parallel()
+
+	server := newCommunity()
+	client := inGroup(t, server)
+
+	for _, announcements := range []bool{true, false} {
+		_, err := client.CreateChat(
+			t.Context(), communityJID, alicePhone, bot.ChatSpec{Name: "Club news", Announcements: announcements})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if made := server.joined[len(server.joined)-1]; made.IsAnnounce != announcements {
+			t.Errorf("Announcements: %t made a group with IsAnnounce = %t", announcements, made.IsAnnounce)
+		}
+	}
+}
+
 func TestSomeoneWhoCannotBeAddedIsAnAdminOnceTheyEnter(t *testing.T) {
 	t.Parallel()
 
@@ -65,7 +85,7 @@ func TestSomeoneWhoCannotBeAddedIsAnAdminOnceTheyEnter(t *testing.T) {
 	client := inGroup(t, server)
 	listen(t, client)
 
-	community, err := client.CreateCommunity(t.Context(), alicePhone, "Readers")
+	community, err := client.CreateCommunity(t.Context(), alicePhone, newName)
 	if err != nil || !community.Pending || community.Link != inviteLink {
 		t.Fatalf("CreateCommunity() = %+v, %v; want it pending with a link", community, err)
 	}
@@ -97,7 +117,7 @@ func TestTheBotsOwnAccountNeedsNoPromotion(t *testing.T) {
 
 	server := newCommunity()
 
-	made, err := inGroup(t, server).CreateCommunity(t.Context(), ownPhone, "Readers")
+	made, err := inGroup(t, server).CreateCommunity(t.Context(), ownPhone, newName)
 	if err != nil || made.Pending || len(server.promoted) != 0 {
 		t.Errorf("CreateCommunity() = %+v, %v with %v promoted, want nothing to do", made, err, server.promoted)
 	}
@@ -107,7 +127,7 @@ func TestANameWhatsAppRefusesIsAnswered(t *testing.T) {
 	t.Parallel()
 
 	_, err := inGroup(t, newCommunity()).CreateChat(
-		t.Context(), communityJID, alicePhone, strings.Repeat("long ", 10))
+		t.Context(), communityJID, alicePhone, bot.ChatSpec{Name: strings.Repeat("long ", 10)})
 
 	refusal, ok := errors.AsType[*bot.RefusalError](err)
 	if !ok || !strings.Contains(refusal.Text, "shorter") {

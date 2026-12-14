@@ -1,6 +1,7 @@
 package community_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -8,7 +9,21 @@ import (
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 )
 
-func placeKinds() []string { return []string{"group", "channel", "community"} }
+func placeKinds() []string { return []string{"group", "channel", "announcements", "community"} }
+
+func TestOnlyAPlaceForAnnouncementsIsReadOnly(t *testing.T) {
+	t.Parallel()
+
+	for name, chat := range map[string]*room{"a server": open(t), "a group service": openGroup(t)} {
+		for _, kind := range placeKinds() {
+			chat.says(t, fake.Owner, "!create "+kind+" My "+kind)
+		}
+
+		if got := chat.ReadOnly(); !slices.Equal(got, []bot.Address{"my-announcements"}) {
+			t.Errorf("%s has %v as read-only, want the place for announcements", name, got)
+		}
+	}
+}
 
 func TestAMadeChannelTakesAnnouncements(t *testing.T) {
 	t.Parallel()

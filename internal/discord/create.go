@@ -13,15 +13,20 @@ import (
 // CreateChat makes a text channel outside every category, so that it has the
 // server's own permissions. A channel has no admins of its own.
 func (c *Client) CreateChat(
-	ctx context.Context, community, _ bot.Address, name string,
+	ctx context.Context, community, _ bot.Address, spec bot.ChatSpec,
 ) (bot.NewPlace, error) {
 	server, err := c.guild(community)
 	if err != nil {
 		return bot.NewPlace{}, err
 	}
 
-	made, err := server.client.Rest.CreateGuildChannel(
-		server.ID, api.GuildTextChannelCreate{Name: name}, rest.WithCtx(ctx))
+	// A news channel would need a server with Discord's Community setting on.
+	request := api.GuildTextChannelCreate{Name: spec.Name}
+	if spec.Announcements {
+		request.PermissionOverwrites = server.readOnly()
+	}
+
+	made, err := server.client.Rest.CreateGuildChannel(server.ID, request, rest.WithCtx(ctx))
 
 	switch {
 	case err == nil:
@@ -35,6 +40,27 @@ func (c *Client) CreateChat(
 	default:
 		return bot.NewPlace{}, fmt.Errorf("create channel: %w", err)
 	}
+}
+
+// readOnly lets only the bot and the roles that run the server write in a
+// channel. Discord lets a bot set only permissions that it has itself.
+func (g guild) readOnly() []api.PermissionOverwrite {
+	rules := []api.PermissionOverwrite{
+		// The role with the server's own ID is @everyone.
+		api.RolePermissionOverwrite{RoleID: g.ID, Deny: api.PermissionSendMessages},
+		api.MemberPermissionOverwrite{
+			UserID: g.client.ID(), Allow: api.PermissionViewChannel | api.PermissionSendMessages,
+		},
+	}
+
+	for role := range g.client.Caches.Roles(g.ID) {
+		runs := role.Permissions.Has(api.PermissionManageChannels) || role.Permissions.Has(api.PermissionManageGuild)
+		if runs && role.ID != g.ID {
+			rules = append(rules, api.RolePermissionOverwrite{RoleID: role.ID, Allow: api.PermissionSendMessages})
+		}
+	}
+
+	return rules
 }
 
 func entity(channel api.GuildChannel) bot.Entity {

@@ -1,8 +1,12 @@
 package discord_test
 
 import (
+	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
+
+	api "github.com/disgoorg/disgo/discord"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
 )
@@ -13,7 +17,7 @@ func TestAMadeChannelIsReadyToWriteIn(t *testing.T) {
 	server := serve(t)
 	client, _ := server.connect(t)
 
-	made, err := client.CreateChat(t.Context(), at(guildID), at(mod), "book-club")
+	made, err := client.CreateChat(t.Context(), at(guildID), at(mod), bot.ChatSpec{Name: "book-club"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,12 +32,54 @@ func TestAMadeChannelIsReadyToWriteIn(t *testing.T) {
 	}
 }
 
+func TestMembersOnlyReadAChannelForAnnouncements(t *testing.T) {
+	t.Parallel()
+
+	server := serve(t)
+	client, _ := server.connect(t)
+
+	_, err := client.CreateChat(t.Context(), at(guildID), at(mod), bot.ChatSpec{Name: "news", Announcements: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var asked map[string]json.RawMessage
+
+	err = json.Unmarshal([]byte(server.made()[0].body), &asked)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var rules []struct {
+		ID    string          `json:"id"`
+		Allow api.Permissions `json:"allow"`
+		Deny  api.Permissions `json:"deny"`
+	}
+
+	err = json.Unmarshal(asked["permission_overwrites"], &rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writes := make(map[string]bool)
+	for _, rule := range rules {
+		writes[rule.ID] = rule.Allow.Has(api.PermissionSendMessages) && !rule.Deny.Has(api.PermissionSendMessages)
+	}
+
+	// The role with the server's own ID is @everyone. Discord exempts
+	// administrators from a channel's rules, so their roles need none.
+	want := map[string]bool{guildID: false, botID: true, roleBot: true, roleMod: true}
+	if !maps.Equal(writes, want) {
+		t.Errorf("who writes there is %v, want %v", writes, want)
+	}
+}
+
 func TestANameDiscordRefusesIsAnswered(t *testing.T) {
 	t.Parallel()
 
 	client, _ := serve(t).connect(t)
 
-	_, err := client.CreateChat(t.Context(), at(guildID), at(mod), refusedName)
+	_, err := client.CreateChat(t.Context(), at(guildID), at(mod), bot.ChatSpec{Name: refusedName})
 	refusal(t, err, "doesn't take that name")
 }
 

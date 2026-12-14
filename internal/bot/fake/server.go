@@ -78,6 +78,8 @@ type Server struct {
 	made map[string]bot.Address
 	// chats are those of the community.
 	chats []bot.Address
+	// readOnly are the chats the bot made for announcements.
+	readOnly []bot.Address
 	// private is set while nobody can be added to a group.
 	private bool
 }
@@ -161,8 +163,8 @@ func (g *Group) UnlinkChat(_ context.Context, _, chat bot.Address) error {
 	return nil
 }
 
-func (g *Group) CreateChat(_ context.Context, _, _ bot.Address, name string) (bot.NewPlace, error) {
-	return g.server.createChat("", name), nil
+func (g *Group) CreateChat(_ context.Context, _, _ bot.Address, spec bot.ChatSpec) (bot.NewPlace, error) {
+	return g.server.createChat("", spec), nil
 }
 
 func (g *Group) CreateCommunity(_ context.Context, _ bot.Address, name string) (bot.NewPlace, error) {
@@ -243,8 +245,8 @@ func (s *Server) Listen(ctx context.Context, _, _ bot.Address, handle func(bot.C
 }
 
 // CreateChat makes a channel, which everyone in the server sees without a link.
-func (s *Server) CreateChat(_ context.Context, _, _ bot.Address, name string) (bot.NewPlace, error) {
-	place := s.createChat("#", name)
+func (s *Server) CreateChat(_ context.Context, _, _ bot.Address, spec bot.ChatSpec) (bot.NewPlace, error) {
+	place := s.createChat("#", spec)
 
 	return bot.NewPlace{Entity: place.Entity}, nil
 }
@@ -272,6 +274,14 @@ func (s *Server) Made() map[string]bot.Address {
 	defer s.mu.Unlock()
 
 	return maps.Clone(s.made)
+}
+
+// ReadOnly returns the chats the bot made for announcements.
+func (s *Server) ReadOnly() []bot.Address {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return slices.Clone(s.readOnly)
 }
 
 // Members returns the community's members by address.
@@ -372,13 +382,16 @@ func (s *Server) create(sigil, name string) bot.NewPlace {
 }
 
 // createChat makes a place in the community.
-func (s *Server) createChat(sigil, name string) bot.NewPlace {
-	place := s.create(sigil, name)
+func (s *Server) createChat(sigil string, spec bot.ChatSpec) bot.NewPlace {
+	place := s.create(sigil, spec.Name)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.chats = append(s.chats, place.Address)
+	if spec.Announcements {
+		s.readOnly = append(s.readOnly, place.Address)
+	}
 
 	return place
 }

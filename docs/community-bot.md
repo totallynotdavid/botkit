@@ -67,6 +67,7 @@ list its link in
 | `!timezone`, `!timezone <Area/City>`              | Shows or sets the clock the posts follow.                |
 | `!create group <name>`                            | Makes a group, or a channel on Discord.                  |
 | `!create channel <name>`                          | Makes a channel.                                         |
+| `!create announcements <name>`                    | Makes a place that only admins and the bot write in.     |
 | `!create community <name>`                        | Makes a WhatsApp community.                              |
 | `!places`                                         | Lists the groups or channels the bot is in.              |
 | `!places add <group>`                             | Adds a WhatsApp group to the community.                  |
@@ -121,7 +122,7 @@ for.
 | `!warn`, `!unwarn`, `!warnings` of another member      | Timeout Members                | —               |
 | `!timeout`                                             | Timeout Members                | Timeout Members |
 | `!kick`                                                | Kick Members                   | Kick Members    |
-| `!create group`, `!create channel`                     | Manage Channels                | Manage Channels |
+| `!create`                                              | Manage Channels                | Manage Channels |
 | `!places`                                              | Manage Server                  | —               |
 | `!connect`, `!connections`, `!disconnect`, `!announce` | Manage Server                  | —               |
 | `!invite`                                              | Create Invite                  | Create Invite   |
@@ -137,11 +138,18 @@ a new WhatsApp community or channel, because those belong to the bot's account.
 
 `!create` makes places from the chat:
 
-| Place     | On Discord                          | On WhatsApp                                        |
-| --------- | ----------------------------------- | -------------------------------------------------- |
-| Group     | A text channel in the server        | A group in the community the command came from     |
-| Channel   | The same                            | A channel that anyone can follow from its link     |
-| Community | Refused. A bot cannot make a server | A community with announcements and a General group |
+| Place         | On Discord                            | On WhatsApp                                        |
+| ------------- | ------------------------------------- | -------------------------------------------------- |
+| Group         | A text channel in the server          | A group in the community the command came from     |
+| Channel       | The same                              | A channel that anyone can follow from its link     |
+| Announcements | A text channel that members only read | A group of the community that members only read    |
+| Community     | Refused. A bot cannot make a server   | A community with announcements and a General group |
+
+In a place for announcements, the bot and the admins write. On Discord, those
+are the roles that have Manage Channels or Manage Server when the channel is
+made. Change who writes there in the channel's own settings. A WhatsApp
+community has its own announcement group already, so use this for a second one
+about a single topic.
 
 On WhatsApp, the bot answers with an invite link. It also adds whoever asked and
 makes them an admin. If their privacy settings do not let the bot add them, they

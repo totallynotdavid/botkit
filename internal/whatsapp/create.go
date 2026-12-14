@@ -19,7 +19,7 @@ var (
 
 // CreateChat makes a group in a WhatsApp community.
 func (c *Client) CreateChat(
-	ctx context.Context, community, creator bot.Address, name string,
+	ctx context.Context, community, creator bot.Address, spec bot.ChatSpec,
 ) (bot.NewPlace, error) {
 	parent, err := parseJID(community)
 	if err != nil {
@@ -32,7 +32,9 @@ func (c *Client) CreateChat(
 	}
 
 	request := whatsmeow.ReqCreateGroup{
-		Name: name, GroupLinkedParent: types.GroupLinkedParent{LinkedParentJID: parent},
+		Name:              spec.Name,
+		GroupLinkedParent: types.GroupLinkedParent{LinkedParentJID: parent},
+		GroupAnnounce:     types.GroupAnnounce{IsAnnounce: spec.Announcements},
 	}
 	// WhatsApp adds the bot's own account itself.
 	if !c.isOwn(person) {

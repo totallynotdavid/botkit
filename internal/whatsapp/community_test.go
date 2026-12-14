@@ -138,7 +138,7 @@ func (g *groupServer) CreateGroup(
 
 	group := &types.GroupInfo{
 		JID: jid(newGroupJID), GroupName: types.GroupName{Name: request.Name},
-		GroupLinkedParent: request.GroupLinkedParent,
+		GroupLinkedParent: request.GroupLinkedParent, GroupAnnounce: request.GroupAnnounce,
 	}
 	for _, person := range request.Participants {
 		group.Participants = append(group.Participants, g.added(person))

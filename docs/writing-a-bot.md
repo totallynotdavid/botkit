@@ -160,7 +160,8 @@ Discord has roles and timeouts. WhatsApp has neither, so there `req.Roles`
 returns an error that tells the user so.
 
 `req.ChatMaker` makes a chat in the community: a channel on Discord, a group in
-a WhatsApp community. `req.Founder` makes a WhatsApp community or channel, which
+a WhatsApp community. Set `Announcements` in its `botkit.ChatSpec` for one that
+members only read. `req.Founder` makes a WhatsApp community or channel, which
 belongs to the bot's account. Check `host.IsOwner` before you use it. A job has
 no request: it gets the first from `botkit.CommunityAt`.
 

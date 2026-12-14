@@ -103,7 +103,15 @@ type Broadcasts interface {
 type ChatMaker interface {
 	// CreateChat makes a chat that every member can enter. creator becomes its
 	// admin on a service where a chat has admins of its own.
-	CreateChat(ctx context.Context, community, creator Address, name string) (NewPlace, error)
+	CreateChat(ctx context.Context, community, creator Address, spec ChatSpec) (NewPlace, error)
+}
+
+// ChatSpec describes a chat to make.
+type ChatSpec struct {
+	Name string
+	// Announcements makes a chat that every member reads and only the people who
+	// run the community and the bot write in.
+	Announcements bool
 }
 
 // ChatLinker is a Community that takes in chats which already exist, such as a

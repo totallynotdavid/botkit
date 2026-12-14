@@ -1,6 +1,6 @@
 // Package places makes and arranges the chats of a community from the chat. It
-// makes a group or a channel in it, a whole community, or a public channel that
-// belongs to none. It lists the chats, gets links to them, and moves a group
+// makes a group, a channel or a place for announcements in it, a whole community,
+// or a public channel that belongs to none. It lists the chats, gets links to them, and moves a group
 // into the community or out of it.
 package places
 
@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	group     = "group"
-	channel   = "channel"
-	community = "community"
+	group         = "group"
+	channel       = "channel"
+	announcements = "announcements"
+	community     = "community"
 
 	add    = "add"
 	remove = "remove"
@@ -40,12 +41,18 @@ func New(_ context.Context, host module.Host) (module.Module, error) {
 	return module.Module{
 		Commands: []module.Command{{
 			Name:        "create",
-			Description: "Makes a group, a channel or a community",
+			Description: "Makes a group, a channel, a place for announcements or a community",
 			Place:       module.InBoth,
-			Usage:       "create <group | channel | community> <name>",
-			Examples:    []string{"create group Book club", "create channel News", "create community Chess fans"},
+			Usage:       "create <group | channel | announcements | community> <name>",
+			Examples: []string{
+				"create group Book club", "create channel News", "create announcements Club news",
+				"create community Chess fans",
+			},
 			Params: []bot.Param{
-				{Name: "kind", Description: "What to make", Choices: []string{group, channel, community}},
+				{
+					Name: "kind", Description: "What to make",
+					Choices: []string{group, channel, announcements, community},
+				},
 				{Name: "name", Description: "Its name"},
 			},
 			Does: []bot.Action{bot.ArrangeChats},
@@ -89,9 +96,11 @@ func (p *places) create(ctx context.Context, req module.Request) error {
 
 	switch strings.ToLower(kind) {
 	case group:
-		return p.createChat(ctx, req, group, name)
+		return p.createChat(ctx, req, group, bot.ChatSpec{Name: name})
 	case channel:
 		return p.createChannel(ctx, req, name)
+	case announcements:
+		return p.createChat(ctx, req, "place for announcements", bot.ChatSpec{Name: name, Announcements: true})
 	case community:
 		return p.createCommunity(ctx, req, name)
 	default:
@@ -115,7 +124,7 @@ func (p *places) createCommunity(ctx context.Context, req module.Request, name s
 func (p *places) createChannel(ctx context.Context, req module.Request, name string) error {
 	founder, founds := req.Founder()
 	if !founds {
-		return p.createChat(ctx, req, channel, name)
+		return p.createChat(ctx, req, channel, bot.ChatSpec{Name: name})
 	}
 
 	return p.found(ctx, req, channel, func() (bot.NewPlace, error) {
@@ -143,7 +152,7 @@ func (p *places) found(
 }
 
 // createChat makes a chat in the community of the request.
-func (p *places) createChat(ctx context.Context, req module.Request, kind, name string) error {
+func (p *places) createChat(ctx context.Context, req module.Request, kind string, spec bot.ChatSpec) error {
 	if req.Server == nil {
 		return bot.Refuse("Write me that in the community where the %s should be.", kind)
 	}
@@ -158,7 +167,7 @@ func (p *places) createChat(ctx context.Context, req module.Request, kind, name 
 		return err
 	}
 
-	place, err := maker.CreateChat(ctx, req.Message.Community, req.Message.User, name)
+	place, err := maker.CreateChat(ctx, req.Message.Community, req.Message.User, spec)
 
 	return p.report(ctx, req, kind, place, err)
 }
