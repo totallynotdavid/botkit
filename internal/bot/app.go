@@ -36,6 +36,21 @@ type Chat struct {
 	msg    Message
 	// ended returns the session's end, or nil while it lasts.
 	ended func() *SessionEndedError
+	// background runs work as Go says.
+	background func(name string, work func(ctx context.Context) error) error
+}
+
+// Go runs work that outlasts the answer to the message, such as staying in a
+// call. It does not count against Options.MaxInFlight. The runtime cancels ctx
+// and waits for work when it stops, and logs its error under name. The methods
+// of c still work inside it. Go returns an error when the runtime has stopped.
+func (c *Chat) Go(name string, work func(ctx context.Context) error) error {
+	err := c.check()
+	if err != nil {
+		return err
+	}
+
+	return c.background(name, work)
 }
 
 // Send answers the message with text.

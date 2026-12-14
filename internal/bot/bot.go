@@ -43,6 +43,9 @@ var (
 
 	// ErrHandlerPanic wraps what an App's Handle panicked with.
 	ErrHandlerPanic = errors.New("handler panicked")
+
+	// ErrStopping is returned by Chat.Go once Run is on its way out.
+	ErrStopping = errors.New("the bot is stopping")
 )
 
 // Reasons recorded with message_dropped.
@@ -249,7 +252,7 @@ func (b *Bot) onMessage(msg Message) {
 		return
 	}
 
-	chat := &Chat{client: b.client, msg: msg, ended: b.sessionEnd}
+	chat := b.chat(msg)
 
 	if b.opts.Limiter != nil {
 		result := b.opts.Limiter.Check(string(msg.User))
@@ -363,11 +366,7 @@ func (b *Bot) onJoin(join MemberJoined) {
 }
 
 func (b *Bot) handleJoin(ctx context.Context, greeter JoinHandler, join MemberJoined) {
-	chat := &Chat{
-		client: b.client,
-		msg:    Message{Chat: join.Lobby, Community: join.Community, User: join.User, Group: true},
-		ended:  b.sessionEnd,
-	}
+	chat := b.chat(Message{Chat: join.Lobby, Community: join.Community, User: join.User, Group: true})
 
 	err := b.guard(ctx, func() error {
 		return greeter.HandleJoin(ctx, join, chat)
@@ -383,6 +382,26 @@ func (b *Bot) handleJoin(ctx context.Context, greeter JoinHandler, join MemberJo
 	}
 
 	b.rec.Record(ctx, "join_handled", attrs...)
+}
+
+func (b *Bot) chat(msg Message) *Chat {
+	return &Chat{client: b.client, msg: msg, ended: b.sessionEnd, background: b.background}
+}
+
+// background is Chat.Go. A WorkTracker does not count this work: it ends on its
+// own terms, not when a message is dealt with.
+func (b *Bot) background(name string, work func(ctx context.Context) error) error {
+	started := b.spawn(func(ctx context.Context) {
+		err := b.guard(ctx, func() error { return work(ctx) })
+		if err != nil && ctx.Err() == nil {
+			b.log.ErrorContext(ctx, "background work failed", "work", name, "error", err)
+		}
+	})
+	if !started {
+		return ErrStopping
+	}
+
+	return nil
 }
 
 func (b *Bot) drop(msg Message, reason string) {
