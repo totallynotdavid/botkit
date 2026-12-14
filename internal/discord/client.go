@@ -52,16 +52,21 @@ var (
 )
 
 var (
-	_ bot.Transport   = (*Client)(nil)
-	_ bot.Community   = (*Client)(nil)
-	_ bot.Roles       = (*Client)(nil)
-	_ bot.Channels    = (*Client)(nil)
-	_ bot.TimeOuts    = (*Client)(nil)
-	_ bot.Calls       = (*Client)(nil)
-	_ bot.CommandMenu = (*Client)(nil)
-	_ bot.Replier     = (*Client)(nil)
-	_ bot.Publisher   = (*Client)(nil)
-	_ bot.Invites     = (*Client)(nil)
+	_ bot.Transport      = (*Client)(nil)
+	_ bot.Community      = (*Client)(nil)
+	_ bot.Roles          = (*Client)(nil)
+	_ bot.Channels       = (*Client)(nil)
+	_ bot.TimeOuts       = (*Client)(nil)
+	_ bot.Calls          = (*Client)(nil)
+	_ bot.CommandMenu    = (*Client)(nil)
+	_ bot.Replier        = (*Client)(nil)
+	_ bot.Publisher      = (*Client)(nil)
+	_ bot.Invites        = (*Client)(nil)
+	_ bot.Stickers       = (*Client)(nil)
+	_ bot.StickerReplier = (*Client)(nil)
+	_ bot.AudioSender    = (*Client)(nil)
+	_ bot.AudioReplier   = (*Client)(nil)
+	_ bot.Self           = (*Client)(nil)
 )
 
 // Client is a Discord bot user. Its only credential is the token, so it keeps
@@ -170,10 +175,42 @@ func (c *Client) Publish(ctx context.Context, recipient bot.Address, text string
 	return nil
 }
 
+// SelfAddress returns the connected bot user's Discord address, or "" when
+// disconnected.
+func (c *Client) SelfAddress() bot.Address {
+	running, err := c.running()
+	if err != nil {
+		return ""
+	}
+
+	return address(running.client.ID())
+}
+
+// SendImage sends img to the channel recipient.
 func (c *Client) SendImage(ctx context.Context, recipient bot.Address, img bot.Image) error {
 	_, err := c.send(ctx, recipient, imageMessages(img))
 	if err != nil {
 		return fmt.Errorf("send image to %s: %w", recipient, err)
+	}
+
+	return nil
+}
+
+// SendSticker sends sticker as a WebP attachment to the channel recipient.
+func (c *Client) SendSticker(ctx context.Context, recipient bot.Address, sticker bot.Sticker) error {
+	_, err := c.send(ctx, recipient, stickerMessages(sticker))
+	if err != nil {
+		return fmt.Errorf("send sticker to %s: %w", recipient, err)
+	}
+
+	return nil
+}
+
+// SendAudio sends audio as an attachment to the channel recipient.
+func (c *Client) SendAudio(ctx context.Context, recipient bot.Address, audio bot.Audio) error {
+	_, err := c.send(ctx, recipient, audioMessages(audio))
+	if err != nil {
+		return fmt.Errorf("send audio to %s: %w", recipient, err)
 	}
 
 	return nil
@@ -202,6 +239,27 @@ func imageMessages(img bot.Image) []api.MessageCreate {
 	messages[0].Files = []*api.File{api.NewFile("image."+extension, "", bytes.NewReader(img.Data))}
 
 	return messages
+}
+
+func stickerMessages(sticker bot.Sticker) []api.MessageCreate {
+	return []api.MessageCreate{{
+		Files: []*api.File{api.NewFile("sticker.webp", "", bytes.NewReader(sticker.Data))},
+	}}
+}
+
+func audioMessages(audio bot.Audio) []api.MessageCreate {
+	ext := "ogg"
+
+	if _, sub, ok := strings.Cut(audio.MIME, "/"); ok {
+		base := strings.TrimSpace(strings.Split(sub, ";")[0])
+		if base != "" {
+			ext = base
+		}
+	}
+
+	return []api.MessageCreate{{
+		Files: []*api.File{api.NewFile("voice-message."+ext, "", bytes.NewReader(audio.Data))},
+	}}
 }
 
 // React replaces the bot's reaction. Discord keeps every reaction a user adds,

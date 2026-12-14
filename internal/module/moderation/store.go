@@ -23,6 +23,19 @@ CREATE TABLE IF NOT EXISTS warnings (
 );
 
 CREATE INDEX IF NOT EXISTS idx_warnings ON warnings(community, member);
+
+CREATE TABLE IF NOT EXISTS moderation_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    community TEXT NOT NULL,
+    action TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    member TEXT NOT NULL,
+    moderator TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_moderation_log ON moderation_log(community, action, outcome, created_at);
 `
 
 type warning struct {
@@ -31,7 +44,17 @@ type warning struct {
 	at        time.Time
 }
 
-// store keeps the warnings of each community's members.
+type auditEntry struct {
+	community bot.Address
+	action    string
+	outcome   string
+	member    bot.Address
+	moderator bot.Address
+	reason    string
+	at        time.Time
+}
+
+// store keeps the warnings and moderation audit log of each community.
 type store struct {
 	db *sql.DB
 }
@@ -39,7 +62,7 @@ type store struct {
 func newStore(ctx context.Context, database *sql.DB) (*store, error) {
 	_, err := database.ExecContext(ctx, schema)
 	if err != nil {
-		return nil, fmt.Errorf("create warnings table: %w", err)
+		return nil, fmt.Errorf("create moderation tables: %w", err)
 	}
 
 	return &store{db: database}, nil
@@ -101,4 +124,46 @@ func (s *store) warnings(ctx context.Context, community, member bot.Address) (gi
 	}
 
 	return given, nil
+}
+
+func (s *store) audit(ctx context.Context, entry auditEntry) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO moderation_log (community, action, outcome, member, moderator, reason, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		entry.community, entry.action, entry.outcome, entry.member, entry.moderator, entry.reason, entry.at.Unix())
+	if err != nil {
+		return fmt.Errorf("write moderation audit log: %w", err)
+	}
+
+	return nil
+}
+
+func (s *store) hasWarningSince(
+	ctx context.Context, community, member bot.Address, since time.Time,
+) (bool, error) {
+	var count int
+
+	err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM warnings
+		WHERE community = ? AND member = ? AND created_at >= ?`,
+		community, member, since.Unix()).Scan(&count)
+	if err != nil {
+		return false, fmt.Errorf("check recent warning for %s: %w", member, err)
+	}
+
+	return count > 0, nil
+}
+
+func (s *store) kicksSince(ctx context.Context, community bot.Address, since time.Time) (int, error) {
+	var count int
+
+	err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM moderation_log
+		WHERE community = ? AND action = ? AND outcome = ? AND created_at >= ?`,
+		community, actionKick, outcomeOK, since.Unix()).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("count recent kicks: %w", err)
+	}
+
+	return count, nil
 }

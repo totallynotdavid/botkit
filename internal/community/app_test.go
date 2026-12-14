@@ -96,7 +96,22 @@ func runOn(
 ) *room {
 	t.Helper()
 
-	jobs := startBot(t, database, transport, limiter, hears)
+	return runWithSpeech(t, database, server, transport, limiter, hears, nil)
+}
+
+func runTTS(t *testing.T, server *fake.Server, tts *speech.TTSClient) *room {
+	t.Helper()
+
+	return runWithSpeech(t, newDatabase(t), server, server, nil, nil, tts)
+}
+
+func runWithSpeech(
+	t *testing.T, database *sql.DB, server *fake.Server, transport bot.Transport, limiter *ratelimit.Limiter,
+	hears *speech.Client, tts *speech.TTSClient,
+) *room {
+	t.Helper()
+
+	jobs := startBotWithSpeech(t, database, transport, limiter, hears, tts)
 
 	err := server.WaitConnected(t.Context())
 	if err != nil {
@@ -112,10 +127,19 @@ func startBot(
 ) []cli.Job {
 	t.Helper()
 
+	return startBotWithSpeech(t, database, transport, limiter, hears, nil)
+}
+
+func startBotWithSpeech(
+	t *testing.T, database *sql.DB, transport bot.Transport, limiter *ratelimit.Limiter,
+	hears *speech.Client, tts *speech.TTSClient,
+) []cli.Job {
+	t.Helper()
+
 	log := slog.New(slog.DiscardHandler)
 
 	host := module.Host{
-		Database: database, Log: log, Prefix: "!", Speech: hears,
+		Database: database, Log: log, Prefix: "!", Speech: hears, TTS: tts,
 		Owns: func(_ context.Context, user bot.Address) (bool, error) { return user == fake.Owner, nil },
 	}
 
@@ -354,6 +378,7 @@ func TestAGroupGetsWhatItsServiceHas(t *testing.T) {
 	chat.set(t, "!welcome set Hi {user}")
 	chat.set(t, "!welcome channel here")
 	chat.set(t, "!modlog here")
+	chat.set(t, "!warn @luis Spam")
 	chat.set(t, "!kick @luis Spam")
 
 	if _, stayed := chat.Members()[fake.Luis]; stayed {
@@ -364,6 +389,8 @@ func TestAGroupGetsWhatItsServiceHas(t *testing.T) {
 	chat.settle(t)
 
 	want := []fake.Sent{
+		{To: fake.General, Text: "@luis, this is warning 1: Spam"},
+		{To: fake.General, Text: "owner warned luis: Spam"},
 		{To: fake.General, Text: "owner kicked luis: Spam"},
 		{To: fake.General, Text: "Hi @rosa"},
 	}

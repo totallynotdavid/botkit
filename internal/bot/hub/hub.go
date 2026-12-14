@@ -52,12 +52,16 @@ type link struct {
 }
 
 var (
-	_ bot.Transport     = (*Hub)(nil)
-	_ bot.CommunityHost = (*Hub)(nil)
-	_ bot.CommandMenu   = (*Hub)(nil)
-	_ bot.Broadcasts    = (*Hub)(nil)
-	_ bot.Replier       = (*Hub)(nil)
-	_ bot.Publisher     = (*Hub)(nil)
+	_ bot.Transport      = (*Hub)(nil)
+	_ bot.CommunityHost  = (*Hub)(nil)
+	_ bot.CommandMenu    = (*Hub)(nil)
+	_ bot.Broadcasts     = (*Hub)(nil)
+	_ bot.Replier        = (*Hub)(nil)
+	_ bot.Publisher      = (*Hub)(nil)
+	_ bot.Stickers       = (*Hub)(nil)
+	_ bot.StickerReplier = (*Hub)(nil)
+	_ bot.AudioSender    = (*Hub)(nil)
+	_ bot.AudioReplier   = (*Hub)(nil)
 )
 
 // origin is the Raw value of the media the hub delivers.
@@ -136,6 +140,26 @@ func (h *Hub) SendText(ctx context.Context, recipient bot.Address, text string) 
 
 func (h *Hub) SendImage(ctx context.Context, recipient bot.Address, img bot.Image) error {
 	return h.through(recipient, func(to bot.Transport) error { return to.SendImage(ctx, recipient, img) })
+}
+
+func (h *Hub) SendSticker(ctx context.Context, recipient bot.Address, sticker bot.Sticker) error {
+	return h.through(recipient, func(to bot.Transport) error {
+		return bot.ReplySticker(ctx, to, bot.Message{Chat: recipient}, sticker)
+	})
+}
+
+func (h *Hub) ReplySticker(ctx context.Context, msg bot.Message, sticker bot.Sticker) error {
+	return h.through(msg.Chat, func(to bot.Transport) error { return bot.ReplySticker(ctx, to, msg, sticker) })
+}
+
+func (h *Hub) SendAudio(ctx context.Context, recipient bot.Address, audio bot.Audio) error {
+	return h.through(recipient, func(to bot.Transport) error {
+		return bot.ReplyAudio(ctx, to, bot.Message{Chat: recipient}, audio)
+	})
+}
+
+func (h *Hub) ReplyAudio(ctx context.Context, msg bot.Message, audio bot.Audio) error {
+	return h.through(msg.Chat, func(to bot.Transport) error { return bot.ReplyAudio(ctx, to, msg, audio) })
 }
 
 func (h *Hub) Publish(ctx context.Context, recipient bot.Address, text string) error {

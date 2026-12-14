@@ -61,6 +61,12 @@ type Community interface {
 	CommunityName(ctx context.Context, community Address) (string, error)
 }
 
+// Self is an optional Community capability that reports the bot's own address
+// on the service.
+type Self interface {
+	SelfAddress() Address
+}
+
 // Roles is a Community whose members have roles.
 type Roles interface {
 	// FindRole also takes the role's name.

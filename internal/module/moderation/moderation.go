@@ -1,9 +1,11 @@
 // Package moderation is the module that warns, times out and removes members,
-// and reports each action in a channel.
+// enforces moderation guardrails, and reports each action in a channel and
+// SQLite audit log.
 package moderation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -19,11 +21,24 @@ const (
 	// maxTimeout is Discord's limit.
 	maxTimeout = 28 * day
 
+	defaultWarnWindow   = day
+	defaultDailyKickCap = 2
+
 	dateLayout = "2006-01-02"
 
-	off = "off"
-	// logKey is the channel that gets the reports.
-	logKey = "log_channel"
+	off           = "off"
+	logKey        = "log_channel"
+	warnWindowKey = "warn_window"
+	dailyCapKey   = "daily_kick_cap"
+
+	actionWarn      = "warn"
+	actionUnwarn    = "unwarn"
+	actionTimeout   = "timeout"
+	actionUntimeout = "untimeout"
+	actionKick      = "kick"
+
+	outcomeOK      = "ok"
+	outcomeRefused = "refused"
 )
 
 type moderation struct {
@@ -56,6 +71,10 @@ func (m *moderation) commands() []module.Command {
 	anyone, because := member, reason
 	anyone.Required, because.Required = false, true
 
+	return append(m.memberCommands(member, anyone, reason, because), m.configCommands()...)
+}
+
+func (m *moderation) memberCommands(member, anyone, reason, because bot.Param) []module.Command {
 	return []module.Command{
 		{
 			Name:        "warnings",
@@ -66,7 +85,7 @@ func (m *moderation) commands() []module.Command {
 			Run:         m.warnings,
 		},
 		{
-			Name:        "warn",
+			Name:        actionWarn,
 			Description: "Warn a member and keep a record",
 			Usage:       "warn <@member> <reason>",
 			Examples:    []string{"warn @luis Please keep it civil"},
@@ -74,7 +93,7 @@ func (m *moderation) commands() []module.Command {
 			Run:         m.warn,
 		},
 		{
-			Name:        "unwarn",
+			Name:        actionUnwarn,
 			Description: "Remove a member's latest warning",
 			Usage:       "unwarn <@member>",
 			Examples:    []string{"unwarn @luis"},
@@ -82,7 +101,7 @@ func (m *moderation) commands() []module.Command {
 			Run:         m.unwarn,
 		},
 		{
-			Name:        "timeout",
+			Name:        actionTimeout,
 			Description: "Stop a member from writing for a while",
 			Usage:       "timeout <@member> <10m | 2h | 7d | off> [reason]",
 			Examples:    []string{"timeout @luis 10m Spam", "timeout @luis off"},
@@ -93,7 +112,7 @@ func (m *moderation) commands() []module.Command {
 			Run:  m.timeOut,
 		},
 		{
-			Name:        "kick",
+			Name:        actionKick,
 			Description: "Remove a member from the community",
 			Usage:       "kick <@member> [reason]",
 			Examples:    []string{"kick @luis Spam"},
@@ -101,6 +120,11 @@ func (m *moderation) commands() []module.Command {
 			Does:        []bot.Action{bot.KickMember},
 			Run:         m.kick,
 		},
+	}
+}
+
+func (m *moderation) configCommands() []module.Command {
+	return []module.Command{
 		{
 			Name:        "modlog",
 			Description: "Report every moderation action in a channel",
@@ -109,11 +133,22 @@ func (m *moderation) commands() []module.Command {
 			Params:      []bot.Param{{Name: "channel", Description: "A channel, here, or off", Required: true}},
 			Run:         m.configureLog,
 		},
+		{
+			Name:        "modguard",
+			Description: "Show or set kick guardrails (warn window and daily cap)",
+			Usage:       "modguard [warn <duration | off> | cap <number | off>]",
+			Examples:    []string{"modguard", "modguard warn 12h", "modguard cap 5"},
+			Params: []bot.Param{
+				{Name: "rule", Description: "warn or cap", Choices: []string{actionWarn, "cap"}},
+				{Name: "value", Description: "Duration, positive count, or off"},
+			},
+			Run: m.modguard,
+		},
 	}
 }
 
 func (m *moderation) warn(ctx context.Context, req module.Request) error {
-	member, reason, err := target(ctx, req, bot.WarnMember)
+	member, reason, err := m.target(ctx, req, actionWarn, bot.WarnMember)
 	if err != nil {
 		return err
 	}
@@ -133,6 +168,11 @@ func (m *moderation) warn(ctx context.Context, req module.Request) error {
 		return err
 	}
 
+	err = m.audit(ctx, req, actionWarn, outcomeOK, member.Address, reason)
+	if err != nil {
+		return err
+	}
+
 	given, err := m.store.warnings(ctx, req.Message.Community, member.Address)
 	if err != nil {
 		return err
@@ -147,7 +187,7 @@ func (m *moderation) warn(ctx context.Context, req module.Request) error {
 }
 
 func (m *moderation) unwarn(ctx context.Context, req module.Request) error {
-	member, _, err := target(ctx, req, bot.WarnMember)
+	member, _, err := m.target(ctx, req, actionUnwarn, bot.WarnMember)
 	if err != nil {
 		return err
 	}
@@ -159,6 +199,11 @@ func (m *moderation) unwarn(ctx context.Context, req module.Request) error {
 
 	if !removed {
 		return bot.Refuse("%s has no warnings.", member.Name)
+	}
+
+	err = m.audit(ctx, req, actionUnwarn, outcomeOK, member.Address, "")
+	if err != nil {
+		return err
 	}
 
 	return m.record(ctx, req, "removed the latest warning of "+member.Name, "")
@@ -206,7 +251,7 @@ func (m *moderation) timeOut(ctx context.Context, req module.Request) error {
 		return err
 	}
 
-	member, rest, err := target(ctx, req, bot.TimeOutMember)
+	member, rest, err := m.target(ctx, req, actionTimeout, bot.TimeOutMember)
 	if err != nil {
 		return err
 	}
@@ -216,18 +261,9 @@ func (m *moderation) timeOut(ctx context.Context, req module.Request) error {
 		return req.Incomplete()
 	}
 
-	var until time.Time
-
-	done := "lifted the timeout of " + member.Name
-
-	if span != off {
-		length, valid := parseSpan(span)
-		if !valid {
-			return bot.Refuse("I can't read %q as a length of time up to 28 days. Use 10m, 2h, 7d or off.", span)
-		}
-
-		until = req.Message.Time.Add(length)
-		done = "timed out " + member.Name + " for " + span
+	until, done, auditAction, err := parseTimeoutArgs(req.Message.Time, span, member.Name)
+	if err != nil {
+		return err
 	}
 
 	err = server.TimeOut(ctx, req.Message.Community, member.Address, until, reason)
@@ -235,21 +271,151 @@ func (m *moderation) timeOut(ctx context.Context, req module.Request) error {
 		return fmt.Errorf("time out: %w", err)
 	}
 
+	err = m.audit(ctx, req, auditAction, outcomeOK, member.Address, reason)
+	if err != nil {
+		return err
+	}
+
 	return m.record(ctx, req, done, reason)
 }
 
+func parseTimeoutArgs(now time.Time, span, name string) (until time.Time, done, action string, err error) {
+	if span == off {
+		return time.Time{}, "lifted the timeout of " + name, actionUntimeout, nil
+	}
+
+	length, valid := parseSpan(span)
+	if !valid {
+		return time.Time{}, "", "",
+			bot.Refuse("I can't read %q as a length of time up to 28 days. Use 10m, 2h, 7d or off.", span)
+	}
+
+	return now.Add(length), "timed out " + name + " for " + span, actionTimeout, nil
+}
+
 func (m *moderation) kick(ctx context.Context, req module.Request) error {
-	member, reason, err := target(ctx, req, bot.KickMember)
+	member, reason, err := m.target(ctx, req, actionKick, bot.KickMember)
+	if err != nil {
+		return err
+	}
+
+	err = m.checkKickGuardrails(ctx, req, member)
 	if err != nil {
 		return err
 	}
 
 	err = req.Server.Kick(ctx, req.Message.Community, member.Address, reason)
 	if err != nil {
+		if _, refused := errors.AsType[*bot.RefusalError](err); refused {
+			err = errors.Join(err, m.audit(ctx, req, actionKick, outcomeRefused, member.Address, err.Error()))
+		}
+
 		return fmt.Errorf("kick: %w", err)
 	}
 
+	err = m.audit(ctx, req, actionKick, outcomeOK, member.Address, reason)
+	if err != nil {
+		return err
+	}
+
 	return m.record(ctx, req, "kicked "+member.Name, reason)
+}
+
+func (m *moderation) checkKickGuardrails(ctx context.Context, req module.Request, member bot.Entity) error {
+	err := m.checkWarnWindow(ctx, req, member)
+	if err != nil {
+		return err
+	}
+
+	return m.checkDailyKickCap(ctx, req, member)
+}
+
+func (m *moderation) checkWarnWindow(ctx context.Context, req module.Request, member bot.Entity) error {
+	window, required, err := m.warnWindow(ctx, req.Message.Community)
+	if err != nil || !required {
+		return err
+	}
+
+	warned, err := m.store.hasWarningSince(ctx, req.Message.Community, member.Address, req.Message.Time.Add(-window))
+	if err != nil || warned {
+		return err
+	}
+
+	err = m.audit(ctx, req, actionKick, outcomeRefused, member.Address, "no recent warning")
+	if err != nil {
+		return err
+	}
+
+	return bot.Refuse("Warn %s before kicking them (no warning in the last %s).",
+		member.Name, formatDuration(window))
+}
+
+func (m *moderation) checkDailyKickCap(ctx context.Context, req module.Request, member bot.Entity) error {
+	limit, enabled, err := m.dailyKickCap(ctx, req.Message.Community)
+	if err != nil || !enabled {
+		return err
+	}
+
+	used, err := m.store.kicksSince(ctx, req.Message.Community, req.Message.Time.Add(-day))
+	if err != nil || used < limit {
+		return err
+	}
+
+	err = m.audit(ctx, req, actionKick, outcomeRefused, member.Address, "daily kick cap reached")
+	if err != nil {
+		return err
+	}
+
+	return bot.Refuse("Daily kick limit reached (%d in the last 24h). Try again later or adjust with `%smodguard cap`.",
+		limit, req.Prefix)
+}
+
+func (m *moderation) warnWindow(ctx context.Context, community bot.Address) (window time.Duration, enabled bool, err error) {
+	raw, err := m.settings.Get(ctx, community, warnWindowKey)
+	if err != nil {
+		return 0, false, err
+	}
+
+	if raw == "" {
+		return defaultWarnWindow, true, nil
+	}
+
+	if raw == off {
+		return 0, false, nil
+	}
+
+	span, valid := parseSpan(raw)
+	if !valid {
+		return defaultWarnWindow, true, nil
+	}
+
+	return span, true, nil
+}
+
+func (m *moderation) dailyKickCap(ctx context.Context, community bot.Address) (limit int, enabled bool, err error) {
+	raw, err := m.settings.Get(ctx, community, dailyCapKey)
+	if err != nil {
+		return 0, false, err
+	}
+
+	if raw == "" {
+		return defaultDailyKickCap, true, nil
+	}
+
+	if raw == off {
+		return 0, false, nil
+	}
+
+	return parsePositiveIntOrDefault(raw, defaultDailyKickCap), true, nil
+}
+
+func parsePositiveIntOrDefault(raw string, fallback int) int {
+	limit, err := strconv.Atoi(raw)
+	if err != nil || limit < 1 {
+		return fallback
+	}
+
+	return limit
 }
 
 func (m *moderation) configureLog(ctx context.Context, req module.Request) error {
@@ -268,9 +434,116 @@ func (m *moderation) configureLog(ctx context.Context, req module.Request) error
 	}
 }
 
-// record reports a finished action in the moderation log, if there is one. The
-// action stands when the report fails, so the moderator hears about the log and
-// the command still succeeds.
+func (m *moderation) modguard(ctx context.Context, req module.Request) error {
+	err := req.Authorize(ctx, bot.ManageCommunity, "")
+	if err != nil {
+		return err
+	}
+
+	rule, val := module.CutWord(req.Args)
+	if rule == "" {
+		return m.showGuardrails(ctx, req)
+	}
+
+	switch strings.ToLower(rule) {
+	case actionWarn:
+		return m.setWarnWindow(ctx, req, val)
+	case "cap":
+		return m.setDailyCap(ctx, req, val)
+	default:
+		return req.Incomplete()
+	}
+}
+
+func (m *moderation) showGuardrails(ctx context.Context, req module.Request) error {
+	window, warnRequired, err := m.warnWindow(ctx, req.Message.Community)
+	if err != nil {
+		return err
+	}
+
+	capLimit, capEnabled, err := m.dailyKickCap(ctx, req.Message.Community)
+	if err != nil {
+		return err
+	}
+
+	used, err := m.store.kicksSince(ctx, req.Message.Community, req.Message.Time.Add(-day))
+	if err != nil {
+		return err
+	}
+
+	warnText := off
+	if warnRequired {
+		warnText = formatDuration(window)
+	}
+
+	capText := off
+	if capEnabled {
+		capText = fmt.Sprintf("%d per 24h (%d used)", capLimit, used)
+	}
+
+	return req.Reply(ctx, "Moderation guardrails:\n• Warn before kick: %s\n• Daily kick cap: %s\n• Self/bot protection: always on",
+		warnText, capText)
+}
+
+func (m *moderation) setWarnWindow(ctx context.Context, req module.Request, val string) error {
+	val, extra := module.CutWord(val)
+	if val == "" || extra != "" {
+		return req.Incomplete()
+	}
+
+	if strings.EqualFold(val, off) {
+		err := m.settings.Set(ctx, req.Message.Community, warnWindowKey, off)
+		if err != nil {
+			return err
+		}
+
+		return req.Reply(ctx, "Warn-before-kick requirement disabled.")
+	}
+
+	span, valid := parseSpan(val)
+	if !valid {
+		return bot.Refuse("I can't read %q as a warn window up to 28 days. Use 12h, 24h, 7d or off.", val)
+	}
+
+	err := m.settings.Set(ctx, req.Message.Community, warnWindowKey, span.String())
+	if err != nil {
+		return err
+	}
+
+	return req.Reply(ctx, "Warn-before-kick window set to %s.", formatDuration(span))
+}
+
+func (m *moderation) setDailyCap(ctx context.Context, req module.Request, val string) error {
+	val, extra := module.CutWord(val)
+	if val == "" || extra != "" {
+		return req.Incomplete()
+	}
+
+	if strings.EqualFold(val, off) {
+		err := m.settings.Set(ctx, req.Message.Community, dailyCapKey, off)
+		if err != nil {
+			return err
+		}
+
+		return req.Reply(ctx, "Daily kick cap disabled.")
+	}
+
+	limit, convErr := strconv.Atoi(val)
+	if convErr != nil || limit < 1 {
+		return bot.Refuse("Daily kick cap must be a positive number or `off`.")
+	}
+
+	err := m.settings.Set(ctx, req.Message.Community, dailyCapKey, strconv.Itoa(limit))
+	if err != nil {
+		return err
+	}
+
+	return req.Reply(ctx, "Daily kick cap set to %d per 24h.", limit)
+}
+
+// record reports a finished action in the moderation log channel, if there is
+// one. The action stands when the report fails, so the moderator hears about
+// the log and the command still succeeds.
 func (m *moderation) record(ctx context.Context, req module.Request, done, reason string) error {
 	channel, err := m.settings.Get(ctx, req.Message.Community, logKey)
 	if err != nil || channel == "" {
@@ -293,9 +566,25 @@ func (m *moderation) record(ctx context.Context, req module.Request, done, reaso
 	return nil
 }
 
-// target reads the member a moderation command starts with and checks that the
-// author may do action to them.
-func target(ctx context.Context, req module.Request, action bot.Action) (member bot.Entity, rest string, err error) {
+func (m *moderation) audit(
+	ctx context.Context, req module.Request, action, outcome string, member bot.Address, reason string,
+) error {
+	return m.store.audit(ctx, auditEntry{
+		community: req.Message.Community,
+		action:    action,
+		outcome:   outcome,
+		member:    member,
+		moderator: req.Message.User,
+		reason:    reason,
+		at:        req.Message.Time,
+	})
+}
+
+// target reads the member a moderation command starts with, checks that the
+// author may do action to them, and enforces self/bot protection invariants.
+func (m *moderation) target(
+	ctx context.Context, req module.Request, opName string, action bot.Action,
+) (member bot.Entity, rest string, err error) {
 	ref, rest := module.CutWord(req.Args)
 	if ref == "" {
 		return bot.Entity{}, "", req.Incomplete()
@@ -308,10 +597,43 @@ func target(ctx context.Context, req module.Request, action bot.Action) (member 
 
 	err = req.Authorize(ctx, action, member.Address)
 	if err != nil {
+		if _, refused := errors.AsType[*bot.RefusalError](err); refused {
+			err = errors.Join(err, m.audit(ctx, req, opName, outcomeRefused, member.Address, err.Error()))
+		}
+
 		return bot.Entity{}, "", err
 	}
 
+	if member.Address == req.Message.User {
+		auditErr := m.audit(ctx, req, opName, outcomeRefused, member.Address, "self target")
+		if auditErr != nil {
+			return bot.Entity{}, "", auditErr
+		}
+
+		return bot.Entity{}, "", bot.Deny("You can't moderate yourself.")
+	}
+
+	if isSelfTarget(req.Server, member.Address) {
+		auditErr := m.audit(ctx, req, opName, outcomeRefused, member.Address, "bot target")
+		if auditErr != nil {
+			return bot.Entity{}, "", auditErr
+		}
+
+		return bot.Entity{}, "", bot.Deny("I can't moderate myself.")
+	}
+
 	return member, rest, nil
+}
+
+func isSelfTarget(server bot.Community, member bot.Address) bool {
+	self, ok := server.(bot.Self)
+	if !ok {
+		return false
+	}
+
+	own := self.SelfAddress()
+
+	return own != "" && member == own
 }
 
 func moderatorName(msg bot.Message) string {
@@ -320,6 +642,18 @@ func moderatorName(msg bot.Message) string {
 	}
 
 	return msg.PushName
+}
+
+func formatDuration(span time.Duration) string {
+	if span%day == 0 {
+		return fmt.Sprintf("%dd", int(span/day))
+	}
+
+	if span%time.Hour == 0 {
+		return fmt.Sprintf("%dh", int(span/time.Hour))
+	}
+
+	return span.String()
 }
 
 // parseSpan reads a length of time, adding days to the units Go knows.

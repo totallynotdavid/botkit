@@ -180,6 +180,24 @@ func (c *Client) ReplyImage(ctx context.Context, msg bot.Message, img bot.Image)
 	return c.answer(ctx, asked, imageMessages(img))
 }
 
+func (c *Client) ReplySticker(ctx context.Context, msg bot.Message, sticker bot.Sticker) error {
+	asked := c.interactions.get(msg.ID)
+	if asked == nil {
+		return c.SendSticker(ctx, msg.Chat, sticker)
+	}
+
+	return c.answer(ctx, asked, stickerMessages(sticker))
+}
+
+func (c *Client) ReplyAudio(ctx context.Context, msg bot.Message, audio bot.Audio) error {
+	asked := c.interactions.get(msg.ID)
+	if asked == nil {
+		return c.SendAudio(ctx, msg.Chat, audio)
+	}
+
+	return c.answer(ctx, asked, audioMessages(audio))
+}
+
 // answer sends messages as the answer to asked. The first replaces the
 // "thinking" notice and the others follow it.
 func (c *Client) answer(ctx context.Context, asked *interaction, messages []api.MessageCreate) error {

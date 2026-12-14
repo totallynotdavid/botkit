@@ -174,6 +174,36 @@ func (c *Chat) SendImage(ctx context.Context, img Image) error {
 	return nil
 }
 
+// SendSticker answers the message with sticker.
+func (c *Chat) SendSticker(ctx context.Context, sticker Sticker) error {
+	err := c.check()
+	if err != nil {
+		return err
+	}
+
+	err = ReplySticker(ctx, c.client, c.msg, sticker)
+	if err != nil {
+		return fmt.Errorf("send sticker: %w", err)
+	}
+
+	return nil
+}
+
+// SendAudio answers the message with audio.
+func (c *Chat) SendAudio(ctx context.Context, audio Audio) error {
+	err := c.check()
+	if err != nil {
+		return err
+	}
+
+	err = ReplyAudio(ctx, c.client, c.msg, audio)
+	if err != nil {
+		return fmt.Errorf("send audio: %w", err)
+	}
+
+	return nil
+}
+
 // React sets emoji as the bot's reaction to the message being handled. An
 // empty emoji removes it.
 func (c *Chat) React(ctx context.Context, emoji string) error {

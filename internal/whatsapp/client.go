@@ -23,7 +23,17 @@ import (
 // ErrForeignMedia is returned by Download for media another Transport produced.
 var ErrForeignMedia = errors.New("media did not come from this client")
 
-var _ bot.Transport = (*Client)(nil)
+const (
+	stickerDimension = 512
+	stickerMIME      = "image/webp"
+)
+
+var (
+	_ bot.Transport   = (*Client)(nil)
+	_ bot.Stickers    = (*Client)(nil)
+	_ bot.AudioSender = (*Client)(nil)
+	_ bot.Self        = (*Client)(nil)
+)
 
 // Client is a WhatsApp session whose keys live in the bot's SQLite database.
 type Client struct {
@@ -144,6 +154,9 @@ func (c *Client) OwnAddress() bot.Address {
 	return bot.Address(own.ToNonAD().String())
 }
 
+// SelfAddress reports the bot's own WhatsApp address.
+func (c *Client) SelfAddress() bot.Address { return c.OwnAddress() }
+
 func (c *Client) SendText(ctx context.Context, recipient bot.Address, text string) error {
 	jid, err := parseJID(recipient)
 	if err != nil {
@@ -198,6 +211,77 @@ func (c *Client) SendImage(ctx context.Context, recipient bot.Address, img bot.I
 	_, err = c.wa.SendMessage(ctx, jid, &waE2E.Message{ImageMessage: msg})
 	if err != nil {
 		return fmt.Errorf("send image to %s: %w", recipient, err)
+	}
+
+	return nil
+}
+
+func (c *Client) SendSticker(ctx context.Context, recipient bot.Address, sticker bot.Sticker) error {
+	jid, err := parseJID(recipient)
+	if err != nil {
+		return err
+	}
+
+	if jid.Server == types.NewsletterServer {
+		return errStickerInChannel
+	}
+
+	uploaded, err := c.wa.Upload(ctx, sticker.Data, whatsmeow.MediaImage)
+	if err != nil {
+		return fmt.Errorf("upload sticker for %s: %w", recipient, err)
+	}
+
+	msg := &waE2E.StickerMessage{
+		Mimetype:      new(stickerMIME),
+		URL:           &uploaded.URL,
+		DirectPath:    &uploaded.DirectPath,
+		MediaKey:      uploaded.MediaKey,
+		FileEncSHA256: uploaded.FileEncSHA256,
+		FileSHA256:    uploaded.FileSHA256,
+		FileLength:    new(uint64(len(sticker.Data))),
+		Width:         new(uint32(stickerDimension)),
+		Height:        new(uint32(stickerDimension)),
+		IsAnimated:    new(sticker.Animated),
+	}
+
+	_, err = c.wa.SendMessage(ctx, jid, &waE2E.Message{StickerMessage: msg})
+	if err != nil {
+		return fmt.Errorf("send sticker to %s: %w", recipient, err)
+	}
+
+	return nil
+}
+
+func (c *Client) SendAudio(ctx context.Context, recipient bot.Address, audio bot.Audio) error {
+	jid, err := parseJID(recipient)
+	if err != nil {
+		return err
+	}
+
+	if jid.Server == types.NewsletterServer {
+		return errAudioInChannel
+	}
+
+	uploaded, err := c.wa.Upload(ctx, audio.Data, whatsmeow.MediaAudio)
+	if err != nil {
+		return fmt.Errorf("upload audio for %s: %w", recipient, err)
+	}
+
+	msg := &waE2E.AudioMessage{
+		Mimetype:      new(audio.MIME),
+		URL:           &uploaded.URL,
+		DirectPath:    &uploaded.DirectPath,
+		MediaKey:      uploaded.MediaKey,
+		FileEncSHA256: uploaded.FileEncSHA256,
+		FileSHA256:    uploaded.FileSHA256,
+		FileLength:    new(uint64(len(audio.Data))),
+		PTT:           new(audio.VoiceNote),
+		Seconds:       new(audio.Seconds),
+	}
+
+	_, err = c.wa.SendMessage(ctx, jid, &waE2E.Message{AudioMessage: msg})
+	if err != nil {
+		return fmt.Errorf("send audio to %s: %w", recipient, err)
 	}
 
 	return nil

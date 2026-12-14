@@ -38,7 +38,8 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`internal/community`](../internal/community)               | The community bot's platforms and modules.                                                                                                                       |
 | [`internal/team`](../internal/team)                         | The team bot's platforms and modules.                                                                                                                            |
 | [`internal/module`](../internal/module)                     | Building a bot from modules, the commands that work inside a community, and the settings of each community. Each module is a package under it.                   |
-| [`internal/speech`](../internal/speech)                     | The client of the transcription server.                                                                                                                          |
+| [`internal/speech`](../internal/speech)                     | The clients of the transcription and speech synthesis servers.                                                                                                   |
+| [`internal/media`](../internal/media)                       | Converting images, GIFs, video and audio via `ffmpeg` and `ffprobe` for stickers and voice notes.                                                                |
 | [`internal/ogg`](../internal/ogg)                           | Putting the Opus packets of a call into an Ogg file.                                                                                                             |
 | [`internal/sqlite`](../internal/sqlite)                     | Opening the shared database with foreign keys, WAL mode, and a busy timeout, or only if it exists.                                                               |
 | [`internal/ratelimit`](../internal/ratelimit)               | The per-user sliding-window limiter.                                                                                                                             |
@@ -216,8 +217,8 @@ commands, what it does when a member joins, its jobs, and its hooks.
 `module.Build` makes a bot of a list of them, so a new bot picks the features it
 needs and adds its own. `internal/community` is such a list: `roles`,
 `moderation`, `welcome`, `posts`, `places`, `connect`, `events`, `transcribe`,
-and `identity`. `internal/team` is another: `tasks`, `posts`, `transcribe`, and
-`identity`.
+`stickers`, `say`, and `identity`. `internal/team` is another: `tasks`, `posts`,
+`transcribe`, and `identity`.
 
 A module creates its own tables and reads no other module's. It asks the other
 package instead, as `tasks` asks `identity.People` which accounts are one
@@ -342,7 +343,7 @@ internal/auth      users, ranks, registered_groups
 internal/flow      user_state, conversation_history, voucher files in FLOW_VOUCHER_DIR
 internal/latex     latex_user_state
 internal/module    module_settings, and the tables of each module under it:
-                   offered_roles, warnings, posts, post_zones,
+                   offered_roles, warnings, moderation_log, posts, post_zones,
                    linked_accounts, link_codes, tasks, task_channels
 ```
 

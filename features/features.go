@@ -12,6 +12,8 @@ import (
 	"github.com/totallynotdavid/botkit/internal/module/places"
 	"github.com/totallynotdavid/botkit/internal/module/posts"
 	"github.com/totallynotdavid/botkit/internal/module/roles"
+	"github.com/totallynotdavid/botkit/internal/module/say"
+	"github.com/totallynotdavid/botkit/internal/module/stickers"
 	"github.com/totallynotdavid/botkit/internal/module/tasks"
 	"github.com/totallynotdavid/botkit/internal/module/transcribe"
 	"github.com/totallynotdavid/botkit/internal/module/welcome"
@@ -55,6 +57,18 @@ func Posts(ctx context.Context, host botkit.Host) (botkit.Module, error) {
 // Roles lets members pick roles, and gives one to whoever joins.
 func Roles(ctx context.Context, host botkit.Host) (botkit.Module, error) {
 	return roles.New(ctx, host)
+}
+
+// Say turns text into voice notes. It has no command until the operator sets
+// BOTKIT_TTS_URL.
+func Say(ctx context.Context, host botkit.Host) (botkit.Module, error) {
+	return say.New(ctx, host)
+}
+
+// Stickers turns attached or replied images, GIFs and short videos into WebP
+// stickers using ffmpeg.
+func Stickers(ctx context.Context, host botkit.Host) (botkit.Module, error) {
+	return stickers.New(ctx, host)
 }
 
 // Tasks tells members what they have to do, from the chat or over HTTP, and they

@@ -48,6 +48,7 @@ var (
 	_ bot.Calls     = (*Server)(nil)
 	_ bot.ChatMaker = (*Server)(nil)
 	_ bot.Invites   = (*Server)(nil)
+	_ bot.Self      = (*Server)(nil)
 
 	_ bot.Community  = (*Group)(nil)
 	_ bot.Channels   = (*Group)(nil)
@@ -56,6 +57,7 @@ var (
 	_ bot.Broadcasts = (*Group)(nil)
 	_ bot.ChatMaker  = (*Group)(nil)
 	_ bot.Founder    = (*Group)(nil)
+	_ bot.Self       = (*Group)(nil)
 )
 
 // Member is a member of a Server's community.
@@ -117,6 +119,9 @@ func (g *Group) Authorize(
 func (g *Group) Kick(ctx context.Context, community, member bot.Address, reason string) error {
 	return g.server.Kick(ctx, community, member, reason)
 }
+
+// SelfAddress returns OwnAddress.
+func (*Group) SelfAddress() bot.Address { return OwnAddress }
 
 func (g *Group) FindAnnouncements(ctx context.Context, community bot.Address) (bot.Entity, error) {
 	return g.server.FindAnnouncements(ctx, community)
@@ -198,6 +203,17 @@ func (s *Server) Post(from, channel bot.Address, text string) bot.Message {
 		Chat: channel, Sender: from, PushName: string(from), Group: true, Community: Community, Text: text,
 	})
 }
+
+// AddMember adds user to the community without triggering a join event.
+func (s *Server) AddMember(user bot.Address) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.members[user] = Member{}
+}
+
+// SelfAddress returns OwnAddress.
+func (*Server) SelfAddress() bot.Address { return OwnAddress }
 
 // Join adds a member and reports it to the bot.
 func (s *Server) Join(name string) {

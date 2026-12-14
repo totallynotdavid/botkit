@@ -33,13 +33,17 @@ var (
 var (
 	_ bot.Transport   = (*Client)(nil)
 	_ bot.WorkTracker = (*Client)(nil)
+	_ bot.Stickers    = (*Client)(nil)
+	_ bot.AudioSender = (*Client)(nil)
 )
 
-// Sent is one message the bot sent. Exactly one of Text and Image is set.
+// Sent is one message the bot sent. Exactly one of Text, Image, Sticker and Audio is set.
 type Sent struct {
-	To    bot.Address
-	Text  string
-	Image *bot.Image
+	To      bot.Address
+	Text    string
+	Image   *bot.Image
+	Sticker *bot.Sticker
+	Audio   *bot.Audio
 }
 
 // Reaction is one reaction the bot set.
@@ -246,6 +250,14 @@ func (c *Client) SendText(_ context.Context, recipient bot.Address, text string)
 
 func (c *Client) SendImage(_ context.Context, recipient bot.Address, img bot.Image) error {
 	return c.record(func() { c.sent = append(c.sent, Sent{To: recipient, Image: &img}) })
+}
+
+func (c *Client) SendSticker(_ context.Context, recipient bot.Address, sticker bot.Sticker) error {
+	return c.record(func() { c.sent = append(c.sent, Sent{To: recipient, Sticker: &sticker}) })
+}
+
+func (c *Client) SendAudio(_ context.Context, recipient bot.Address, audio bot.Audio) error {
+	return c.record(func() { c.sent = append(c.sent, Sent{To: recipient, Audio: &audio}) })
 }
 
 func (c *Client) React(_ context.Context, msg bot.Message, emoji string) error {
