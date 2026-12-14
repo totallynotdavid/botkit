@@ -85,7 +85,7 @@ func Open(ctx context.Context, database *sql.DB, log *slog.Logger) (*Client, err
 		wa:          client,
 		dial:        client.ConnectContext,
 		groups:      server{client},
-		newsletters: client,
+		newsletters: server{client},
 		made:        created,
 		lids:        container.LIDMap,
 		log:         log,

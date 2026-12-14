@@ -27,6 +27,11 @@ const (
 	botID   = "900"
 	// newChannelID is the channel the server makes on request.
 	newChannelID = "777"
+	// The server deletes none of these: one is gone, one takes a permission the
+	// bot lacks, and one shows the server's rules.
+	goneChannelID   = "778"
+	lockedChannelID = "779"
+	rulesChannelID  = "780"
 	// inviteCode is the code of the invite the server makes on request.
 	inviteCode = "abc123"
 	// refusedName is the channel name the server takes for invalid.
@@ -120,6 +125,21 @@ func (s *service) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	s.change(writer, request)
 }
 
+// neverDone is Discord's error for a change it never makes to a channel.
+func neverDone(endpoint, body string) (object, bool) {
+	if endpoint == "POST /guilds/"+guildID+"/channels" && strings.Contains(body, refusedName) {
+		return object{"code": 50035, "message": "Invalid Form Body"}, true
+	}
+
+	refused, known := map[string]object{
+		"DELETE /channels/" + goneChannelID:   {"code": 10003, "message": "Unknown Channel"},
+		"DELETE /channels/" + lockedChannelID: {"code": 50013, "message": "Missing Permissions"},
+		"DELETE /channels/" + rulesChannelID:  {"code": 50074, "message": "Cannot delete a required channel"},
+	}[endpoint]
+
+	return refused, known
+}
+
 // change records what the client asked for and answers as Discord would.
 func (s *service) change(writer http.ResponseWriter, request *http.Request) {
 	body, _ := io.ReadAll(request.Body) //nolint:errcheck // a short body fails the test that reads it.
@@ -134,13 +154,14 @@ func (s *service) change(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
+	refused, known := neverDone(request.Method+" "+request.URL.Path, string(body))
+	if known {
+		answer(writer, http.StatusBadRequest, refused)
+
+		return
+	}
+
 	if request.URL.Path == "/guilds/"+guildID+"/channels" {
-		if strings.Contains(string(body), refusedName) {
-			answer(writer, http.StatusBadRequest, object{"code": 50035, "message": "Invalid Form Body"})
-
-			return
-		}
-
 		answer(writer, http.StatusCreated, channel(newChannelID, api.ChannelTypeGuildText, "book-club"))
 
 		return

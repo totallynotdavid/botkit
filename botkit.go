@@ -106,13 +106,13 @@ type (
 	// ChatLinker is a Community that takes in chats which already exist, as on
 	// WhatsApp.
 	ChatLinker = bot.ChatLinker
-	// ChatMaker is a Community that can get new chats: a group in a WhatsApp
-	// community or a channel in a Discord server.
+	// ChatMaker is a Community where the bot makes and deletes chats: a group in a
+	// WhatsApp community or a channel in a Discord server.
 	ChatMaker = bot.ChatMaker
 	// ChatSpec describes the chat a ChatMaker makes.
 	ChatSpec = bot.ChatSpec
-	// Founder is a Transport that starts communities and channels of its own, as
-	// on WhatsApp.
+	// Founder is a Transport that starts and ends communities and channels of its
+	// own, as on WhatsApp.
 	Founder = bot.Founder
 	// NewPlace is what a ChatMaker or a Founder made.
 	NewPlace = bot.NewPlace

@@ -59,6 +59,24 @@ func (m made) hasChannel(ctx context.Context, invite string) (bool, error) {
 	return found, nil
 }
 
+func (m made) forgetChannel(ctx context.Context, invite string) error {
+	_, err := m.db.ExecContext(ctx, `DELETE FROM whatsapp_channels WHERE invite = ?`, invite)
+	if err != nil {
+		return fmt.Errorf("forget channel %s: %w", invite, err)
+	}
+
+	return nil
+}
+
+func (m made) forgetPromises(ctx context.Context, chat types.JID) error {
+	_, err := m.db.ExecContext(ctx, `DELETE FROM whatsapp_promises WHERE chat = ?`, chat.String())
+	if err != nil {
+		return fmt.Errorf("forget the promises in %s: %w", chat, err)
+	}
+
+	return nil
+}
+
 func (m made) promise(ctx context.Context, chat types.JID, user bot.Address) error {
 	_, err := m.db.ExecContext(ctx,
 		`INSERT INTO whatsapp_promises (chat, user) VALUES (?, ?) ON CONFLICT DO NOTHING`, chat.String(), user)

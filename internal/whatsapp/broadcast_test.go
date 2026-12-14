@@ -53,6 +53,14 @@ func (s channelServer) CreateNewsletter(
 	return s.metadata(), nil
 }
 
+func (s channelServer) DeleteNewsletter(_ context.Context, channel types.JID) error {
+	if channel != jid(newsJID) {
+		return whatsmeow.ErrIQNotFound
+	}
+
+	return nil
+}
+
 func (s channelServer) metadata() *types.NewsletterMetadata {
 	return &types.NewsletterMetadata{
 		ID: jid(newsJID),

@@ -12,21 +12,31 @@ import (
 // groups is the part of WhatsApp that reads and changes groups. A community is
 // a group too: the parent its groups are linked to, where nobody writes.
 type groups interface {
+	communities
+
 	GetJoinedGroups(ctx context.Context) ([]*types.GroupInfo, error)
 	GetGroupInfo(ctx context.Context, group types.JID) (*types.GroupInfo, error)
-	// GetLinkedGroupsParticipants returns the members of every group of community.
-	GetLinkedGroupsParticipants(ctx context.Context, community types.JID) ([]types.JID, error)
 	CreateGroup(ctx context.Context, request whatsmeow.ReqCreateGroup) (*types.GroupInfo, error)
-	// CreateCommunity also makes the community's announcement group and its
-	// General group.
-	CreateCommunity(ctx context.Context, name string) (*types.GroupInfo, error)
 	// GetGroupInviteLink returns the link that lets people in, a new one if reset.
 	GetGroupInviteLink(ctx context.Context, group types.JID, reset bool) (string, error)
-	LinkGroup(ctx context.Context, community, group types.JID) error
-	UnlinkGroup(ctx context.Context, community, group types.JID) error
 	UpdateGroupParticipants(
 		ctx context.Context, group types.JID, members []types.JID, change whatsmeow.ParticipantChange,
 	) ([]types.GroupParticipant, error)
+	// LeaveGroup takes the bot's own account out of group.
+	LeaveGroup(ctx context.Context, group types.JID) error
+}
+
+// communities is what WhatsApp does only to a community.
+type communities interface {
+	// CreateCommunity also makes the community's announcement group and its
+	// General group.
+	CreateCommunity(ctx context.Context, name string) (*types.GroupInfo, error)
+	// DeleteCommunity also deletes the community's announcement group.
+	DeleteCommunity(ctx context.Context, community types.JID) error
+	// GetLinkedGroupsParticipants returns the members of every group of community.
+	GetLinkedGroupsParticipants(ctx context.Context, community types.JID) ([]types.JID, error)
+	LinkGroup(ctx context.Context, community, group types.JID) error
+	UnlinkGroup(ctx context.Context, community, group types.JID) error
 	// RemoveFromCommunity removes member from community and each of its groups. It
 	// returns the error code WhatsApp gave, or 0.
 	RemoveFromCommunity(ctx context.Context, community, member types.JID) (int, error)
