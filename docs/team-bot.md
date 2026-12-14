@@ -25,7 +25,7 @@ Commands start with `!`, or with `BOTKIT_PREFIX`. On Discord, they are also
 | `!done [number]`             | both             | Marks a task done. Alone, it means your only task.              |
 | `!webhook`, `!webhook off`   | a channel        | Lets other programs give tasks in the channel.                  |
 | `!post`, `!posts`, `!unpost` | a channel        | [Scheduled posts](community-bot.md#commands).                   |
-| `!timezone`                  | a channel        | The clock the posts follow.                                     |
+| `!timezone`                  | a channel        | The timezone of the posts.                                      |
 | `!transcribe`                | both             | Writes down a [voice message](community-bot.md#voice-messages). |
 | `!listen`, `!hangup`         | a channel        | Writes down a [call](community-bot.md#calls), or stops.         |
 | `!link`, `!accounts`         | a direct message | [Linked accounts](community-bot.md#linked-accounts).            |

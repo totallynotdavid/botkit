@@ -52,6 +52,7 @@ other settings are in [configuration](configuration.md#shared-by-the-bots).
 | Module                | Gives the bot                                                                                           |
 | --------------------- | ------------------------------------------------------------------------------------------------------- |
 | `features.Connect`    | Two communities connected, on one platform or two, and one announcement for both.                       |
+| `features.Events`     | Events, who goes to them, and a reminder. Needs `features.Posts`, for its `!timezone`.                  |
 | `features.Identity`   | Linked accounts: one person, several platforms.                                                         |
 | `features.Moderation` | Warnings, timeouts, kicks, and a log of them.                                                           |
 | `features.Places`     | Groups, channels, and WhatsApp communities, made and deleted from the chat.                             |

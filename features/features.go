@@ -6,6 +6,7 @@ import (
 
 	"github.com/totallynotdavid/botkit"
 	"github.com/totallynotdavid/botkit/internal/module/connect"
+	"github.com/totallynotdavid/botkit/internal/module/events"
 	"github.com/totallynotdavid/botkit/internal/module/identity"
 	"github.com/totallynotdavid/botkit/internal/module/moderation"
 	"github.com/totallynotdavid/botkit/internal/module/places"
@@ -20,6 +21,14 @@ import (
 // two, and announces once in all the communities connected to one.
 func Connect(ctx context.Context, host botkit.Host) (botkit.Module, error) {
 	return connect.New(ctx, host)
+}
+
+// Events plans events, collects who goes, and reminds them. It needs Posts in the
+// same bot, whose timezone command says what clock a community is on. With Connect
+// the connected communities are invited too, and with Identity a person with
+// linked accounts counts once.
+func Events(ctx context.Context, host botkit.Host) (botkit.Module, error) {
+	return events.New(ctx, host)
 }
 
 // Identity lets a person link the accounts they have on several services, once

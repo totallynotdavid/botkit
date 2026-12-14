@@ -40,9 +40,21 @@ func (town) FindAnnouncements(_ context.Context, community bot.Address) (bot.Ent
 	return bot.Entity{Address: newsOf(community), Name: "news", Mention: "#news"}, nil
 }
 
+// FindMember finds whoever writes from a phone. The members of fake.Server are
+// those of a community on the other service.
+func (s town) FindMember(ctx context.Context, community bot.Address, ref string) (bot.Entity, error) {
+	if strings.HasSuffix(ref, "@phone") {
+		return bot.Entity{Address: bot.Address(ref), Name: ref, Mention: "@" + ref}, nil
+	}
+
+	return s.Server.FindMember(ctx, community, ref) //nolint:wrapcheck // the user reads it.
+}
+
 // towns is the bot running on two services with communities at once.
 type towns struct {
 	*pair
+
+	transport bot.Transport
 }
 
 func openTowns(t *testing.T) *towns {
@@ -62,7 +74,7 @@ func openTowns(t *testing.T) *towns {
 		t.Fatal(err)
 	}
 
-	return &towns{pair: &pair{room: chat, phone: phone.Client}}
+	return &towns{pair: &pair{room: chat, phone: phone.Client}, transport: joined}
 }
 
 func (p *towns) client(community bot.Address) *fake.Client {

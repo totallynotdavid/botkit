@@ -1,11 +1,11 @@
 # The community bot
 
 The community bot helps run a Discord server or a WhatsApp group. It greets new
-members, lets members pick roles, helps moderators, posts on a schedule, writes
-down voice messages and calls, links the accounts one person has on both
-platforms, and announces in several communities at once. Each community
-configures it from the chat, and its settings apply to that community only. A
-community is a Discord server, a WhatsApp group, or a
+members, lets members pick roles, helps moderators, posts on a schedule, plans
+events and reminds whoever goes, writes down voice messages and calls, links the
+accounts one person has on both platforms, and announces in several communities
+at once. Each community configures it from the chat, and its settings apply to
+that community only. A community is a Discord server, a WhatsApp group, or a
 [WhatsApp community](#whatsapp-communities) with all its groups.
 
 It runs on Discord unless `BOTKIT_PLATFORMS` says otherwise. First
@@ -64,7 +64,11 @@ list its link in
 | `!post daily <hh:mm> <channel> <text>`            | Posts a text every day.                                  |
 | `!post weekly <day> <hh:mm> <channel> <text>`     | Posts a text every week.                                 |
 | `!posts`, `!unpost <number>`                      | Lists or removes scheduled posts.                        |
-| `!timezone`, `!timezone <Area/City>`              | Shows or sets the clock the posts follow.                |
+| `!timezone`, `!timezone <Area/City>`              | Shows or sets the timezone of posts and events.          |
+| `!event <day> <hh:mm> <title>`                    | Plans an event, here and in every connected community.   |
+| `!events`                                         | Lists the coming events and how many people go.          |
+| `!yes`, `!no`, `!yes <number>`, `!no <number>`    | Says whether you go to an event.                         |
+| `!cancel <number>`                                | Cancels an event of this community and tells everyone.   |
 | `!create group <name>`                            | Makes a group, or a channel on Discord.                  |
 | `!create channel <name>`                          | Makes a channel.                                         |
 | `!create announcements <name>`                    | Makes a place that only admins and the bot write in.     |
@@ -84,8 +88,8 @@ list its link in
 | `!unlink`, `!unlink <number>`                     | Unlinks this account, or another from the list.          |
 
 A timeout length is a number with `m`, `h`, or `d`, such as `10m`, `2h`, or
-`7d`, up to 28 days. A greeting, a warning's reason, a post, and an announcement
-hold up to 1500 characters.
+`7d`, up to 28 days. A greeting, a warning's reason, a post, an announcement,
+and the title of an event hold up to 1500 characters.
 
 Until `!welcome channel` names one, greetings go to the WhatsApp group, or to
 the Discord server's system messages channel. A server without that channel gets
@@ -126,6 +130,7 @@ for.
 | `!create`, `!delete`                                   | Manage Channels                | Manage Channels |
 | `!places`                                              | Manage Server                  | —               |
 | `!connect`, `!connections`, `!disconnect`, `!announce` | Manage Server                  | —               |
+| `!event`, `!cancel`                                    | Manage Server                  | —               |
 | `!invite`                                              | Create Invite                  | Create Invite   |
 
 Rank counts too. A moderator can act only on a member whose top role is below
@@ -238,6 +243,29 @@ the other.
 A WhatsApp group with connections loses them when it joins a community, because
 the agreement was with that group alone. Connect the community instead.
 
+## Events
+
+`!event fri 19:00 Game night` plans an event. The day is `today`, `tomorrow`, a
+weekday, or a date such as `2027-03-06`. The time is in the timezone of the
+community, so an admin sets `!timezone` first. A community holds up to 25 coming
+events.
+
+The bot writes the invitation in the community's `announcements` and in those of
+every [connected community](#connected-communities). People answer `!yes` or
+`!no` in a chat of any of them, with the event's number if there is more than
+one. A new answer replaces the last one. `!events` shows how many people go, and
+no names. Someone who [linked their accounts](#linked-accounts) counts once,
+with the last answer from any of them.
+
+An hour before the event, the bot mentions the people who go, each in the chat
+where they answered. An event planned less than an hour ahead has its reminder
+at the start. A reminder that fails is tried again every minute until 15 minutes
+after the start.
+
+Only the community that planned an event can cancel it. The bot announces that
+first. If it cannot, the event stays, so nobody goes to an event that quietly
+disappeared.
+
 ## Scheduled posts
 
 A community holds up to 25 posts. They follow UTC until `!timezone` sets another
@@ -309,8 +337,10 @@ The settings, the roles to pick, the warnings with their reasons, the scheduled
 posts, the linked accounts, and the connected communities live in the SQLite
 file. A linked account is its address and its name or phone number. `!unlink`
 deletes it. A connection is the address and name of both communities and the
-chats they were connected from. `!disconnect` deletes it. The file also says
-which community each chat belongs to, which WhatsApp channels the bot made, and
-who becomes an admin of a new group when they enter it. The bot stores no other
-messages, no recordings, and no transcripts. A warning stays after the member
-leaves.
+chats they were connected from. `!disconnect` deletes it. An answer to an event
+is the address and the mention of the person, the chat they wrote in, and
+whether they go. It is deleted with the event, 15 minutes after the start. The
+file also says which community each chat belongs to, which WhatsApp channels the
+bot made, and who becomes an admin of a new group when they enter it. The bot
+stores no other messages, no recordings, and no transcripts. A warning stays
+after the member leaves.

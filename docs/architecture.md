@@ -212,8 +212,8 @@ A [`module.Module`](../internal/module/module.go) is one feature of a bot: its
 commands, what it does when a member joins, its jobs, and its hooks.
 `module.Build` makes a bot of a list of them, so a new bot picks the features it
 needs and adds its own. `internal/community` is such a list: `roles`,
-`moderation`, `welcome`, `posts`, `places`, `connect`, `transcribe`, and
-`identity`. `internal/team` is another: `tasks`, `posts`, `transcribe`, and
+`moderation`, `welcome`, `posts`, `places`, `connect`, `events`, `transcribe`,
+and `identity`. `internal/team` is another: `tasks`, `posts`, `transcribe`, and
 `identity`.
 
 A module creates its own tables and reads no other module's. It asks the other
@@ -246,6 +246,14 @@ and `bot.Chat.Publish` reach a community on any platform of the hub. They check
 no permission there, so a module asks first that both communities agreed. A
 connection is a pair and never a set: in a set, one member could admit a
 community that the others never agreed to.
+
+[`events`](../internal/module/events/events.go) joins three other modules. It
+asks `connect.Network` who hears of an event, `identity.People` which answers
+are one person's, and `posts.Clock` for the timezone. It asks each time and
+copies nothing, so a connection or a link that ends stops counting at once. An
+event keeps the timezone it was announced in. An answer keeps the chat it was
+written in, which is where the `event-reminders` job writes. The job marks an
+answer as reminded before it sends, for the same reason as a post.
 
 [`tasks`](../internal/module/tasks/tasks.go) saves a task before it announces
 it, since the announcement shows the number. A program's task that cannot be
