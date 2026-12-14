@@ -230,7 +230,9 @@ The community of a WhatsApp group changes when an admin links or unlinks it.
 [`module_places`](../internal/module/places.go) remembers the last community of
 each chat. Before a command or a join runs, a chat found in another community
 has its settings moved there, and each module moves its own tables in `OnMove`,
-all in one transaction.
+all in one transaction. When the bot deletes a place,
+[`Request.Forget`](../internal/module/command.go) drops the settings that name
+it and each module drops its own rows in `OnDelete`.
 
 The `scheduled-posts` job of [`posts`](../internal/module/posts/posts.go) runs
 every minute. A post is moved to its next time before it is sent, so a crash

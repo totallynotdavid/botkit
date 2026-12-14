@@ -65,6 +65,75 @@ func makeAndDelete(t *testing.T, chat *room, kind string) {
 	wantRefusal(t, chat.says(t, fake.Owner, deleteChess), "I made none")
 }
 
+// What the bot keeps about a place goes with the place, or later commands write
+// to somewhere that no longer exists.
+func TestADeletedPlaceIsForgotten(t *testing.T) {
+	t.Parallel()
+
+	t.Run("the posts to a channel and the channel as a feed", func(t *testing.T) {
+		t.Parallel()
+
+		chat := openGroup(t)
+		chat.set(t, "!create channel Chess")
+
+		var link string
+		for made := range chat.Made() {
+			link = made
+		}
+
+		chat.set(t, "!connect "+link)
+		chat.set(t, "!post daily 09:00 "+link+" Good morning")
+		chat.set(t, deleteChess)
+		chat.set(t, deleteConfirm)
+
+		wantText(t, "connections", chat.says(t, fake.Owner, connections), "connected to nothing")
+		wantText(t, "posts", chat.says(t, fake.Owner, "!posts"), "no scheduled posts")
+	})
+
+	t.Run("a setting that names a channel", func(t *testing.T) {
+		t.Parallel()
+
+		chat := open(t)
+		chat.set(t, "!create channel Chess")
+		chat.set(t, "!welcome set Hi {user}")
+		chat.set(t, "!welcome channel #chess")
+		chat.set(t, deleteChess)
+		chat.set(t, deleteConfirm)
+		chat.Join("rosa")
+		chat.settle(t)
+
+		sent := chat.Sent()
+		if last := sent[len(sent)-1]; last.To == "chess" || !strings.HasPrefix(last.Text, "Hi ") {
+			t.Errorf("the last message was %+v, want the greeting outside the deleted channel", last)
+		}
+	})
+
+	t.Run("the connections of a community", func(t *testing.T) {
+		t.Parallel()
+
+		const readers bot.Address = "readers"
+
+		chat := openGroup(t)
+		chat.set(t, "!create community Readers")
+
+		inReaders := func(text string) answer {
+			return chat.delivers(t, bot.Message{
+				Chat: readers, Sender: fake.Owner, Group: true, Community: readers, Text: text, Time: time.Now(),
+			})
+		}
+
+		code := codeFrom(t, inReaders(getCode))
+		chat.set(t, "!connect "+code)
+		inReaders(confirmTwin)
+		wantText(t, "connections", chat.says(t, fake.Owner, connections), "1. ")
+
+		chat.set(t, "!delete Readers")
+		chat.set(t, deleteConfirm)
+
+		wantText(t, "connections", chat.says(t, fake.Owner, connections), "connected to nothing")
+	})
+}
+
 func TestOnlyWhoAskedConfirmsADeletionAndInTime(t *testing.T) {
 	t.Parallel()
 

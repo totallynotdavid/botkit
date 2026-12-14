@@ -198,6 +198,9 @@ person in the same chat. Nothing brings the place back.
 - A WhatsApp community ends, and its groups go on, each on its own.
 - A WhatsApp channel goes away for its followers.
 
+The connections and the scheduled posts of the place end with it, and a setting
+that named it, such as the welcome channel, is unset.
+
 Write the command outside the place that goes away. The bot cannot delete a
 group that somebody took out of its community, nor a place made before it kept
 this list, in version 0.1.0 and earlier.

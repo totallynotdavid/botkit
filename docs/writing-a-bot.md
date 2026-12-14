@@ -76,6 +76,7 @@ with the database, the log, and the command prefix, and returns a
 | `Commands` | When somebody writes `!name`, or picks `/name` on Discord.                   |
 | `OnJoin`   | When somebody joins a community, and again for each WhatsApp group in it.    |
 | `OnMove`   | When a WhatsApp group is linked to a community, or unlinked from it.         |
+| `OnDelete` | When the bot deletes a place it made.                                        |
 | `Jobs`     | Every so often, with no message to answer. The REPL runs none.               |
 | `Hooks`    | When another program sends an HTTP request. Needs `HTTP: true` in the `Bot`. |
 
@@ -87,6 +88,10 @@ the name of your module. For a value that each community changes from the chat,
 A table that names a community needs `OnMove`. It gets the chat, the community
 it left, and the one it is in now, and changes the rows in the transaction it is
 given. `OpenSettings` does this by itself.
+
+A table that names a place needs `OnDelete`. It gets the address of the place
+that no longer exists, and drops its rows in the transaction it is given. A
+setting whose value is that address is unset by itself.
 
 [`example_test.go`](../example_test.go) is a whole module: a command that counts
 thanks in its own table.

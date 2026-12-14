@@ -45,7 +45,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 
 	feature := &connect{store: store, network: &Network{store: store, log: host.Log}, log: host.Log}
 
-	return module.Module{Commands: feature.commands(), OnMove: follow}, nil
+	return module.Module{Commands: feature.commands(), OnMove: follow, OnDelete: end}, nil
 }
 
 func (c *connect) commands() []module.Command {

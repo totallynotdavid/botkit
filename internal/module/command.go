@@ -81,6 +81,7 @@ type routed struct {
 
 	prefix  string
 	isOwner func(ctx context.Context, user bot.Address) (bool, error)
+	forget  func(ctx context.Context, place bot.Address) error
 }
 
 func (c *routed) Name() string { return c.Command.Name }
@@ -100,7 +101,8 @@ func (c *routed) Info() command.Info {
 
 func (c *routed) Run(ctx context.Context, msg bot.Message, args string, chat *bot.Chat) error {
 	req := Request{
-		Message: msg, Args: args, Chat: chat, Prefix: c.prefix, command: c.Command.Name, isOwner: c.isOwner,
+		Message: msg, Args: args, Chat: chat, Prefix: c.prefix,
+		command: c.Command.Name, isOwner: c.isOwner, forget: c.forget,
 	}
 
 	if c.Place == InDirect && msg.Group {
@@ -142,6 +144,12 @@ type Request struct {
 
 	command string
 	isOwner func(ctx context.Context, user bot.Address) (bool, error)
+	forget  func(ctx context.Context, place bot.Address) error
+}
+
+// Forget drops what the modules keep about a place that no longer exists.
+func (r Request) Forget(ctx context.Context, place bot.Address) error {
+	return r.forget(ctx, place)
 }
 
 // Authorize refuses the request unless its author may do action to target.

@@ -233,6 +233,11 @@ func (p *places) carryOut(ctx context.Context, req module.Request, place madePla
 
 	p.log.InfoContext(ctx, "place_deleted", "kind", place.kind, "place", place.address, "by", req.Message.User)
 
+	err = req.Forget(ctx, place.address)
+	if err != nil {
+		return fmt.Errorf("forget the deleted place: %w", err)
+	}
+
 	err = p.store.forget(ctx, place.address)
 	if err != nil {
 		return err

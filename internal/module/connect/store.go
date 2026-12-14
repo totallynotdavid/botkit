@@ -235,6 +235,22 @@ func (s *store) change(ctx context.Context, work func(txn *sql.Tx) error) error 
 	return nil
 }
 
+// end ends the connections to and from a place that was deleted: a community, or
+// the feed of one.
+func end(ctx context.Context, change *sql.Tx, place bot.Address) error {
+	_, err := change.ExecContext(ctx, `
+		DELETE FROM connected_communities WHERE :place IN (community, other);
+
+		DELETE FROM connection_codes WHERE :place IN (community, claimed_by);
+
+		DELETE FROM connected_feeds WHERE :place IN (community, feed)`, sql.Named("place", place))
+	if err != nil {
+		return fmt.Errorf("end the connections of a deleted place: %w", err)
+	}
+
+	return nil
+}
+
 // follow ends the connections of a group that joins a community. The other side
 // agreed with the admins of one group, and not with those of the community. The
 // same goes for whoever let the group use a feed. A group that leaves a

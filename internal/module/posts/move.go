@@ -5,8 +5,19 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
 )
+
+// unplan drops the posts to a place that was deleted.
+func unplan(ctx context.Context, change *sql.Tx, place bot.Address) error {
+	_, err := change.ExecContext(ctx, `DELETE FROM posts WHERE channel = ?`, place)
+	if err != nil {
+		return fmt.Errorf("remove the posts to a deleted place: %w", err)
+	}
+
+	return nil
+}
 
 // follow keeps a chat's posts listed where the chat now is. The target keeps its
 // own clock if it set one.

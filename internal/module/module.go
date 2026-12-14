@@ -48,8 +48,12 @@ type Module struct {
 	// OnMove moves what the module keeps about a community in its own tables, as
 	// part of change. Settings move on their own.
 	OnMove func(ctx context.Context, change *sql.Tx, move Move) error
-	Jobs   []cli.Job
-	Hooks  []cli.Hook
+	// OnDelete drops what the module keeps in its own tables about a place that
+	// no longer exists, as part of change. Settings that name it are dropped on
+	// their own.
+	OnDelete func(ctx context.Context, change *sql.Tx, place bot.Address) error
+	Jobs     []cli.Job
+	Hooks    []cli.Hook
 }
 
 // New sets a module up.
@@ -80,8 +84,9 @@ func Build(ctx context.Context, host Host, parts ...New) (cli.Built, error) {
 		}
 
 		for i := range built.Commands {
-			commands = append(commands,
-				&routed{Command: built.Commands[i], prefix: host.Prefix, isOwner: host.IsOwner})
+			commands = append(commands, &routed{
+				Command: built.Commands[i], prefix: host.Prefix, isOwner: host.IsOwner, forget: places.forget,
+			})
 		}
 
 		if built.OnJoin != nil {
@@ -90,6 +95,10 @@ func Build(ctx context.Context, host Host, parts ...New) (cli.Built, error) {
 
 		if built.OnMove != nil {
 			places.onMove = append(places.onMove, built.OnMove)
+		}
+
+		if built.OnDelete != nil {
+			places.onDelete = append(places.onDelete, built.OnDelete)
 		}
 
 		jobs = append(jobs, built.Jobs...)

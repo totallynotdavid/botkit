@@ -44,6 +44,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	return module.Module{
 		Commands: feature.commands(),
 		OnMove:   follow,
+		OnDelete: unplan,
 		// A post's time has no seconds, so once a minute is enough.
 		Jobs: []cli.Job{{Name: "scheduled-posts", Every: time.Minute, Run: feature.sendDue}},
 	}, nil

@@ -34,10 +34,11 @@ func (m Move) Args() []any {
 
 // places remembers the community of each chat, to notice when it changes.
 type places struct {
-	db     *sql.DB
-	onMove []func(ctx context.Context, change *sql.Tx, move Move) error
+	db       *sql.DB
+	onMove   []func(ctx context.Context, change *sql.Tx, move Move) error
+	onDelete []func(ctx context.Context, change *sql.Tx, place bot.Address) error
 
-	// mu is held during a move, so a second command waits for the data.
+	// mu is held during a move or a deletion, so a command waits for the data.
 	mu    sync.Mutex
 	known map[bot.Address]bot.Address
 }
@@ -50,6 +51,49 @@ func openPlaces(ctx context.Context, database *sql.DB) (*places, error) {
 	}
 
 	return &places{db: database, known: map[bot.Address]bot.Address{}}, nil
+}
+
+// forget drops what is kept about a place that no longer exists. What a deleted
+// community keeps about itself stays: its groups go on, and settle gives them
+// their copy.
+func (p *places) forget(ctx context.Context, place bot.Address) (err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	change, err := p.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, change.Rollback())
+		}
+	}()
+
+	_, err = change.ExecContext(ctx, `
+		DELETE FROM module_settings WHERE value = :place;
+
+		DELETE FROM module_places WHERE chat = :place`, sql.Named("place", place))
+	if err != nil {
+		return fmt.Errorf("forget %s: %w", place, err)
+	}
+
+	for _, drop := range p.onDelete {
+		err = drop(ctx, change, place)
+		if err != nil {
+			return err
+		}
+	}
+
+	err = change.Commit()
+	if err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+
+	delete(p.known, place)
+
+	return nil
 }
 
 // settle makes the data of chat be in community before anyone reads it. An empty
