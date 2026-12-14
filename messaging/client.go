@@ -10,7 +10,7 @@ import (
 var ErrAlreadyConnected = errors.New("already connected")
 
 // Transport is the boundary between the bot runtime and a messaging service.
-// internal/whatsapp implements it over whatsmeow, and internal/bot/fake
+// whatsapp implements it over whatsmeow, and internal/bot/fake
 // implements it in memory for tests and the offline REPL.
 type Transport interface {
 	// Connect starts the session and reports every event to handle until

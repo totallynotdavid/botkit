@@ -39,16 +39,16 @@ version = "2"
       check-blank = true
 
     [linters.settings.depguard.rules.whatsmeow]
-      files = ["**/internal/**", "!**/internal/whatsapp/*.go"]
+      files = ["**/*.go", "!**/whatsapp/*.go"]
       deny = [
-        { pkg = "go.mau.fi/whatsmeow", desc = "only internal/whatsapp talks to WhatsApp; use the bot package types" }
+        { pkg = "go.mau.fi/whatsmeow", desc = "only whatsapp talks to WhatsApp; use the messaging package types" }
       ]
 
     [linters.settings.depguard.rules.disgo]
-      files = ["**/internal/**", "!**/internal/discord/*.go"]
+      files = ["**/*.go", "!**/discord/*.go"]
       deny = [
-        { pkg = "github.com/disgoorg", desc = "only internal/discord talks to Discord; use the bot package types" },
-        { pkg = "github.com/thomas-vilte/dave-go", desc = "only internal/discord encrypts Discord calls" }
+        { pkg = "github.com/disgoorg", desc = "only discord talks to Discord; use the messaging package types" },
+        { pkg = "github.com/thomas-vilte/dave-go", desc = "only discord encrypts Discord calls" }
       ]
 
     # Refuse and Deny create an error, as errors.New does. Table and a
@@ -73,7 +73,7 @@ version = "2"
     # The made-up Discord answers in JSON. Constants for its field names would
     # hide what it sends.
     [[linters.exclusions.rules]]
-      path = "internal/discord/.*_test.go"
+      path = "discord/.*_test.go"
       linters = ["goconst"]
 
     # The public packages only forward to internal ones, whose errors already say

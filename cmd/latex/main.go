@@ -15,14 +15,14 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/totallynotdavid/botkit/discord"
 	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/command"
 	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/internal/discord"
 	"github.com/totallynotdavid/botkit/internal/latex"
-	"github.com/totallynotdavid/botkit/internal/whatsapp"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/whatsapp"
 )
 
 const userRankLevel = 100

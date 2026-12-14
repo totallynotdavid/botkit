@@ -1,5 +1,6 @@
-// Package discord implements messaging.Transport and messaging.Community over disgo. It is
-// the only package that imports disgo.
+// Package discord lets a bot run on Discord, signed in as a bot user. A bot
+// lists Platform. The package implements messaging.Transport and
+// messaging.Community over disgo, and it is the only one that imports it.
 //
 // An address is a Discord ID followed by "@discord": a user's, a channel's, a
 // role's or a server's. Messages are sent to channels, so a recipient is a channel ID.

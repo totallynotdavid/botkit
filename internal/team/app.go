@@ -4,14 +4,14 @@
 package team
 
 import (
-	"github.com/totallynotdavid/botkit/internal/discord"
+	"github.com/totallynotdavid/botkit/discord"
 	"github.com/totallynotdavid/botkit/internal/module"
 	"github.com/totallynotdavid/botkit/internal/module/identity"
 	"github.com/totallynotdavid/botkit/internal/module/posts"
 	"github.com/totallynotdavid/botkit/internal/module/tasks"
 	"github.com/totallynotdavid/botkit/internal/module/transcribe"
-	"github.com/totallynotdavid/botkit/internal/whatsapp"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/whatsapp"
 )
 
 // Bot describes the bot.

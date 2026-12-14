@@ -1,5 +1,6 @@
-// Package whatsapp implements messaging.Transport over whatsmeow. It is the only
-// package that imports whatsmeow.
+// Package whatsapp lets a bot run on WhatsApp, as a linked device of an account.
+// A bot lists Platform. The package implements messaging.Transport over
+// whatsmeow, and it is the only one that imports it.
 package whatsapp
 
 import (

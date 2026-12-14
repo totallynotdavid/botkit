@@ -7,7 +7,7 @@
 package community
 
 import (
-	"github.com/totallynotdavid/botkit/internal/discord"
+	"github.com/totallynotdavid/botkit/discord"
 	"github.com/totallynotdavid/botkit/internal/module"
 	"github.com/totallynotdavid/botkit/internal/module/connect"
 	"github.com/totallynotdavid/botkit/internal/module/events"
@@ -20,8 +20,8 @@ import (
 	"github.com/totallynotdavid/botkit/internal/module/stickers"
 	"github.com/totallynotdavid/botkit/internal/module/transcribe"
 	"github.com/totallynotdavid/botkit/internal/module/welcome"
-	"github.com/totallynotdavid/botkit/internal/whatsapp"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/whatsapp"
 )
 
 // Bot describes the bot.
