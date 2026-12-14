@@ -71,7 +71,7 @@ func sessionEnded(evt events.PermanentDisconnect) bot.SessionEnded {
 
 // toMessage keeps messages from direct chats and groups that carry text or
 // media. Status updates, broadcast lists, newsletters, reactions and protocol
-// messages are dropped.
+// messages are dropped. The event does not say which community a group is in.
 func toMessage(evt *events.Message) (bot.Message, bool) {
 	info := evt.Info
 
@@ -86,11 +86,6 @@ func toMessage(evt *events.Message) (bot.Message, bool) {
 		return bot.Message{}, false
 	}
 
-	var community bot.Address
-	if info.Chat.Server == types.GroupServer {
-		community = address(info.Chat)
-	}
-
 	user := address(phoneJID(info.Sender, info.SenderAlt))
 
 	// Only a text can reply with a command, and WhatsApp repeats the original in
@@ -98,19 +93,18 @@ func toMessage(evt *events.Message) (bot.Message, bool) {
 	_, quoted := content(evt.Message.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage())
 
 	return bot.Message{
-		ID:        info.ID,
-		Chat:      address(chatJID(info.MessageSource)),
-		Sender:    address(info.Sender),
-		User:      user,
-		Account:   account(user),
-		PushName:  info.PushName,
-		Group:     info.IsGroup,
-		Community: community,
-		FromMe:    info.IsFromMe,
-		Text:      text,
-		Media:     media,
-		Quoted:    quoted,
-		Time:      info.Timestamp,
+		ID:       info.ID,
+		Chat:     address(chatJID(info.MessageSource)),
+		Sender:   address(info.Sender),
+		User:     user,
+		Account:  account(user),
+		PushName: info.PushName,
+		Group:    info.IsGroup,
+		FromMe:   info.IsFromMe,
+		Text:     text,
+		Media:    media,
+		Quoted:   quoted,
+		Time:     info.Timestamp,
 	}, true
 }
 

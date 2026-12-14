@@ -582,10 +582,15 @@ func (b *Bot) reportSessionEnd(ctx context.Context, end *SessionEndedError) {
 	)
 }
 
-func messageAttrs(m Message) []slog.Attr {
-	return []slog.Attr{
-		slog.String("id", m.ID),
-		slog.String("chat", string(m.Chat)),
-		slog.String("user", string(m.User)),
+func messageAttrs(msg Message) []slog.Attr {
+	attrs := []slog.Attr{
+		slog.String("id", msg.ID),
+		slog.String("chat", string(msg.Chat)),
+		slog.String("user", string(msg.User)),
 	}
+	if msg.Community != "" {
+		attrs = append(attrs, slog.String("community", string(msg.Community)))
+	}
+
+	return attrs
 }

@@ -133,7 +133,6 @@ func TestTranslateMessages(t *testing.T) {
 			incoming(jid(groupChat), aliceDevice, text("hola")),
 			direct(func(msg *bot.Message) {
 				msg.Chat = groupChat
-				msg.Community = groupChat
 				msg.Group = true
 				msg.Text = "hola"
 			}),

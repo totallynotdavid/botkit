@@ -10,7 +10,8 @@ import (
 //
 // The names are message_received, message_dropped (reason), message_handled
 // (duration, error when Handle failed), connected, disconnected and
-// session_ended (reason, detail). Message events also carry id, chat and user.
+// session_ended (reason, detail). Message events also carry id, chat and user,
+// and community in a group.
 type Recorder interface {
 	Record(ctx context.Context, name string, attrs ...slog.Attr)
 }

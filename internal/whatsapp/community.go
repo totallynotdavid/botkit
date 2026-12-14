@@ -21,13 +21,9 @@ var _ bot.Community = (*Client)(nil)
 // user part of the member's JID.
 var mentionPattern = regexp.MustCompile(`@(\d+)`)
 
-// groups is the part of whatsmeow.Client that reads and changes groups.
-type groups interface {
-	GetGroupInfo(ctx context.Context, group types.JID) (*types.GroupInfo, error)
-	UpdateGroupParticipants(
-		ctx context.Context, group types.JID, members []types.JID, change whatsmeow.ParticipantChange,
-	) ([]types.GroupParticipant, error)
-}
+// joinedFromCommunity is the JoinReason of a member of a community who enters
+// one more of its groups.
+const joinedFromCommunity = "linked_group_join"
 
 // FindMember takes a mention, a phone number or a JID.
 func (c *Client) FindMember(ctx context.Context, community bot.Address, ref string) (bot.Entity, error) {
@@ -48,11 +44,12 @@ func (c *Client) FindMember(ctx context.Context, community bot.Address, ref stri
 		}
 	}
 
-	return bot.Entity{}, bot.Refuse("I can't find %s in this group. Mention them or write their phone number.", ref)
+	return bot.Entity{}, bot.Refuse("I can't find %s in this %s. Mention them or write their phone number.", ref, kind(info))
 }
 
-// Authorize lets the group's admins use the bot. WhatsApp has no finer
-// permissions, and no admin outranks another for the bot.
+// Authorize lets the admins of the community, or of a group in none, use the
+// bot. An admin of only one group of a community is not one of the community.
+// WhatsApp has no finer permissions, and no admin outranks another for the bot.
 func (c *Client) Authorize(
 	ctx context.Context, community, actor bot.Address, action bot.Action, target bot.Address,
 ) error {
@@ -63,7 +60,7 @@ func (c *Client) Authorize(
 
 	user := c.participant(ctx, info, actor)
 	if user == nil || !isAdmin(user) {
-		return bot.Deny("You need to be an admin of this group to do that.")
+		return bot.Deny("You need to be an admin of this %s to do that.", kind(info))
 	}
 
 	switch action {
@@ -73,7 +70,7 @@ func (c *Client) Authorize(
 		return c.ordinary(ctx, info, target)
 	case bot.KickMember:
 		if !c.adminOf(info) {
-			return bot.Deny("I need to be an admin of this group to do that.")
+			return bot.Deny("I need to be an admin of this %s to do that.", kind(info))
 		}
 
 		return c.ordinary(ctx, info, target)
@@ -84,21 +81,22 @@ func (c *Client) Authorize(
 	}
 }
 
-// ordinary refuses a target who is an admin or no longer in the group.
+// ordinary refuses a target who is an admin or no longer a member.
 func (c *Client) ordinary(ctx context.Context, info *types.GroupInfo, target bot.Address) error {
 	member := c.participant(ctx, info, target)
 
 	switch {
 	case member == nil:
-		return errLeft()
+		return errLeft(info)
 	case isAdmin(member):
-		return bot.Deny("I can't do that to an admin of the group.")
+		return bot.Deny("I can't do that to an admin of the %s.", kind(info))
 	default:
 		return nil
 	}
 }
 
-// Kick removes member from the group. WhatsApp keeps no reason.
+// Kick removes member from the group, or from every group of the community.
+// WhatsApp keeps no reason.
 func (c *Client) Kick(ctx context.Context, community, member bot.Address, _ string) error {
 	info, err := c.group(ctx, community)
 	if err != nil {
@@ -107,31 +105,66 @@ func (c *Client) Kick(ctx context.Context, community, member bot.Address, _ stri
 
 	found := c.participant(ctx, info, member)
 	if found == nil {
-		return errLeft()
+		return errLeft(info)
 	}
 
-	changed, err := c.groups.UpdateGroupParticipants(
-		ctx, info.JID, []types.JID{found.JID}, whatsmeow.ParticipantChangeRemove,
-	)
+	code, err := c.remove(ctx, info, found.JID)
 	if errors.Is(err, whatsmeow.ErrIQForbidden) || errors.Is(err, whatsmeow.ErrIQNotAuthorized) {
-		return bot.Deny("WhatsApp didn't let me remove them. I need to be an admin of this group.")
+		return bot.Deny("WhatsApp didn't let me remove them. I need to be an admin of this %s.", kind(info))
 	}
 
 	if err != nil {
 		return fmt.Errorf("remove %s from %s: %w", member, community, err)
 	}
 
-	for i := range changed {
-		if code := changed[i].Error; code != 0 {
-			return bot.Deny("WhatsApp didn't let me remove them (error %d).", code)
-		}
+	if code != 0 {
+		return bot.Deny("WhatsApp didn't let me remove them (error %d).", code)
 	}
 
 	return nil
 }
 
-func errLeft() error { return bot.Refuse("They are no longer in this group.") }
+// remove returns the error code WhatsApp gave for member, or 0.
+func (c *Client) remove(ctx context.Context, info *types.GroupInfo, member types.JID) (int, error) {
+	if info.IsParent {
+		code, err := c.groups.RemoveFromCommunity(ctx, info.JID, member)
+		if err != nil {
+			return 0, fmt.Errorf("community: %w", err)
+		}
 
+		return code, nil
+	}
+
+	changed, err := c.groups.UpdateGroupParticipants(
+		ctx, info.JID, []types.JID{member}, whatsmeow.ParticipantChangeRemove,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("group: %w", err)
+	}
+
+	for i := range changed {
+		if changed[i].Error != 0 {
+			return changed[i].Error, nil
+		}
+	}
+
+	return 0, nil
+}
+
+func errLeft(info *types.GroupInfo) error {
+	return bot.Refuse("They are no longer in this %s.", kind(info))
+}
+
+// kind is what people call info.
+func kind(info *types.GroupInfo) string {
+	if info.IsParent {
+		return "community"
+	}
+
+	return "group"
+}
+
+// group reads a community or a group in none, with everyone who is in it.
 func (c *Client) group(ctx context.Context, community bot.Address) (*types.GroupInfo, error) {
 	jid, err := parseJID(community)
 	if err != nil {
@@ -151,7 +184,45 @@ func (c *Client) group(ctx context.Context, community bot.Address) (*types.Group
 		return nil, fmt.Errorf("read group %s: %w", community, err)
 	}
 
+	if info.IsParent {
+		c.addLinked(ctx, info)
+	}
+
 	return info, nil
+}
+
+// addLinked adds to the participants of a community those WhatsApp lists only
+// in its groups. The admins are always in the community's own list.
+func (c *Client) addLinked(ctx context.Context, community *types.GroupInfo) {
+	linked, err := c.groups.GetLinkedGroupsParticipants(ctx, community.JID)
+	if err != nil {
+		c.log.WarnContext(ctx, "read the members of a community's groups", "community", community.JID, "error", err)
+
+		return
+	}
+
+	listed := make(map[bot.Address]bool, len(community.Participants)+len(linked))
+	for i := range community.Participants {
+		listed[c.memberUser(ctx, &community.Participants[i])] = true
+	}
+
+	for _, jid := range linked {
+		member := types.GroupParticipant{JID: jid}
+
+		user := c.memberUser(ctx, &member)
+		if listed[user] {
+			continue
+		}
+
+		listed[user] = true
+
+		phone, err := parseJID(user)
+		if err == nil && phone.Server == types.DefaultUserServer {
+			member.PhoneNumber = phone
+		}
+
+		community.Participants = append(community.Participants, member)
+	}
 }
 
 // participant finds the member whose messages carry user as Message.User, or
@@ -218,11 +289,30 @@ func (c *Client) name(ctx context.Context, user bot.Address, jid types.JID) stri
 	return phone.User
 }
 
-// joins reports the people change added to a group. The group is its own lobby:
-// WhatsApp announces members in it.
+// joins reports the people change added to a group, which is the lobby: WhatsApp
+// announces members in it. A community's announcement group is no lobby, because
+// a greeting there would notify everyone.
 func (c *Client) joins(ctx context.Context, change *events.GroupInfo) []bot.MemberJoined {
+	if len(change.Join) == 0 {
+		return nil
+	}
+
+	site, ok := c.place(ctx, change.JID)
+	if !ok {
+		return nil
+	}
+
+	var lobby bot.Address
+
+	if !site.parent && !site.announcements {
+		if change.JoinReason == joinedFromCommunity {
+			return nil
+		}
+
+		lobby = address(change.JID)
+	}
+
 	joined := make([]bot.MemberJoined, 0, len(change.Join))
-	group := address(change.JID)
 
 	for _, jid := range change.Join {
 		if c.isOwn(jid) {
@@ -231,8 +321,8 @@ func (c *Client) joins(ctx context.Context, change *events.GroupInfo) []bot.Memb
 
 		user := c.phoneUser(ctx, address(jid))
 		joined = append(joined, bot.MemberJoined{
-			Community: group,
-			Lobby:     group,
+			Community: address(site.community),
+			Lobby:     lobby,
 			User:      user,
 			Name:      c.name(ctx, user, jid),
 			Mention:   mention(jid),

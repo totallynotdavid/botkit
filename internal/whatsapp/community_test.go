@@ -23,9 +23,14 @@ const (
 	aliceMention = "@200000000000001"
 )
 
-// groupServer is WhatsApp's side of one group that addresses members by LID.
+// groupServer is WhatsApp's side of one group that addresses members by LID, or
+// of one community.
 type groupServer struct {
 	members []types.GroupParticipant
+	// linked are the members of a community's groups. It is nil for a group.
+	linked []types.JID
+	// joined are the groups the account is in.
+	joined []*types.GroupInfo
 	// refusal is the error code a removal comes back with.
 	refusal int
 	err     error
@@ -45,7 +50,29 @@ func (g *groupServer) GetGroupInfo(_ context.Context, group types.JID) (*types.G
 		return nil, g.err
 	}
 
-	return &types.GroupInfo{JID: group, Participants: slices.Clone(g.members)}, nil
+	return &types.GroupInfo{
+		JID: group, Participants: slices.Clone(g.members), GroupParent: types.GroupParent{IsParent: g.linked != nil},
+	}, nil
+}
+
+func (g *groupServer) GetJoinedGroups(context.Context) ([]*types.GroupInfo, error) {
+	return g.joined, g.err
+}
+
+func (g *groupServer) GetLinkedGroupsParticipants(context.Context, types.JID) ([]types.JID, error) {
+	return slices.Clone(g.linked), g.err
+}
+
+func (g *groupServer) RemoveFromCommunity(_ context.Context, _, member types.JID) (int, error) {
+	if g.linked == nil {
+		return 0, whatsmeow.ErrIQBadRequest
+	}
+
+	if g.refusal == 0 {
+		g.linked = slices.DeleteFunc(g.linked, func(linked types.JID) bool { return linked == member })
+	}
+
+	return g.refusal, nil
 }
 
 func (g *groupServer) UpdateGroupParticipants(
@@ -181,18 +208,7 @@ func TestPeopleWhoJoinAGroupAreReported(t *testing.T) {
 	t.Parallel()
 
 	client := inGroup(t, newGroup())
-
-	err := client.PutLIDMapping(t.Context(), jid(aliceLID), jid(alicePhone))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var got []bot.Event
-
-	err = client.Connect(t.Context(), func(evt bot.Event) { got = append(got, evt) })
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := listen(t, client)
 
 	client.Dispatch(&events.GroupInfo{JID: jid(groupChat), Leave: []types.JID{jid(hiddenLID)}})
 	client.Dispatch(&events.GroupInfo{JID: jid(groupChat), Join: []types.JID{jid(ownPhone), jid(aliceLID)}})
@@ -201,8 +217,8 @@ func TestPeopleWhoJoinAGroupAreReported(t *testing.T) {
 		Community: groupChat, Lobby: groupChat,
 		User: alicePhone, Name: "+51900000001", Mention: aliceMention,
 	}}
-	if !slices.Equal(got, want) {
-		t.Errorf("reported %+v, want %+v", got, want)
+	if !slices.Equal(*got, want) {
+		t.Errorf("reported %+v, want %+v", *got, want)
 	}
 }
 

@@ -30,8 +30,10 @@ type Client struct {
 	wa *whatsmeow.Client
 	// dial opens wa's socket. Tests replace it so nothing leaves the process.
 	dial func(ctx context.Context) error
-	// groups is wa. Tests replace it for the same reason.
+	// groups reads and changes groups through wa. Tests replace it for the same
+	// reason.
 	groups groups
+	places places
 	// lids is the store's LID-to-phone map. A device only references it once
 	// paired, so the client keeps its own handle.
 	lids store.LIDStore
@@ -71,7 +73,7 @@ func Open(ctx context.Context, database *sql.DB, log *slog.Logger) (*Client, err
 	return &Client{
 		wa:     wa,
 		dial:   wa.ConnectContext,
-		groups: wa,
+		groups: server{wa},
 		lids:   container.LIDMap,
 		log:    log,
 	}, nil
@@ -228,6 +230,8 @@ func (c *Client) endLocked() {
 
 func (c *Client) receiver(ctx context.Context, handle func(bot.Event)) func(any) {
 	return func(raw any) {
+		c.places.follow(raw)
+
 		if change, isGroup := raw.(*events.GroupInfo); isGroup {
 			for _, joined := range c.joins(ctx, change) {
 				handle(joined)
@@ -246,6 +250,7 @@ func (c *Client) receiver(ctx context.Context, handle func(bot.Event)) func(any)
 			msg.User = c.phoneUser(ctx, msg.User)
 			msg.Account = account(msg.User)
 			msg.Chat = c.phoneUser(ctx, msg.Chat)
+			msg.Community = c.community(ctx, msg.Chat)
 			evt = received
 		}
 

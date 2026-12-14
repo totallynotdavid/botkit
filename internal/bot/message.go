@@ -31,8 +31,10 @@ type Message struct {
 	// Group is set when the chat has more members than the author and the bot.
 	Group bool
 	// Community is the community a group chat belongs to: a Discord server, where
-	// Chat is one channel of it, or a WhatsApp group, which is also Chat. It is ""
-	// in a direct chat and on services without communities.
+	// Chat is one channel of it, or a WhatsApp community, where Chat is one group
+	// of it. A WhatsApp group in no community is its own. Community is "" in a
+	// direct chat, on services without communities, and while the service has not
+	// told which one it is.
 	Community Address
 	// FromMe is set for messages sent by the bot's own account, for example
 	// typed on the phone a WhatsApp bot is paired with.

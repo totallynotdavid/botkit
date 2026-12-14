@@ -51,14 +51,17 @@ else and sends nothing there in reply. Set it before you pair an account that
 has chats of its own. Each entry is one of these:
 
 - A WhatsApp group, such as `120363000000000000@g.us`.
+- A WhatsApp community, which covers all its groups.
 - A Discord server, which covers all its channels, or one channel.
 - A user, for the direct chat with that person.
 
-The bot greets new members only in a server or group on the list. A listed
-channel does not cover the members who join its server.
+The bot greets new members only in a community on the list: a server, a WhatsApp
+community, or a group that is in none. A listed channel does not cover the
+members who join its server, and neither does one group of a community.
 
 To find the address of a chat, send a message there while the bot runs with
-`BOTKIT_LOG_LEVEL=debug`. The `message_dropped` line has it as `chat`.
+`BOTKIT_LOG_LEVEL=debug`. The `message_dropped` line has it as `chat`, and its
+server or WhatsApp community as `community`.
 
 With `BOTKIT_OWN_MESSAGES`, a message typed on the bot's own account is answered
 only in a listed group or in the direct chat with a listed user.

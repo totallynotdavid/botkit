@@ -13,11 +13,12 @@ type MessageReceived struct {
 }
 
 // MemberJoined reports that a person joined a community. Transports do not
-// report bots.
+// report bots. They may report one person more than once, for example when a
+// WhatsApp invite adds them to a community and to a group of it.
 type MemberJoined struct {
 	Community Address
-	// Lobby is where the service itself announces members, or "" when the
-	// community has no such place.
+	// Lobby is where the service itself announces members, or "" when there is
+	// no such place or a message there would notify everyone.
 	Lobby Address
 	User  Address
 	Name  string
