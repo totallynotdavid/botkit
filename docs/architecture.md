@@ -30,7 +30,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`internal/cli`](../internal/cli)                           | The subcommands `run`, `pair`, `user`, `group`, and `--repl`, the assembly of a bot, and the exit status. A bot adds its own subcommands, as `handoff` for flow. |
 | [`internal/config`](../internal/config)                     | Typed environment settings. It collects every malformed value before anything is opened.                                                                         |
 | [`internal/envfile`](../internal/envfile)                   | `.env.example`, generated from the settings the bots read.                                                                                                       |
-| [`messaging`](../messaging)                                 | The public contract: addresses, events, `Chat`, `Transport` and what a community can do.                                                                         |
+| [`messaging`](../messaging)                                 | The public contract: addresses, events, `Chat`, `Transport`, what a community can do, and what a platform and a subcommand are.                                  |
 | [`internal/bot`](../internal/bot)                           | The runtime: filtering, handler goroutines, shutdown.                                                                                                            |
 | [`internal/bot/fake`](../internal/bot/fake)                 | An in-memory `Transport` and a made-up community for the REPL and the tests.                                                                                     |
 | [`internal/bot/hub`](../internal/bot/hub)                   | Joining the transports of several platforms into one.                                                                                                            |
@@ -76,10 +76,11 @@ the owners, builds the app, creates the rate limiter, opens the transport of
 each chosen platform, and starts the runtime and the bot's jobs. The binaries
 hold no connection or process lifecycle code.
 
-A [`cli.Platform`](../internal/cli/platform.go) is a service a bot can run on.
-It opens the transport, parses the addresses an operator types, and adds its own
-subcommands: `pair` belongs to WhatsApp. `internal/cli` imports no platform. A
-bot lists the platforms it supports, and `BOTKIT_PLATFORMS` chooses among them.
+A [`messaging.Platform`](../messaging/platform.go) is a service a bot can run
+on. It opens the transport, parses the addresses an operator types, and adds its
+own subcommands: `pair` belongs to WhatsApp. `internal/cli` imports no platform.
+A bot lists the platforms it supports, and `BOTKIT_PLATFORMS` chooses among
+them.
 
 A [`cli.Job`](../internal/cli/jobs.go) is work a bot repeats while it is
 connected. A job runs in one goroutine, so it never overlaps itself, and every
