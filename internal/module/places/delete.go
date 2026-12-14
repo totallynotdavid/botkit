@@ -225,17 +225,45 @@ func erase(ctx context.Context, req module.Request, place madePlace) error {
 	return nil
 }
 
+// ends returns the places that are gone once place is deleted. A community takes
+// its announcements with it.
+func ends(ctx context.Context, req module.Request, place madePlace) ([]bot.Address, error) {
+	if place.kind != community {
+		return []bot.Address{place.address}, nil
+	}
+
+	service, err := req.Chat.CommunityOf(place.address)
+	if err != nil {
+		return nil, fmt.Errorf("reach the %s: %w", place.kind, err)
+	}
+
+	news, err := service.FindAnnouncements(ctx, place.address)
+	if err != nil {
+		return nil, fmt.Errorf("find its announcements: %w", err)
+	}
+
+	return []bot.Address{place.address, news.Address}, nil
+}
+
 func (p *places) carryOut(ctx context.Context, req module.Request, place madePlace) error {
-	err := erase(ctx, req, place)
+	// The service no longer tells what a deleted community had.
+	gone, err := ends(ctx, req, place)
+	if err != nil {
+		return err
+	}
+
+	err = erase(ctx, req, place)
 	if err != nil {
 		return err
 	}
 
 	p.log.InfoContext(ctx, "place_deleted", "kind", place.kind, "place", place.address, "by", req.Message.User)
 
-	err = req.Forget(ctx, place.address)
-	if err != nil {
-		return fmt.Errorf("forget the deleted place: %w", err)
+	for _, address := range gone {
+		err = req.Forget(ctx, address)
+		if err != nil {
+			return fmt.Errorf("forget the deleted place: %w", err)
+		}
 	}
 
 	err = p.store.forget(ctx, place.address)

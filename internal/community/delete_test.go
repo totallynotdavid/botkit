@@ -132,6 +132,30 @@ func TestADeletedPlaceIsForgotten(t *testing.T) {
 
 		wantText(t, "connections", chat.says(t, fake.Owner, connections), "connected to nothing")
 	})
+
+	// A community takes its announcements with it.
+	t.Run("the posts to the announcements of a community", func(t *testing.T) {
+		t.Parallel()
+
+		const readers bot.Address = "readers"
+
+		chat := openGroup(t)
+		chat.set(t, "!create community Readers")
+
+		inReaders := func(text string) answer {
+			return chat.delivers(t, bot.Message{
+				Chat: readers, Sender: fake.Owner, Group: true, Community: readers, Text: text, Time: time.Now(),
+			})
+		}
+
+		inReaders("!post daily 09:00 #announcements Good morning")
+		wantText(t, "posts", inReaders("!posts"), "Good morning")
+
+		chat.set(t, "!delete Readers")
+		chat.set(t, deleteConfirm)
+
+		wantText(t, "posts", inReaders("!posts"), "no scheduled posts")
+	})
 }
 
 func TestOnlyWhoAskedConfirmsADeletionAndInTime(t *testing.T) {

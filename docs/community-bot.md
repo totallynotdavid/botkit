@@ -199,7 +199,8 @@ person in the same chat. Nothing brings the place back.
 - A WhatsApp channel goes away for its followers.
 
 The connections and the scheduled posts of the place end with it, and a setting
-that named it, such as the welcome channel, is unset.
+that named it, such as the welcome channel, is unset. The announcements of a
+community are such a place: they end with it.
 
 Write the command outside the place that goes away. The bot cannot delete a
 group that somebody took out of its community, nor a place made before it kept
