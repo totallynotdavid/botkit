@@ -21,7 +21,7 @@ that both are theirs, and your bot then knows them as one person.
 Start your own with Go 1.26 or later, and talk to it without an account:
 
 ```bash
-go run github.com/totallynotdavid/botkit/cmd/new@master greeter
+go run github.com/totallynotdavid/botkit/cmd/new@latest greeter
 cd greeter
 go mod tidy
 go run . --repl
