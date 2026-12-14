@@ -18,6 +18,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 	"github.com/totallynotdavid/botkit/whatsapp"
 )
 
@@ -144,7 +145,7 @@ func TestRunRepeatsJobsAndStopsThemBeforeTheAppCloses(t *testing.T) {
 	var closed, ranAfterClose atomic.Bool
 
 	turns := make(chan struct{}, 2)
-	job := cli.Job{
+	job := module.Job{
 		Name:  "sweep",
 		Every: time.Millisecond,
 		Run: func(ctx context.Context, transport messaging.Transport, _ time.Time) error {
@@ -167,7 +168,7 @@ func TestRunRepeatsJobsAndStopsThemBeforeTheAppCloses(t *testing.T) {
 		return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
 			return cli.Built{
 				App:  runApp(func(context.Context, messaging.Message, *messaging.Chat) error { return nil }),
-				Jobs: []cli.Job{job},
+				Jobs: []module.Job{job},
 				Close: func() error {
 					closed.Store(true)
 

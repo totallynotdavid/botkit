@@ -7,7 +7,10 @@ import (
 
 	"github.com/totallynotdavid/botkit"
 	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/features"
+	"github.com/totallynotdavid/botkit/features/posts"
+	"github.com/totallynotdavid/botkit/features/welcome"
+	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 	"github.com/totallynotdavid/botkit/whatsapp"
 )
 
@@ -16,8 +19,8 @@ import (
 func Example() {
 	botkit.Main(botkit.Bot{
 		Name:      "kudos",
-		Platforms: []botkit.Platform{discord.Platform(), whatsapp.Platform()},
-		Modules:   []botkit.New{newKudos, features.Welcome, features.Posts},
+		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform()},
+		Modules:   []module.New{newKudos, welcome.New, posts.New},
 	})
 }
 
@@ -26,7 +29,7 @@ type kudos struct {
 }
 
 // newKudos creates the table of the module and describes its command.
-func newKudos(ctx context.Context, host botkit.Host) (botkit.Module, error) {
+func newKudos(ctx context.Context, host module.Host) (module.Module, error) {
 	_, err := host.Database.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS kudos (
 		community TEXT NOT NULL,
 		member    TEXT NOT NULL,
@@ -34,26 +37,26 @@ func newKudos(ctx context.Context, host botkit.Host) (botkit.Module, error) {
 		PRIMARY KEY (community, member)
 	)`)
 	if err != nil {
-		return botkit.Module{}, fmt.Errorf("create the kudos table: %w", err)
+		return module.Module{}, fmt.Errorf("create the kudos table: %w", err)
 	}
 
 	feature := &kudos{database: host.Database}
 
-	return botkit.Module{
-		Commands: []botkit.Command{{
+	return module.Module{
+		Commands: []module.Command{{
 			Name:        "kudos",
 			Description: "Thank a member",
 			Usage:       "kudos <@member>",
 			Examples:    []string{"kudos @ana"},
-			Params: []botkit.Param{
-				{Name: "member", Description: "Who to thank", Kind: botkit.Member, Required: true},
+			Params: []messaging.Param{
+				{Name: "member", Description: "Who to thank", Kind: messaging.Member, Required: true},
 			},
 			Run: feature.give,
 		}},
 	}, nil
 }
 
-func (k *kudos) give(ctx context.Context, req botkit.Request) error {
+func (k *kudos) give(ctx context.Context, req module.Request) error {
 	if req.Args == "" {
 		return req.Incomplete()
 	}
@@ -64,7 +67,7 @@ func (k *kudos) give(ctx context.Context, req botkit.Request) error {
 	}
 
 	if member.Address == req.Message.User {
-		return botkit.Refuse("You cannot thank yourself.")
+		return messaging.Refuse("You cannot thank yourself.")
 	}
 
 	var points int

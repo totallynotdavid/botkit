@@ -18,6 +18,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 )
 
 const (
@@ -26,7 +27,7 @@ const (
 )
 
 // hookBot answers requests with hooks and no message.
-func hookBot(hooks ...cli.Hook) cli.Command {
+func hookBot(hooks ...module.Hook) cli.Command {
 	cmd := runCommand(nil)
 	cmd.HTTP = true
 	cmd.Configure = func(*config.Env) cli.Build {
@@ -108,22 +109,22 @@ func post(ctx context.Context, t *testing.T, url, authorization, body string) (s
 }
 
 // say is a hook that sends the body to alice.
-func say(request *http.Request, transport messaging.Transport) (cli.Response, error) {
+func say(request *http.Request, transport messaging.Transport) (module.Response, error) {
 	text, err := io.ReadAll(request.Body)
 	if err != nil {
-		return cli.Response{}, messaging.Refuse("too much")
+		return module.Response{}, messaging.Refuse("too much")
 	}
 
 	if len(text) == 0 {
-		return cli.Response{}, messaging.Refuse("say what?")
+		return module.Response{}, messaging.Refuse("say what?")
 	}
 
 	err = transport.SendText(request.Context(), alice, string(text))
 	if err != nil {
-		return cli.Response{}, fmt.Errorf("say: %w", err)
+		return module.Response{}, fmt.Errorf("say: %w", err)
 	}
 
-	return cli.Response{Status: http.StatusCreated, Body: len(text)}, nil
+	return module.Response{Status: http.StatusCreated, Body: len(text)}, nil
 }
 
 // saying runs a connected bot with the hook say and returns the hook's URL.
@@ -131,7 +132,7 @@ func saying(t *testing.T) (url string, client *fake.Client) {
 	t.Helper()
 
 	client = fake.New()
-	url, _ = listening(t.Context(), t, hookBot(cli.Hook{Pattern: "POST /say", Handle: say}), client)
+	url, _ = listening(t.Context(), t, hookBot(module.Hook{Pattern: "POST /say", Handle: say}), client)
 
 	err := client.WaitConnected(t.Context())
 	if err != nil {
@@ -194,13 +195,13 @@ func TestRunFinishesARequestBeforeItStops(t *testing.T) {
 	t.Parallel()
 
 	entered, release := make(chan struct{}), make(chan struct{})
-	slow := cli.Hook{
+	slow := module.Hook{
 		Pattern: "POST /slow",
-		Handle: func(*http.Request, messaging.Transport) (cli.Response, error) {
+		Handle: func(*http.Request, messaging.Transport) (module.Response, error) {
 			close(entered)
 			<-release
 
-			return cli.Response{Status: http.StatusOK, Body: "done"}, nil
+			return module.Response{Status: http.StatusOK, Body: "done"}, nil
 		},
 	}
 

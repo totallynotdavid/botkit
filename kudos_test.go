@@ -6,14 +6,18 @@ import (
 	"github.com/totallynotdavid/botkit"
 	"github.com/totallynotdavid/botkit/botkittest"
 	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/features"
+	"github.com/totallynotdavid/botkit/features/identity"
+	"github.com/totallynotdavid/botkit/features/roles"
+	"github.com/totallynotdavid/botkit/features/welcome"
+	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 )
 
 func kudosBot() botkit.Bot {
 	return botkit.Bot{
 		Name:      "thanks",
-		Platforms: []botkit.Platform{discord.Platform()},
-		Modules:   []botkit.New{newKudos, features.Identity, features.Roles, features.Welcome},
+		Platforms: []messaging.Platform{discord.Platform()},
+		Modules:   []module.New{newKudos, identity.New, roles.New, welcome.New},
 	}
 }
 

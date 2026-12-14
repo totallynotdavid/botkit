@@ -13,13 +13,11 @@ import (
 
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
-	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/community"
-	"github.com/totallynotdavid/botkit/internal/module"
 	"github.com/totallynotdavid/botkit/internal/ratelimit"
-	"github.com/totallynotdavid/botkit/internal/speech"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 )
 
 const (
@@ -37,7 +35,7 @@ var errService = errors.New("the service is down")
 type room struct {
 	*fake.Server
 
-	jobs []cli.Job
+	jobs []module.Job
 }
 
 func open(t *testing.T) *room {
@@ -66,7 +64,7 @@ func openGroup(t *testing.T) *room {
 // run starts the bot on transport, which is how it reaches server. A nil hears
 // is a bot without a transcription server.
 func run(
-	t *testing.T, server *fake.Server, transport messaging.Transport, limiter *ratelimit.Limiter, hears *speech.Client,
+	t *testing.T, server *fake.Server, transport messaging.Transport, limiter *ratelimit.Limiter, hears module.Transcriber,
 ) *room {
 	t.Helper()
 
@@ -93,14 +91,14 @@ func newDatabase(t *testing.T) *sql.DB {
 
 func runOn(
 	t *testing.T, database *sql.DB, server *fake.Server, transport messaging.Transport, limiter *ratelimit.Limiter,
-	hears *speech.Client,
+	hears module.Transcriber,
 ) *room {
 	t.Helper()
 
 	return runWithSpeech(t, database, server, transport, limiter, hears, nil)
 }
 
-func runTTS(t *testing.T, server *fake.Server, tts *speech.TTSClient) *room {
+func runTTS(t *testing.T, server *fake.Server, tts module.Synthesizer) *room {
 	t.Helper()
 
 	return runWithSpeech(t, newDatabase(t), server, server, nil, nil, tts)
@@ -108,7 +106,7 @@ func runTTS(t *testing.T, server *fake.Server, tts *speech.TTSClient) *room {
 
 func runWithSpeech(
 	t *testing.T, database *sql.DB, server *fake.Server, transport messaging.Transport, limiter *ratelimit.Limiter,
-	hears *speech.Client, tts *speech.TTSClient,
+	hears module.Transcriber, tts module.Synthesizer,
 ) *room {
 	t.Helper()
 
@@ -124,8 +122,8 @@ func runWithSpeech(
 
 // startBot runs the bot on transport until the test ends.
 func startBot(
-	t *testing.T, database *sql.DB, transport messaging.Transport, limiter *ratelimit.Limiter, hears *speech.Client,
-) []cli.Job {
+	t *testing.T, database *sql.DB, transport messaging.Transport, limiter *ratelimit.Limiter, hears module.Transcriber,
+) []module.Job {
 	t.Helper()
 
 	return startBotWithSpeech(t, database, transport, limiter, hears, nil)
@@ -133,8 +131,8 @@ func startBot(
 
 func startBotWithSpeech(
 	t *testing.T, database *sql.DB, transport messaging.Transport, limiter *ratelimit.Limiter,
-	hears *speech.Client, tts *speech.TTSClient,
-) []cli.Job {
+	hears module.Transcriber, tts module.Synthesizer,
+) []module.Job {
 	t.Helper()
 
 	log := slog.New(slog.DiscardHandler)
