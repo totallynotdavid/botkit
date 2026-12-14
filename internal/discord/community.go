@@ -138,8 +138,8 @@ func only(named []bot.Entity, kind, ref string) (bot.Entity, error) {
 	}
 }
 
-// mentioned reads the ID in a mention such as <@123>, or a bare ID. The sigils
-// are what may stand between < and the ID.
+// mentioned reads the ID in a mention such as <@123>, an address such as
+// 123@discord, or a bare ID. The sigils are what may stand between < and the ID.
 func mentioned(ref string, sigils ...string) (snowflake.ID, bool) {
 	if inner, ok := strings.CutPrefix(ref, "<"); ok {
 		inner, ok = strings.CutSuffix(inner, ">")
@@ -159,7 +159,7 @@ func mentioned(ref string, sigils ...string) (snowflake.ID, bool) {
 		return 0, false
 	}
 
-	id, err := parseSnowflake(ref)
+	id, err := parseSnowflake(strings.TrimSuffix(ref, addressSuffix))
 
 	return id, err == nil
 }

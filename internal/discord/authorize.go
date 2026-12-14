@@ -7,6 +7,7 @@ import (
 
 	api "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/rest"
+	"github.com/disgoorg/snowflake/v2"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
 )
@@ -110,9 +111,9 @@ func (g guild) mayGrant(actor, self api.Member, target bot.Address) error {
 		return bot.Refuse("That role no longer exists.")
 	case role.Managed || role.ID == g.ID:
 		return bot.Refuse("Discord doesn't let anyone give the role %s.", role.Name)
-	case role.Position >= g.rank(actor):
+	case !g.rank(actor).above(placeOf(role)):
 		return bot.Deny("The role %s is not below yours.", role.Name)
-	case role.Position >= g.rank(self):
+	case !g.rank(self).above(placeOf(role)):
 		return bot.Deny("The role %s is not below mine. Move my role up in the server's settings.", role.Name)
 	default:
 		return nil
@@ -132,7 +133,7 @@ func (g guild) mayModerate(
 	name := member.EffectiveName()
 	rank := g.rank(member)
 
-	if rank >= g.rank(actor) {
+	if !g.rank(actor).above(rank) {
 		return bot.Deny("You can't do that to %s. Their role is not below yours.", name)
 	}
 
@@ -140,7 +141,7 @@ func (g guild) mayModerate(
 		return nil
 	}
 
-	if rank >= g.rank(self) {
+	if !g.rank(self).above(rank) {
 		return bot.Deny("I can't do that to %s. Their role is not below mine.", name)
 	}
 
@@ -169,18 +170,38 @@ func (g guild) member(ctx context.Context, user bot.Address) (api.Member, error)
 	return *member, nil
 }
 
-// rank is the position of the member's top role. The owner is above every role.
-func (g guild) rank(member api.Member) int {
-	if member.User.ID == g.OwnerID {
-		return math.MaxInt
+// place is where a role stands in the server's order.
+type place struct {
+	position int
+	role     snowflake.ID
+}
+
+func placeOf(role api.Role) place { return place{position: role.Position, role: role.ID} }
+
+// above follows Discord's order: of two roles with the same position, the older
+// one is higher. A new role takes the lowest position without moving the one
+// already there, so a server can hold such a pair.
+func (p place) above(other place) bool {
+	if p.position != other.position {
+		return p.position > other.position
 	}
 
-	top := 0
+	return p.role < other.role
+}
+
+// rank is the place of the member's top role. The owner is above every role.
+func (g guild) rank(member api.Member) place {
+	if member.User.ID == g.OwnerID {
+		return place{position: math.MaxInt}
+	}
+
+	// The role that everyone has carries the server's ID.
+	top := place{role: g.ID}
 
 	for _, id := range member.RoleIDs {
 		role, ok := g.client.Caches.Role(g.ID, id)
-		if ok {
-			top = max(top, role.Position)
+		if ok && placeOf(role).above(top) {
+			top = placeOf(role)
 		}
 	}
 

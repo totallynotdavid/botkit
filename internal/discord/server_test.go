@@ -48,6 +48,7 @@ const (
 	roleBot     = "304"
 	roleMod     = "305"
 	roleChief   = "306"
+	roleNewer   = "307"
 )
 
 const moderation = api.PermissionManageGuild | api.PermissionManageRoles | api.PermissionModerateMembers |
@@ -137,6 +138,7 @@ func (s *service) roles() []object {
 		role(roleHelper, "Helper", 2, api.PermissionAdministrator),
 		role(roleJunior, "Junior", 3, api.PermissionKickMembers),
 		role(roleBot, "Plaza", 4, s.botPermissions),
+		role(roleNewer, "Newer", 4, 0),
 		role(roleMod, "Mod", 5, moderation),
 		role(roleChief, "Chief", 6, api.PermissionAdministrator),
 	}

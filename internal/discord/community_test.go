@@ -65,6 +65,7 @@ func TestPermissionsAndRanksDecideWhoMayDoWhat(t *testing.T) {
 		"a role below":                        {mod, bot.GrantRole, roleGamers, ""},
 		"a role as high as theirs":            {mod, bot.GrantRole, roleMod, "not below yours"},
 		"a role as high as the bot's":         {owner, bot.GrantRole, roleBot, "not below mine"},
+		"a newer role level with the bot's":   {owner, bot.GrantRole, roleNewer, ""},
 		"a role of an integration":            {owner, bot.GrantRole, roleManaged, "doesn't let anyone"},
 		"the role everyone has":               {owner, bot.GrantRole, guildID, "doesn't let anyone"},
 	}
@@ -108,6 +109,7 @@ func TestThingsAreFoundByMentionIDOrName(t *testing.T) {
 		"a mentioned member":           {members, "<@3>", plain, ""},
 		"a member by nickname mention": {members, "<@!3>", plain, ""},
 		"a member by ID":               {members, "3", plain, ""},
+		"a member by address":          {members, "3@discord", plain, ""},
 		"a member who left":            {members, "<@77>", "", "can't find the member"},
 		"a role where a member goes":   {members, "<@&300>", "", "can't find the member"},
 		"a mentioned role":             {roles, "<@&300>", roleGamers, ""},
