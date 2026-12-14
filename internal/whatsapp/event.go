@@ -99,7 +99,7 @@ func toMessage(evt *events.Message) (bot.Message, bool) {
 
 	return bot.Message{
 		ID:        info.ID,
-		Chat:      address(info.Chat),
+		Chat:      address(chatJID(info.MessageSource)),
 		Sender:    address(info.Sender),
 		User:      address(user),
 		Account:   account(user),
@@ -114,14 +114,24 @@ func toMessage(evt *events.Message) (bot.Message, bool) {
 	}, true
 }
 
-// phoneJID prefers the phone-number address of a sender that WhatsApp
-// addressed by LID, because owners and users are configured by phone number.
-func phoneJID(sender, alt types.JID) types.JID {
-	if sender.Server == types.HiddenUserServer && alt.Server == types.DefaultUserServer {
+// chatJID names a direct chat by the phone number of the person it is with.
+func chatJID(source types.MessageSource) types.JID {
+	if source.IsFromMe {
+		return phoneJID(source.Chat, source.RecipientAlt)
+	}
+
+	return phoneJID(source.Chat, source.SenderAlt)
+}
+
+// phoneJID prefers the phone-number address of a person that WhatsApp addressed
+// by LID, because owners, users and chats are configured by phone number. A group
+// has only one address.
+func phoneJID(jid, alt types.JID) types.JID {
+	if jid.Server == types.HiddenUserServer && alt.Server == types.DefaultUserServer {
 		return alt.ToNonAD()
 	}
 
-	return sender.ToNonAD()
+	return jid.ToNonAD()
 }
 
 // account is the bot.Message Account of user.

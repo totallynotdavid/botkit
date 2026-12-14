@@ -69,6 +69,11 @@ func TestTranslateMessages(t *testing.T) {
 	fromLIDWithPhone := incoming(lid, lid, text("hi"))
 	fromLIDWithPhone.Info.SenderAlt = alice
 
+	toLIDWithPhone := incoming(lid, jid("200000000000009@lid"), text("!help"))
+	toLIDWithPhone.Info.IsFromMe = true
+	toLIDWithPhone.Info.SenderAlt = jid(ownPhone)
+	toLIDWithPhone.Info.RecipientAlt = alice
+
 	fromMe := incoming(alice, alice, text("!help"))
 	fromMe.Info.IsFromMe = true
 
@@ -137,9 +142,19 @@ func TestTranslateMessages(t *testing.T) {
 			"LID sender with phone number",
 			fromLIDWithPhone,
 			direct(func(msg *bot.Message) {
-				msg.Chat = aliceLID
 				msg.Sender = aliceLID
 				msg.Text = "hi"
+			}),
+		},
+		{
+			"own message to a LID chat",
+			toLIDWithPhone,
+			direct(func(msg *bot.Message) {
+				msg.Sender = "200000000000009@lid"
+				msg.User = ownPhone
+				msg.Account = "+51900000000 on WhatsApp"
+				msg.FromMe = true
+				msg.Text = "!help"
 			}),
 		},
 		{

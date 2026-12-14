@@ -186,6 +186,11 @@ func (c *Client) React(ctx context.Context, msg bot.Message, emoji string) error
 		return err
 	}
 
+	chat, err = c.chatOnWhatsApp(ctx, chat)
+	if err != nil {
+		return err
+	}
+
 	_, err = c.wa.SendMessage(ctx, chat, c.wa.BuildReaction(chat, sender, msg.ID, emoji))
 	if err != nil {
 		return fmt.Errorf("react to %s in %s: %w", msg.ID, msg.Chat, err)
@@ -238,6 +243,7 @@ func (c *Client) receiver(ctx context.Context, handle func(bot.Event)) func(any)
 
 		if received, isMessage := evt.(bot.MessageReceived); isMessage {
 			received.Message.User = c.phoneUser(ctx, received.Message.User)
+			received.Message.Chat = c.phoneUser(ctx, received.Message.Chat)
 			evt = received
 		}
 
@@ -245,8 +251,27 @@ func (c *Client) receiver(ctx context.Context, handle func(bot.Event)) func(any)
 	}
 }
 
+// chatOnWhatsApp is the address WhatsApp itself gives chat. whatsmeow maps the
+// recipient of a message to it, but not the chat a reaction points into.
+func (c *Client) chatOnWhatsApp(ctx context.Context, chat types.JID) (types.JID, error) {
+	if chat.Server != types.DefaultUserServer {
+		return chat, nil
+	}
+
+	lid, err := c.lids.GetLIDForPN(ctx, chat)
+	if err != nil {
+		return types.JID{}, fmt.Errorf("look up LID of %s: %w", chat, err)
+	}
+
+	if lid.IsEmpty() {
+		return chat, nil
+	}
+
+	return lid, nil
+}
+
 // phoneUser maps a LID user to the phone number whatsmeow learned for it, for
-// senders whose message did not carry the phone number itself.
+// messages that did not carry the phone number itself.
 func (c *Client) phoneUser(ctx context.Context, user bot.Address) bot.Address {
 	lid, err := types.ParseJID(string(user))
 	if err != nil || lid.Server != types.HiddenUserServer {
