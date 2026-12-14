@@ -39,7 +39,7 @@ Four bots are ready to run:
 - **flow** walks everyone who messages it through a conversation that you write
   as a JSON file.
 - **latex** answers `!latex <equation>` with the equation rendered as a PNG. It
-  serves registered users and groups.
+  answers in direct chats and groups.
 
 On WhatsApp, a bot links to your own account as a linked device through
 [whatsmeow](https://github.com/tulir/whatsmeow). It does not use the WhatsApp
@@ -130,7 +130,6 @@ BOTKIT_PLATFORMS=whatsapp,discord mise exec -- bin/botkit-flow run
   disk, a flag for users who need a person, and reminders for users who opt in.
 - Latex: Typst with the Mitex package, under limits on time, memory, file size,
   and image size.
-- Latex: ranks, owners, and registered groups decide who can run a command.
 - WhatsApp pairing with a QR code or a pairing code.
 - A per-user rate limit and a cap on messages handled at once.
 - Exit status 78 when the session needs the operator, so a service manager can

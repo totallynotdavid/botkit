@@ -58,12 +58,10 @@ You are `ana`, a plain member. With `--owner` you are `owner`, who owns the
 server and can use every command. The server is new each time, but the greeting,
 the warnings, and the other settings stay in the database.
 
-## Rank
+## The REPL user
 
 In the flow and the latex bot, the REPL user is `51900000001@s.whatsapp.net`, or
-`100000000000000001@discord` when `BOTKIT_PLATFORMS` names Discord first. The
-REPL registers it with the first rank the bot defines besides `owner`: `user`
-for the latex bot. The flow bot defines no such rank and checks no rank. Add
+`100000000000000001@discord` when `BOTKIT_PLATFORMS` names Discord first. Add
 `--owner` to run as an owner:
 
 ```bash

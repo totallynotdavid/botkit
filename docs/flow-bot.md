@@ -2,9 +2,8 @@
 
 The flow bot walks each user through a conversation that you write as a JSON
 file ([flow format](flow-format.md)). It answers direct messages and ignores
-groups. It checks no rank, so anyone who may message the account gets a
-conversation, subject to `BOTKIT_ALLOW_ONLY` and the rate limit
-([configuration](configuration.md)).
+groups. Anyone who may message the account gets a conversation, subject to
+`BOTKIT_ALLOW_ONLY` and the rate limit ([configuration](configuration.md)).
 
 Without `FLOW_FILE` it runs the flow built into the binary: a reading-club guide
 named Luma that replies in Spanish. Users describe what they want in ordinary

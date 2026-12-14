@@ -5,53 +5,9 @@ and in groups. It needs `typst` and `prlimit` ([running](running.md)).
 
 ## Access
 
-Every command needs a registered user. A command sent in a group also needs the
-group to be registered. The router checks, in order, that the user exists, that
-the user's rank lists the command, and that the group is registered. A refusal
-gets a 🚫 reaction and a reply that names the reason.
-
-| Rank    | Commands        |
-| ------- | --------------- |
-| `user`  | `help`, `latex` |
-| `owner` | every command   |
-
-Set `BOTKIT_OWNERS` to register owners on every start:
-
-```dotenv
-BOTKIT_OWNERS=51999999999@s.whatsapp.net,80351110224678912@discord
-```
-
-An owner on two platforms has two addresses, and each is registered.
-
-The seed creates a missing owner. It leaves a user who already has another rank,
-or who is deactivated, unchanged, and logs a warning.
-
-Register other users and groups with the `user` and `group` commands. They work
-while the bot runs, and the bot applies a change on the next message:
-
-```bash
-mise exec -- bin/botkit-latex user add 51999999999@s.whatsapp.net
-mise exec -- bin/botkit-latex user add 51999999998@s.whatsapp.net --rank owner
-mise exec -- bin/botkit-latex user list
-mise exec -- bin/botkit-latex user remove 51999999999@s.whatsapp.net
-mise exec -- bin/botkit-latex group add 120363000000000000@g.us
-mise exec -- bin/botkit-latex group list
-mise exec -- bin/botkit-latex group remove 120363000000000000@g.us
-```
-
-`user add` gives the `user` rank unless `--rank` names another. A WhatsApp
-group's JID ends in `@g.us`. A group on Discord is one channel, given by its
-[ID](discord.md#addresses). `remove` deactivates the row, so the user or group
-can no longer use the bot, and `add` registers it again. To change a rank,
-remove the user, then add them again. The tables are owned by
-[`internal/auth`](../internal/auth).
-
-The commands open the bot's database and fail with an error naming the path when
-it does not exist; they never create one. Run them in the bot's working
-directory (`/var/lib/botkit-latex` under the shipped unit), or with the same
-`BOTKIT_STORE_PATH`, and pair or start the bot once first. Under mise, `.env`
-supplies the variable. [Running](running.md#operator-commands) shows the
-commands for a service.
+Anyone who may message the account can use the bot, in a direct chat or a group,
+subject to `BOTKIT_ALLOW_ONLY`, `BOTKIT_CHATS`, and the rate limit
+([configuration](configuration.md)).
 
 ## Commands
 
@@ -67,12 +23,11 @@ The bot replies with the PNG and reacts ✅. It reacts ❌ when the command fail
 
 ## Greetings
 
-An authorized user who sends `hi`, `hello`, `hey`, `hola`, `buenas`,
-`buenos días`, `buenas tardes`, `buenas noches`, `!start`, or `!menu` gets a 👋
-reaction and a welcome. The first greeting from a user gets the full welcome.
-Later ones get a short welcome back. The first visit is stored in the
-`latex_user_state` table, so a restart keeps it. Greetings from users who may
-not run `help` get no reply.
+A user who sends `hi`, `hello`, `hey`, `hola`, `buenas`, `buenos días`,
+`buenas tardes`, or `buenas noches` in a direct chat, or `!start` or `!menu`
+anywhere, gets a 👋 reaction and a welcome. The first greeting from a user gets
+the full welcome. Later ones get a short welcome back. The first visit is stored
+in the `latex_user_state` table, so a restart keeps it.
 
 ## Equations
 

@@ -75,14 +75,15 @@ A `module.New` function runs once when the bot starts. It gets a `module.Host`
 with the database, the log, and the command prefix, and returns a
 `module.Module`. Every field of it is optional:
 
-| Field      | Runs                                                                         |
-| ---------- | ---------------------------------------------------------------------------- |
-| `Commands` | When somebody writes `!name`, or picks `/name` on Discord.                   |
-| `OnJoin`   | When somebody joins a community, and again for each WhatsApp group in it.    |
-| `OnMove`   | When a WhatsApp group is linked to a community, or unlinked from it.         |
-| `OnDelete` | When the bot deletes a place it made.                                        |
-| `Jobs`     | Every so often, with no message to answer. The REPL runs none.               |
-| `Hooks`    | When another program sends an HTTP request. Needs `HTTP: true` in the `Bot`. |
+| Field       | Runs                                                                         |
+| ----------- | ---------------------------------------------------------------------------- |
+| `Commands`  | When somebody writes `!name`, or picks `/name` on Discord.                   |
+| `OnMessage` | On a message that is no command. `Wants` narrows which messages it gets.     |
+| `OnJoin`    | When somebody joins a community, and again for each WhatsApp group in it.    |
+| `OnMove`    | When a WhatsApp group is linked to a community, or unlinked from it.         |
+| `OnDelete`  | When the bot deletes a place it made.                                        |
+| `Jobs`      | Every so often, with no message to answer. The REPL runs none.               |
+| `Hooks`     | When another program sends an HTTP request. Needs `HTTP: true` in the `Bot`. |
 
 A module keeps its data in tables that it creates in `host.Database`, which is
 SQLite. The modules share the database, so start the names of your tables with
