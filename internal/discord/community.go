@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -128,6 +129,33 @@ func (c *Client) FindChannel(ctx context.Context, community bot.Address, ref str
 	}
 
 	return server.writable(ctx, channel)
+}
+
+// ListChannels returns the text channels the bot can see, in the server's order.
+func (c *Client) ListChannels(ctx context.Context, community bot.Address) ([]bot.Entity, error) {
+	server, err := c.guild(community)
+	if err != nil {
+		return nil, err
+	}
+
+	self, err := server.member(ctx, address(server.client.ID()))
+	if err != nil {
+		return nil, err
+	}
+
+	channels := slices.SortedFunc(server.textChannels(), func(one, other api.GuildChannel) int {
+		return cmp.Or(cmp.Compare(one.Position(), other.Position()), cmp.Compare(one.ID(), other.ID()))
+	})
+
+	var seen []bot.Entity
+
+	for _, channel := range channels {
+		if server.client.Caches.MemberPermissionsInChannel(channel, self).Has(api.PermissionViewChannel) {
+			seen = append(seen, entity(channel))
+		}
+	}
+
+	return seen, nil
 }
 
 // FindAnnouncements returns the channel called announcements, or the server's

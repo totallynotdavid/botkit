@@ -135,7 +135,7 @@ func TestANewGroupTakesACommunityAndItsAdmins(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			err := inGroup(t, test.server).Authorize(t.Context(), test.chat, test.actor, bot.AddChat, "")
+			err := inGroup(t, test.server).Authorize(t.Context(), test.chat, test.actor, bot.ArrangeChats, "")
 
 			refusal, refused := errors.AsType[*bot.RefusalError](err)
 			if refused != (test.says != "") || (refused && !strings.Contains(refusal.Text, test.says)) {

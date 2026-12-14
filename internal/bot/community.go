@@ -39,7 +39,7 @@ func CommunityAt(transport Transport, community Address) (Community, error) {
 //
 // Every such service has these operations. What only some have is an interface
 // of its own, which the app finds with a type assertion: Roles, Channels,
-// Broadcasts, ChatMaker, Founder, TimeOuts and Calls.
+// Broadcasts, ChatMaker, ChatLinker, Invites, Founder, TimeOuts and Calls.
 //
 // An error for the user to read, such as an unknown role or a missing
 // permission, is a *RefusalError.
@@ -48,8 +48,8 @@ type Community interface {
 	// community. FindRole and FindChannel do the same for theirs.
 	FindMember(ctx context.Context, community Address, ref string) (Entity, error)
 	// Authorize refuses action unless the service's own permissions let both
-	// actor and the bot do it to target, which is the member or role that action
-	// names and "" for ManageCommunity and AddChat.
+	// actor and the bot do it to target: the member, role or chat that action
+	// names, and "" for ManageCommunity and ArrangeChats.
 	Authorize(ctx context.Context, community, actor Address, action Action, target Address) error
 	Kick(ctx context.Context, community, member Address, reason string) error
 	// FindAnnouncements returns the chat where community tells its members news,
@@ -70,6 +70,22 @@ type Roles interface {
 type Channels interface {
 	// FindChannel refuses a channel the bot cannot write in.
 	FindChannel(ctx context.Context, community Address, ref string) (Entity, error)
+	// ListChannels returns the chats of community that the bot is in.
+	ListChannels(ctx context.Context, community Address) ([]Entity, error)
+}
+
+// Invites is a Community that people enter with a link.
+type Invites interface {
+	// Invite returns a link to chat, or to the community as a whole when chat is
+	// the community itself.
+	Invite(ctx context.Context, community, chat Address) (Invite, error)
+}
+
+// Invite is a link that lets a person in.
+type Invite struct {
+	Link string
+	// Lasts is how long the link works. Zero is until somebody revokes it.
+	Lasts time.Duration
 }
 
 // Broadcasts is a Community on a service with public, post-only feeds that
@@ -85,6 +101,18 @@ type ChatMaker interface {
 	// CreateChat makes a chat that every member can enter. creator becomes its
 	// admin on a service where a chat has admins of its own.
 	CreateChat(ctx context.Context, community, creator Address, name string) (NewPlace, error)
+}
+
+// ChatLinker is a Community that takes in chats which already exist, such as a
+// WhatsApp community. Both actions need ArrangeChats.
+type ChatLinker interface {
+	// LinkChat puts the chat that ref names into community. actor and the bot
+	// must both be admins of that chat. A chat that actor is no admin of gets the
+	// same refusal as one that does not exist, so the bot never tells who it
+	// talks to elsewhere.
+	LinkChat(ctx context.Context, community, actor Address, ref string) (Entity, error)
+	// UnlinkChat takes chat out of community. The chat keeps its members.
+	UnlinkChat(ctx context.Context, community, chat Address) error
 }
 
 // Founder is a Community on a service where the bot's own account can start
@@ -177,8 +205,12 @@ const (
 	WarnMember
 	TimeOutMember
 	KickMember
-	// AddChat is making a new chat in the community.
-	AddChat
+	// ArrangeChats is making a chat in the community, adding one to it or taking
+	// one out.
+	ArrangeChats
+	// InvitePeople is getting a link to the target chat, or to the community when
+	// the target is the community.
+	InvitePeople
 )
 
 // RefusalError says no to a user in words written for them. Command answers with the

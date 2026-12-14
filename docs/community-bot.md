@@ -67,6 +67,10 @@ list its link in
 | `!create group <name>`                        | Makes a group, or a channel on Discord.               |
 | `!create channel <name>`                      | Makes a channel.                                      |
 | `!create community <name>`                    | Makes a WhatsApp community.                           |
+| `!places`                                     | Lists the groups or channels the bot is in.           |
+| `!places add <group>`                         | Adds a WhatsApp group to the community.               |
+| `!places remove <group>`                      | Takes a WhatsApp group out of the community.          |
+| `!invite`, `!invite <channel>`                | Gets a link to the community, or to one place.        |
 | `!transcribe`, in reply to a voice message    | Writes down what it says.                             |
 | `!listen`, `!hangup`                          | Writes down the call you are in, or stops.            |
 | `!link`, `!link <code>`, `!link confirm`      | Links two of your accounts.                           |
@@ -81,10 +85,14 @@ Until `!welcome channel` names one, greetings go to the WhatsApp group, or to
 the Discord server's system messages channel. A server without that channel gets
 no greeting.
 
-WhatsApp groups have no roles, channels, or timeouts, and the bot cannot join
-their calls. There it refuses `!roles`, `!join`, `!leave`, `!autorole`,
-`!timeout`, and `!listen`. A command there can name only `here` and
-`announcements`, and `!post` a channel's link too.
+WhatsApp groups have no roles or timeouts, and the bot cannot join their calls.
+There it refuses `!roles`, `!join`, `!leave`, `!autorole`, `!timeout`, and
+`!listen`.
+
+Where a command takes a `<channel>`, write `here`, `announcements`, or a name.
+On WhatsApp the name is that of a group in the same community. `!welcome`,
+`!modlog`, and `!post` read it as one word, so write dashes for its spaces:
+`!modlog book-club`. `!post` also takes the link of a WhatsApp channel.
 
 A post in a Discord announcement channel also goes out to the servers that
 follow the channel. Nothing else the bot writes there does.
@@ -96,7 +104,7 @@ The bot keeps no list of moderators. The community's own settings decide.
 On WhatsApp, the admins of the group may use every command. In a group of a
 WhatsApp community, they are the admins of the community, and an admin of that
 group alone is a plain member. The bot's account must be an admin too before it
-can kick or make a group. Nobody can warn or kick an admin.
+can kick, make or move a group, or get a link. Nobody can warn or kick an admin.
 
 On Discord, the bot asks for the permission that Discord's own interface asks
 for.
@@ -110,6 +118,8 @@ for.
 | `!timeout`                                         | Timeout Members                | Timeout Members |
 | `!kick`                                            | Kick Members                   | Kick Members    |
 | `!create group`, `!create channel`                 | Manage Channels                | Manage Channels |
+| `!places`                                          | Manage Server                  | —               |
+| `!invite`                                          | Create Invite                  | Create Invite   |
 
 Rank counts too. A moderator can act only on a member whose top role is below
 their own, and can offer only a role below their own. The server's owner is
@@ -132,6 +142,16 @@ On WhatsApp, the bot answers with an invite link. It also adds whoever asked and
 makes them an admin. If their privacy settings do not let the bot add them, they
 enter with the link, and the bot makes them an admin then. Nobody but the bot's
 account is an admin of a new channel. Add others in WhatsApp.
+
+`!places add` brings a WhatsApp group that already exists into the community.
+Both the bot and whoever asks must be admins of that group, and it must be in no
+community yet. From then on the community's settings, warnings, and scheduled
+posts apply there. `!places remove` takes it out again: the group keeps its
+members, and goes back to the settings it had on its own. The announcement group
+cannot leave.
+
+An invite from Discord works for seven days. A WhatsApp link works until an
+admin resets it in WhatsApp.
 
 Only the users in `BOTKIT_OWNERS` can ask for a WhatsApp community or channel,
 in a direct message too. A group that is in no community cannot get more groups.

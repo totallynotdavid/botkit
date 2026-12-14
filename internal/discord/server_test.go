@@ -27,6 +27,8 @@ const (
 	botID   = "900"
 	// newChannelID is the channel the server makes on request.
 	newChannelID = "777"
+	// inviteCode is the code of the invite the server makes on request.
+	inviteCode = "abc123"
 	// refusedName is the channel name the server takes for invalid.
 	refusedName = "???"
 	// validToken starts with the bot's ID in base64, as Discord's tokens do.
@@ -145,7 +147,7 @@ func (s *service) change(writer http.ResponseWriter, request *http.Request) {
 	}
 
 	if request.Method == http.MethodPost || request.Method == http.MethodPatch {
-		created := object{"id": "1"}
+		created := object{"id": "1", "code": inviteCode}
 
 		path, inChannel := strings.CutPrefix(request.URL.Path, "/channels/")
 		if inChannel {

@@ -183,6 +183,31 @@ func (r Request) ChatMaker() (bot.ChatMaker, error) {
 	return capability[bot.ChatMaker](r, "I can't make a chat here.")
 }
 
+// ChatLinker returns the community as one that takes in chats which already
+// exist, or refuses where a chat cannot move.
+//
+//nolint:ireturn // the capability is an interface each transport implements.
+func (r Request) ChatLinker() (bot.ChatLinker, error) {
+	return capability[bot.ChatLinker](r, "Chats can't move in or out here.")
+}
+
+// Invites returns the community as one that people enter with a link, or
+// refuses where the bot cannot get one.
+//
+//nolint:ireturn // the capability is an interface each transport implements.
+func (r Request) Invites() (bot.Invites, error) {
+	return capability[bot.Invites](r, "I can't get a link here.")
+}
+
+// Channels returns the community as one with several chats, or refuses where
+// the bot cannot look them up.
+//
+//nolint:ireturn // the capability is an interface each transport implements.
+func (r Request) Channels() (bot.Channels, error) {
+	return capability[bot.Channels](r,
+		"There are no channels here. Write `here` for this chat, or `announcements`.")
+}
+
 // Founder returns the service of the request if the bot's own account can start
 // communities there. It also works in a direct chat.
 //
@@ -230,8 +255,7 @@ func (r Request) Channel(ctx context.Context, ref string) (bot.Entity, error) {
 		return chat, nil
 	}
 
-	channels, err := capability[bot.Channels](r,
-		"There are no channels here. Write `here` for this chat, or `announcements`.")
+	channels, err := r.Channels()
 	if err != nil {
 		return bot.Entity{}, err
 	}

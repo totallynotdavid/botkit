@@ -34,8 +34,10 @@ func ruleOf(action bot.Action) (rule, bool) {
 		return rule{permission: api.PermissionModerateMembers, name: "Timeout Members", byBot: true}, true
 	case bot.KickMember:
 		return rule{permission: api.PermissionKickMembers, name: "Kick Members", byBot: true}, true
-	case bot.AddChat:
+	case bot.ArrangeChats:
 		return rule{permission: api.PermissionManageChannels, name: "Manage Channels", byBot: true}, true
+	case bot.InvitePeople:
+		return createInvite(), true
 	default:
 		return rule{}, false
 	}
@@ -88,6 +90,10 @@ func viewChannel() rule { return rule{permission: api.PermissionViewChannel, nam
 
 func sendMessages() rule { return rule{permission: api.PermissionSendMessages, name: "Send Messages"} }
 
+func createInvite() rule {
+	return rule{permission: api.PermissionCreateInstantInvite, name: "Create Invite"}
+}
+
 // needs refuses when the bot lacks one of the permissions in channel.
 func (g guild) needs(ctx context.Context, channel api.GuildChannel, permissions ...rule) error {
 	self, err := g.member(ctx, address(g.client.ID()))
@@ -115,7 +121,9 @@ func (g guild) mayTarget(
 		return g.mayGrant(actor, self, target)
 	case bot.WarnMember, bot.TimeOutMember, bot.KickMember:
 		return g.mayModerate(ctx, actor, self, action, target)
-	case bot.ManageCommunity, bot.AddChat:
+	case bot.InvitePeople:
+		return g.mayInvite(actor, target)
+	case bot.ManageCommunity, bot.ArrangeChats:
 	}
 
 	return nil

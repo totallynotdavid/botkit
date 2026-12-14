@@ -131,6 +131,12 @@ do. A transport that can start a community or a channel of its own implements
 asked. [`internal/whatsapp`](../internal/whatsapp/store.go) then remembers a
 promise and makes them an admin when they enter.
 
+`bot.Channels` finds and lists the chats of a community, and `bot.Invites` gets
+a link to one. `bot.ChatLinker` moves a chat that exists into a community or out
+of it, which only WhatsApp can do. WhatsApp can refuse one group without an
+error that reaches the bot, so the transport reads the group back after each
+move.
+
 A message names its chat and its community. On Discord these are the channel and
 the server. WhatsApp sends only the group, so `internal/whatsapp` keeps
 [the place of each group](../internal/whatsapp/places.go): the community it is

@@ -1,5 +1,7 @@
-// Package places makes the chats of a community from the chat: a group or a
-// channel in it, a whole community, or a public channel that belongs to none.
+// Package places makes and arranges the chats of a community from the chat. It
+// makes a group or a channel in it, a whole community, or a public channel that
+// belongs to none. It lists the chats, gets links to them, and moves a group
+// into the community or out of it.
 package places
 
 import (
@@ -17,6 +19,9 @@ const (
 	group     = "group"
 	channel   = "channel"
 	community = "community"
+
+	add    = "add"
+	remove = "remove"
 
 	// maxName is the longest name Discord takes. WhatsApp refuses a shorter one
 	// itself.
@@ -44,6 +49,25 @@ func New(_ context.Context, host module.Host) (module.Module, error) {
 				{Name: "name", Description: "Its name"},
 			},
 			Run: feature.create,
+		}, {
+			Name:        "places",
+			Description: "Lists the groups or channels here, or adds or removes a group",
+			Usage:       "places [add <group> | remove <group>]",
+			Examples:    []string{"places", "places add Book club", "places remove Book club"},
+			Params: []bot.Param{
+				{Name: "change", Description: "What to do with a group", Choices: []string{add, remove}},
+				{Name: "group", Description: "Its name"},
+			},
+			Run: feature.arrange,
+		}, {
+			Name:        "invite",
+			Description: "Gets a link to this community or to one of its places",
+			Usage:       "invite [place]",
+			Examples:    []string{"invite", "invite here", "invite announcements"},
+			Params: []bot.Param{
+				{Name: "place", Description: "Where the link leads", Kind: bot.Channel},
+			},
+			Run: feature.invite,
 		}},
 	}, nil
 }
@@ -62,7 +86,7 @@ func (p *places) create(ctx context.Context, req module.Request) error {
 
 	switch strings.ToLower(kind) {
 	case group:
-		return p.add(ctx, req, group, name)
+		return p.createChat(ctx, req, group, name)
 	case channel:
 		return p.createChannel(ctx, req, name)
 	case community:
@@ -88,7 +112,7 @@ func (p *places) createCommunity(ctx context.Context, req module.Request, name s
 func (p *places) createChannel(ctx context.Context, req module.Request, name string) error {
 	founder, founds := req.Founder()
 	if !founds {
-		return p.add(ctx, req, channel, name)
+		return p.createChat(ctx, req, channel, name)
 	}
 
 	return p.found(ctx, req, channel, func() (bot.NewPlace, error) {
@@ -115,13 +139,13 @@ func (p *places) found(
 	return p.report(ctx, req, kind, place, err)
 }
 
-// add makes a chat in the community of the request.
-func (p *places) add(ctx context.Context, req module.Request, kind, name string) error {
+// createChat makes a chat in the community of the request.
+func (p *places) createChat(ctx context.Context, req module.Request, kind, name string) error {
 	if req.Server == nil {
 		return bot.Refuse("Write me that in the community where the %s should be.", kind)
 	}
 
-	err := req.Authorize(ctx, bot.AddChat, "")
+	err := req.Authorize(ctx, bot.ArrangeChats, "")
 	if err != nil {
 		return err
 	}

@@ -61,9 +61,9 @@ func (c *Client) Authorize(
 	}
 
 	switch action {
-	case bot.ManageCommunity:
+	case bot.ManageCommunity, bot.InvitePeople:
 		return nil
-	case bot.AddChat:
+	case bot.ArrangeChats:
 		return c.takesGroups(info)
 	case bot.WarnMember:
 		return c.ordinary(ctx, info, target)

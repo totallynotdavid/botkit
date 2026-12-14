@@ -361,20 +361,19 @@ func TestAGroupGetsWhatItsServiceHas(t *testing.T) {
 	}
 
 	const (
-		noRoles    = "no roles"
-		noChannels = "`here`"
+		noRoles = "no roles"
+		noGroup = "can't find"
 	)
 
 	for command, reason := range map[string]string{
-		"!timeout @ana 10m":     "time out",
-		"!roles":                noRoles,
-		"!join gamers":          noRoles,
-		"!autorole @gamers":     noRoles,
-		"!modlog #mod-log":      noChannels,
-		"!welcome channel #any": noChannels,
+		"!timeout @ana 10m":    "time out",
+		"!roles":               noRoles,
+		"!join gamers":         noRoles,
+		"!autorole @gamers":    noRoles,
+		"!welcome channel any": noGroup,
 		// What these two write is about members, so it never goes to a public feed.
-		"!modlog " + fake.NewsLink:          noChannels,
-		"!welcome channel " + fake.NewsLink: noChannels,
+		"!modlog " + fake.NewsLink:          noGroup,
+		"!welcome channel " + fake.NewsLink: noGroup,
 	} {
 		got := chat.says(t, fake.Owner, command)
 		if got.reaction != failed || len(got.replies) != 1 || !strings.Contains(got.replies[0].Text, reason) {

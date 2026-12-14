@@ -142,7 +142,7 @@ func TestALinkTheBotMayNotPostToIsRefused(t *testing.T) {
 	}{
 		"not allowed":              {openGroup, fake.Owner, "https://example.com/channel/other", "may not post"},
 		"a service without feeds":  {open, fake.Owner, fake.NewsLink, "cannot post to a link"},
-		"a member without a right": {openGroup, fake.Ana, fake.NewsLink, "permission"},
+		"a member without a right": {openGroup, fake.Ana, fake.NewsLink, noPermission},
 	}
 
 	for name, test := range tests {

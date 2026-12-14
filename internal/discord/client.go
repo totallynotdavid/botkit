@@ -61,6 +61,7 @@ var (
 	_ bot.CommandMenu = (*Client)(nil)
 	_ bot.Replier     = (*Client)(nil)
 	_ bot.Publisher   = (*Client)(nil)
+	_ bot.Invites     = (*Client)(nil)
 )
 
 // Client is a Discord bot user. Its only credential is the token, so it keeps

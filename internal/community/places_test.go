@@ -95,6 +95,86 @@ func TestADirectChatMakesACommunityButNoGroup(t *testing.T) {
 	}
 }
 
+func TestAGroupJoinsTheCommunityAndLeavesIt(t *testing.T) {
+	t.Parallel()
+
+	chat := openGroup(t)
+	listed := func() bool {
+		got := chat.says(t, fake.Owner, "!places")
+		if got.reaction != done || !strings.Contains(got.replies[0].Text, "• general") {
+			t.Fatalf("places got %+v, want a list", got)
+		}
+
+		return strings.Contains(got.replies[0].Text, "• outside")
+	}
+
+	if listed() {
+		t.Error("the list has a group that is not in the community")
+	}
+
+	chat.set(t, "!places add outside")
+
+	if !listed() {
+		t.Error("the list lacks the group that was added")
+	}
+
+	// A setting can name the group from then on.
+	chat.set(t, "!modlog outside")
+	chat.set(t, "!places remove outside")
+
+	if listed() {
+		t.Error("the list still has the group that was removed")
+	}
+}
+
+func TestPlacesSaysWhyItChangedNothing(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		chat   *room
+		from   bot.Address
+		text   string
+		reason string
+	}{
+		"a channel stays in its server": {open(t), fake.Owner, "!places remove general", "can't move"},
+		"an unknown group":              {openGroup(t), fake.Owner, "!places add nowhere", "can't find"},
+		"no name":                       {openGroup(t), fake.Owner, "!places add", "help places"},
+		"a member adds":                 {openGroup(t), fake.Ana, "!places add outside", noPermission},
+		"a member looks":                {openGroup(t), fake.Ana, "!places", noPermission},
+		"a member invites":              {openGroup(t), fake.Ana, "!invite", noPermission},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			got := test.chat.says(t, test.from, test.text)
+			if got.reaction == done || !strings.Contains(got.replies[0].Text, test.reason) {
+				t.Errorf("%q got %+v, want %q", test.text, got, test.reason)
+			}
+		})
+	}
+}
+
+func TestAnInviteSaysWhereItLeadsAndHowLongItWorks(t *testing.T) {
+	t.Parallel()
+
+	server, group := open(t), openGroup(t)
+
+	for _, test := range []struct {
+		chat *room
+		text string
+		want string
+	}{
+		{server, "!invite", "Link to this community: https://example.com/join/community\nIt works for 7 days."},
+		{server, "!invite #mod-log", "Link to #mod-log: https://example.com/join/mod-log\nIt works for 7 days."},
+		{group, "!invite here", "Link to this chat: https://example.com/join/general\nIt works until an admin resets it."},
+	} {
+		got := test.chat.says(t, fake.Owner, test.text)
+		if got.reaction != done || got.replies[0].Text != test.want {
+			t.Errorf("%q got %+v, want %q", test.text, got, test.want)
+		}
+	}
+}
+
 func TestAServerCannotBeMade(t *testing.T) {
 	t.Parallel()
 

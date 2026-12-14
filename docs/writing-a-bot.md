@@ -158,6 +158,10 @@ a WhatsApp community. `req.Founder` makes a WhatsApp community or channel, which
 belongs to the bot's account. Check `host.IsOwner` before you use it. A job has
 no request: it gets the first from `botkit.CommunityAt`.
 
+`req.Channels` lists the chats of a community, and `req.Invites` gets a link to
+the community or to one of them. `req.ChatLinker` moves a WhatsApp group into a
+community or out of it. Discord refuses that last one.
+
 `req.Channel` understands `here` and `announcements` on both platforms
 ([where that is](community-bot.md#commands)), so a module that posts news works
 in a Discord server, a WhatsApp community, and a single group. Send news with

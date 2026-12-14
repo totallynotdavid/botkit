@@ -32,6 +32,7 @@ a server where you have Manage Server.
 | Timeout Members      | community       | `!timeout`.                         |
 | Kick Members         | community       | `!kick`.                            |
 | Manage Channels      | community       | `!create`.                          |
+| Create Invite        | community       | `!invite`.                          |
 | Connect              | community, team | `!listen`.                          |
 
 `!listen` needs View Channels, Send Messages, and Connect in the voice channel

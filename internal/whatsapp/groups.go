@@ -19,6 +19,8 @@ type groups interface {
 	CreateGroup(ctx context.Context, request whatsmeow.ReqCreateGroup) (*types.GroupInfo, error)
 	// GetGroupInviteLink returns the link that lets people in, a new one if reset.
 	GetGroupInviteLink(ctx context.Context, group types.JID, reset bool) (string, error)
+	LinkGroup(ctx context.Context, community, group types.JID) error
+	UnlinkGroup(ctx context.Context, community, group types.JID) error
 	UpdateGroupParticipants(
 		ctx context.Context, group types.JID, members []types.JID, change whatsmeow.ParticipantChange,
 	) ([]types.GroupParticipant, error)

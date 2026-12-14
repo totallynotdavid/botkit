@@ -35,7 +35,9 @@ type groupServer struct {
 	refusal int
 	// promoted lists each group and the member made its admin.
 	promoted []string
-	err      error
+	// stuck makes WhatsApp leave a group where it is and report no error.
+	stuck bool
+	err   error
 	// linkedErr is the error for linked alone, and linkedReads counts how often
 	// it was asked for.
 	linkedErr   error
@@ -56,9 +58,26 @@ func (g *groupServer) GetGroupInfo(_ context.Context, group types.JID) (*types.G
 		return nil, g.err
 	}
 
-	return &types.GroupInfo{
-		JID: group, Participants: slices.Clone(g.members), GroupParent: types.GroupParent{IsParent: g.linked != nil},
-	}, nil
+	info := &types.GroupInfo{JID: group, GroupParent: types.GroupParent{IsParent: g.linked != nil}}
+	if at := g.joinedAt(group); at >= 0 {
+		*info = *g.joined[at]
+	}
+
+	info.Participants = slices.Clone(g.members)
+
+	return info, nil
+}
+
+func (g *groupServer) LinkGroup(_ context.Context, parent, child types.JID) error {
+	if at := g.joinedAt(child); at >= 0 && !g.stuck {
+		g.joined[at].LinkedParentJID = parent
+	}
+
+	return g.err
+}
+
+func (g *groupServer) UnlinkGroup(ctx context.Context, _, child types.JID) error {
+	return g.LinkGroup(ctx, types.EmptyJID, child)
 }
 
 func (g *groupServer) GetJoinedGroups(context.Context) ([]*types.GroupInfo, error) {
@@ -138,7 +157,11 @@ func (g *groupServer) CreateGroup(
 }
 
 func (g *groupServer) GetGroupInviteLink(context.Context, types.JID, bool) (string, error) {
-	return inviteLink, nil
+	return inviteLink, g.err
+}
+
+func (g *groupServer) joinedAt(group types.JID) int {
+	return slices.IndexFunc(g.joined, func(info *types.GroupInfo) bool { return info.JID == group })
 }
 
 // added is the answer to adding Alice, whom WhatsApp addresses by LID.

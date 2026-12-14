@@ -42,6 +42,10 @@ func TestMakingAChannelTakesThePermission(t *testing.T) {
 
 	client, _ := serve(t).connect(t)
 
-	refusal(t, client.Authorize(t.Context(), at(guildID), at(plain), bot.AddChat, ""), "You need the Manage Channels")
-	refusal(t, client.Authorize(t.Context(), at(guildID), at(owner), bot.AddChat, ""), "I need the Manage Channels")
+	ask := func(actor string) error {
+		return client.Authorize(t.Context(), at(guildID), at(actor), bot.ArrangeChats, "")
+	}
+
+	refusal(t, ask(plain), "You need the Manage Channels")
+	refusal(t, ask(owner), "I need the Manage Channels")
 }

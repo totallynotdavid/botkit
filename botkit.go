@@ -96,6 +96,16 @@ type (
 	// TimeOuts is a Community that can keep a member from writing, as on
 	// Discord.
 	TimeOuts = bot.TimeOuts
+	// Channels is a Community with several chats: the groups of a WhatsApp
+	// community or the channels of a Discord server.
+	Channels = bot.Channels
+	// Invites is a Community that people enter with a link.
+	Invites = bot.Invites
+	// Invite is a link that lets a person in.
+	Invite = bot.Invite
+	// ChatLinker is a Community that takes in chats which already exist, as on
+	// WhatsApp.
+	ChatLinker = bot.ChatLinker
 	// ChatMaker is a Community that can get new chats: a group in a WhatsApp
 	// community or a channel in a Discord server.
 	ChatMaker = bot.ChatMaker
@@ -143,7 +153,8 @@ const (
 	WarnMember      = bot.WarnMember
 	TimeOutMember   = bot.TimeOutMember
 	KickMember      = bot.KickMember
-	AddChat         = bot.AddChat
+	ArrangeChats    = bot.ArrangeChats
+	InvitePeople    = bot.InvitePeople
 )
 
 // Main runs the command line of b and exits. The exit status is 0 after SIGINT
