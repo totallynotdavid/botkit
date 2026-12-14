@@ -17,7 +17,7 @@ import (
 	"github.com/disgoorg/godave"
 	"github.com/disgoorg/snowflake/v2"
 
-	"github.com/totallynotdavid/botkit/internal/discord"
+	"github.com/totallynotdavid/botkit/discord"
 	"github.com/totallynotdavid/botkit/internal/ogg"
 	"github.com/totallynotdavid/botkit/messaging"
 )

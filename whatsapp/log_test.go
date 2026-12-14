@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/whatsapp"
 )
 
 func TestLoggerWritesModuleAndRespectsLevel(t *testing.T) {

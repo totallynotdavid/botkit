@@ -16,7 +16,7 @@ import (
 	api "github.com/disgoorg/disgo/discord"
 	"github.com/gorilla/websocket"
 
-	"github.com/totallynotdavid/botkit/internal/discord"
+	"github.com/totallynotdavid/botkit/discord"
 	"github.com/totallynotdavid/botkit/messaging"
 )
 

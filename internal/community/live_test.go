@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/discord"
+	"github.com/totallynotdavid/botkit/discord"
 	"github.com/totallynotdavid/botkit/messaging"
 )
 

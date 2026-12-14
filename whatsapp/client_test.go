@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/totallynotdavid/botkit/internal/sqlite"
-	"github.com/totallynotdavid/botkit/internal/whatsapp"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/whatsapp"
 )
 
 // These tests never reach WhatsApp. An unpaired store makes Connect return
