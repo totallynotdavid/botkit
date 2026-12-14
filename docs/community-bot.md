@@ -195,12 +195,13 @@ person in the same chat. Nothing brings the place back.
 - A WhatsApp group has no deletion of its own. The bot removes everybody, takes
   the group out of the community, and leaves. The members keep the old messages
   on their phones.
-- A WhatsApp community ends, and its groups go on, each on its own.
+- A WhatsApp community ends, and so do its announcements and its General group.
+  Its other groups go on, each on its own.
 - A WhatsApp channel goes away for its followers.
 
 The connections and the scheduled posts of the place end with it, and a setting
-that named it, such as the welcome channel, is unset. The announcements of a
-community are such a place: they end with it.
+that named it, such as the welcome channel, is unset. The groups that end with a
+community are such places too.
 
 Write the command outside the place that goes away. The bot cannot delete a
 group that somebody took out of its community, nor a place made before it kept

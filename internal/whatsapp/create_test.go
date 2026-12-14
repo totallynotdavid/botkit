@@ -19,6 +19,7 @@ const (
 	newName     = "Readers"
 	newGroupJID = "120363000000000004@g.us"
 	newNewsChat = "120363000000000005@g.us"
+	generalChat = "120363000000000006@g.us"
 	inviteLink  = whatsmeow.InviteLinkPrefix + "Made"
 )
 

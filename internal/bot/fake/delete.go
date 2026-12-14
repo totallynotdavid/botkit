@@ -19,10 +19,10 @@ func (g *Group) DeleteChat(_ context.Context, _, chat bot.Address) error {
 	return nil
 }
 
-func (g *Group) DeleteCommunity(_ context.Context, community bot.Address) error {
+func (g *Group) DeleteCommunity(_ context.Context, community bot.Address) ([]bot.Address, error) {
 	g.server.delete(community)
 
-	return nil
+	return []bot.Address{Announcements}, nil
 }
 
 func (g *Group) DeleteBroadcast(_ context.Context, channel bot.Address) error {

@@ -153,9 +153,10 @@ type Founder interface {
 	CreateCommunity(ctx context.Context, founder Address, name string) (NewPlace, error)
 	// CreateBroadcast starts a feed the bot may post in.
 	CreateBroadcast(ctx context.Context, name string) (NewPlace, error)
-	// DeleteCommunity ends community. Its groups stay, each on its own. Like
+	// DeleteCommunity ends community and returns the chats that closed with it,
+	// such as its announcements. Its other chats stay, each on its own. Like
 	// DeleteBroadcast, it succeeds when the place is already gone.
-	DeleteCommunity(ctx context.Context, community Address) error
+	DeleteCommunity(ctx context.Context, community Address) (closed []Address, err error)
 	DeleteBroadcast(ctx context.Context, channel Address) error
 }
 

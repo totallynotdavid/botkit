@@ -33,7 +33,7 @@ func (c *Client) DeleteChat(ctx context.Context, _, chat bot.Address) error {
 	}
 
 	info, err := c.groups.GetGroupInfo(ctx, jid)
-	if errors.Is(err, whatsmeow.ErrNotInGroup) || errors.Is(err, whatsmeow.ErrGroupNotFound) {
+	if isLeft(err) {
 		return c.forgetGroup(ctx, jid)
 	}
 
@@ -61,20 +61,71 @@ func (c *Client) DeleteChat(ctx context.Context, _, chat bot.Address) error {
 	return c.forgetGroup(ctx, jid)
 }
 
-// DeleteCommunity closes a community and its announcement group. WhatsApp keeps
-// its other groups, each on its own.
-func (c *Client) DeleteCommunity(ctx context.Context, community bot.Address) error {
+// DeleteCommunity closes a community. WhatsApp closes its announcement group
+// and its General group with it, and keeps the other groups, each on its own.
+func (c *Client) DeleteCommunity(ctx context.Context, community bot.Address) ([]bot.Address, error) {
 	jid, err := parseJID(community)
 	if err != nil {
-		return err
+		return nil, err
+	}
+
+	// The groups stop naming their community once it is deleted.
+	linked, err := c.linkedGroups(ctx, jid)
+	if err != nil {
+		return nil, err
 	}
 
 	err = c.groups.DeleteCommunity(ctx, jid)
 	if err != nil && !isGone(err) {
-		return changeError("delete community", err)
+		return nil, changeError("delete community", err)
 	}
 
-	return c.forgetGroup(ctx, jid)
+	return c.closed(ctx, linked), c.forgetGroup(ctx, jid)
+}
+
+func (c *Client) linkedGroups(ctx context.Context, community types.JID) ([]*types.GroupInfo, error) {
+	joined, err := c.groups.GetJoinedGroups(ctx)
+	if err != nil {
+		return nil, readError("community", community, err)
+	}
+
+	var linked []*types.GroupInfo
+
+	for _, group := range joined {
+		if group.LinkedParentJID == community {
+			linked = append(linked, group)
+		}
+	}
+
+	return linked, nil
+}
+
+// closed returns those of a deleted community's groups that no longer exist.
+// WhatsApp does not mark which one is General, so it is asked about each.
+func (c *Client) closed(ctx context.Context, linked []*types.GroupInfo) []bot.Address {
+	var closed []bot.Address
+
+	for _, group := range linked {
+		if !group.IsDefaultSubGroup {
+			_, err := c.groups.GetGroupInfo(ctx, group.JID)
+			if !isLeft(err) {
+				if err != nil {
+					c.log.WarnContext(ctx, "read a group of a deleted community", "group", group.JID, "error", err)
+				}
+
+				continue
+			}
+		}
+
+		closed = append(closed, address(group.JID))
+	}
+
+	return closed
+}
+
+// isLeft reports whether err says that the account has no such group.
+func isLeft(err error) bool {
+	return errors.Is(err, whatsmeow.ErrNotInGroup) || errors.Is(err, whatsmeow.ErrGroupNotFound)
 }
 
 // DeleteBroadcast deletes a WhatsApp channel for everyone who follows it.

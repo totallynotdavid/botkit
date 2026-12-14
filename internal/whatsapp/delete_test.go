@@ -3,6 +3,7 @@ package whatsapp_test
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 
 	"go.mau.fi/whatsmeow"
@@ -74,10 +75,18 @@ func TestDeletingWhatIsGoneSucceeds(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, try := range []string{"first", "second"} {
-		err = client.DeleteCommunity(t.Context(), newGroupJID)
-		if err != nil || server.joinedAt(jid(newGroupJID)) >= 0 {
-			t.Errorf("the %s DeleteCommunity() = %v, want the community gone", try, err)
+	// A group made in the community stays when the community ends.
+	const made = "120363000000000007@g.us"
+
+	server.joined = append(server.joined, &types.GroupInfo{
+		JID: jid(made), GroupLinkedParent: types.GroupLinkedParent{LinkedParentJID: jid(newGroupJID)},
+	})
+
+	// The second try finds nothing left to close.
+	for try, want := range [][]bot.Address{{newNewsChat, generalChat}, nil} {
+		closed, err := client.DeleteCommunity(t.Context(), newGroupJID)
+		if err != nil || !slices.Equal(closed, want) || server.joinedAt(jid(newGroupJID)) >= 0 {
+			t.Errorf("DeleteCommunity() number %d = %v, %v; want %v and the community gone", try+1, closed, err, want)
 		}
 	}
 

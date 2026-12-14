@@ -35,6 +35,8 @@ type groupServer struct {
 	refusal int
 	// promoted lists each group and the member made its admin.
 	promoted []string
+	// deleted are the groups that no longer exist.
+	deleted []types.JID
 	// stuck makes WhatsApp leave a group where it is and report no error.
 	stuck bool
 	err   error
@@ -56,6 +58,10 @@ func newGroup() *groupServer {
 func (g *groupServer) GetGroupInfo(_ context.Context, group types.JID) (*types.GroupInfo, error) {
 	if g.err != nil {
 		return nil, g.err
+	}
+
+	if slices.Contains(g.deleted, group) {
+		return nil, whatsmeow.ErrGroupNotFound
 	}
 
 	info := &types.GroupInfo{JID: group, GroupParent: types.GroupParent{IsParent: g.linked != nil}}
@@ -155,11 +161,13 @@ func (g *groupServer) CreateCommunity(_ context.Context, name string) (*types.Gr
 		GroupParent: types.GroupParent{IsParent: true},
 	}
 
-	g.joined = append(g.joined, community, &types.GroupInfo{
-		JID:               jid(newNewsChat),
-		GroupLinkedParent: types.GroupLinkedParent{LinkedParentJID: community.JID},
-		GroupIsDefaultSub: types.GroupIsDefaultSub{IsDefaultSubGroup: true},
-	})
+	linked := types.GroupLinkedParent{LinkedParentJID: community.JID}
+	g.joined = append(g.joined, community,
+		&types.GroupInfo{
+			JID: jid(newNewsChat), GroupLinkedParent: linked,
+			GroupIsDefaultSub: types.GroupIsDefaultSub{IsDefaultSubGroup: true},
+		},
+		&types.GroupInfo{JID: jid(generalChat), GroupLinkedParent: linked})
 
 	return community, nil
 }
@@ -179,7 +187,23 @@ func (g *groupServer) DeleteCommunity(ctx context.Context, community types.JID) 
 		return whatsmeow.ErrIQNotFound
 	}
 
-	return g.LeaveGroup(ctx, community)
+	// The groups WhatsApp closes are gone, and the others lose their community.
+	for _, group := range []types.JID{community, jid(newNewsChat), jid(generalChat)} {
+		g.deleted = append(g.deleted, group)
+
+		err := g.LeaveGroup(ctx, group)
+		if err != nil {
+			return err
+		}
+	}
+
+	for _, group := range g.joined {
+		if group.LinkedParentJID == community {
+			group.LinkedParentJID = types.EmptyJID
+		}
+	}
+
+	return nil
 }
 
 func (g *groupServer) joinedAt(group types.JID) int {

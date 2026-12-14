@@ -190,28 +190,34 @@ func mention(ctx context.Context, req module.Request, ref string) (bot.Address, 
 // loss says what people lose with the place.
 func (m madePlace) loss() string {
 	if m.kind == community {
-		return fmt.Sprintf("This ends the community %s for everyone. Its announcements go away and its groups stay, "+
-			"each on its own.", m.name)
+		return fmt.Sprintf("This ends the community %s for everyone. Its announcements and General groups close. "+
+			"Its other groups stay, each on its own.", m.name)
 	}
 
 	return fmt.Sprintf("This deletes the %s %s for everyone.", m.kind, m.name)
 }
 
-// erase deletes place on its service.
-func erase(ctx context.Context, req module.Request, place madePlace) error {
+// erase deletes place on its service and returns the places that are gone with
+// it, itself included.
+func erase(ctx context.Context, req module.Request, place madePlace) ([]bot.Address, error) {
 	service, err := req.Chat.CommunityOf(cmp.Or(place.community, place.address))
 	if err != nil {
-		return fmt.Errorf("reach the %s: %w", place.kind, err)
+		return nil, fmt.Errorf("reach the %s: %w", place.kind, err)
 	}
 
 	maker, makes := service.(bot.ChatMaker)
 	founder, founds := service.(bot.Founder)
 
+	gone := []bot.Address{place.address}
+
 	switch {
 	case place.community != "" && makes:
 		err = maker.DeleteChat(ctx, place.community, place.address)
 	case place.kind == community && founds:
-		err = founder.DeleteCommunity(ctx, place.address)
+		var closed []bot.Address
+
+		closed, err = founder.DeleteCommunity(ctx, place.address)
+		gone = append(gone, closed...)
 	case place.community == "" && founds:
 		err = founder.DeleteBroadcast(ctx, place.address)
 	default:
@@ -219,40 +225,14 @@ func erase(ctx context.Context, req module.Request, place madePlace) error {
 	}
 
 	if err != nil {
-		return fmt.Errorf("delete the %s: %w", place.kind, err)
+		return nil, fmt.Errorf("delete the %s: %w", place.kind, err)
 	}
 
-	return nil
-}
-
-// ends returns the places that are gone once place is deleted. A community takes
-// its announcements with it.
-func ends(ctx context.Context, req module.Request, place madePlace) ([]bot.Address, error) {
-	if place.kind != community {
-		return []bot.Address{place.address}, nil
-	}
-
-	service, err := req.Chat.CommunityOf(place.address)
-	if err != nil {
-		return nil, fmt.Errorf("reach the %s: %w", place.kind, err)
-	}
-
-	news, err := service.FindAnnouncements(ctx, place.address)
-	if err != nil {
-		return nil, fmt.Errorf("find its announcements: %w", err)
-	}
-
-	return []bot.Address{place.address, news.Address}, nil
+	return gone, nil
 }
 
 func (p *places) carryOut(ctx context.Context, req module.Request, place madePlace) error {
-	// The service no longer tells what a deleted community had.
-	gone, err := ends(ctx, req, place)
-	if err != nil {
-		return err
-	}
-
-	err = erase(ctx, req, place)
+	gone, err := erase(ctx, req, place)
 	if err != nil {
 		return err
 	}
