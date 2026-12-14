@@ -154,6 +154,49 @@ func TestAPlatformWithAMenuWorksBesideOneWithout(t *testing.T) {
 	}
 }
 
+// followed is a platform whose chats have followers elsewhere.
+type followed struct {
+	*fake.Client
+
+	published []fake.Sent
+}
+
+func (f *followed) Publish(_ context.Context, to bot.Address, text string) error {
+	f.published = append(f.published, fake.Sent{To: to, Text: text})
+
+	return nil
+}
+
+func TestNewsReachesFollowersWhereAPlatformHasThem(t *testing.T) {
+	t.Parallel()
+
+	withFollowers, plain := &followed{Client: fake.New()}, fake.New()
+	joined := hub.New(slog.New(slog.DiscardHandler),
+		hub.Link{Name: "Followed", Transport: withFollowers, Owns: func(addr bot.Address) bool { return addr == elsewhere }},
+		hub.Link{Name: "Plain", Transport: plain, Owns: func(addr bot.Address) bool { return addr == phone }},
+	)
+
+	err := joined.Connect(t.Context(), func(bot.Event) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, chat := range []bot.Address{elsewhere, phone} {
+		err = bot.Publish(t.Context(), joined, chat, "news")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if want := []fake.Sent{{To: elsewhere, Text: "news"}}; !slices.Equal(withFollowers.published, want) {
+		t.Errorf("published %v, want %v", withFollowers.published, want)
+	}
+
+	if want := []fake.Sent{{To: phone, Text: "news"}}; !slices.Equal(plain.Sent(), want) {
+		t.Errorf("phone sent %v, want %v", plain.Sent(), want)
+	}
+}
+
 func TestMediaIsDownloadedFromWhereItCame(t *testing.T) {
 	t.Parallel()
 

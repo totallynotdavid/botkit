@@ -27,34 +27,42 @@ On Discord, the same commands are also
 
 A role or channel is written as a mention, an ID, or a name. A member is written
 as a mention or an ID, since two members can share a name. On WhatsApp, a phone
-number such as `+51999999999` works too. `here` is the chat the command is
-written in.
+number such as `+51999999999` works too.
 
-| Command                                                | Does                                                  |
-| ------------------------------------------------------ | ----------------------------------------------------- |
-| `!roles`                                               | Lists the roles members can pick.                     |
-| `!roles add <@role>`, `!roles remove <@role>`          | Changes that list.                                    |
-| `!join <role>`, `!leave <role>`                        | Picks or drops a role from the list.                  |
-| `!warn <@member> <reason>`                             | Warns a member and keeps the warning.                 |
-| `!unwarn <@member>`                                    | Removes the member's latest warning.                  |
-| `!warnings [@member]`                                  | Shows your own warnings, or a member's.               |
-| `!timeout <@member> <length> [reason]`                 | Stops a member from writing.                          |
-| `!timeout <@member> off`                               | Lifts the timeout.                                    |
-| `!kick <@member> [reason]`                             | Removes a member from the community.                  |
-| `!modlog <#channel \| here>`, `!modlog off`            | Reports every moderation action in a channel.         |
-| `!welcome set <text>`, `!welcome off`                  | Greets new members. `{user}` mentions the member.     |
-| `!welcome channel <#channel \| here>`                  | Moves the greeting to another channel.                |
-| `!welcome test`                                        | Greets you in the current channel, to check the text. |
-| `!autorole <@role>`, `!autorole off`                   | Gives a role to every new member.                     |
-| `!post daily <hh:mm> <#channel \| here> <text>`        | Posts a text every day.                               |
-| `!post weekly <day> <hh:mm> <#channel \| here> <text>` | Posts a text every week.                              |
-| `!posts`, `!unpost <number>`                           | Lists or removes scheduled posts.                     |
-| `!timezone`, `!timezone <Area/City>`                   | Shows or sets the clock the posts follow.             |
-| `!transcribe`, in reply to a voice message             | Writes down what it says.                             |
-| `!listen`, `!hangup`                                   | Writes down the call you are in, or stops.            |
-| `!link`, `!link <code>`, `!link confirm`               | Links two of your accounts.                           |
-| `!accounts`                                            | Lists the accounts you linked.                        |
-| `!unlink`, `!unlink <number>`                          | Unlinks this account, or another from the list.       |
+Two words name a channel on every platform. `here` is the chat the command is
+written in. `announcements` is where the community tells its members news:
+
+- On Discord, the channel named `announcements`, or else the server's only
+  announcement channel.
+- In a WhatsApp community, its announcement group. The bot's account must be an
+  admin of the community to write there.
+- In a WhatsApp group without a community, the group itself.
+
+| Command                                       | Does                                                  |
+| --------------------------------------------- | ----------------------------------------------------- |
+| `!roles`                                      | Lists the roles members can pick.                     |
+| `!roles add <@role>`, `!roles remove <@role>` | Changes that list.                                    |
+| `!join <role>`, `!leave <role>`               | Picks or drops a role from the list.                  |
+| `!warn <@member> <reason>`                    | Warns a member and keeps the warning.                 |
+| `!unwarn <@member>`                           | Removes the member's latest warning.                  |
+| `!warnings [@member]`                         | Shows your own warnings, or a member's.               |
+| `!timeout <@member> <length> [reason]`        | Stops a member from writing.                          |
+| `!timeout <@member> off`                      | Lifts the timeout.                                    |
+| `!kick <@member> [reason]`                    | Removes a member from the community.                  |
+| `!modlog <channel>`, `!modlog off`            | Reports every moderation action in a channel.         |
+| `!welcome set <text>`, `!welcome off`         | Greets new members. `{user}` mentions the member.     |
+| `!welcome channel <channel>`                  | Moves the greeting to another channel.                |
+| `!welcome test`                               | Greets you in the current channel, to check the text. |
+| `!autorole <@role>`, `!autorole off`          | Gives a role to every new member.                     |
+| `!post daily <hh:mm> <channel> <text>`        | Posts a text every day.                               |
+| `!post weekly <day> <hh:mm> <channel> <text>` | Posts a text every week.                              |
+| `!posts`, `!unpost <number>`                  | Lists or removes scheduled posts.                     |
+| `!timezone`, `!timezone <Area/City>`          | Shows or sets the clock the posts follow.             |
+| `!transcribe`, in reply to a voice message    | Writes down what it says.                             |
+| `!listen`, `!hangup`                          | Writes down the call you are in, or stops.            |
+| `!link`, `!link <code>`, `!link confirm`      | Links two of your accounts.                           |
+| `!accounts`                                   | Lists the accounts you linked.                        |
+| `!unlink`, `!unlink <number>`                 | Unlinks this account, or another from the list.       |
 
 A timeout length is a number with `m`, `h`, or `d`, such as `10m`, `2h`, or
 `7d`, up to 28 days. A greeting, a warning's reason, and a post hold up to 1500
@@ -66,7 +74,11 @@ no greeting.
 
 WhatsApp groups have no roles, channels, or timeouts, and the bot cannot join
 their calls. There it refuses `!roles`, `!join`, `!leave`, `!autorole`,
-`!timeout`, and `!listen`, and `here` is the only chat a command can name.
+`!timeout`, and `!listen`, and a command can name no channel but `here` and
+`announcements`.
+
+A post in a Discord announcement channel also goes out to the servers that
+follow the channel. Nothing else the bot writes there does.
 
 ## Who may do what
 

@@ -173,6 +173,48 @@ func TestACommunityIsModeratedAsOne(t *testing.T) {
 	}
 }
 
+func TestTheAnnouncementsOfAGroupAndOfACommunity(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		server    *groupServer
+		community bot.Address
+		want      bot.Address
+	}{
+		"a community":           {newCommunity(), communityJID, announcementsChat},
+		"a group on its own":    {newGroup(), groupChat, groupChat},
+		"an unlisted community": {&groupServer{members: newGroup().members, linked: []types.JID{}}, communityJID, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			found, err := inGroup(t, test.server).FindAnnouncements(t.Context(), test.community)
+			if found.Address != test.want {
+				t.Errorf("FindAnnouncements() = %+v, %v; want %q", found, err, test.want)
+			}
+
+			_, refused := errors.AsType[*bot.RefusalError](err)
+			if refused != (test.want == "") {
+				t.Errorf("FindAnnouncements() = %v, want a refusal only without a chat", err)
+			}
+		})
+	}
+}
+
+func TestTheBotMustBeAnAdminToAnnounceInACommunity(t *testing.T) {
+	t.Parallel()
+
+	server := newCommunity()
+	server.members[0].IsAdmin = false
+
+	_, err := inGroup(t, server).FindAnnouncements(t.Context(), communityJID)
+
+	refusal, ok := errors.AsType[*bot.RefusalError](err)
+	if !ok || !refusal.Denied {
+		t.Errorf("FindAnnouncements() = %v, want it denied", err)
+	}
+}
+
 func TestAMemberListedWithoutANumberIsFoundByIt(t *testing.T) {
 	t.Parallel()
 

@@ -163,6 +163,12 @@ func CommunityAt(transport Transport, community Address) (Community, error) {
 	return bot.CommunityAt(transport, community)
 }
 
+// Publish sends news to chat through transport. It also reaches the servers that
+// follow a Discord announcement channel, unlike Transport.SendText.
+func Publish(ctx context.Context, transport Transport, chat Address, text string) error {
+	return bot.Publish(ctx, transport, chat, text)
+}
+
 // Refuse returns an error that tells the user why the bot cannot do what they
 // asked.
 func Refuse(format string, args ...any) error {

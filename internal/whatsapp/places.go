@@ -97,6 +97,24 @@ func (c *Client) place(ctx context.Context, group types.JID) (place, bool) {
 	return c.places.known[group], true
 }
 
+// announcements returns the announcement group of community, and false while
+// WhatsApp has not named it.
+func (c *Client) announcements(ctx context.Context, community types.JID) (types.JID, bool) {
+	// This reads the groups again if they may have changed.
+	c.place(ctx, community)
+
+	c.places.mu.Lock()
+	defer c.places.mu.Unlock()
+
+	for group, at := range c.places.known {
+		if at.announcements && at.community == community {
+			return group, true
+		}
+	}
+
+	return types.JID{}, false
+}
+
 // community is the bot.Message Community of what is written in chat. It is ""
 // while WhatsApp has not said where the group sits, so that nothing is filed
 // under the wrong community.

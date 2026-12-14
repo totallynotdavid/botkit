@@ -91,6 +91,10 @@ func (g *Group) Kick(ctx context.Context, community, member bot.Address, reason 
 	return g.server.Kick(ctx, community, member, reason)
 }
 
+func (g *Group) FindAnnouncements(ctx context.Context, community bot.Address) (bot.Entity, error) {
+	return g.server.FindAnnouncements(ctx, community)
+}
+
 // Post delivers text as from's message in channel.
 func (s *Server) Post(from, channel bot.Address, text string) bot.Message {
 	return s.Deliver(bot.Message{
@@ -180,6 +184,10 @@ func (*Server) FindChannel(_ context.Context, _ bot.Address, ref string) (bot.En
 	}
 
 	return entity("#", channel), nil
+}
+
+func (*Server) FindAnnouncements(context.Context, bot.Address) (bot.Entity, error) {
+	return entity("#", Announcements), nil
 }
 
 func (*Server) Authorize(_ context.Context, _, actor bot.Address, action bot.Action, target bot.Address) error {

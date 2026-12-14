@@ -102,7 +102,7 @@ func (m *moderation) commands() []module.Command {
 		{
 			Name:        "modlog",
 			Description: "Report every moderation action in a channel",
-			Usage:       "modlog <#channel | here> | off",
+			Usage:       "modlog <#channel | here | announcements> | off",
 			Examples:    []string{"modlog #mod-log", "modlog off"},
 			Params:      []bot.Param{{Name: "channel", Description: "A channel, here, or off", Required: true}},
 			Run:         m.configureLog,

@@ -49,6 +49,9 @@ const (
 	// here is how a user names the chat they write in.
 	here     = "here"
 	thisChat = "this chat"
+
+	// announcements is how a user names the chat for news.
+	announcements = "announcements"
 )
 
 // Command is a command that works inside a community, or in a direct chat.
@@ -187,14 +190,25 @@ func (r Request) Role(ctx context.Context, ref string) (bot.Entity, error) {
 	return role, nil
 }
 
-// Channel finds the channel the user named. The word "here" names the chat of
-// the request, which is the only channel where a community is one chat.
+// Channel finds the channel the user named. Two words work on every service:
+// "here" is the chat of the request, and "announcements" is where the community
+// tells its members news.
 func (r Request) Channel(ctx context.Context, ref string) (bot.Entity, error) {
 	if strings.EqualFold(ref, here) {
 		return bot.Entity{Address: r.Message.Chat, Name: thisChat, Mention: thisChat}, nil
 	}
 
-	channels, err := capability[bot.Channels](r, "There are no channels here. Write `here` for this chat.")
+	if strings.EqualFold(ref, announcements) {
+		chat, err := r.Server.FindAnnouncements(ctx, r.Message.Community)
+		if err != nil {
+			return bot.Entity{}, fmt.Errorf("find announcements: %w", err)
+		}
+
+		return chat, nil
+	}
+
+	channels, err := capability[bot.Channels](r,
+		"There are no channels here. Write `here` for this chat, or `announcements`.")
 	if err != nil {
 		return bot.Entity{}, err
 	}

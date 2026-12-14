@@ -54,9 +54,9 @@ func (p *posts) commands() []module.Command {
 		{
 			Name:        "post",
 			Description: "Post a message every day or every week",
-			Usage:       "post daily <hh:mm> <#channel | here> <text> | weekly <day> <hh:mm> <#channel | here> <text>",
+			Usage:       "post <daily | weekly <day>> <hh:mm> <#channel | here | announcements> <text>",
 			Examples: []string{
-				"post daily 09:00 #general Good morning!", "post weekly fri 18:00 #general Game night in an hour",
+				"post daily 09:00 here Good morning!", "post weekly fri 18:00 announcements Game night in an hour",
 			},
 			Params: []bot.Param{
 				{Name: "every", Description: "How often", Required: true, Choices: []string{daily, weekly}},
@@ -270,7 +270,7 @@ func (p *posts) send(ctx context.Context, transport bot.Transport, planned post,
 		return nil
 	}
 
-	err = transport.SendText(ctx, planned.channel, planned.text)
+	err = bot.Publish(ctx, transport, planned.channel, planned.text)
 	if err == nil {
 		return nil
 	}

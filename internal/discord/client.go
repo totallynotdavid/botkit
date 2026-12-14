@@ -33,6 +33,9 @@ const (
 	maxDownload = 32 << 20
 	// httpTimeout bounds one attachment download.
 	httpTimeout = time.Minute
+	// crosspostTimeout bounds passing a message on to the followers of a channel.
+	// Discord allows ten an hour, and disgo would wait for the next one.
+	crosspostTimeout = 10 * time.Second
 )
 
 var (
@@ -57,6 +60,7 @@ var (
 	_ bot.Calls       = (*Client)(nil)
 	_ bot.CommandMenu = (*Client)(nil)
 	_ bot.Replier     = (*Client)(nil)
+	_ bot.Publisher   = (*Client)(nil)
 )
 
 // Client is a Discord bot user. Its only credential is the token, so it keeps
@@ -123,7 +127,7 @@ func (c *Client) Disconnect() {
 // SendText sends text to the channel recipient, in several messages when it is
 // longer than Discord allows in one.
 func (c *Client) SendText(ctx context.Context, recipient bot.Address, text string) error {
-	err := c.send(ctx, recipient, textMessages(text))
+	_, err := c.send(ctx, recipient, textMessages(text))
 	if err != nil {
 		return fmt.Errorf("send text to %s: %w", recipient, err)
 	}
@@ -131,8 +135,42 @@ func (c *Client) SendText(ctx context.Context, recipient bot.Address, text strin
 	return nil
 }
 
+// Publish sends text to the channel recipient. If it is an announcement channel,
+// the servers that follow it get the text too.
+func (c *Client) Publish(ctx context.Context, recipient bot.Address, text string) error {
+	sent, err := c.send(ctx, recipient, textMessages(text))
+	if err != nil {
+		return fmt.Errorf("publish text to %s: %w", recipient, err)
+	}
+
+	disgo, err := c.connected()
+	if err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, crosspostTimeout)
+	defer cancel()
+
+	for _, message := range sent {
+		_, isNews := disgo.Caches.GuildNewsChannel(message.ChannelID)
+		if !isNews {
+			break
+		}
+
+		_, err = disgo.Rest.CrosspostMessage(message.ChannelID, message.ID, rest.WithCtx(ctx))
+		if err != nil {
+			c.log.WarnContext(ctx, "the servers that follow the channel did not get the message",
+				"channel", recipient, "error", err)
+
+			break
+		}
+	}
+
+	return nil
+}
+
 func (c *Client) SendImage(ctx context.Context, recipient bot.Address, img bot.Image) error {
-	err := c.send(ctx, recipient, imageMessages(img))
+	_, err := c.send(ctx, recipient, imageMessages(img))
 	if err != nil {
 		return fmt.Errorf("send image to %s: %w", recipient, err)
 	}
@@ -248,27 +286,34 @@ func (c *Client) Download(ctx context.Context, media *bot.Media) ([]byte, error)
 	return data, nil
 }
 
-func (c *Client) send(ctx context.Context, recipient bot.Address, messages []api.MessageCreate) error {
+// send returns the messages it created.
+func (c *Client) send(
+	ctx context.Context, recipient bot.Address, messages []api.MessageCreate,
+) ([]*api.Message, error) {
 	disgo, err := c.connected()
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	channel, err := parseID(recipient)
 	if err != nil {
-		return err
+		return nil, err
 	}
+
+	sent := make([]*api.Message, 0, len(messages))
 
 	for i := range messages {
 		messages[i].AllowedMentions = pingUsers()
 
-		_, err = disgo.Rest.CreateMessage(channel, messages[i], rest.WithCtx(ctx))
+		message, err := disgo.Rest.CreateMessage(channel, messages[i], rest.WithCtx(ctx))
 		if err != nil {
-			return fmt.Errorf("create message: %w", err)
+			return nil, fmt.Errorf("create message: %w", err)
 		}
+
+		sent = append(sent, message)
 	}
 
-	return nil
+	return sent, nil
 }
 
 // pingUsers keeps a message from pinging a role or everyone, because the bots

@@ -82,6 +82,28 @@ func (g guild) allows(member api.Member, needs rule) bool {
 	return g.client.Caches.MemberPermissions(member).Has(needs.permission)
 }
 
+func viewChannel() rule { return rule{permission: api.PermissionViewChannel, name: "View Channel"} }
+
+func sendMessages() rule { return rule{permission: api.PermissionSendMessages, name: "Send Messages"} }
+
+// needs refuses when the bot lacks one of the permissions in channel.
+func (g guild) needs(ctx context.Context, channel api.GuildChannel, permissions ...rule) error {
+	self, err := g.member(ctx, address(g.client.ID()))
+	if err != nil {
+		return err
+	}
+
+	has := g.client.Caches.MemberPermissionsInChannel(channel, self)
+
+	for _, needed := range permissions {
+		if !has.Has(needed.permission) {
+			return bot.Deny("I need the %s permission in **%s** to do that.", needed.name, channel.Name())
+		}
+	}
+
+	return nil
+}
+
 // mayTarget checks the ranks an action depends on.
 func (g guild) mayTarget(
 	ctx context.Context, actor, self api.Member, action bot.Action, target bot.Address,

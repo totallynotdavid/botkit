@@ -129,6 +129,33 @@ func (c *Client) Kick(ctx context.Context, community, user bot.Address, _ string
 	return nil
 }
 
+// FindAnnouncements returns the group that WhatsApp adds every member of a
+// community to, or the group itself when it is in none.
+func (c *Client) FindAnnouncements(ctx context.Context, community bot.Address) (bot.Entity, error) {
+	info, err := c.group(ctx, community)
+	if err != nil {
+		return bot.Entity{}, err
+	}
+
+	// Only admins of a community write in its announcement group. A group can be
+	// set to the same.
+	if (info.IsParent || info.IsAnnounce) && !c.adminOf(info) {
+		return bot.Entity{}, bot.Deny("Only admins write announcements here. Make me one first.")
+	}
+
+	if !info.IsParent {
+		return bot.Entity{Address: community, Name: info.Name, Mention: "this group"}, nil
+	}
+
+	group, ok := c.announcements(ctx, info.JID)
+	if !ok {
+		return bot.Entity{}, bot.Refuse(
+			"I can't find the announcement group of this community right now. Try again in a minute.")
+	}
+
+	return bot.Entity{Address: address(group), Name: info.Name, Mention: "the announcement group"}, nil
+}
+
 // remove returns the error code WhatsApp gave for member, or 0.
 func (c *Client) remove(ctx context.Context, info *types.GroupInfo, member types.JID) (int, error) {
 	if info.IsParent {

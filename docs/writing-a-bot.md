@@ -149,6 +149,12 @@ if err != nil {
 Discord has roles and timeouts. WhatsApp has neither, so there `req.Roles`
 returns an error that tells the user so.
 
+`req.Channel` understands `here` and `announcements` on both platforms
+([where that is](community-bot.md#commands)), so a module that posts news works
+in a Discord server, a WhatsApp community, and a single group. Send news with
+`botkit.Publish`, which also reaches the servers that follow a Discord
+announcement channel.
+
 A `botkit.Address` names a person, a chat, or a community, and ends with its
 platform, as in `80351110224678912@discord`. Store it as it is. Use
 `req.Message.User` for the author and `req.Message.Community` for the community.

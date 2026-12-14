@@ -54,6 +54,11 @@ const (
 const moderation = api.PermissionManageGuild | api.PermissionManageRoles | api.PermissionModerateMembers |
 	api.PermissionKickMembers
 
+const (
+	textChannel = api.ChannelTypeGuildText
+	newsChannel = api.ChannelTypeGuildNews
+)
+
 type object = map[string]any
 
 // service is a made-up Discord: the gateway and the few endpoints the client
@@ -64,6 +69,10 @@ type service struct {
 	rejects int
 	// botPermissions are those of the bot's role.
 	botPermissions api.Permissions
+	// channels are in the server besides the ones every test has.
+	channels []object
+	// holdsBack makes Discord refuse to pass a message on to other servers.
+	holdsBack bool
 
 	mu     sync.Mutex
 	socket *websocket.Conn
@@ -102,14 +111,32 @@ func (s *service) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
+	s.change(writer, request)
+}
+
+// change records what the client asked for and answers as Discord would.
+func (s *service) change(writer http.ResponseWriter, request *http.Request) {
 	body, _ := io.ReadAll(request.Body) //nolint:errcheck // a short body fails the test that reads it.
 
 	s.mu.Lock()
 	s.calls = append(s.calls, call{method: request.Method, path: request.URL.Path, body: string(body)})
 	s.mu.Unlock()
 
+	if s.holdsBack && strings.HasSuffix(request.URL.Path, "/crosspost") {
+		answer(writer, http.StatusForbidden, object{"code": 50013, "message": "Missing Permissions"})
+
+		return
+	}
+
 	if request.Method == http.MethodPost || request.Method == http.MethodPatch {
-		answer(writer, http.StatusOK, object{"id": "1"})
+		created := object{"id": "1"}
+
+		path, inChannel := strings.CutPrefix(request.URL.Path, "/channels/")
+		if inChannel {
+			created["channel_id"], _, _ = strings.Cut(path, "/")
+		}
+
+		answer(writer, http.StatusOK, created)
 
 		return
 	}
@@ -212,13 +239,24 @@ func (s *service) greet() {
 		"application": object{"id": botID, "flags": 0},
 	}), dispatched("GUILD_CREATE", object{
 		"id": guildID, "name": "Test", "owner_id": owner, "system_channel_id": lobbyID, "roles": s.roles(),
-		"channels": []object{
-			{"id": lobbyID, "type": 0, "name": "general", "guild_id": guildID},
-			{"id": "201", "type": 0, "name": "twin", "guild_id": guildID},
-			{"id": "202", "type": 0, "name": "twin", "guild_id": guildID},
-			{"id": "203", "type": 2, "name": "voice", "guild_id": guildID},
-		},
+		"channels": append([]object{
+			channel(lobbyID, textChannel, "general"), channel("201", textChannel, "twin"),
+			channel("202", textChannel, "twin"), channel("203", api.ChannelTypeGuildVoice, "voice"),
+		}, s.channels...),
 	}))
+}
+
+func channel(id string, kind api.ChannelType, name string) object {
+	return object{"id": id, "type": kind, "name": name, "guild_id": guildID}
+}
+
+// readOnly is channel where a role does not let the bot write.
+func readOnly(made object) object {
+	made["permission_overwrites"] = []object{{
+		"id": roleBot, "type": 0, "allow": "0", "deny": strconv.FormatInt(int64(api.PermissionSendMessages), 10),
+	}}
+
+	return made
 }
 
 func (s *service) dispatch(name string, data object) {
@@ -258,7 +296,7 @@ func (s *service) made() []call {
 func serve(t *testing.T) *service {
 	t.Helper()
 
-	made := &service{botPermissions: moderation}
+	made := &service{botPermissions: moderation | api.PermissionViewChannel | api.PermissionSendMessages}
 	server := httptest.NewServer(made)
 	t.Cleanup(server.Close)
 	made.url = server.URL

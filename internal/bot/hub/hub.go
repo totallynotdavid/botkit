@@ -56,6 +56,7 @@ var (
 	_ bot.CommunityHost = (*Hub)(nil)
 	_ bot.CommandMenu   = (*Hub)(nil)
 	_ bot.Replier       = (*Hub)(nil)
+	_ bot.Publisher     = (*Hub)(nil)
 )
 
 // origin is the Raw value of the media the hub delivers.
@@ -134,6 +135,10 @@ func (h *Hub) SendText(ctx context.Context, recipient bot.Address, text string) 
 
 func (h *Hub) SendImage(ctx context.Context, recipient bot.Address, img bot.Image) error {
 	return h.through(recipient, func(to bot.Transport) error { return to.SendImage(ctx, recipient, img) })
+}
+
+func (h *Hub) Publish(ctx context.Context, recipient bot.Address, text string) error {
+	return h.through(recipient, func(to bot.Transport) error { return bot.Publish(ctx, to, recipient, text) })
 }
 
 func (h *Hub) ReplyText(ctx context.Context, msg bot.Message, text string) error {

@@ -161,6 +161,13 @@ rate limits, and the command itself do not know the difference. `bot.Replier`
 lets the transport answer such a message in its own place. `Chat.Send` and
 `Chat.React` use it.
 
+Every `bot.Community` names the chat for its announcements, so a module asks for
+it instead of knowing what WhatsApp and Discord call it. News goes out through
+[`bot.Publish`](../internal/bot/publish.go). A transport that implements
+`bot.Publisher` also passes it to the chat's followers, as Discord does for an
+announcement channel. Replies and log entries use `SendText`, because what is
+published leaves the community.
+
 ## Authentication and commands
 
 `internal/auth` checks a user, then the rank's command list, then the group

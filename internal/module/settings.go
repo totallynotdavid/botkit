@@ -90,5 +90,13 @@ func (s *Settings) SetChannel(ctx context.Context, req Request, key, ref string)
 		return err
 	}
 
+	// moveSettings leaves this channel behind only if its community is known, and
+	// nobody may ever have written a command in it.
+	_, err = s.db.ExecContext(ctx, `INSERT OR IGNORE INTO module_places (chat, community) VALUES (?, ?)`,
+		channel.Address, req.Message.Community)
+	if err != nil {
+		return fmt.Errorf("save the community of %s: %w", channel.Address, err)
+	}
+
 	return s.Set(ctx, req.Message.Community, key, string(channel.Address))
 }

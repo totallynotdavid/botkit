@@ -52,6 +52,10 @@ type Community interface {
 	// names and "" for ManageCommunity.
 	Authorize(ctx context.Context, community, actor Address, action Action, target Address) error
 	Kick(ctx context.Context, community, member Address, reason string) error
+	// FindAnnouncements returns the chat where community tells its members news,
+	// which is its only chat if it has one. It refuses a chat the bot cannot
+	// write in.
+	FindAnnouncements(ctx context.Context, community Address) (Entity, error)
 }
 
 // Roles is a Community whose members have roles.
@@ -64,6 +68,7 @@ type Roles interface {
 
 // Channels is a Community with several chats.
 type Channels interface {
+	// FindChannel refuses a channel the bot cannot write in.
 	FindChannel(ctx context.Context, community Address, ref string) (Entity, error)
 }
 

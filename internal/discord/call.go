@@ -83,7 +83,8 @@ func (c *Client) Listen(
 		return err
 	}
 
-	err = server.mayListen(ctx, channel)
+	err = server.needs(ctx, channel, viewChannel(), sendMessages(),
+		rule{permission: api.PermissionConnect, name: "Connect"})
 	if err != nil {
 		return err
 	}
@@ -122,27 +123,6 @@ func (g guild) callOf(user bot.Address) (api.GuildAudioChannel, error) { //nolin
 	}
 
 	return channel, nil
-}
-
-func (g guild) mayListen(ctx context.Context, channel api.GuildAudioChannel) error {
-	self, err := g.member(ctx, address(g.client.ID()))
-	if err != nil {
-		return err
-	}
-
-	has := g.client.Caches.MemberPermissionsInChannel(channel, self)
-
-	for _, needs := range []rule{
-		{permission: api.PermissionViewChannel, name: "View Channel"},
-		{permission: api.PermissionConnect, name: "Connect"},
-		{permission: api.PermissionSendMessages, name: "Send Messages"},
-	} {
-		if !has.Has(needs.permission) {
-			return bot.Deny("I need the %s permission in **%s** to do that.", needs.name, channel.Name())
-		}
-	}
-
-	return nil
 }
 
 //nolint:ireturn // disgo hands out the connection as this interface.

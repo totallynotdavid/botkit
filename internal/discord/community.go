@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +17,9 @@ import (
 
 	"github.com/totallynotdavid/botkit/internal/bot"
 )
+
+// announcements is the usual name of the channel for news.
+const announcements = "announcements"
 
 // guild is a server as the running session knows it.
 type guild struct {
@@ -98,7 +102,7 @@ func (c *Client) FindRole(_ context.Context, community bot.Address, ref string) 
 	return only(named, "role", ref)
 }
 
-func (c *Client) FindChannel(_ context.Context, community bot.Address, ref string) (bot.Entity, error) {
+func (c *Client) FindChannel(ctx context.Context, community bot.Address, ref string) (bot.Entity, error) {
 	server, err := c.guild(community)
 	if err != nil {
 		return bot.Entity{}, err
@@ -106,35 +110,97 @@ func (c *Client) FindChannel(_ context.Context, community bot.Address, ref strin
 
 	channelID, _ := mentioned(ref, "#")
 
-	var named []bot.Entity
+	var named []api.GuildChannel
 
-	for channel := range server.client.Caches.ChannelsForGuild(server.ID) {
-		if channel.Type() != api.ChannelTypeGuildText && channel.Type() != api.ChannelTypeGuildNews {
-			continue
-		}
-
-		found := bot.Entity{Address: address(channel.ID()), Name: channel.Name(), Mention: channel.Mention()}
+	for channel := range server.textChannels() {
 		if channel.ID() == channelID {
-			return found, nil
+			return server.writable(ctx, channel)
 		}
 
 		if strings.EqualFold(channel.Name(), strings.TrimPrefix(ref, "#")) {
-			named = append(named, found)
+			named = append(named, channel)
 		}
 	}
 
-	return only(named, "channel", ref)
+	channel, err := only(named, "channel", ref)
+	if err != nil {
+		return bot.Entity{}, err
+	}
+
+	return server.writable(ctx, channel)
 }
 
-// only returns the one entity called ref. Discord lets several share a name.
-func only(named []bot.Entity, kind, ref string) (bot.Entity, error) {
+// FindAnnouncements returns the channel called announcements, or the server's
+// only announcement channel when none has that name.
+func (c *Client) FindAnnouncements(ctx context.Context, community bot.Address) (bot.Entity, error) {
+	server, err := c.guild(community)
+	if err != nil {
+		return bot.Entity{}, err
+	}
+
+	var named, news []api.GuildChannel
+
+	for channel := range server.textChannels() {
+		if strings.EqualFold(channel.Name(), announcements) {
+			named = append(named, channel)
+		}
+
+		if channel.Type() == api.ChannelTypeGuildNews {
+			news = append(news, channel)
+		}
+	}
+
+	if len(named) == 0 && len(news) == 1 {
+		named = news
+	}
+
+	if len(named) == 0 {
+		return bot.Entity{}, bot.Refuse(
+			"I don't know which channel is for announcements. Mention it, or name one #%s.", announcements)
+	}
+
+	channel, err := only(named, "channel", announcements)
+	if err != nil {
+		return bot.Entity{}, err
+	}
+
+	return server.writable(ctx, channel)
+}
+
+// textChannels are the channels a message can be written to by name.
+func (g guild) textChannels() iter.Seq[api.GuildChannel] {
+	return func(yield func(api.GuildChannel) bool) {
+		for channel := range g.client.Caches.ChannelsForGuild(g.ID) {
+			isText := channel.Type() == api.ChannelTypeGuildText || channel.Type() == api.ChannelTypeGuildNews
+			if isText && !yield(channel) {
+				return
+			}
+		}
+	}
+}
+
+// writable returns channel for the user, or a refusal when the bot cannot write
+// in it.
+func (g guild) writable(ctx context.Context, channel api.GuildChannel) (bot.Entity, error) {
+	err := g.needs(ctx, channel, viewChannel(), sendMessages())
+	if err != nil {
+		return bot.Entity{}, err
+	}
+
+	return bot.Entity{Address: address(channel.ID()), Name: channel.Name(), Mention: channel.Mention()}, nil
+}
+
+// only returns the one thing called ref. Discord lets several share a name.
+func only[T any](named []T, kind, ref string) (T, error) { //nolint:ireturn // T is what the caller looks for.
+	var none T
+
 	switch len(named) {
 	case 0:
-		return bot.Entity{}, bot.Refuse("I can't find the %s %s here.", kind, ref)
+		return none, bot.Refuse("I can't find the %s %s here.", kind, ref)
 	case 1:
 		return named[0], nil
 	default:
-		return bot.Entity{}, bot.Refuse("There is more than one %s called %s. Mention it or give its ID.", kind, ref)
+		return none, bot.Refuse("There is more than one %s called %s. Mention it or give its ID.", kind, ref)
 	}
 }
 

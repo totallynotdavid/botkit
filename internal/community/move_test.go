@@ -1,6 +1,7 @@
 package community_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -88,18 +89,34 @@ func TestACommunityKeepsItsOwnSettingsWhenAGroupIsLinked(t *testing.T) {
 func TestAGroupThatLeavesDoesNotWriteInTheCommunityItLeft(t *testing.T) {
 	t.Parallel()
 
-	chat := openGroup(t)
-	chat.in(t, another, parent, "!modlog here")
-	chat.in(t, fake.General, parent, "!help")
+	for setting, log := range map[string]bot.Address{
+		"!modlog here":          another,
+		"!modlog announcements": fake.Announcements,
+	} {
+		t.Run(setting, func(t *testing.T) {
+			t.Parallel()
 
-	before := len(chat.Sent())
-	chat.in(t, fake.General, fake.General, "!warn @ana spam")
+			chat := openGroup(t)
+			chat.in(t, another, parent, setting)
+			chat.in(t, fake.General, parent, "!warn @ana spam")
 
-	for _, sent := range chat.Sent()[before:] {
-		if sent.To == another {
-			t.Errorf("the log of a warning went to %s: %q", sent.To, sent.Text)
-		}
+			if !chat.wroteIn(log, 0) {
+				t.Fatalf("the log of a warning did not go to %s", log)
+			}
+
+			before := len(chat.Sent())
+			chat.in(t, fake.General, fake.General, "!warn @ana insults")
+
+			if chat.wroteIn(log, before) {
+				t.Errorf("a group on its own logged its warning in %s", log)
+			}
+		})
 	}
+}
+
+// wroteIn reports whether the bot wrote in chat after its first skip messages.
+func (r *room) wroteIn(chat bot.Address, skip int) bool {
+	return slices.ContainsFunc(r.Sent()[skip:], func(sent fake.Sent) bool { return sent.To == chat })
 }
 
 func TestAPersonWhoJoinsThroughSeveralGroupsIsGreetedOnce(t *testing.T) {

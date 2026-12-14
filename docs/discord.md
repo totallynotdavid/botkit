@@ -36,6 +36,10 @@ a server where you have Manage Server.
 `!listen` needs View Channels, Send Messages, and Connect in the voice channel
 itself. Speak is not needed: the bot joins muted.
 
+Discord often lets only moderators write in an announcement channel. Give the
+bot's role View Channel and Send Messages there. The bot refuses to post in a
+channel where it lacks either.
+
 The flow bot answers direct messages only, so it needs none of them. Discord
 delivers a direct message to a bot from someone who shares a server with it.
 

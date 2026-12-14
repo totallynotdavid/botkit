@@ -92,6 +92,26 @@ func TestAPostIsSentOnceEachTimeItIsDue(t *testing.T) {
 	}
 }
 
+func TestAPostForTheAnnouncementsGoesThereOnEveryService(t *testing.T) {
+	t.Parallel()
+
+	for name, start := range map[string]func(*testing.T) *room{"channels": open, "groups": openGroup} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			chat := start(t)
+			chat.set(t, "!timezone America/Lima")
+
+			got := chat.saysAt(t, fake.Owner, "!post daily 09:00 announcements Game night", planned())
+			if got.reaction != done {
+				t.Fatalf("post got %+v, want %s", got, done)
+			}
+
+			chat.sends(t, planned().Add(time.Hour), 1)
+		})
+	}
+}
+
 func TestAPostThatFailedIsTriedAgainUntilItIsTooLate(t *testing.T) {
 	t.Parallel()
 
