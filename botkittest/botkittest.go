@@ -53,7 +53,7 @@ type Message struct {
 	To   string
 	Text string
 	// Image is set when the bot sent a picture.
-	Image *botkit.Image
+	Image *messaging.Image
 }
 
 // Text joins the texts the bot sent, one per line.
@@ -142,7 +142,7 @@ func (r *Room) answer(act func()) Answer {
 func start(tb testing.TB, b botkit.Bot, server *fake.Server, transport messaging.Transport) *Room {
 	tb.Helper()
 
-	cmd := b.Command()
+	cmd := cli.ModuleBot(b).Command()
 	cmd.Store = []sqlite.Option{sqlite.WithoutSync()}
 
 	// Cleanups run last to first, so the directory goes after the bot has stopped.

@@ -33,6 +33,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 )
 
 // runName is the subcommand a command line without one means.
@@ -82,10 +83,10 @@ type Build func(ctx context.Context, database *sql.DB, users *auth.Service, log 
 type Built struct {
 	App messaging.App
 	// Jobs are what the bot does on its own while it runs.
-	Jobs []Job
+	Jobs []module.Job
 	// Hooks are the requests of other programs it answers, when Command.HTTP is
 	// set.
-	Hooks []Hook
+	Hooks []module.Hook
 	// Close releases what the app holds, after the last job and request have
 	// finished. Nil when it holds nothing.
 	Close func() error

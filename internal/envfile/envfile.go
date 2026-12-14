@@ -71,8 +71,8 @@ func Bots() []Bot {
 		},
 	}
 
-	communityBot := community.Bot().Command()
-	teamBot := team.Bot().Command()
+	communityBot := cli.ModuleBot(community.Bot()).Command()
+	teamBot := cli.ModuleBot(team.Bot()).Command()
 
 	return []Bot{
 		{Name: latexBot.Name, Entries: cli.Describe(latexBot)},

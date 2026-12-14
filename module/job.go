@@ -1,0 +1,40 @@
+package module
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/totallynotdavid/botkit/messaging"
+)
+
+// Job is work a bot does on its own while it runs, with no message to answer.
+// The offline REPL runs no jobs.
+type Job struct {
+	// Name identifies the job in the log.
+	Name string
+	// Every is the time between two runs. The first run is one Every after the
+	// bot starts.
+	Every time.Duration
+	// Run does the work due at now. An error is logged and the job runs again at
+	// its next turn. A run that takes longer than Every delays the next one.
+	Run func(ctx context.Context, transport messaging.Transport, now time.Time) error
+}
+
+// Hook is an HTTP request a bot answers while it runs, so another program can
+// make it act. The bot sets HTTP, and every request carries the operator's
+// token. The offline REPL answers none.
+type Hook struct {
+	// Pattern is an http.ServeMux pattern with a method, such as "POST /tasks".
+	Pattern string
+	// Handle answers one request. A *messaging.RefusalError is sent to the client
+	// as the reason; any other error is logged and the client learns only that it
+	// failed.
+	Handle func(request *http.Request, transport messaging.Transport) (Response, error)
+}
+
+// Response is the answer to a request: a status and a body sent as JSON.
+type Response struct {
+	Status int
+	Body   any
+}

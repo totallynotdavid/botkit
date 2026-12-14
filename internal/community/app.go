@@ -7,26 +7,27 @@
 package community
 
 import (
+	"github.com/totallynotdavid/botkit"
 	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/internal/module"
-	"github.com/totallynotdavid/botkit/internal/module/connect"
-	"github.com/totallynotdavid/botkit/internal/module/events"
-	"github.com/totallynotdavid/botkit/internal/module/identity"
-	"github.com/totallynotdavid/botkit/internal/module/moderation"
-	"github.com/totallynotdavid/botkit/internal/module/places"
-	"github.com/totallynotdavid/botkit/internal/module/posts"
-	"github.com/totallynotdavid/botkit/internal/module/roles"
-	"github.com/totallynotdavid/botkit/internal/module/say"
-	"github.com/totallynotdavid/botkit/internal/module/stickers"
-	"github.com/totallynotdavid/botkit/internal/module/transcribe"
-	"github.com/totallynotdavid/botkit/internal/module/welcome"
+	"github.com/totallynotdavid/botkit/features/connect"
+	"github.com/totallynotdavid/botkit/features/events"
+	"github.com/totallynotdavid/botkit/features/identity"
+	"github.com/totallynotdavid/botkit/features/moderation"
+	"github.com/totallynotdavid/botkit/features/places"
+	"github.com/totallynotdavid/botkit/features/posts"
+	"github.com/totallynotdavid/botkit/features/roles"
+	"github.com/totallynotdavid/botkit/features/say"
+	"github.com/totallynotdavid/botkit/features/stickers"
+	"github.com/totallynotdavid/botkit/features/transcribe"
+	"github.com/totallynotdavid/botkit/features/welcome"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 	"github.com/totallynotdavid/botkit/whatsapp"
 )
 
 // Bot describes the bot.
-func Bot() module.Bot {
-	return module.Bot{
+func Bot() botkit.Bot {
+	return botkit.Bot{
 		Name:      "community",
 		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform()},
 		Modules: []module.New{

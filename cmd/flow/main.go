@@ -25,6 +25,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/flow"
 	"github.com/totallynotdavid/botkit/internal/flow/fsm"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 	"github.com/totallynotdavid/botkit/whatsapp"
 )
 
@@ -60,14 +61,14 @@ func configure(env *config.Env) cli.Build {
 
 		app := flow.New(definition, store, actions, cfg, log)
 
-		return cli.Built{App: app, Jobs: []cli.Job{followUpJob(app)}}, nil
+		return cli.Built{App: app, Jobs: []module.Job{followUpJob(app)}}, nil
 	}
 }
 
 // followUpJob writes to the users who asked to hear from the bot again. The app
 // decides who is due; the job only wakes it.
-func followUpJob(app *flow.App) cli.Job {
-	return cli.Job{
+func followUpJob(app *flow.App) module.Job {
+	return module.Job{
 		Name:  "follow-up",
 		Every: time.Hour,
 		Run: func(ctx context.Context, transport messaging.Transport, now time.Time) error {
