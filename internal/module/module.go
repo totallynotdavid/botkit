@@ -79,8 +79,8 @@ func Build(ctx context.Context, host Host, parts ...New) (cli.Built, error) {
 			return cli.Built{}, err
 		}
 
-		for _, cmd := range built.Commands {
-			commands = append(commands, &routed{Command: cmd, prefix: host.Prefix})
+		for i := range built.Commands {
+			commands = append(commands, &routed{Command: built.Commands[i], prefix: host.Prefix})
 		}
 
 		if built.OnJoin != nil {

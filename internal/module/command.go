@@ -65,6 +65,11 @@ type Command struct {
 	// Params are what a service with a command menu asks for, in the order Run
 	// reads them. See command.Info.
 	Params []bot.Param
+	// Does are the actions the bot itself carries out in the community, such as
+	// KickMember. The bot asks a Discord server for the permissions they take.
+	// Leave out what only the member needs a permission for, such as
+	// ManageCommunity.
+	Does []bot.Action
 	// Run handles one use. The user sees the outcome as command.Command says.
 	Run func(ctx context.Context, req Request) error
 }
@@ -81,6 +86,7 @@ func (c *routed) Name() string { return c.Command.Name }
 func (c *routed) Info() command.Info {
 	info := command.Info{
 		Description: c.Description, Usage: c.prefix + c.Usage, Scope: c.Place.scope(), Params: c.Params,
+		Does: c.Does,
 	}
 
 	for _, example := range c.Examples {

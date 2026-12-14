@@ -38,6 +38,8 @@ func ruleOf(action bot.Action) (rule, bool) {
 		return rule{permission: api.PermissionManageChannels, name: "Manage Channels", byBot: true}, true
 	case bot.InvitePeople:
 		return createInvite(), true
+	case bot.JoinCall:
+		return connect(), true
 	default:
 		return rule{}, false
 	}
@@ -75,7 +77,9 @@ func (c *Client) Authorize(
 		}
 
 		if !server.allows(self, needs) {
-			return bot.Deny("I need the %s permission to do that.", needs.name)
+			// The angle brackets keep Discord from adding a preview.
+			return bot.Deny("I need the %s permission to do that. Someone with Manage Server can give it to me: <%s>",
+				needs.name, addLink(server.client.ApplicationID, server.ID, server.needed))
 		}
 	}
 
@@ -89,6 +93,8 @@ func (g guild) allows(member api.Member, needs rule) bool {
 func viewChannel() rule { return rule{permission: api.PermissionViewChannel, name: "View Channel"} }
 
 func sendMessages() rule { return rule{permission: api.PermissionSendMessages, name: "Send Messages"} }
+
+func connect() rule { return rule{permission: api.PermissionConnect, name: "Connect", byBot: true} }
 
 func createInvite() rule {
 	return rule{permission: api.PermissionCreateInstantInvite, name: "Create Invite"}
@@ -123,7 +129,7 @@ func (g guild) mayTarget(
 		return g.mayModerate(ctx, actor, self, action, target)
 	case bot.InvitePeople:
 		return g.mayInvite(actor, target)
-	case bot.ManageCommunity, bot.ArrangeChats:
+	case bot.ManageCommunity, bot.ArrangeChats, bot.JoinCall:
 	}
 
 	return nil

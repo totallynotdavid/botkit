@@ -34,6 +34,8 @@ type session struct {
 	client *disgobot.Client
 	// offered are the slash commands.
 	offered []bot.CommandSpec
+	// needed are the permissions the offered commands take.
+	needed []rule
 
 	// mu orders the events and guards the fields below.
 	mu     sync.Mutex
@@ -47,7 +49,7 @@ type session struct {
 
 // open connects to Discord. It returns once the bot is authenticated.
 func (c *Client) open(ctx context.Context, handle func(bot.Event)) (*session, error) {
-	started := &session{handle: handle, offered: c.offered}
+	started := &session{handle: handle, offered: c.offered, needed: permissionsFor(c.offered)}
 	log := slog.New(withoutDebug{next: c.log.Handler()})
 
 	options := append([]disgobot.ConfigOpt{
@@ -78,6 +80,17 @@ func (c *Client) open(ctx context.Context, handle func(bot.Event)) (*session, er
 		disgobot.WithEventListenerFunc(func(*events.Resumed) { started.onReady() }),
 		disgobot.WithEventListenerFunc(started.onMessage),
 		disgobot.WithEventListenerFunc(started.onJoin),
+		// Discord sends GuildReady for each server it has the bot in, and GuildJoin
+		// when somebody adds it to one. The check asks Discord for the bot's roles,
+		// and the gateway must not wait for it.
+		//nolint:contextcheck // ctx bounds the connecting, and servers arrive long after it.
+		disgobot.WithEventListenerFunc(func(event *events.GuildReady) {
+			go started.checkPermissions(guild{CacheGuild: event.Guild, client: event.Client()}, c.log)
+		}),
+		//nolint:contextcheck // as above.
+		disgobot.WithEventListenerFunc(func(event *events.GuildJoin) {
+			go started.checkPermissions(guild{CacheGuild: event.Guild, client: event.Client()}, c.log)
+		}),
 		//nolint:contextcheck // ctx bounds the connecting, and commands arrive long after it.
 		disgobot.WithEventListenerFunc(func(event *events.ApplicationCommandInteractionCreate) {
 			// The answer to Discord is a request, and the gateway must not wait for it.
@@ -108,6 +121,8 @@ func (c *Client) open(ctx context.Context, handle func(bot.Event)) (*session, er
 		return nil, fmt.Errorf("connect to discord: %w", err)
 	}
 
+	c.log.Info("add the bot to a server with this link",
+		slog.String("link", addLink(client.ApplicationID, 0, started.needed)))
 	c.publish(ctx, client)
 
 	return started, nil

@@ -155,6 +155,7 @@ const (
 	KickMember      = bot.KickMember
 	ArrangeChats    = bot.ArrangeChats
 	InvitePeople    = bot.InvitePeople
+	JoinCall        = bot.JoinCall
 )
 
 // Main runs the command line of b and exits. The exit status is 0 after SIGINT

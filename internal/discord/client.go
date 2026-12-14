@@ -325,12 +325,21 @@ func pingUsers() *api.AllowedMentions {
 
 // connected returns disgo's client of the running session.
 func (c *Client) connected() (*disgobot.Client, error) {
+	running, err := c.running()
+	if err != nil {
+		return nil, err
+	}
+
+	return running.client, nil
+}
+
+func (c *Client) running() (*session, error) {
 	running := c.session.Load()
 	if running == nil {
 		return nil, ErrNotConnected
 	}
 
-	return running.client, nil
+	return running, nil
 }
 
 // split cuts text into parts of at most limit characters, at the last newline

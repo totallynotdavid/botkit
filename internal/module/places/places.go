@@ -48,7 +48,8 @@ func New(_ context.Context, host module.Host) (module.Module, error) {
 				{Name: "kind", Description: "What to make", Choices: []string{group, channel, community}},
 				{Name: "name", Description: "Its name"},
 			},
-			Run: feature.create,
+			Does: []bot.Action{bot.ArrangeChats},
+			Run:  feature.create,
 		}, {
 			Name:        "places",
 			Description: "Lists the groups or channels here, or adds or removes a group",
@@ -58,7 +59,8 @@ func New(_ context.Context, host module.Host) (module.Module, error) {
 				{Name: "change", Description: "What to do with a group", Choices: []string{add, remove}},
 				{Name: "group", Description: "Its name"},
 			},
-			Run: feature.arrange,
+			Does: []bot.Action{bot.ArrangeChats},
+			Run:  feature.arrange,
 		}, {
 			Name:        "invite",
 			Description: "Gets a link to this community or to one of its places",
@@ -67,7 +69,8 @@ func New(_ context.Context, host module.Host) (module.Module, error) {
 			Params: []bot.Param{
 				{Name: "place", Description: "Where the link leads", Kind: bot.Channel},
 			},
-			Run: feature.invite,
+			Does: []bot.Action{bot.InvitePeople},
+			Run:  feature.invite,
 		}},
 	}, nil
 }

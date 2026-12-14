@@ -62,6 +62,7 @@ func (r *roles) commands() []module.Command {
 			Usage:       "join <role>",
 			Examples:    []string{"join Gamers"},
 			Params:      picked,
+			Does:        []bot.Action{bot.GrantRole},
 			Run:         r.join,
 		},
 		{
@@ -70,6 +71,7 @@ func (r *roles) commands() []module.Command {
 			Usage:       "leave <role>",
 			Examples:    []string{"leave Gamers"},
 			Params:      picked,
+			Does:        []bot.Action{bot.GrantRole},
 			Run:         r.leave,
 		},
 		{
@@ -78,6 +80,7 @@ func (r *roles) commands() []module.Command {
 			Usage:       "autorole <@role> | off",
 			Examples:    []string{"autorole @Member", "autorole off"},
 			Params:      []bot.Param{{Name: roleParam, Description: "A role's name or mention, or off", Required: true}},
+			Does:        []bot.Action{bot.GrantRole},
 			Run:         r.configureAutomatic,
 		},
 	}

@@ -214,6 +214,8 @@ const (
 	// InvitePeople is getting a link to the target chat, or to the community when
 	// the target is the community.
 	InvitePeople
+	// JoinCall is entering the call the actor is in.
+	JoinCall
 )
 
 // RefusalError says no to a user in words written for them. Command answers with the

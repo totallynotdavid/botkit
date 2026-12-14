@@ -89,7 +89,8 @@ func (m *moderation) commands() []module.Command {
 			Params: []bot.Param{
 				member, {Name: "duration", Description: "Such as 10m, 2h or 7d, or off to end it", Required: true}, reason,
 			},
-			Run: m.timeOut,
+			Does: []bot.Action{bot.TimeOutMember},
+			Run:  m.timeOut,
 		},
 		{
 			Name:        "kick",
@@ -97,6 +98,7 @@ func (m *moderation) commands() []module.Command {
 			Usage:       "kick <@member> [reason]",
 			Examples:    []string{"kick @luis Spam"},
 			Params:      []bot.Param{member, reason},
+			Does:        []bot.Action{bot.KickMember},
 			Run:         m.kick,
 		},
 		{

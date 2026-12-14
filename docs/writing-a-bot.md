@@ -114,6 +114,11 @@ What `Run` returns is what the user sees. `nil` is a ✅ reaction.
 `botkit.Refuse("You cannot thank yourself.")` shows that text and a ❌. Any
 other error is logged, and the user learns only that the command failed.
 
+`Does` lists what the bot itself does to the community in the command, such as
+`botkit.KickMember`. The bot asks each Discord server for
+[those permissions](discord.md#invite-the-bot-to-a-server). `Run` still calls
+`Authorize` for the user who wrote the command.
+
 `Params` gives each value its own field in Discord's menu. The command still
 reads them from `Args`, in order, so it does not change.
 

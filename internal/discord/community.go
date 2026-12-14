@@ -27,10 +27,12 @@ type guild struct {
 	api.CacheGuild
 
 	client *disgobot.Client
+	// needed are the permissions the bot asks every server for.
+	needed []rule
 }
 
 func (c *Client) guild(community bot.Address) (guild, error) {
-	client, err := c.connected()
+	running, err := c.running()
 	if err != nil {
 		return guild{}, err
 	}
@@ -41,12 +43,12 @@ func (c *Client) guild(community bot.Address) (guild, error) {
 	}
 
 	// Discord sends the servers one by one after it accepts the bot.
-	found, ok := client.Caches.Guild(serverID)
+	found, ok := running.client.Caches.Guild(serverID)
 	if !ok {
 		return guild{}, bot.Refuse("I'm still starting up here. Try again in a moment.")
 	}
 
-	return guild{CacheGuild: found, client: client}, nil
+	return guild{CacheGuild: found, client: running.client, needed: running.needed}, nil
 }
 
 func (c *Client) FindMember(ctx context.Context, community bot.Address, ref string) (bot.Entity, error) {

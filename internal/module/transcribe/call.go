@@ -58,7 +58,8 @@ func (c *calls) commands() []module.Command {
 	return []module.Command{
 		{
 			Name: "listen", Description: "Join your call and write down what is said", Usage: "listen",
-			Run: c.listen,
+			Does: []bot.Action{bot.JoinCall},
+			Run:  c.listen,
 		},
 		{
 			Name: "hangup", Description: "Leave the call and stop writing", Usage: "hangup",

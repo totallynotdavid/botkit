@@ -83,8 +83,7 @@ func (c *Client) Listen(
 		return err
 	}
 
-	err = server.needs(ctx, channel, viewChannel(), sendMessages(),
-		rule{permission: api.PermissionConnect, name: "Connect"})
+	err = server.needs(ctx, channel, viewChannel(), sendMessages(), connect())
 	if err != nil {
 		return err
 	}

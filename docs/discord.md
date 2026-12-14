@@ -17,23 +17,12 @@ is no pairing. Create one application for each bot.
 
 ## Invite the bot to a server
 
-On the OAuth2 page, under URL Generator, choose the scopes `bot` and
-`applications.commands` and the permissions the bot needs. Open the URL and pick
-a server where you have Manage Server.
+Run the bot. It logs a link that asks for the permissions its commands need.
+Open the link and pick a server where you have Manage Server.
 
-| Permission           | Bot             | Needed for                          |
-| -------------------- | --------------- | ----------------------------------- |
-| View Channels        | any             | Everything.                         |
-| Send Messages        | any             | Everything.                         |
-| Add Reactions        | any             | The ✅ or ❌ on each command.       |
-| Read Message History | any             | The same reactions.                 |
-| Attach Files         | latex           | The rendered image.                 |
-| Manage Roles         | community       | `!join`, `!leave`, and `!autorole`. |
-| Timeout Members      | community       | `!timeout`.                         |
-| Kick Members         | community       | `!kick`.                            |
-| Manage Channels      | community       | `!create`.                          |
-| Create Invite        | community       | `!invite`.                          |
-| Connect              | community, team | `!listen`.                          |
+When a server withholds one of those permissions, the bot logs which, with a
+link for that server. The bot still runs there. A command that lacks its
+permission refuses, and most of them answer with the same link.
 
 `!listen` needs View Channels, Send Messages, and Connect in the voice channel
 itself. Speak is not needed: the bot joins muted.

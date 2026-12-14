@@ -88,6 +88,7 @@ func TestTheBotNeedsThePermissionsItUses(t *testing.T) {
 	client, _ := service.connect(t)
 
 	refusal(t, client.Authorize(t.Context(), at(guildID), at(mod), bot.KickMember, at(plain)), "I need the Kick Members")
+	refusal(t, client.Authorize(t.Context(), at(guildID), at(mod), bot.KickMember, at(plain)), "guild_id="+guildID)
 	refusal(t, client.Authorize(t.Context(), at(guildID), at(mod), bot.WarnMember, at(plain)), "")
 }
 

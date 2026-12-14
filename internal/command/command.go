@@ -30,6 +30,8 @@ type Info struct {
 	// order. Without them, the menu of a command whose Usage has arguments asks
 	// for one text.
 	Params []bot.Param
+	// Does is as in bot.CommandSpec.
+	Does []bot.Action
 }
 
 // Command is one "!name" a user can run.
@@ -124,6 +126,7 @@ func (r *Router) ListCommands() []bot.CommandSpec {
 
 		specs = append(specs, bot.CommandSpec{
 			Name: name, Description: info.Description, Typed: typed, Scope: info.Scope, Params: params,
+			Does: info.Does,
 		})
 	}
 

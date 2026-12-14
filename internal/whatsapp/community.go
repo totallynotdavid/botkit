@@ -74,7 +74,7 @@ func (c *Client) Authorize(
 		}
 
 		return c.ordinary(ctx, info, target)
-	case bot.GrantRole, bot.TimeOutMember:
+	case bot.GrantRole, bot.TimeOutMember, bot.JoinCall:
 		return bot.Refuse("WhatsApp groups don't have that.")
 	default:
 		return bot.Deny("I don't know how to allow that.")
