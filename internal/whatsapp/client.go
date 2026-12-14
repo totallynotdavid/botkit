@@ -64,6 +64,8 @@ func Open(ctx context.Context, database *sql.DB, log *slog.Logger) (*Client, err
 		return nil, fmt.Errorf("load whatsapp device: %w", err)
 	}
 
+	nameDevice()
+
 	wa := whatsmeow.NewClient(device, waLogger{log: log, module: "Client"})
 
 	return &Client{

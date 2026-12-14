@@ -23,6 +23,10 @@ code, choose Link a device and scan it. For the pairing code, choose Link with
 phone number and enter the printed code. The command prints `Paired as <jid>.`
 and exits with status 0.
 
+The phone lists the bot as Chrome on Mac OS. WhatsApp stores that name when the
+device is linked, so a bot paired under another name keeps it until you unlink
+it and pair again.
+
 ## Refusals
 
 `pair` refuses, with exit status 1, when:

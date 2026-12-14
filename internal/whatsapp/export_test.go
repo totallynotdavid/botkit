@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waWa6"
 	"go.mau.fi/whatsmeow/types"
 	waLog "go.mau.fi/whatsmeow/util/log"
 
@@ -51,5 +52,8 @@ func (c *Client) PutLIDMapping(ctx context.Context, lid, phone types.JID) error 
 
 	return nil
 }
+
+// Registration returns what c sends WhatsApp to link a new device.
+func (c *Client) Registration() *waWa6.ClientPayload { return c.wa.Store.GetClientPayload() }
 
 func (c *Client) IsConnected() bool { return c.wa.IsConnected() }

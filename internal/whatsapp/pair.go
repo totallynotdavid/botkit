@@ -8,17 +8,34 @@ import (
 	"log/slog"
 	"os"
 	"regexp"
+	"sync"
 
 	"github.com/mdp/qrterminal/v3"
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waCompanionReg"
+	"go.mau.fi/whatsmeow/store"
 	"golang.org/x/term"
 )
 
 const (
-	// pairDisplayName is what the phone's linked-devices list shows for a
-	// pairing code. WhatsApp validates it as "Browser (OS)".
-	pairDisplayName = "Chrome (Linux)"
+	// deviceOS and the Chrome platform type are the name the phone's
+	// linked-devices list shows. WhatsApp stores it when the device is linked,
+	// so a linked device keeps its name until it is paired again.
+	deviceOS = "Mac OS"
+
+	// pairDisplayName is the same name for a pairing code, which WhatsApp
+	// validates as "Browser (OS)".
+	pairDisplayName = "Chrome (" + deviceOS + ")"
 )
+
+// nameDevice replaces whatsmeow's own name in the registration. whatsmeow keeps
+// it in a package variable, so it is written once for the whole process.
+//
+//nolint:gochecknoglobals // the once has to be as wide as the variable it guards.
+var nameDevice = sync.OnceFunc(func() {
+	store.DeviceProps.Os = new(deviceOS)
+	store.DeviceProps.PlatformType = waCompanionReg.DeviceProps_CHROME.Enum()
+})
 
 var (
 	// ErrNotTerminal is returned by Pair when stdin or stdout is not a

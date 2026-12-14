@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"go.mau.fi/whatsmeow/proto/waCompanionReg"
+	"google.golang.org/protobuf/proto"
+
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
 )
@@ -46,6 +49,23 @@ func untouched(t *testing.T, database *sql.DB) {
 
 	if tables != 0 {
 		t.Errorf("Pair created %d tables, want none: it must refuse before opening the store", tables)
+	}
+}
+
+func TestRegistrationNamesTheDevice(t *testing.T) {
+	t.Parallel()
+
+	client := openUnpaired(t, filepath.Join(t.TempDir(), "bot.db"))
+
+	var props waCompanionReg.DeviceProps
+
+	err := proto.Unmarshal(client.Registration().GetDevicePairingData().GetDeviceProps(), &props)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if props.GetOs() != "Mac OS" || props.GetPlatformType() != waCompanionReg.DeviceProps_CHROME {
+		t.Errorf("device registers as %v on %q, want CHROME on \"Mac OS\"", props.GetPlatformType(), props.GetOs())
 	}
 }
 
