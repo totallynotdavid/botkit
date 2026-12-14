@@ -2,16 +2,14 @@
 // them, such as a Discord server and a WhatsApp community, and announce once in
 // all of them. Each side proves that its admins agree: one asks for a code, the
 // other writes it, and the first confirms. A connection lets each side announce
-// in the other and nothing more.
+// in the other, and invite its members to events, and nothing more.
 package connect
 
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -30,8 +28,9 @@ const (
 )
 
 type connect struct {
-	store *store
-	log   *slog.Logger
+	store   *store
+	network *Network
+	log     *slog.Logger
 }
 
 // New is a module.New.
@@ -41,7 +40,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		return module.Module{}, err
 	}
 
-	feature := &connect{store: store, log: host.Log}
+	feature := &connect{store: store, network: &Network{store: store, log: host.Log}, log: host.Log}
 
 	return module.Module{Commands: feature.commands(), OnMove: follow}, nil
 }
@@ -234,7 +233,6 @@ func (c *connect) notify(ctx context.Context, req module.Request, other communit
 	}
 }
 
-// announce posts here first, so a mistake that stops it reaches nobody else.
 func (c *connect) announce(ctx context.Context, req module.Request) error {
 	if req.Args == "" {
 		return req.Incomplete()
@@ -245,32 +243,9 @@ func (c *connect) announce(ctx context.Context, req module.Request) error {
 		return err
 	}
 
-	own, err := side(ctx, req)
+	missed, err := c.network.Announce(ctx, req, req.Args)
 	if err != nil {
 		return err
-	}
-
-	connected, err := c.store.connections(ctx, own.community)
-	if err != nil {
-		return err
-	}
-
-	err = publish(ctx, req.Chat, own.community, req.Args)
-	if err != nil {
-		return err
-	}
-
-	var missed []string
-
-	for other := range slices.Values(connected) {
-		err = publish(ctx, req.Chat, other.community, fmt.Sprintf("News from %s:\n%s", own.name, req.Args))
-		if err == nil {
-			continue
-		}
-
-		c.log.WarnContext(ctx, "connect: news not sent", "to", other.community, "error", err)
-
-		missed = append(missed, fmt.Sprintf("- %s: %s", other.name, reason(err)))
 	}
 
 	if len(missed) > 0 {
@@ -278,35 +253,6 @@ func (c *connect) announce(ctx context.Context, req module.Request) error {
 	}
 
 	return nil
-}
-
-func publish(ctx context.Context, chat *bot.Chat, community bot.Address, text string) error {
-	there, err := chat.CommunityOf(community)
-	if err != nil {
-		return fmt.Errorf("reach %s: %w", community, err)
-	}
-
-	channel, err := there.FindAnnouncements(ctx, community)
-	if err != nil {
-		return fmt.Errorf("find the announcements of %s: %w", community, err)
-	}
-
-	err = chat.Publish(ctx, channel.Address, text)
-	if err != nil {
-		return fmt.Errorf("announce in %s: %w", community, err)
-	}
-
-	return nil
-}
-
-// reason is what a user may read about err.
-func reason(err error) string {
-	refusal, ok := errors.AsType[*bot.RefusalError](err)
-	if ok {
-		return refusal.Text
-	}
-
-	return "something went wrong there. Try again later."
 }
 
 // side is the community of the request, under the name its members see.

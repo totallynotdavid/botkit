@@ -81,23 +81,32 @@ func newStore(ctx context.Context, database *sql.DB) (*store, error) {
 
 // zone is UTC until the community sets one.
 func (s *store) zone(ctx context.Context, community bot.Address) (*time.Location, error) {
+	zone, set, err := s.chosenZone(ctx, community)
+	if err != nil || set {
+		return zone, err
+	}
+
+	return time.UTC, nil
+}
+
+func (s *store) chosenZone(ctx context.Context, community bot.Address) (zone *time.Location, set bool, err error) {
 	var name string
 
-	err := s.db.QueryRowContext(ctx, `SELECT zone FROM post_zones WHERE community = ?`, community).Scan(&name)
+	err = s.db.QueryRowContext(ctx, `SELECT zone FROM post_zones WHERE community = ?`, community).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
-		return time.UTC, nil
+		return nil, false, nil
 	}
 
 	if err != nil {
-		return nil, fmt.Errorf("read timezone of community %s: %w", community, err)
+		return nil, false, fmt.Errorf("read timezone of community %s: %w", community, err)
 	}
 
-	zone, err := time.LoadLocation(name)
+	zone, err = time.LoadLocation(name)
 	if err != nil {
-		return nil, fmt.Errorf("load timezone of community %s: %w", community, err)
+		return nil, false, fmt.Errorf("load timezone of community %s: %w", community, err)
 	}
 
-	return zone, nil
+	return zone, true, nil
 }
 
 // setZone changes the clock the community's posts follow, from now on.

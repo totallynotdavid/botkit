@@ -84,7 +84,7 @@ func (p *posts) commands() []module.Command {
 		},
 		{
 			Name:        "timezone",
-			Description: "Show or set the clock the posts follow",
+			Description: "Show or set the timezone of this community",
 			Usage:       "timezone [Area/City]",
 			Examples:    []string{"timezone", "timezone America/Lima"},
 			Params:      []bot.Param{{Name: "zone", Description: "Such as America/Lima"}},
@@ -220,7 +220,7 @@ func (p *posts) timezone(ctx context.Context, req module.Request) error {
 			return err
 		}
 
-		return req.Reply(ctx, "Posts follow the clock of %s, where it is %s.",
+		return req.Reply(ctx, "The timezone here is %s, where it is %s.",
 			zone, req.Message.Time.In(zone).Format(clockLayout))
 	}
 

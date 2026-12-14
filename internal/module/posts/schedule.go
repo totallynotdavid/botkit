@@ -38,7 +38,7 @@ func parseSchedule(text string) (plan schedule, rest string, err error) {
 
 		day, rest = module.CutWord(rest)
 
-		weekday, found := parseWeekday(day)
+		weekday, found := ParseWeekday(day)
 		if !found {
 			return schedule{}, "", bot.Refuse("I don't know the day %q. Use mon, tue, wed, thu, fri, sat or sun.", day)
 		}
@@ -50,17 +50,26 @@ func parseSchedule(text string) (plan schedule, rest string, err error) {
 
 	clock, rest := module.CutWord(rest)
 
-	at, err := time.Parse(clockLayout, clock)
+	plan.hour, plan.minute, err = ParseTime(clock)
 	if err != nil {
-		return schedule{}, "", bot.Refuse("I can't read the time %q. Use 24-hour time, as in 09:00 or 18:30.", clock)
+		return schedule{}, "", err
 	}
-
-	plan.hour, plan.minute = at.Hour(), at.Minute()
 
 	return plan, rest, nil
 }
 
-func parseWeekday(name string) (time.Weekday, bool) {
+// ParseTime reads a time of day such as 18:30.
+func ParseTime(text string) (hour, minute int, err error) {
+	at, err := time.Parse(clockLayout, text)
+	if err != nil {
+		return 0, 0, bot.Refuse("I can't read the time %q. Use 24-hour time, as in 09:00 or 18:30.", text)
+	}
+
+	return at.Hour(), at.Minute(), nil
+}
+
+// ParseWeekday reads the name of a day, such as fri or friday.
+func ParseWeekday(name string) (time.Weekday, bool) {
 	name = strings.ToLower(name)
 
 	for day := time.Sunday; day <= time.Saturday; day++ {
