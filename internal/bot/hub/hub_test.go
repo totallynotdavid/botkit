@@ -139,7 +139,7 @@ func TestAPlatformWithAMenuWorksBesideOneWithout(t *testing.T) {
 	}
 
 	for _, chat := range []messaging.Address{elsewhere, phone} {
-		err = joined.ReplyText(t.Context(), messaging.Message{Chat: chat}, "to "+string(chat))
+		err = messaging.ReplyText(t.Context(), joined, messaging.Message{Chat: chat}, "to "+string(chat))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -151,6 +151,12 @@ func TestAPlatformWithAMenuWorksBesideOneWithout(t *testing.T) {
 
 	if want := []fake.Sent{{To: phone, Text: "to " + string(phone)}}; !slices.Equal(plain.Sent(), want) {
 		t.Errorf("phone sent %v, want %v", plain.Sent(), want)
+	}
+
+	// The hub sends no audio of its own, so this works only through the owner.
+	err = messaging.ReplyAudio(t.Context(), joined, messaging.Message{Chat: phone}, messaging.Audio{})
+	if err != nil {
+		t.Errorf("ReplyAudio(a phone) = %v", err)
 	}
 }
 
@@ -231,7 +237,7 @@ func TestACommunityIsManagedOnItsOwnPlatform(t *testing.T) {
 
 	joined := connected(t)
 
-	server, err := joined.CommunityOf(fake.Community)
+	server, err := messaging.CommunityAt(joined, fake.Community)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +245,7 @@ func TestACommunityIsManagedOnItsOwnPlatform(t *testing.T) {
 	// What only the server's platform can do must be reachable through the hub.
 	roles, ok := server.(messaging.Roles)
 	if !ok {
-		t.Fatalf("CommunityOf(the server) is a %T without roles", server)
+		t.Fatalf("CommunityAt(the server) is a %T without roles", server)
 	}
 
 	err = roles.GiveRole(t.Context(), fake.Community, fake.Ana, fake.Gamers)
@@ -251,9 +257,9 @@ func TestACommunityIsManagedOnItsOwnPlatform(t *testing.T) {
 		t.Errorf("Ana has roles %v, want %s", held, fake.Gamers)
 	}
 
-	_, err = joined.CommunityOf(phone)
+	_, err = messaging.CommunityAt(joined, phone)
 	if !errors.Is(err, messaging.ErrNoCommunity) {
-		t.Errorf("CommunityOf(a phone) = %v, want ErrNoCommunity", err)
+		t.Errorf("CommunityAt(a phone) = %v, want ErrNoCommunity", err)
 	}
 }
 
