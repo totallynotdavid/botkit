@@ -91,7 +91,7 @@ func toMessage(evt *events.Message) (bot.Message, bool) {
 		community = address(info.Chat)
 	}
 
-	user := phoneJID(info.Sender, info.SenderAlt)
+	user := address(phoneJID(info.Sender, info.SenderAlt))
 
 	// Only a text can reply with a command, and WhatsApp repeats the original in
 	// it.
@@ -101,7 +101,7 @@ func toMessage(evt *events.Message) (bot.Message, bool) {
 		ID:        info.ID,
 		Chat:      address(chatJID(info.MessageSource)),
 		Sender:    address(info.Sender),
-		User:      address(user),
+		User:      user,
 		Account:   account(user),
 		PushName:  info.PushName,
 		Group:     info.IsGroup,
@@ -135,12 +135,13 @@ func phoneJID(jid, alt types.JID) types.JID {
 }
 
 // account is the bot.Message Account of user.
-func account(user types.JID) string {
-	if user.Server != types.DefaultUserServer {
+func account(user bot.Address) string {
+	number, known := strings.CutSuffix(string(user), "@"+types.DefaultUserServer)
+	if !known {
 		return "a hidden number on WhatsApp"
 	}
 
-	return "+" + user.User + " on WhatsApp"
+	return "+" + number + " on WhatsApp"
 }
 
 func content(msg *waE2E.Message) (string, *bot.Media) {

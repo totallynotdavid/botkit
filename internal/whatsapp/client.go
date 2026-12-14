@@ -242,8 +242,10 @@ func (c *Client) receiver(ctx context.Context, handle func(bot.Event)) func(any)
 		}
 
 		if received, isMessage := evt.(bot.MessageReceived); isMessage {
-			received.Message.User = c.phoneUser(ctx, received.Message.User)
-			received.Message.Chat = c.phoneUser(ctx, received.Message.Chat)
+			msg := &received.Message
+			msg.User = c.phoneUser(ctx, msg.User)
+			msg.Account = account(msg.User)
+			msg.Chat = c.phoneUser(ctx, msg.Chat)
 			evt = received
 		}
 

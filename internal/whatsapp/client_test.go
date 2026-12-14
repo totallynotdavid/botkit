@@ -186,6 +186,10 @@ func TestSessionOutlivesConnectContext(t *testing.T) {
 		t.Errorf("User = %q, want the phone-number JID looked up after Connect's ctx ended", msg.User)
 	}
 
+	if msg.Account != "+51900000001 on WhatsApp" {
+		t.Errorf("Account = %q, want the phone number", msg.Account)
+	}
+
 	if msg.Chat != alicePhone {
 		t.Errorf("Chat = %q, want the phone-number JID", msg.Chat)
 	}
