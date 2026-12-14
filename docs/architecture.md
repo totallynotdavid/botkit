@@ -34,8 +34,8 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`internal/bot`](../internal/bot)                           | The runtime: filtering, handler goroutines, shutdown.                                                                                                            |
 | [`internal/bot/fake`](../internal/bot/fake)                 | An in-memory `Transport` and a made-up community for the REPL and the tests.                                                                                     |
 | [`internal/bot/hub`](../internal/bot/hub)                   | Joining the transports of several platforms into one.                                                                                                            |
-| [`internal/whatsapp`](../internal/whatsapp)                 | The WhatsApp platform, and the only package that imports whatsmeow: connection, pairing, addresses, event translation, and group admins.                         |
-| [`internal/discord`](../internal/discord)                   | The Discord platform, and the only package that imports disgo: the gateway session, addresses, event translation, permissions, and role order.                   |
+| [`whatsapp`](../whatsapp)                                   | The WhatsApp platform, and the only package that imports whatsmeow: connection, pairing, addresses, event translation, and group admins.                         |
+| [`discord`](../discord)                                     | The Discord platform, and the only package that imports disgo: the gateway session, addresses, event translation, permissions, and role order.                   |
 | [`internal/community`](../internal/community)               | The community bot's platforms and modules.                                                                                                                       |
 | [`internal/team`](../internal/team)                         | The team bot's platforms and modules.                                                                                                                            |
 | [`internal/module`](../internal/module)                     | Building a bot from modules, the commands that work inside a community, and the settings of each community. Each module is a package under it.                   |
@@ -108,11 +108,10 @@ The runtime owns one lifetime context. A caller cancellation stops the run. A
 session end stops it and returns a [`SessionEndedError`](../messaging/event.go),
 which `internal/cli` turns into exit status 78.
 
-`bot.Transport` is the boundary to the messaging service. `internal/whatsapp`
-implements it over whatsmeow, `internal/discord` over disgo, and
-`internal/bot/fake` in memory. Lint rules in
-[`.golangci.toml`](../.golangci.toml) stop other packages from importing either
-library.
+`bot.Transport` is the boundary to the messaging service. `whatsapp` implements
+it over whatsmeow, `discord` over disgo, and `internal/bot/fake` in memory. Lint
+rules in [`.golangci.toml`](../.golangci.toml) stop other packages from
+importing either library.
 
 A transport whose groups are communities the bot can manage also implements
 [`messaging.Community`](../messaging/community.go): it finds members, removes
@@ -134,8 +133,8 @@ administers it, because a scheduled post outlives both.
 A community that can get new chats implements `bot.ChatMaker`, as both platforms
 do. A transport that can start a community or a channel of its own implements
 `bot.Founder`, as WhatsApp does. WhatsApp may not let the bot add the person who
-asked. [`internal/whatsapp`](../internal/whatsapp/store.go) then remembers a
-promise and makes them an admin when they enter.
+asked. [`whatsapp`](../whatsapp/store.go) then remembers a promise and makes
+them an admin when they enter.
 
 Both interfaces delete any place the account may delete. The
 [`places`](../internal/module/places/store.go) module is what limits `!delete`:
@@ -148,11 +147,11 @@ error that reaches the bot, so the transport reads the group back after each
 move.
 
 A message names its chat and its community. On Discord these are the channel and
-the server. WhatsApp sends only the group, so `internal/whatsapp` keeps
-[the place of each group](../internal/whatsapp/places.go): the community it is
-linked to, or the group itself when there is none. It reads the list again after
-a connection, after joining a group, and after a link changes. While WhatsApp
-has not answered, the community is empty, and a command in that group is refused
+the server. WhatsApp sends only the group, so `whatsapp` keeps
+[the place of each group](../whatsapp/places.go): the community it is linked to,
+or the group itself when there is none. It reads the list again after a
+connection, after joining a group, and after a link changes. While WhatsApp has
+not answered, the community is empty, and a command in that group is refused
 instead of filing data under the wrong community.
 
 An app reaches the community through `bot.Chat`. An app that implements
@@ -165,8 +164,8 @@ time, as an Ogg file. The transport reports whoever is in the call first, and
 keeps nothing a person said before the module returned from that report. So a
 module can tell people before it hears them, and one that cannot tell them
 returns an error and hears nothing. Discord encrypts calls end to end (DAVE).
-`internal/discord` uses [dave-go](https://github.com/thomas-vilte/dave-go) for
-it, because Discord's own library would need cgo.
+`discord` uses [dave-go](https://github.com/thomas-vilte/dave-go) for it,
+because Discord's own library would need cgo.
 
 A `bot.Address` names a user or a chat. It ends with its service, as in
 `80351110224678912@discord`. Only the platform that made it reads the rest. The
@@ -208,9 +207,9 @@ The flow bot defines no rank and does not call `internal/auth` to decide.
 A bot made of modules asks `internal/auth` only whether a user is an owner, for
 what would belong to the bot's own account. Its router lets everyone run a
 command, and each command asks `bot.Community.Authorize` about the action and
-its target. `internal/discord` answers from the server's permissions and role
-order, and `internal/whatsapp` from the group's admins, so the community's own
-settings stay the only list of moderators.
+its target. `discord` answers from the server's permissions and role order, and
+`whatsapp` from the group's admins, so the community's own settings stay the
+only list of moderators.
 
 ## Modules
 
@@ -339,7 +338,7 @@ table.
 ## Data ownership
 
 ```text
-internal/whatsapp  session tables used by whatsmeow, whatsapp_channels,
+whatsapp  session tables used by whatsmeow, whatsapp_channels,
                    whatsapp_promises
 internal/auth      users, ranks, registered_groups
 internal/flow      user_state, conversation_history, voucher files in FLOW_VOUCHER_DIR

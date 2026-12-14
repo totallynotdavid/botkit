@@ -72,6 +72,6 @@ mise exec -- bin/botkit-latex --repl --owner
 
 ## What the REPL cannot check
 
-The REPL replaces `internal/whatsapp` and `internal/discord`. It does not
-exercise pairing, the socket, reconnection, event translation, media upload and
-download, or Discord's permissions and role order. Those need a real account.
+The REPL replaces `whatsapp` and `discord`. It does not exercise pairing, the
+socket, reconnection, event translation, media upload and download, or Discord's
+permissions and role order. Those need a real account.
