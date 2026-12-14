@@ -9,6 +9,7 @@ are in [.github/contributing.md](.github/contributing.md).
 - Import whatsmeow only in `internal/whatsapp` and disgo only in
   `internal/discord`. Other packages use the types in `internal/bot`. The linter
   enforces this.
-- Tests do not connect to a messaging service. Use `internal/bot/fake`.
+- Tests do not connect to a messaging service. Use `internal/bot/fake`. Only
+  `mise run test:discord` does, in a server made for tests.
 - Keep `docs/` in step with the behavior it describes, in the same change.
 - Format Markdown the way `.github/contributing.md` says.

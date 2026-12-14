@@ -96,6 +96,22 @@ func runOn(
 ) *room {
 	t.Helper()
 
+	jobs := startBot(t, database, transport, limiter, hears)
+
+	err := server.WaitConnected(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return &room{Server: server, jobs: jobs}
+}
+
+// startBot runs the bot on transport until the test ends.
+func startBot(
+	t *testing.T, database *sql.DB, transport bot.Transport, limiter *ratelimit.Limiter, hears *speech.Client,
+) []cli.Job {
+	t.Helper()
+
 	log := slog.New(slog.DiscardHandler)
 
 	host := module.Host{
@@ -123,12 +139,7 @@ func runOn(
 		}
 	})
 
-	err = server.WaitConnected(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return &room{Server: server, jobs: built.Jobs}
+	return built.Jobs
 }
 
 // answer is what the bot did about one message.

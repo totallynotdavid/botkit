@@ -66,6 +66,10 @@ description = "Run all tests"
 env = { CGO_ENABLED = "1", CC = "zig cc" }
 run = "go test -race ./..."
 
+[tasks."test:discord"]
+description = "Make, read back and delete channels in the Discord server DISCORD_TEST_SERVER"
+run = "go test -tags live -count=1 -v -run TestLiveDiscord ./internal/community"
+
 [tasks."build:latex"]
 description = "Build the latex bot into bin/"
 run = "go build -o bin/botkit-latex ./cmd/latex"

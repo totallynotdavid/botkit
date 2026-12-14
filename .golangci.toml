@@ -103,6 +103,7 @@ version = "2"
 [run]
   timeout = "5m"
   concurrency = 4
+  build-tags = ["live"]
   tests = true
   modules-download-mode = "readonly"
   allow-parallel-runners = true
