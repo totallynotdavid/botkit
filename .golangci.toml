@@ -101,7 +101,7 @@ version = "2"
     sections = ["standard", "default", "prefix(github.com/totallynotdavid/botkit)"]
 
 [run]
-  timeout = "5m"
+  timeout = "15m"
   concurrency = 4
   build-tags = ["live"]
   tests = true
