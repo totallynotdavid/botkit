@@ -1,9 +1,11 @@
 package whatsapp
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"go.mau.fi/whatsmeow"
@@ -19,12 +21,26 @@ var (
 )
 
 // ListChannels returns the groups of a community, or the group itself when it
-// is in none.
+// is in none. The announcement group comes first and the others by name, because
+// WhatsApp gives them in a different order each time.
 func (c *Client) ListChannels(ctx context.Context, community bot.Address) ([]bot.Entity, error) {
 	groups, err := c.groupsOf(ctx, community)
 	if err != nil {
 		return nil, err
 	}
+
+	slices.SortFunc(groups, func(one, other *types.GroupInfo) int {
+		switch {
+		case one.IsDefaultSubGroup:
+			return -1
+		case other.IsDefaultSubGroup:
+			return 1
+		default:
+			return cmp.Or(
+				strings.Compare(strings.ToLower(one.Name), strings.ToLower(other.Name)),
+				strings.Compare(one.JID.User, other.JID.User))
+		}
+	})
 
 	chats := make([]bot.Entity, 0, len(groups))
 	for _, group := range groups {

@@ -2,6 +2,7 @@ package whatsapp_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,6 +72,24 @@ func TestTwoGroupsWithOneNameAreNotGuessed(t *testing.T) {
 
 	_, err := inGroup(t, server).FindChannel(t.Context(), communityJID, bookClub)
 	refusal(t, err, "more than one")
+}
+
+func TestPlacesKeepOneOrder(t *testing.T) {
+	t.Parallel()
+
+	server := newNeighbors()
+	server.joined[3].LinkedParentJID = jid(communityJID)
+	client := inGroup(t, server)
+
+	want := []bot.Address{announcementsChat, groupChat, looseGroup}
+
+	for range server.joined {
+		if got := places(t, client); !slices.Equal(got, want) {
+			t.Errorf("ListChannels() = %v, want %v", got, want)
+		}
+
+		server.joined = append(server.joined[1:], server.joined[0])
+	}
 }
 
 func TestAGroupMovesIntoACommunityAndOut(t *testing.T) {
