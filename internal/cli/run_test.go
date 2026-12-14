@@ -188,8 +188,8 @@ func TestRunRepeatsJobsAndStopsThemBeforeTheAppCloses(t *testing.T) {
 	for range cap(turns) {
 		select {
 		case <-turns:
-		case <-time.After(5 * time.Second):
-			t.Fatal("the job did not run again after it failed")
+		case err := <-done:
+			t.Fatalf("Run() = %v before the job ran again after it failed", err)
 		}
 	}
 
