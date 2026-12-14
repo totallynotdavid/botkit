@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/module"
 	"github.com/totallynotdavid/botkit/internal/module/connect"
 	"github.com/totallynotdavid/botkit/internal/module/identity"
 	"github.com/totallynotdavid/botkit/internal/module/posts"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -68,7 +68,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 }
 
 func (e *events) commands() []module.Command {
-	which := bot.Param{Name: number, Description: "The event's number, if there is more than one"}
+	which := messaging.Param{Name: number, Description: "The event's number, if there is more than one"}
 
 	return []module.Command{
 		{
@@ -76,7 +76,7 @@ func (e *events) commands() []module.Command {
 			Description: "Plan an event, here and in every connected community",
 			Usage:       "event <day> <hh:mm> <title>",
 			Examples:    []string{"event fri 19:00 Game night", "event 2027-03-06 10:30 Beach cleanup, meet at the pier"},
-			Params: []bot.Param{
+			Params: []messaging.Param{
 				{Name: "day", Description: "today, tomorrow, a weekday such as fri, or a date such as 2027-03-06", Required: true},
 				{Name: "time", Description: "Such as 19:00", Required: true},
 				{Name: "title", Description: "What it is", Required: true},
@@ -94,7 +94,7 @@ func (e *events) commands() []module.Command {
 			Description: "Say you go to an event",
 			Usage:       "yes [<number>]",
 			Examples:    []string{"yes", "yes 3"},
-			Params:      []bot.Param{which},
+			Params:      []messaging.Param{which},
 			Run:         e.answering(true),
 		},
 		{
@@ -102,7 +102,7 @@ func (e *events) commands() []module.Command {
 			Description: "Say you don't go to an event",
 			Usage:       "no [<number>]",
 			Examples:    []string{"no", "no 3"},
-			Params:      []bot.Param{which},
+			Params:      []messaging.Param{which},
 			Run:         e.answering(false),
 		},
 		{
@@ -110,14 +110,14 @@ func (e *events) commands() []module.Command {
 			Description: "Cancel an event of this community and tell everyone",
 			Usage:       "cancel <number>",
 			Examples:    []string{"cancel 3"},
-			Params:      []bot.Param{{Name: number, Description: "The event's number", Required: true}},
+			Params:      []messaging.Param{{Name: number, Description: "The event's number", Required: true}},
 			Run:         e.cancel,
 		},
 	}
 }
 
 func (e *events) plan(ctx context.Context, req module.Request) error {
-	err := req.Authorize(ctx, bot.ManageCommunity, "")
+	err := req.Authorize(ctx, messaging.ManageCommunity, "")
 	if err != nil {
 		return err
 	}
@@ -144,13 +144,13 @@ func (e *events) plan(ctx context.Context, req module.Request) error {
 		return err
 	}
 
-	planned, err := e.store.upcoming(ctx, []bot.Address{req.Message.Community}, req.Message.Time)
+	planned, err := e.store.upcoming(ctx, []messaging.Address{req.Message.Community}, req.Message.Time)
 	if err != nil {
 		return err
 	}
 
 	if len(planned) >= maxEvents {
-		return bot.Refuse("There are already %d events. Cancel one with `%scancel` first.", maxEvents, req.Prefix)
+		return messaging.Refuse("There are already %d events. Cancel one with `%scancel` first.", maxEvents, req.Prefix)
 	}
 
 	return e.invite(ctx, req, event{
@@ -238,7 +238,7 @@ func (e *events) answering(going bool) func(context.Context, module.Request) err
 // cancel tells everyone first, so an event never disappears while people still
 // expect it.
 func (e *events) cancel(ctx context.Context, req module.Request) error {
-	err := req.Authorize(ctx, bot.ManageCommunity, "")
+	err := req.Authorize(ctx, messaging.ManageCommunity, "")
 	if err != nil {
 		return err
 	}
@@ -247,7 +247,7 @@ func (e *events) cancel(ctx context.Context, req module.Request) error {
 		return req.Incomplete()
 	}
 
-	own, err := e.store.upcoming(ctx, []bot.Address{req.Message.Community}, req.Message.Time)
+	own, err := e.store.upcoming(ctx, []messaging.Address{req.Message.Community}, req.Message.Time)
 	if err != nil {
 		return err
 	}
@@ -272,14 +272,14 @@ func (e *events) cancel(ctx context.Context, req module.Request) error {
 
 // visible returns the coming events of the community of req and of those
 // connected to it, and the names of the connected ones.
-func (e *events) visible(ctx context.Context, req module.Request) ([]event, map[bot.Address]string, error) {
+func (e *events) visible(ctx context.Context, req module.Request) ([]event, map[messaging.Address]string, error) {
 	connected, err := e.network.Connected(ctx, req.Message.Community)
 	if err != nil {
 		return nil, nil, fmt.Errorf("find the connected communities: %w", err)
 	}
 
-	communities := []bot.Address{req.Message.Community}
-	names := map[bot.Address]string{}
+	communities := []messaging.Address{req.Message.Community}
+	names := map[messaging.Address]string{}
 
 	for _, other := range connected {
 		communities = append(communities, other.Address)
@@ -299,7 +299,7 @@ func choose(found []event, req module.Request) (event, error) {
 	}
 
 	if req.Args == "" && len(found) > 1 {
-		return event{}, bot.Refuse("There is more than one event. Add the number from `%s%s`.", req.Prefix, listName)
+		return event{}, messaging.Refuse("There is more than one event. Add the number from `%s%s`.", req.Prefix, listName)
 	}
 
 	for i := range found {
@@ -309,10 +309,10 @@ func choose(found []event, req module.Request) (event, error) {
 	}
 
 	if req.Args == "" {
-		return event{}, bot.Refuse("There are no events coming.")
+		return event{}, messaging.Refuse("There are no events coming.")
 	}
 
-	return event{}, bot.Refuse("There is no event %s here. See `%s%s`.", module.Preview(req.Args), req.Prefix, listName)
+	return event{}, messaging.Refuse("There is no event %s here. See `%s%s`.", module.Preview(req.Args), req.Prefix, listName)
 }
 
 // count returns how many people go to an event and how many do not.
@@ -339,7 +339,7 @@ func (e *events) byPerson(ctx context.Context, event int64) ([]answer, error) {
 		return nil, err
 	}
 
-	places := map[bot.Address]int{}
+	places := map[messaging.Address]int{}
 	answers := make([]answer, 0, len(given))
 
 	for _, latest := range given {

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -34,31 +34,31 @@ type calls struct {
 	prefix string
 
 	mu   sync.Mutex
-	open map[bot.Address]*call
+	open map[messaging.Address]*call
 }
 
 // call is one call the bot writes down, in the call's own chat.
 type call struct {
 	*calls
 
-	chat  *bot.Chat
+	chat  *messaging.Chat
 	leave context.CancelFunc
-	queue chan bot.CallSpoken
+	queue chan messaging.CallSpoken
 	// joined gets the outcome of joining, once.
 	joined chan error
 
 	mu sync.Mutex
 	// place is the call. It is zero until the bot told the people in it.
-	place bot.Entity
+	place messaging.Entity
 	// heard are all the people who were told, also those who left since.
-	heard []bot.Address
+	heard []messaging.Address
 }
 
 func (c *calls) commands() []module.Command {
 	return []module.Command{
 		{
 			Name: "listen", Description: "Join your call and write down what is said", Usage: "listen",
-			Does: []bot.Action{bot.JoinCall},
+			Does: []messaging.Action{messaging.JoinCall},
 			Run:  c.listen,
 		},
 		{
@@ -98,11 +98,11 @@ func (c *calls) stop(ctx context.Context, req module.Request) error {
 	c.mu.Unlock()
 
 	if current == nil {
-		return bot.Refuse("I'm in no call here.")
+		return messaging.Refuse("I'm in no call here.")
 	}
 
 	if !current.hears(req.Message.User) {
-		err := req.Authorize(ctx, bot.ManageCommunity, "")
+		err := req.Authorize(ctx, messaging.ManageCommunity, "")
 		if err != nil {
 			return err
 		}
@@ -115,17 +115,17 @@ func (c *calls) stop(ctx context.Context, req module.Request) error {
 
 // attend is in a call from joining it to its last line. joined gets the outcome
 // of joining, and an error after that is returned.
-func (c *calls) attend(ctx context.Context, service bot.Calls, req module.Request, joined chan error) error {
+func (c *calls) attend(ctx context.Context, service messaging.Calls, req module.Request, joined chan error) error {
 	listening, leave := context.WithCancel(ctx)
 	defer leave()
 
 	current := &call{
-		calls: c, chat: req.Chat, leave: leave, joined: joined, queue: make(chan bot.CallSpoken, maxWaiting),
+		calls: c, chat: req.Chat, leave: leave, joined: joined, queue: make(chan messaging.CallSpoken, maxWaiting),
 	}
 
 	community := req.Message.Community
 	if !c.claim(community, current) {
-		joined <- bot.Refuse("I'm already in a call here. Stop it with `%shangup`.", req.Prefix)
+		joined <- messaging.Refuse("I'm already in a call here. Stop it with `%shangup`.", req.Prefix)
 
 		return nil
 	}
@@ -135,7 +135,7 @@ func (c *calls) attend(ctx context.Context, service bot.Calls, req module.Reques
 
 	go func() { written <- current.write(ctx) }()
 
-	err := service.Listen(listening, community, req.Message.User, func(event bot.CallEvent) error {
+	err := service.Listen(listening, community, req.Message.User, func(event messaging.CallEvent) error {
 		return current.handle(listening, event, req)
 	})
 
@@ -145,7 +145,7 @@ func (c *calls) attend(ctx context.Context, service bot.Calls, req module.Reques
 
 	if current.where().Address == "" {
 		if err == nil {
-			err = bot.Refuse("The call ended before I could join it.")
+			err = messaging.Refuse("The call ended before I could join it.")
 		}
 
 		joined <- err
@@ -160,7 +160,7 @@ func (c *calls) attend(ctx context.Context, service bot.Calls, req module.Reques
 	return errors.Join(err, current.say(ctx, farewell(err)))
 }
 
-func (c *calls) claim(community bot.Address, current *call) bool {
+func (c *calls) claim(community messaging.Address, current *call) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -173,18 +173,18 @@ func (c *calls) claim(community bot.Address, current *call) bool {
 	return true
 }
 
-func (c *calls) release(community bot.Address) {
+func (c *calls) release(community messaging.Address) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	delete(c.open, community)
 }
 
-func (c *call) handle(ctx context.Context, event bot.CallEvent, req module.Request) error {
+func (c *call) handle(ctx context.Context, event messaging.CallEvent, req module.Request) error {
 	switch event := event.(type) {
-	case bot.CallJoined:
+	case messaging.CallJoined:
 		return c.welcome(ctx, event, req)
-	case bot.CallSpoken:
+	case messaging.CallSpoken:
 		select {
 		case c.queue <- event:
 		default:
@@ -197,7 +197,7 @@ func (c *call) handle(ctx context.Context, event bot.CallEvent, req module.Reque
 
 // welcome tells people that they are written down. Nothing they say is heard
 // before that, so an error here keeps the bot from listening.
-func (c *call) welcome(ctx context.Context, event bot.CallJoined, req module.Request) error {
+func (c *call) welcome(ctx context.Context, event messaging.CallJoined, req module.Request) error {
 	mentions := make([]string, 0, len(event.People))
 	for _, person := range event.People {
 		mentions = append(mentions, person.Mention)
@@ -217,7 +217,7 @@ func (c *call) welcome(ctx context.Context, event bot.CallJoined, req module.Req
 
 		c.log.WarnContext(ctx, "cannot write in the chat of the call", "error", err)
 
-		return bot.Refuse("I can't write in the chat of **%s**, so I won't listen there.", event.Call.Name)
+		return messaging.Refuse("I can't write in the chat of **%s**, so I won't listen there.", event.Call.Name)
 	}
 
 	c.remember(event)
@@ -284,7 +284,7 @@ func (c *call) say(ctx context.Context, text string) error {
 	return nil
 }
 
-func (c *call) remember(event bot.CallJoined) {
+func (c *call) remember(event messaging.CallJoined) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -295,14 +295,14 @@ func (c *call) remember(event bot.CallJoined) {
 	}
 }
 
-func (c *call) where() bot.Entity {
+func (c *call) where() messaging.Entity {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	return c.place
 }
 
-func (c *call) hears(user bot.Address) bool {
+func (c *call) hears(user messaging.Address) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 

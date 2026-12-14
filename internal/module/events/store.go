@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Times are Unix seconds. An event's number is never used again, so an old
@@ -44,7 +44,7 @@ const selectEvents = `SELECT id, community, title, zone, starts_at, remind_at FR
 
 type event struct {
 	id        int64
-	community bot.Address
+	community messaging.Address
 	title     string
 	start     time.Time
 	remind    time.Time
@@ -53,8 +53,8 @@ type event struct {
 type answer struct {
 	id       int64
 	event    int64
-	address  bot.Address
-	chat     bot.Address
+	address  messaging.Address
+	chat     messaging.Address
 	mention  string
 	going    bool
 	reminded bool
@@ -107,7 +107,7 @@ func (s *store) forget(ctx context.Context, then time.Time) error {
 
 // upcoming returns the events of communities that start after now, the first
 // one first.
-func (s *store) upcoming(ctx context.Context, communities []bot.Address, now time.Time) ([]event, error) {
+func (s *store) upcoming(ctx context.Context, communities []messaging.Address, now time.Time) ([]event, error) {
 	list, err := json.Marshal(communities)
 	if err != nil {
 		return nil, fmt.Errorf("list communities: %w", err)

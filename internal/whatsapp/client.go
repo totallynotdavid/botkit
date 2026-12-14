@@ -1,4 +1,4 @@
-// Package whatsapp implements bot.Transport over whatsmeow. It is the only
+// Package whatsapp implements messaging.Transport over whatsmeow. It is the only
 // package that imports whatsmeow.
 package whatsapp
 
@@ -17,7 +17,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // ErrForeignMedia is returned by Download for media another Transport produced.
@@ -29,10 +29,10 @@ const (
 )
 
 var (
-	_ bot.Transport   = (*Client)(nil)
-	_ bot.Stickers    = (*Client)(nil)
-	_ bot.AudioSender = (*Client)(nil)
-	_ bot.Self        = (*Client)(nil)
+	_ messaging.Transport   = (*Client)(nil)
+	_ messaging.Stickers    = (*Client)(nil)
+	_ messaging.AudioSender = (*Client)(nil)
+	_ messaging.Self        = (*Client)(nil)
 )
 
 // Client is a WhatsApp session whose keys live in the bot's SQLite database.
@@ -102,10 +102,10 @@ func Open(ctx context.Context, database *sql.DB, log *slog.Logger) (*Client, err
 	}, nil
 }
 
-func (c *Client) Connect(ctx context.Context, handle func(bot.Event)) error {
+func (c *Client) Connect(ctx context.Context, handle func(messaging.Event)) error {
 	if c.wa.Store.ID == nil {
-		return &bot.SessionEndedError{
-			Reason: bot.NotPaired,
+		return &messaging.SessionEndedError{
+			Reason: messaging.NotPaired,
 			Remedy: "no WhatsApp account is linked; run the pair command",
 		}
 	}
@@ -115,7 +115,7 @@ func (c *Client) Connect(ctx context.Context, handle func(bot.Event)) error {
 	defer c.mu.Unlock()
 
 	if c.session != nil {
-		return bot.ErrAlreadyConnected
+		return messaging.ErrAlreadyConnected
 	}
 
 	sessionCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -145,19 +145,19 @@ func (c *Client) Disconnect() {
 	c.endLocked()
 }
 
-func (c *Client) OwnAddress() bot.Address {
+func (c *Client) OwnAddress() messaging.Address {
 	own := c.wa.Store.GetJID()
 	if own.IsEmpty() {
 		return ""
 	}
 
-	return bot.Address(own.ToNonAD().String())
+	return messaging.Address(own.ToNonAD().String())
 }
 
 // SelfAddress reports the bot's own WhatsApp address.
-func (c *Client) SelfAddress() bot.Address { return c.OwnAddress() }
+func (c *Client) SelfAddress() messaging.Address { return c.OwnAddress() }
 
-func (c *Client) SendText(ctx context.Context, recipient bot.Address, text string) error {
+func (c *Client) SendText(ctx context.Context, recipient messaging.Address, text string) error {
 	jid, err := parseJID(recipient)
 	if err != nil {
 		return err
@@ -179,7 +179,7 @@ func (c *Client) SendText(ctx context.Context, recipient bot.Address, text strin
 	return nil
 }
 
-func (c *Client) SendImage(ctx context.Context, recipient bot.Address, img bot.Image) error {
+func (c *Client) SendImage(ctx context.Context, recipient messaging.Address, img messaging.Image) error {
 	jid, err := parseJID(recipient)
 	if err != nil {
 		return err
@@ -216,7 +216,7 @@ func (c *Client) SendImage(ctx context.Context, recipient bot.Address, img bot.I
 	return nil
 }
 
-func (c *Client) SendSticker(ctx context.Context, recipient bot.Address, sticker bot.Sticker) error {
+func (c *Client) SendSticker(ctx context.Context, recipient messaging.Address, sticker messaging.Sticker) error {
 	jid, err := parseJID(recipient)
 	if err != nil {
 		return err
@@ -252,7 +252,7 @@ func (c *Client) SendSticker(ctx context.Context, recipient bot.Address, sticker
 	return nil
 }
 
-func (c *Client) SendAudio(ctx context.Context, recipient bot.Address, audio bot.Audio) error {
+func (c *Client) SendAudio(ctx context.Context, recipient messaging.Address, audio messaging.Audio) error {
 	jid, err := parseJID(recipient)
 	if err != nil {
 		return err
@@ -287,7 +287,7 @@ func (c *Client) SendAudio(ctx context.Context, recipient bot.Address, audio bot
 	return nil
 }
 
-func (c *Client) React(ctx context.Context, msg bot.Message, emoji string) error {
+func (c *Client) React(ctx context.Context, msg messaging.Message, emoji string) error {
 	chat, err := parseJID(msg.Chat)
 	if err != nil {
 		return err
@@ -311,7 +311,7 @@ func (c *Client) React(ctx context.Context, msg bot.Message, emoji string) error
 	return nil
 }
 
-func (c *Client) Download(ctx context.Context, media *bot.Media) ([]byte, error) {
+func (c *Client) Download(ctx context.Context, media *messaging.Media) ([]byte, error) {
 	downloadable, ok := media.Raw.(whatsmeow.DownloadableMessage)
 	if !ok {
 		return nil, ErrForeignMedia
@@ -338,7 +338,7 @@ func (c *Client) endLocked() {
 	c.session = nil
 }
 
-func (c *Client) receiver(ctx context.Context, handle func(bot.Event)) func(any) {
+func (c *Client) receiver(ctx context.Context, handle func(messaging.Event)) func(any) {
 	return func(raw any) {
 		c.places.follow(raw)
 		c.roster.follow(raw)
@@ -358,7 +358,7 @@ func (c *Client) receiver(ctx context.Context, handle func(bot.Event)) func(any)
 			return
 		}
 
-		if received, isMessage := evt.(bot.MessageReceived); isMessage {
+		if received, isMessage := evt.(messaging.MessageReceived); isMessage {
 			msg := &received.Message
 			msg.User = c.phoneUser(ctx, msg.User)
 			msg.Account = account(msg.User)
@@ -392,7 +392,7 @@ func (c *Client) chatOnWhatsApp(ctx context.Context, chat types.JID) (types.JID,
 
 // phoneUser maps a LID user to the phone number whatsmeow learned for it, for
 // messages that did not carry the phone number itself.
-func (c *Client) phoneUser(ctx context.Context, user bot.Address) bot.Address {
+func (c *Client) phoneUser(ctx context.Context, user messaging.Address) messaging.Address {
 	lid, err := types.ParseJID(string(user))
 	if err != nil || lid.Server != types.HiddenUserServer {
 		return user
@@ -409,10 +409,10 @@ func (c *Client) phoneUser(ctx context.Context, user bot.Address) bot.Address {
 		return user
 	}
 
-	return bot.Address(phone.ToNonAD().String())
+	return messaging.Address(phone.ToNonAD().String())
 }
 
-func parseJID(raw bot.Address) (types.JID, error) {
+func parseJID(raw messaging.Address) (types.JID, error) {
 	jid, err := types.ParseJID(string(raw))
 	if err != nil {
 		return types.JID{}, fmt.Errorf("parse JID %q: %w", raw, err)

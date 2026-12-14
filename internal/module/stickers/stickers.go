@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/media"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -50,7 +50,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 func (s *stickers) run(ctx context.Context, req module.Request) error {
 	visual := visualOf(req.Message)
 	if visual == nil {
-		return bot.Refuse("Attach or reply to an image, GIF or short video with `%ssticker`.", req.Prefix)
+		return messaging.Refuse("Attach or reply to an image, GIF or short video with `%ssticker`.", req.Prefix)
 	}
 
 	data, err := req.Chat.Download(ctx, visual)
@@ -59,23 +59,23 @@ func (s *stickers) run(ctx context.Context, req module.Request) error {
 	}
 
 	if len(data) > maxMediaMiB*megabyte {
-		return bot.Refuse("That file is too large for a sticker. Keep it under %d MB.", maxMediaMiB)
+		return messaging.Refuse("That file is too large for a sticker. Keep it under %d MB.", maxMediaMiB)
 	}
 
 	sticker, err := s.converter.ToSticker(ctx, data, visual.MIME)
 	if errors.Is(err, media.ErrTooLarge) {
-		return bot.Refuse("Even after compressing, that clip is too large for a sticker. Try a shorter one.")
+		return messaging.Refuse("Even after compressing, that clip is too large for a sticker. Try a shorter one.")
 	}
 
 	if errors.Is(err, media.ErrUnsupported) {
-		return bot.Refuse("I can only turn images, GIFs and short videos into stickers.")
+		return messaging.Refuse("I can only turn images, GIFs and short videos into stickers.")
 	}
 
 	if err != nil {
 		return fmt.Errorf("make sticker: %w", err)
 	}
 
-	err = req.Chat.SendSticker(ctx, bot.Sticker{Data: sticker.Data, Animated: sticker.Animated})
+	err = req.Chat.SendSticker(ctx, messaging.Sticker{Data: sticker.Data, Animated: sticker.Animated})
 	if err != nil {
 		return fmt.Errorf("send sticker: %w", err)
 	}
@@ -85,8 +85,8 @@ func (s *stickers) run(ctx context.Context, req module.Request) error {
 
 // visualOf returns the image, video, or image/video document on msg or its
 // quoted reply.
-func visualOf(msg bot.Message) *bot.Media {
-	for _, candidate := range []*bot.Media{msg.Media, msg.Quoted} {
+func visualOf(msg messaging.Message) *messaging.Media {
+	for _, candidate := range []*messaging.Media{msg.Media, msg.Quoted} {
 		if isVisual(candidate) {
 			return candidate
 		}
@@ -95,17 +95,17 @@ func visualOf(msg bot.Message) *bot.Media {
 	return nil
 }
 
-func isVisual(candidate *bot.Media) bool {
+func isVisual(candidate *messaging.Media) bool {
 	if candidate == nil {
 		return false
 	}
 
 	switch candidate.Kind {
-	case bot.MediaImage, bot.MediaVideo:
+	case messaging.MediaImage, messaging.MediaVideo:
 		return true
-	case bot.MediaDocument:
+	case messaging.MediaDocument:
 		return strings.HasPrefix(candidate.MIME, "image/") || strings.HasPrefix(candidate.MIME, "video/")
-	case bot.MediaAudio, bot.MediaSticker:
+	case messaging.MediaAudio, messaging.MediaSticker:
 		return false
 	default:
 		return false

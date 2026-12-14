@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/speech"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -54,7 +54,9 @@ func (b Bot) configure(env *config.Env) cli.Build {
 	return func(ctx context.Context, database *sql.DB, users *auth.Service, log *slog.Logger) (cli.Built, error) {
 		host := Host{
 			Database: database, Log: log, Prefix: prefix, Speech: transcriber, TTS: synthesizer,
-			Owns: func(ctx context.Context, user bot.Address) (bool, error) { return users.IsOwner(ctx, string(user)) },
+			Owns: func(ctx context.Context, user messaging.Address) (bool, error) {
+				return users.IsOwner(ctx, string(user))
+			},
 		}
 
 		built, err := Build(ctx, host, b.Modules...)

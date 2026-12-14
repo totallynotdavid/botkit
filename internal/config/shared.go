@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Environment keys every bot reads.
@@ -40,20 +41,20 @@ type Shared struct {
 	// Store is the path of the SQLite file holding the bot's session and data.
 	Store       string
 	LogLevel    slog.Level
-	Owners      []bot.Address
+	Owners      []messaging.Address
 	RateLimit   RateLimit
 	MaxInFlight int
 	// OwnMessages makes the bot answer messages sent from its own account.
 	OwnMessages bool
 	// AllowOnly limits the senders the bot answers to these users. Empty means
 	// everyone.
-	AllowOnly []bot.Address
+	AllowOnly []messaging.Address
 	// Chats limits the bot to these chats and communities. Empty means everywhere.
-	Chats []bot.Address
+	Chats []messaging.Address
 }
 
 // ParseAddress reads an address the operator typed.
-type ParseAddress func(raw string) (bot.Address, error)
+type ParseAddress func(raw string) (messaging.Address, error)
 
 const (
 	defaultRequests = 5

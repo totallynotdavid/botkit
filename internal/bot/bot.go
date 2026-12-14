@@ -1,3 +1,5 @@
+// Package bot is the runtime every bot shares. It filters what a
+// messaging.Transport receives and runs an app's handlers.
 package bot
 
 import (
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/ratelimit"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -43,9 +46,6 @@ var (
 
 	// ErrHandlerPanic wraps what an App's Handle panicked with.
 	ErrHandlerPanic = errors.New("handler panicked")
-
-	// ErrStopping is returned by Chat.Go once Run is on its way out.
-	ErrStopping = errors.New("the bot is stopping")
 )
 
 // Reasons recorded with message_dropped.
@@ -70,11 +70,11 @@ type Options struct {
 	OwnMessages bool
 	// AllowOnly limits the senders (Message.User) the bot answers. Empty
 	// means everyone.
-	AllowOnly []Address
+	AllowOnly []messaging.Address
 	// Chats limits where the bot works: to a chat, to every chat of a community,
 	// or to the direct chat with a user. It ignores messages and joins anywhere
 	// else. Empty means everywhere.
-	Chats []Address
+	Chats []messaging.Address
 	// Limiter limits requests per user. Nil disables the limit.
 	Limiter *ratelimit.Limiter
 	// Recorder receives the runtime's events. Nil logs them at debug level.
@@ -88,9 +88,9 @@ type Options struct {
 
 // Bot delivers the messages a Transport receives to an App.
 type Bot struct {
-	client  Transport
-	tracker WorkTracker
-	app     App
+	client  messaging.Transport
+	tracker messaging.WorkTracker
+	app     messaging.App
 	log     *slog.Logger
 	opts    Options
 	rec     Recorder
@@ -109,7 +109,7 @@ type Bot struct {
 	// stopped is set no handler starts, so Wait sees a fixed set.
 	mu       sync.Mutex
 	stopped  bool
-	ended    *SessionEndedError
+	ended    *messaging.SessionEndedError
 	handlers sync.WaitGroup
 	// ctx is the handlers' context. It is set by Run before the client can
 	// deliver events.
@@ -119,7 +119,7 @@ type Bot struct {
 
 // New returns a Bot that gives the messages client receives to app. Run starts
 // it.
-func New(client Transport, app App, log *slog.Logger, opts Options) *Bot {
+func New(client messaging.Transport, app messaging.App, log *slog.Logger, opts Options) *Bot {
 	if log == nil {
 		log = slog.Default()
 	}
@@ -133,8 +133,8 @@ func New(client Transport, app App, log *slog.Logger, opts Options) *Bot {
 		opts.MaxInFlight = DefaultMaxInFlight
 	}
 
-	var tracker WorkTracker
-	if candidate, ok := client.(WorkTracker); ok {
+	var tracker messaging.WorkTracker
+	if candidate, ok := client.(messaging.WorkTracker); ok {
 		tracker = candidate
 	}
 
@@ -177,7 +177,7 @@ func (b *Bot) Run(ctx context.Context) error {
 	b.offerCommands()
 
 	connectErr := b.client.Connect(runCtx, b.onEvent)
-	if end, ok := errors.AsType[*SessionEndedError](connectErr); ok {
+	if end, ok := errors.AsType[*messaging.SessionEndedError](connectErr); ok {
 		b.end(end)
 	}
 
@@ -221,26 +221,26 @@ func (b *Bot) result(ctx context.Context, connectErr error) error {
 	return nil
 }
 
-func (b *Bot) onEvent(evt Event) {
+func (b *Bot) onEvent(evt messaging.Event) {
 	switch evt := evt.(type) {
-	case MessageReceived:
+	case messaging.MessageReceived:
 		b.onMessage(evt.Message)
-	case MemberJoined:
+	case messaging.MemberJoined:
 		b.onJoin(evt)
-	case Connected:
+	case messaging.Connected:
 		b.log.Info("connected")
 		b.rec.Record(b.ctx, "connected")
-	case Disconnected:
+	case messaging.Disconnected:
 		b.log.Warn("disconnected, waiting to reconnect")
 		b.rec.Record(b.ctx, "disconnected")
-	case SessionEnded:
-		b.end(&SessionEndedError{Reason: evt.Reason, Detail: evt.Detail, Remedy: evt.Remedy})
+	case messaging.SessionEnded:
+		b.end(&messaging.SessionEndedError{Reason: evt.Reason, Detail: evt.Detail, Remedy: evt.Remedy})
 	}
 }
 
 // onMessage runs on the connection's goroutine, so it only decides. Anything
 // that talks to the service runs on a handler goroutine.
-func (b *Bot) onMessage(msg Message) {
+func (b *Bot) onMessage(msg messaging.Message) {
 	b.rec.Record(b.ctx, "message_received", messageAttrs(msg)...)
 	b.beginWork()
 
@@ -302,7 +302,7 @@ func (b *Bot) onMessage(msg Message) {
 }
 
 // filter returns why msg is not for the app, or "" when it is.
-func (b *Bot) filter(msg Message) string {
+func (b *Bot) filter(msg messaging.Message) string {
 	switch {
 	case msg.FromMe && !b.opts.OwnMessages:
 		return dropFromMe
@@ -314,7 +314,7 @@ func (b *Bot) filter(msg Message) string {
 		return dropNotAllowed
 	}
 
-	selective, ok := b.app.(Selective)
+	selective, ok := b.app.(messaging.Selective)
 	if ok && !selective.Wants(msg) {
 		return dropNotWanted
 	}
@@ -323,7 +323,7 @@ func (b *Bot) filter(msg Message) string {
 }
 
 // worksIn reports whether Chats covers the chat of msg.
-func (b *Bot) worksIn(msg Message) bool {
+func (b *Bot) worksIn(msg messaging.Message) bool {
 	if len(b.opts.Chats) == 0 || slices.Contains(b.opts.Chats, msg.Chat) {
 		return true
 	}
@@ -339,8 +339,8 @@ func (b *Bot) worksIn(msg Message) bool {
 
 // onJoin runs on the connection's goroutine. An app without HandleJoin ignores
 // joins, and the bot ignores those of a community outside Chats.
-func (b *Bot) onJoin(join MemberJoined) {
-	greeter, ok := b.app.(JoinHandler)
+func (b *Bot) onJoin(join messaging.MemberJoined) {
+	greeter, ok := b.app.(messaging.JoinHandler)
 	if !ok || (len(b.opts.Chats) > 0 && !slices.Contains(b.opts.Chats, join.Community)) {
 		return
 	}
@@ -365,8 +365,8 @@ func (b *Bot) onJoin(join MemberJoined) {
 	}
 }
 
-func (b *Bot) handleJoin(ctx context.Context, greeter JoinHandler, join MemberJoined) {
-	chat := b.chat(Message{Chat: join.Lobby, Community: join.Community, User: join.User, Group: true})
+func (b *Bot) handleJoin(ctx context.Context, greeter messaging.JoinHandler, join messaging.MemberJoined) {
+	chat := b.chat(messaging.Message{Chat: join.Lobby, Community: join.Community, User: join.User, Group: true})
 
 	err := b.guard(ctx, func() error {
 		return greeter.HandleJoin(ctx, join, chat)
@@ -376,7 +376,7 @@ func (b *Bot) handleJoin(ctx context.Context, greeter JoinHandler, join MemberJo
 	if err != nil {
 		attrs = append(attrs, slog.Any("error", err))
 
-		if !errors.As(err, new(*SessionEndedError)) {
+		if !errors.As(err, new(*messaging.SessionEndedError)) {
 			b.log.ErrorContext(ctx, "join handler failed", "community", join.Community, "user", join.User, "error", err)
 		}
 	}
@@ -384,8 +384,8 @@ func (b *Bot) handleJoin(ctx context.Context, greeter JoinHandler, join MemberJo
 	b.rec.Record(ctx, "join_handled", attrs...)
 }
 
-func (b *Bot) chat(msg Message) *Chat {
-	return &Chat{client: b.client, msg: msg, ended: b.sessionEnd, background: b.background}
+func (b *Bot) chat(msg messaging.Message) *messaging.Chat {
+	return messaging.NewChat(b.client, msg, b.sessionEnd, b.background)
 }
 
 // background is Chat.Go. A WorkTracker does not count this work: it ends on its
@@ -398,13 +398,13 @@ func (b *Bot) background(name string, work func(ctx context.Context) error) erro
 		}
 	})
 	if !started {
-		return ErrStopping
+		return messaging.ErrStopping
 	}
 
 	return nil
 }
 
-func (b *Bot) drop(msg Message, reason string) {
+func (b *Bot) drop(msg messaging.Message, reason string) {
 	b.rec.Record(b.ctx, "message_dropped", append(messageAttrs(msg), slog.String("reason", reason))...)
 }
 
@@ -466,7 +466,7 @@ func (b *Bot) endWork() {
 	}
 }
 
-func (b *Bot) handle(ctx context.Context, chat *Chat, msg Message) {
+func (b *Bot) handle(ctx context.Context, chat *messaging.Chat, msg messaging.Message) {
 	start := time.Now()
 	err := b.guard(ctx, func() error {
 		return b.app.Handle(ctx, msg, chat)
@@ -476,7 +476,7 @@ func (b *Bot) handle(ctx context.Context, chat *Chat, msg Message) {
 	if err != nil {
 		attrs = append(attrs, slog.Any("error", err))
 
-		if !errors.As(err, new(*SessionEndedError)) {
+		if !errors.As(err, new(*messaging.SessionEndedError)) {
 			b.log.ErrorContext(ctx, "message handler failed", "id", msg.ID, "user", msg.User, "error", err)
 		}
 	}
@@ -498,7 +498,7 @@ func (b *Bot) guard(ctx context.Context, call func() error) (err error) {
 	return call()
 }
 
-func (b *Bot) rateLimited(ctx context.Context, chat *Chat, result ratelimit.Result) {
+func (b *Bot) rateLimited(ctx context.Context, chat *messaging.Chat, result ratelimit.Result) {
 	b.notify(ctx, chat.React(ctx, rateLimitReaction), "react to rate-limited message")
 
 	if result.Notify {
@@ -509,20 +509,20 @@ func (b *Bot) rateLimited(ctx context.Context, chat *Chat, result ratelimit.Resu
 	}
 }
 
-func (b *Bot) busy(ctx context.Context, chat *Chat) {
+func (b *Bot) busy(ctx context.Context, chat *messaging.Chat) {
 	b.notify(ctx, chat.React(ctx, rateLimitReaction), "react to message over the concurrency cap")
 	b.notify(ctx, chat.Send(ctx, busyNotice), "send concurrency notice")
 }
 
 // notify logs a failed reply. A session that has ended is already reported.
 func (b *Bot) notify(ctx context.Context, err error, what string) {
-	if err != nil && !errors.As(err, new(*SessionEndedError)) {
+	if err != nil && !errors.As(err, new(*messaging.SessionEndedError)) {
 		b.log.WarnContext(ctx, "failed to "+what, "error", err)
 	}
 }
 
 // end stops the runtime for good. Only the first end counts.
-func (b *Bot) end(end *SessionEndedError) {
+func (b *Bot) end(end *messaging.SessionEndedError) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
@@ -543,7 +543,7 @@ func (b *Bot) stop() {
 	b.stopped = true
 }
 
-func (b *Bot) sessionEnd() *SessionEndedError {
+func (b *Bot) sessionEnd() *messaging.SessionEndedError {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
@@ -569,7 +569,7 @@ func (b *Bot) waitForHandlers() {
 }
 
 // reportSessionEnd tells the operator why the bot stopped and what to do.
-func (b *Bot) reportSessionEnd(ctx context.Context, end *SessionEndedError) {
+func (b *Bot) reportSessionEnd(ctx context.Context, end *messaging.SessionEndedError) {
 	b.rec.Record(ctx, "session_ended",
 		slog.String("reason", end.Reason.String()),
 		slog.String("detail", end.Detail),
@@ -582,7 +582,7 @@ func (b *Bot) reportSessionEnd(ctx context.Context, end *SessionEndedError) {
 	)
 }
 
-func messageAttrs(msg Message) []slog.Attr {
+func messageAttrs(msg messaging.Message) []slog.Attr {
 	attrs := []slog.Attr{
 		slog.String("id", msg.ID),
 		slog.String("chat", string(msg.Chat)),

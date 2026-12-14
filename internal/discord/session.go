@@ -21,7 +21,7 @@ import (
 	"github.com/gorilla/websocket"
 	dave "github.com/thomas-vilte/dave-go/session"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -33,13 +33,13 @@ const (
 type session struct {
 	client *disgobot.Client
 	// offered are the slash commands.
-	offered []bot.CommandSpec
+	offered []messaging.CommandSpec
 	// needed are the permissions the offered commands take.
 	needed []rule
 
 	// mu orders the events and guards the fields below.
 	mu     sync.Mutex
-	handle func(bot.Event)
+	handle func(messaging.Event)
 	// closed stops the events. disgo may still be reconnecting when the session
 	// closes.
 	closed bool
@@ -48,7 +48,7 @@ type session struct {
 }
 
 // open connects to Discord. It returns once the bot is authenticated.
-func (c *Client) open(ctx context.Context, handle func(bot.Event)) (*session, error) {
+func (c *Client) open(ctx context.Context, handle func(messaging.Event)) (*session, error) {
 	started := &session{handle: handle, offered: c.offered, needed: permissionsFor(c.offered)}
 	log := slog.New(withoutDebug{next: c.log.Handler()})
 
@@ -101,7 +101,7 @@ func (c *Client) open(ctx context.Context, handle func(bot.Event)) (*session, er
 	client, err := disgo.New(c.token, options...)
 	if err != nil {
 		if isMalformedToken(err) {
-			return nil, &bot.SessionEndedError{Reason: bot.LoggedOut, Detail: "malformed token", Remedy: tokenRemedy}
+			return nil, &messaging.SessionEndedError{Reason: messaging.LoggedOut, Detail: "malformed token", Remedy: tokenRemedy}
 		}
 
 		return nil, fmt.Errorf("set up the discord client: %w", err)
@@ -115,7 +115,7 @@ func (c *Client) open(ctx context.Context, handle func(bot.Event)) (*session, er
 
 		end := sessionEnd(err)
 		if end != nil {
-			return nil, &bot.SessionEndedError{Reason: end.Reason, Detail: end.Detail, Remedy: end.Remedy}
+			return nil, &messaging.SessionEndedError{Reason: end.Reason, Detail: end.Detail, Remedy: end.Remedy}
 		}
 
 		return nil, fmt.Errorf("connect to discord: %w", err)
@@ -140,7 +140,7 @@ func (s *session) close() {
 }
 
 // emit gives event to the handler, one at a time, until the session closes.
-func (s *session) emit(event bot.Event) {
+func (s *session) emit(event messaging.Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -154,7 +154,7 @@ func (s *session) onReady() {
 	s.ready = true
 	s.mu.Unlock()
 
-	s.emit(bot.Connected{})
+	s.emit(messaging.Connected{})
 }
 
 // onDrop runs each time a gateway socket closes.
@@ -165,7 +165,7 @@ func (s *session) onDrop() {
 	s.mu.Unlock()
 
 	if dropped {
-		s.emit(bot.Disconnected{})
+		s.emit(messaging.Disconnected{})
 	}
 }
 
@@ -177,7 +177,7 @@ func (s *session) onClose(_ gateway.Gateway, err error) {
 
 	end := sessionEnd(err)
 	if end == nil {
-		end = &bot.SessionEnded{Reason: bot.Refused, Detail: err.Error(), Remedy: "check the log, then start the bot again"}
+		end = &messaging.SessionEnded{Reason: messaging.Refused, Detail: err.Error(), Remedy: "check the log, then start the bot again"}
 	}
 
 	s.emit(*end)
@@ -223,7 +223,7 @@ const (
 
 // sessionEnd reads the close code that tells a bot not to come back. It returns
 // nil for any other error.
-func sessionEnd(err error) *bot.SessionEnded {
+func sessionEnd(err error) *messaging.SessionEnded {
 	closed, ok := errors.AsType[*websocket.CloseError](err)
 	if !ok {
 		return nil
@@ -234,15 +234,15 @@ func sessionEnd(err error) *bot.SessionEnded {
 		return nil
 	}
 
-	end := &bot.SessionEnded{Reason: bot.Refused, Detail: fmt.Sprintf("%d %s", closed.Code, closed.Text)}
+	end := &messaging.SessionEnded{Reason: messaging.Refused, Detail: fmt.Sprintf("%d %s", closed.Code, closed.Text)}
 
 	switch code {
 	case gateway.CloseEventCodeAuthenticationFailed:
-		end.Reason, end.Remedy = bot.LoggedOut, tokenRemedy
+		end.Reason, end.Remedy = messaging.LoggedOut, tokenRemedy
 	case gateway.CloseEventCodeDisallowedIntent, gateway.CloseEventCodeInvalidIntent:
 		end.Remedy = intentsRemedy
 	case gateway.CloseEventCodeInvalidAPIVersion:
-		end.Reason, end.Remedy = bot.Outdated, "update botkit"
+		end.Reason, end.Remedy = messaging.Outdated, "update botkit"
 	default:
 		end.Remedy = "look the code up in Discord's gateway documentation"
 	}

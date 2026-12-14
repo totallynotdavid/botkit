@@ -3,7 +3,9 @@
 // next and which action the transition carries.
 package fsm
 
-import "regexp"
+import (
+	"regexp"
+)
 
 // HelpNode is the node a user is sent to when they explicitly ask for a
 // person. Global help transitions stay active on nodes that ignore the others.
@@ -37,7 +39,7 @@ const (
 	ConditionAnyText ConditionType = "any_text"
 	// ConditionMedia matches any message with media.
 	ConditionMedia ConditionType = "media"
-	// ConditionMediaType matches media of one of the values, each a bot.MediaKind.
+	// ConditionMediaType matches media of one of the values, each a messaging.MediaKind.
 	ConditionMediaType ConditionType = "media_type"
 )
 

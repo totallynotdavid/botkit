@@ -4,8 +4,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module/posts"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -28,7 +28,7 @@ func parseStart(day, clock string, now time.Time, zone *time.Location) (time.Tim
 
 	date, weekly, known := parseDay(day, local)
 	if !known {
-		return time.Time{}, bot.Refuse(
+		return time.Time{}, messaging.Refuse(
 			"I don't know the day %q. Use today, tomorrow, a weekday such as fri, or a date such as 2027-03-06.", day)
 	}
 
@@ -38,7 +38,7 @@ func parseStart(day, clock string, now time.Time, zone *time.Location) (time.Tim
 	}
 
 	if !start.After(now) {
-		return time.Time{}, bot.Refuse("That time has passed. It is %s now in %s.", local.Format(startLayout), zone)
+		return time.Time{}, messaging.Refuse("That time has passed. It is %s now in %s.", local.Format(startLayout), zone)
 	}
 
 	return start, nil

@@ -6,14 +6,14 @@ package flow
 import (
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // State is what the bot knows about one user. A user who has never written has
 // the zero State with only UserID set, so CurrentNode is empty until the flow
 // places them.
 type State struct {
-	UserID           bot.Address
+	UserID           messaging.Address
 	CurrentNode      string
 	UserName         string
 	CourseInterest   string

@@ -11,7 +11,7 @@ import (
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/types"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -26,7 +26,7 @@ var errChannelKept = errors.New("WhatsApp did not delete the channel")
 // DeleteChat closes a group. WhatsApp cannot delete one for everybody, so the
 // bot removes the members and leaves. It leaves last, because it can finish an
 // interrupted deletion only while it is an admin.
-func (c *Client) DeleteChat(ctx context.Context, _, chat bot.Address) error {
+func (c *Client) DeleteChat(ctx context.Context, _, chat messaging.Address) error {
 	jid, err := parseJID(chat)
 	if err != nil {
 		return err
@@ -63,7 +63,7 @@ func (c *Client) DeleteChat(ctx context.Context, _, chat bot.Address) error {
 
 // DeleteCommunity closes a community. WhatsApp closes its announcement group
 // and its General group with it, and keeps the other groups, each on its own.
-func (c *Client) DeleteCommunity(ctx context.Context, community bot.Address) ([]bot.Address, error) {
+func (c *Client) DeleteCommunity(ctx context.Context, community messaging.Address) ([]messaging.Address, error) {
 	jid, err := parseJID(community)
 	if err != nil {
 		return nil, err
@@ -102,8 +102,8 @@ func (c *Client) linkedGroups(ctx context.Context, community types.JID) ([]*type
 
 // closed returns those of a deleted community's groups that no longer exist.
 // WhatsApp does not mark which one is General, so it is asked about each.
-func (c *Client) closed(ctx context.Context, linked []*types.GroupInfo) []bot.Address {
-	var closed []bot.Address
+func (c *Client) closed(ctx context.Context, linked []*types.GroupInfo) []messaging.Address {
+	var closed []messaging.Address
 
 	for _, group := range linked {
 		if !group.IsDefaultSubGroup {
@@ -129,7 +129,7 @@ func isLeft(err error) bool {
 }
 
 // DeleteBroadcast deletes a WhatsApp channel for everyone who follows it.
-func (c *Client) DeleteBroadcast(ctx context.Context, channel bot.Address) error {
+func (c *Client) DeleteBroadcast(ctx context.Context, channel messaging.Address) error {
 	jid, err := parseJID(channel)
 	if err != nil {
 		return err
@@ -177,7 +177,7 @@ func (c *Client) empty(ctx context.Context, group *types.GroupInfo) error {
 	for i := range removed {
 		// Not found is someone who left in the meantime.
 		if code := removed[i].Error; code != 0 && code != http.StatusNotFound {
-			return bot.Refuse("WhatsApp didn't let me remove everyone from %s, so it is still there. "+
+			return messaging.Refuse("WhatsApp didn't let me remove everyone from %s, so it is still there. "+
 				"I need to be an admin of it.", group.Name)
 		}
 	}
@@ -195,7 +195,7 @@ func (c *Client) forgetGroup(ctx context.Context, group types.JID) error {
 // changeError turns the refusal of a change into one the user reads.
 func changeError(action string, err error) error {
 	if errors.Is(err, whatsmeow.ErrIQForbidden) || errors.Is(err, whatsmeow.ErrIQNotAuthorized) {
-		return bot.Deny("WhatsApp didn't let me do that. I need to be an admin there.")
+		return messaging.Deny("WhatsApp didn't let me do that. I need to be an admin there.")
 	}
 
 	return fmt.Errorf("%s: %w", action, err)

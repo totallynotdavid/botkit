@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // autoKey is the role every new member gets.
@@ -42,7 +42,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 }
 
 func (r *roles) commands() []module.Command {
-	picked := []bot.Param{{Name: roleParam, Description: "A role from the list", Kind: bot.Role, Required: true}}
+	picked := []messaging.Param{{Name: roleParam, Description: "A role from the list", Kind: messaging.Role, Required: true}}
 
 	return []module.Command{
 		{
@@ -50,9 +50,9 @@ func (r *roles) commands() []module.Command {
 			Description: "Show the roles you can pick, or change the list",
 			Usage:       "roles [add <@role> | remove <@role>]",
 			Examples:    []string{"roles", "roles add @Gamers", "roles remove @Gamers"},
-			Params: []bot.Param{
+			Params: []messaging.Param{
 				{Name: "change", Description: "What to do with the role", Choices: []string{"add", "remove"}},
-				{Name: roleParam, Description: "The role to add or remove", Kind: bot.Role},
+				{Name: roleParam, Description: "The role to add or remove", Kind: messaging.Role},
 			},
 			Run: r.list,
 		},
@@ -62,7 +62,7 @@ func (r *roles) commands() []module.Command {
 			Usage:       "join <role>",
 			Examples:    []string{"join Gamers"},
 			Params:      picked,
-			Does:        []bot.Action{bot.GrantRole},
+			Does:        []messaging.Action{messaging.GrantRole},
 			Run:         r.join,
 		},
 		{
@@ -71,7 +71,7 @@ func (r *roles) commands() []module.Command {
 			Usage:       "leave <role>",
 			Examples:    []string{"leave Gamers"},
 			Params:      picked,
-			Does:        []bot.Action{bot.GrantRole},
+			Does:        []messaging.Action{messaging.GrantRole},
 			Run:         r.leave,
 		},
 		{
@@ -79,8 +79,8 @@ func (r *roles) commands() []module.Command {
 			Description: "Give a role to every new member",
 			Usage:       "autorole <@role> | off",
 			Examples:    []string{"autorole @Member", "autorole off"},
-			Params:      []bot.Param{{Name: roleParam, Description: "A role's name or mention, or off", Required: true}},
-			Does:        []bot.Action{bot.GrantRole},
+			Params:      []messaging.Param{{Name: roleParam, Description: "A role's name or mention, or off", Required: true}},
+			Does:        []messaging.Action{messaging.GrantRole},
 			Run:         r.configureAutomatic,
 		},
 	}
@@ -116,7 +116,7 @@ func (r *roles) show(ctx context.Context, req module.Request) error {
 
 	for _, address := range offered {
 		role, err := req.Role(ctx, string(address))
-		if _, deleted := errors.AsType[*bot.RefusalError](err); deleted {
+		if _, deleted := errors.AsType[*messaging.RefusalError](err); deleted {
 			continue
 		}
 
@@ -155,7 +155,7 @@ func (r *roles) withdraw(ctx context.Context, req module.Request, ref string) er
 	}
 
 	if !removed {
-		return bot.Refuse("%s is not on the list.", role.Name)
+		return messaging.Refuse("%s is not on the list.", role.Name)
 	}
 
 	return nil
@@ -200,7 +200,7 @@ func (r *roles) leave(ctx context.Context, req module.Request) error {
 }
 
 // picked returns the role the request names, if members may pick it.
-func (r *roles) picked(ctx context.Context, req module.Request) (bot.Address, error) {
+func (r *roles) picked(ctx context.Context, req module.Request) (messaging.Address, error) {
 	if req.Args == "" {
 		return "", req.Incomplete()
 	}
@@ -216,14 +216,14 @@ func (r *roles) picked(ctx context.Context, req module.Request) (bot.Address, er
 	}
 
 	if !slices.Contains(offered, role.Address) {
-		return "", bot.Refuse("%s is not a role you can pick. See `%sroles`.", role.Name, req.Prefix)
+		return "", messaging.Refuse("%s is not a role you can pick. See `%sroles`.", role.Name, req.Prefix)
 	}
 
 	return role.Address, nil
 }
 
 func (r *roles) configureAutomatic(ctx context.Context, req module.Request) error {
-	err := req.Authorize(ctx, bot.ManageCommunity, "")
+	err := req.Authorize(ctx, messaging.ManageCommunity, "")
 	if err != nil {
 		return err
 	}
@@ -243,7 +243,7 @@ func (r *roles) configureAutomatic(ctx context.Context, req module.Request) erro
 	return r.settings.Set(ctx, req.Message.Community, autoKey, string(role.Address))
 }
 
-func (r *roles) giveAutomatic(ctx context.Context, join bot.MemberJoined, chat *bot.Chat) error {
+func (r *roles) giveAutomatic(ctx context.Context, join messaging.MemberJoined, chat *messaging.Chat) error {
 	role, err := r.settings.Get(ctx, join.Community, autoKey)
 	if err != nil || role == "" {
 		return err
@@ -254,12 +254,12 @@ func (r *roles) giveAutomatic(ctx context.Context, join bot.MemberJoined, chat *
 		return fmt.Errorf("reach the community: %w", err)
 	}
 
-	server, ok := community.(bot.Roles)
+	server, ok := community.(messaging.Roles)
 	if !ok {
 		return nil
 	}
 
-	err = server.GiveRole(ctx, join.Community, join.User, bot.Address(role))
+	err = server.GiveRole(ctx, join.Community, join.User, messaging.Address(role))
 	if err != nil {
 		return fmt.Errorf("give automatic role %s: %w", role, err)
 	}
@@ -268,15 +268,15 @@ func (r *roles) giveAutomatic(ctx context.Context, join bot.MemberJoined, chat *
 }
 
 // grantable returns the role the user named, if the author may give it.
-func grantable(ctx context.Context, req module.Request, ref string) (bot.Entity, error) {
+func grantable(ctx context.Context, req module.Request, ref string) (messaging.Entity, error) {
 	role, err := req.Role(ctx, ref)
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
-	err = req.Authorize(ctx, bot.GrantRole, role.Address)
+	err = req.Authorize(ctx, messaging.GrantRole, role.Address)
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	return role, nil

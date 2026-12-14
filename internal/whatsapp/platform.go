@@ -9,13 +9,13 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // replUser is who types in the offline REPL of a WhatsApp bot.
-const replUser bot.Address = "51900000001@s.whatsapp.net"
+const replUser messaging.Address = "51900000001@s.whatsapp.net"
 
 // Platform connects a bot to WhatsApp as a linked device, and adds the pair
 // subcommand that links it.
@@ -34,7 +34,7 @@ func Platform() cli.Platform {
 func configure(env *config.Env) cli.OpenClient {
 	channels := config.List(env, KeyChannels, nil, parseChannel)
 
-	return func(ctx context.Context, database *sql.DB, log *slog.Logger) (bot.Transport, error) {
+	return func(ctx context.Context, database *sql.DB, log *slog.Logger) (messaging.Transport, error) {
 		client, err := Open(ctx, database, log)
 		if err != nil {
 			return nil, err

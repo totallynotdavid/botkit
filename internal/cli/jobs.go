@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Job is work a bot does on its own while it runs, with no message to answer.
@@ -19,12 +19,12 @@ type Job struct {
 	Every time.Duration
 	// Run does the work due at now. An error is logged and the job runs again at
 	// its next turn. A run that takes longer than Every delays the next one.
-	Run func(ctx context.Context, transport bot.Transport, now time.Time) error
+	Run func(ctx context.Context, transport messaging.Transport, now time.Time) error
 }
 
 // startJobs runs jobs until ctx is done. The function it returns waits for the
 // runs in progress.
-func startJobs(ctx context.Context, client bot.Transport, jobs []Job, log *slog.Logger) (wait func()) {
+func startJobs(ctx context.Context, client messaging.Transport, jobs []Job, log *slog.Logger) (wait func()) {
 	var running sync.WaitGroup
 
 	for _, job := range jobs {
@@ -34,7 +34,7 @@ func startJobs(ctx context.Context, client bot.Transport, jobs []Job, log *slog.
 	return running.Wait
 }
 
-func runJob(ctx context.Context, client bot.Transport, job Job, log *slog.Logger) {
+func runJob(ctx context.Context, client messaging.Transport, job Job, log *slog.Logger) {
 	ticker := time.NewTicker(job.Every)
 	defer ticker.Stop()
 

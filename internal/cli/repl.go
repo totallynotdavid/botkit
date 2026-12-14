@@ -13,6 +13,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 type replOptions struct {
@@ -56,7 +57,7 @@ func repl(ctx context.Context, cfg settings, log *slog.Logger, input io.Reader, 
 	return runREPLSession(ctx, setup, cfg, newScene(cfg, user), log, input, out)
 }
 
-func registerREPLUser(ctx context.Context, users *auth.Service, ranks []auth.Rank, user bot.Address) error {
+func registerREPLUser(ctx context.Context, users *auth.Service, ranks []auth.Rank, user messaging.Address) error {
 	if len(ranks) == 0 {
 		return nil
 	}
@@ -124,7 +125,7 @@ func stopREPLRuntime(stop context.CancelFunc, done <-chan error) error {
 
 // startREPLRuntime leaves out the Chats setting: it names real chats, and the
 // REPL has only its own.
-func startREPLRuntime(ctx context.Context, client bot.Transport, setup prepared, cfg settings, log *slog.Logger) <-chan error {
+func startREPLRuntime(ctx context.Context, client messaging.Transport, setup prepared, cfg settings, log *slog.Logger) <-chan error {
 	runtime := bot.New(client, setup.built.App, log, bot.Options{
 		Groups:      cfg.groups,
 		OwnMessages: cfg.shared.OwnMessages,
@@ -242,7 +243,7 @@ func printReplies(out io.Writer, stage scene, sent, reactions int) error {
 
 // printReply writes what the bot sent. It names the chat when that is not the
 // one the user writes in.
-func printReply(out io.Writer, chat bot.Address, reply fake.Sent) error {
+func printReply(out io.Writer, chat messaging.Address, reply fake.Sent) error {
 	body := reply.Text
 
 	switch {

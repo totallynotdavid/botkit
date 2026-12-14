@@ -24,11 +24,11 @@ import (
 	"testing"
 
 	"github.com/totallynotdavid/botkit"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Room is a community with the bot in it. Its methods return once the bot has
@@ -91,7 +91,7 @@ func NewGroup(tb testing.TB, b botkit.Bot) *Room {
 func (r *Room) Write(from, text string) Answer {
 	r.t.Helper()
 
-	return r.answer(func() { r.server.Post(bot.Address(from), fake.General, text) })
+	return r.answer(func() { r.server.Post(messaging.Address(from), fake.General, text) })
 }
 
 // WriteDirect sends text to the bot in private, as from.
@@ -99,7 +99,7 @@ func (r *Room) WriteDirect(from, text string) Answer {
 	r.t.Helper()
 
 	return r.answer(func() {
-		r.server.Deliver(bot.Message{Sender: bot.Address(from), PushName: from, Text: text})
+		r.server.Deliver(messaging.Message{Sender: messaging.Address(from), PushName: from, Text: text})
 	})
 }
 
@@ -139,7 +139,7 @@ func (r *Room) answer(act func()) Answer {
 
 // start runs b over transport, which is server or a view of it, and waits until
 // it is connected.
-func start(tb testing.TB, b botkit.Bot, server *fake.Server, transport bot.Transport) *Room {
+func start(tb testing.TB, b botkit.Bot, server *fake.Server, transport messaging.Transport) *Room {
 	tb.Helper()
 
 	cmd := b.Command()
@@ -147,7 +147,7 @@ func start(tb testing.TB, b botkit.Bot, server *fake.Server, transport bot.Trans
 
 	// Cleanups run last to first, so the directory goes after the bot has stopped.
 	env := environment(filepath.Join(tb.TempDir(), "bot.db"))
-	open := func(context.Context, *sql.DB, *slog.Logger) (bot.Transport, error) { return transport, nil }
+	open := func(context.Context, *sql.DB, *slog.Logger) (messaging.Transport, error) { return transport, nil }
 	log := slog.New(slog.NewTextHandler(tb.Output(), nil))
 	ctx, stop := context.WithCancelCause(tb.Context())
 	stopped := make(chan error, 1)

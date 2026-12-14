@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const settingsSchema = `
@@ -37,7 +37,7 @@ func OpenSettings(ctx context.Context, host Host, name string) (*Settings, error
 }
 
 // Get returns the value of key in community.
-func (s *Settings) Get(ctx context.Context, community bot.Address, key string) (string, error) {
+func (s *Settings) Get(ctx context.Context, community messaging.Address, key string) (string, error) {
 	var value string
 
 	err := s.db.QueryRowContext(ctx, `SELECT value FROM module_settings WHERE community = ? AND module = ? AND key = ?`,
@@ -54,7 +54,7 @@ func (s *Settings) Get(ctx context.Context, community bot.Address, key string) (
 }
 
 // Set changes the value of key in community. An empty value unsets it.
-func (s *Settings) Set(ctx context.Context, community bot.Address, key, value string) error {
+func (s *Settings) Set(ctx context.Context, community messaging.Address, key, value string) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO module_settings (community, module, key, value) VALUES (?, ?, ?, ?)
 		ON CONFLICT(community, module, key) DO UPDATE SET value = excluded.value`, community, s.module, key, value)

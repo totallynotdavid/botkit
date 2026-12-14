@@ -11,9 +11,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/command"
 	"github.com/totallynotdavid/botkit/internal/typst"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -123,7 +123,7 @@ func (c *Command) Info() command.Info {
 
 // Run renders args and sends the image. Every failure is answered with a
 // short text and returned, so the router reacts ❌.
-func (c *Command) Run(ctx context.Context, _ bot.Message, args string, chat *bot.Chat) error {
+func (c *Command) Run(ctx context.Context, _ messaging.Message, args string, chat *messaging.Chat) error {
 	if args == "" {
 		return refuse(ctx, chat, ErrEmpty, "Give me some LaTeX to render, for example `!latex \\frac{a}{b}`.")
 	}
@@ -142,7 +142,7 @@ func (c *Command) Run(ctx context.Context, _ bot.Message, args string, chat *bot
 		return explain(ctx, chat, err)
 	}
 
-	err = chat.SendImage(ctx, bot.Image{Data: png, MIME: "image/png"})
+	err = chat.SendImage(ctx, messaging.Image{Data: png, MIME: "image/png"})
 	if err != nil {
 		return fmt.Errorf("send equation: %w", err)
 	}
@@ -152,7 +152,7 @@ func (c *Command) Run(ctx context.Context, _ bot.Message, args string, chat *bot
 
 // explain answers a failed render with the reason the sender can act on and
 // returns the failure.
-func explain(ctx context.Context, chat *bot.Chat, err error) error {
+func explain(ctx context.Context, chat *messaging.Chat, err error) error {
 	var renderErr *typst.RenderError
 
 	switch {
@@ -174,7 +174,7 @@ func explain(ctx context.Context, chat *bot.Chat, err error) error {
 
 // refuse tells the sender why nothing was rendered and returns cause, joined
 // with any failure to send the notice.
-func refuse(ctx context.Context, chat *bot.Chat, cause error, notice string) error {
+func refuse(ctx context.Context, chat *messaging.Chat, cause error, notice string) error {
 	return errors.Join(fmt.Errorf("latex: %w", cause), chat.Send(ctx, notice))
 }
 

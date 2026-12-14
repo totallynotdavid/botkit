@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -65,8 +65,8 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 }
 
 func (m *moderation) commands() []module.Command {
-	member := bot.Param{Name: "member", Description: "Who", Kind: bot.Member, Required: true}
-	reason := bot.Param{Name: "reason", Description: "Why, for the record and the member"}
+	member := messaging.Param{Name: "member", Description: "Who", Kind: messaging.Member, Required: true}
+	reason := messaging.Param{Name: "reason", Description: "Why, for the record and the member"}
 
 	anyone, because := member, reason
 	anyone.Required, because.Required = false, true
@@ -74,14 +74,14 @@ func (m *moderation) commands() []module.Command {
 	return append(m.memberCommands(member, anyone, reason, because), m.configCommands()...)
 }
 
-func (m *moderation) memberCommands(member, anyone, reason, because bot.Param) []module.Command {
+func (m *moderation) memberCommands(member, anyone, reason, because messaging.Param) []module.Command {
 	return []module.Command{
 		{
 			Name:        "warnings",
 			Description: "Show your warnings, or a member's",
 			Usage:       "warnings [@member]",
 			Examples:    []string{"warnings", "warnings @luis"},
-			Params:      []bot.Param{anyone},
+			Params:      []messaging.Param{anyone},
 			Run:         m.warnings,
 		},
 		{
@@ -89,7 +89,7 @@ func (m *moderation) memberCommands(member, anyone, reason, because bot.Param) [
 			Description: "Warn a member and keep a record",
 			Usage:       "warn <@member> <reason>",
 			Examples:    []string{"warn @luis Please keep it civil"},
-			Params:      []bot.Param{member, because},
+			Params:      []messaging.Param{member, because},
 			Run:         m.warn,
 		},
 		{
@@ -97,7 +97,7 @@ func (m *moderation) memberCommands(member, anyone, reason, because bot.Param) [
 			Description: "Remove a member's latest warning",
 			Usage:       "unwarn <@member>",
 			Examples:    []string{"unwarn @luis"},
-			Params:      []bot.Param{member},
+			Params:      []messaging.Param{member},
 			Run:         m.unwarn,
 		},
 		{
@@ -105,10 +105,10 @@ func (m *moderation) memberCommands(member, anyone, reason, because bot.Param) [
 			Description: "Stop a member from writing for a while",
 			Usage:       "timeout <@member> <10m | 2h | 7d | off> [reason]",
 			Examples:    []string{"timeout @luis 10m Spam", "timeout @luis off"},
-			Params: []bot.Param{
+			Params: []messaging.Param{
 				member, {Name: "duration", Description: "Such as 10m, 2h or 7d, or off to end it", Required: true}, reason,
 			},
-			Does: []bot.Action{bot.TimeOutMember},
+			Does: []messaging.Action{messaging.TimeOutMember},
 			Run:  m.timeOut,
 		},
 		{
@@ -116,8 +116,8 @@ func (m *moderation) memberCommands(member, anyone, reason, because bot.Param) [
 			Description: "Remove a member from the community",
 			Usage:       "kick <@member> [reason]",
 			Examples:    []string{"kick @luis Spam"},
-			Params:      []bot.Param{member, reason},
-			Does:        []bot.Action{bot.KickMember},
+			Params:      []messaging.Param{member, reason},
+			Does:        []messaging.Action{messaging.KickMember},
 			Run:         m.kick,
 		},
 	}
@@ -130,7 +130,7 @@ func (m *moderation) configCommands() []module.Command {
 			Description: "Report every moderation action in a channel",
 			Usage:       "modlog <#channel | here | announcements> | off",
 			Examples:    []string{"modlog #mod-log", "modlog off"},
-			Params:      []bot.Param{{Name: "channel", Description: "A channel, here, or off", Required: true}},
+			Params:      []messaging.Param{{Name: "channel", Description: "A channel, here, or off", Required: true}},
 			Run:         m.configureLog,
 		},
 		{
@@ -138,7 +138,7 @@ func (m *moderation) configCommands() []module.Command {
 			Description: "Show or set kick guardrails (warn window and daily cap)",
 			Usage:       "modguard [warn <duration | off> | cap <number | off>]",
 			Examples:    []string{"modguard", "modguard warn 12h", "modguard cap 5"},
-			Params: []bot.Param{
+			Params: []messaging.Param{
 				{Name: "rule", Description: "warn or cap", Choices: []string{actionWarn, "cap"}},
 				{Name: "value", Description: "Duration, positive count, or off"},
 			},
@@ -148,7 +148,7 @@ func (m *moderation) configCommands() []module.Command {
 }
 
 func (m *moderation) warn(ctx context.Context, req module.Request) error {
-	member, reason, err := m.target(ctx, req, actionWarn, bot.WarnMember)
+	member, reason, err := m.target(ctx, req, actionWarn, messaging.WarnMember)
 	if err != nil {
 		return err
 	}
@@ -187,7 +187,7 @@ func (m *moderation) warn(ctx context.Context, req module.Request) error {
 }
 
 func (m *moderation) unwarn(ctx context.Context, req module.Request) error {
-	member, _, err := m.target(ctx, req, actionUnwarn, bot.WarnMember)
+	member, _, err := m.target(ctx, req, actionUnwarn, messaging.WarnMember)
 	if err != nil {
 		return err
 	}
@@ -198,7 +198,7 @@ func (m *moderation) unwarn(ctx context.Context, req module.Request) error {
 	}
 
 	if !removed {
-		return bot.Refuse("%s has no warnings.", member.Name)
+		return messaging.Refuse("%s has no warnings.", member.Name)
 	}
 
 	err = m.audit(ctx, req, actionUnwarn, outcomeOK, member.Address, "")
@@ -221,7 +221,7 @@ func (m *moderation) warnings(ctx context.Context, req module.Request) error {
 	}
 
 	if member.Address != req.Message.User {
-		err = req.Authorize(ctx, bot.WarnMember, member.Address)
+		err = req.Authorize(ctx, messaging.WarnMember, member.Address)
 		if err != nil {
 			return err
 		}
@@ -251,7 +251,7 @@ func (m *moderation) timeOut(ctx context.Context, req module.Request) error {
 		return err
 	}
 
-	member, rest, err := m.target(ctx, req, actionTimeout, bot.TimeOutMember)
+	member, rest, err := m.target(ctx, req, actionTimeout, messaging.TimeOutMember)
 	if err != nil {
 		return err
 	}
@@ -287,14 +287,14 @@ func parseTimeoutArgs(now time.Time, span, name string) (until time.Time, done, 
 	length, valid := parseSpan(span)
 	if !valid {
 		return time.Time{}, "", "",
-			bot.Refuse("I can't read %q as a length of time up to 28 days. Use 10m, 2h, 7d or off.", span)
+			messaging.Refuse("I can't read %q as a length of time up to 28 days. Use 10m, 2h, 7d or off.", span)
 	}
 
 	return now.Add(length), "timed out " + name + " for " + span, actionTimeout, nil
 }
 
 func (m *moderation) kick(ctx context.Context, req module.Request) error {
-	member, reason, err := m.target(ctx, req, actionKick, bot.KickMember)
+	member, reason, err := m.target(ctx, req, actionKick, messaging.KickMember)
 	if err != nil {
 		return err
 	}
@@ -306,7 +306,7 @@ func (m *moderation) kick(ctx context.Context, req module.Request) error {
 
 	err = req.Server.Kick(ctx, req.Message.Community, member.Address, reason)
 	if err != nil {
-		if _, refused := errors.AsType[*bot.RefusalError](err); refused {
+		if _, refused := errors.AsType[*messaging.RefusalError](err); refused {
 			err = errors.Join(err, m.audit(ctx, req, actionKick, outcomeRefused, member.Address, err.Error()))
 		}
 
@@ -321,7 +321,7 @@ func (m *moderation) kick(ctx context.Context, req module.Request) error {
 	return m.record(ctx, req, "kicked "+member.Name, reason)
 }
 
-func (m *moderation) checkKickGuardrails(ctx context.Context, req module.Request, member bot.Entity) error {
+func (m *moderation) checkKickGuardrails(ctx context.Context, req module.Request, member messaging.Entity) error {
 	err := m.checkWarnWindow(ctx, req, member)
 	if err != nil {
 		return err
@@ -330,7 +330,7 @@ func (m *moderation) checkKickGuardrails(ctx context.Context, req module.Request
 	return m.checkDailyKickCap(ctx, req, member)
 }
 
-func (m *moderation) checkWarnWindow(ctx context.Context, req module.Request, member bot.Entity) error {
+func (m *moderation) checkWarnWindow(ctx context.Context, req module.Request, member messaging.Entity) error {
 	window, required, err := m.warnWindow(ctx, req.Message.Community)
 	if err != nil || !required {
 		return err
@@ -346,11 +346,11 @@ func (m *moderation) checkWarnWindow(ctx context.Context, req module.Request, me
 		return err
 	}
 
-	return bot.Refuse("Warn %s before kicking them (no warning in the last %s).",
+	return messaging.Refuse("Warn %s before kicking them (no warning in the last %s).",
 		member.Name, formatDuration(window))
 }
 
-func (m *moderation) checkDailyKickCap(ctx context.Context, req module.Request, member bot.Entity) error {
+func (m *moderation) checkDailyKickCap(ctx context.Context, req module.Request, member messaging.Entity) error {
 	limit, enabled, err := m.dailyKickCap(ctx, req.Message.Community)
 	if err != nil || !enabled {
 		return err
@@ -366,11 +366,11 @@ func (m *moderation) checkDailyKickCap(ctx context.Context, req module.Request, 
 		return err
 	}
 
-	return bot.Refuse("Daily kick limit reached (%d in the last 24h). Try again later or adjust with `%smodguard cap`.",
+	return messaging.Refuse("Daily kick limit reached (%d in the last 24h). Try again later or adjust with `%smodguard cap`.",
 		limit, req.Prefix)
 }
 
-func (m *moderation) warnWindow(ctx context.Context, community bot.Address) (window time.Duration, enabled bool, err error) {
+func (m *moderation) warnWindow(ctx context.Context, community messaging.Address) (window time.Duration, enabled bool, err error) {
 	raw, err := m.settings.Get(ctx, community, warnWindowKey)
 	if err != nil {
 		return 0, false, err
@@ -392,7 +392,7 @@ func (m *moderation) warnWindow(ctx context.Context, community bot.Address) (win
 	return span, true, nil
 }
 
-func (m *moderation) dailyKickCap(ctx context.Context, community bot.Address) (limit int, enabled bool, err error) {
+func (m *moderation) dailyKickCap(ctx context.Context, community messaging.Address) (limit int, enabled bool, err error) {
 	raw, err := m.settings.Get(ctx, community, dailyCapKey)
 	if err != nil {
 		return 0, false, err
@@ -419,7 +419,7 @@ func parsePositiveIntOrDefault(raw string, fallback int) int {
 }
 
 func (m *moderation) configureLog(ctx context.Context, req module.Request) error {
-	err := req.Authorize(ctx, bot.ManageCommunity, "")
+	err := req.Authorize(ctx, messaging.ManageCommunity, "")
 	if err != nil {
 		return err
 	}
@@ -435,7 +435,7 @@ func (m *moderation) configureLog(ctx context.Context, req module.Request) error
 }
 
 func (m *moderation) modguard(ctx context.Context, req module.Request) error {
-	err := req.Authorize(ctx, bot.ManageCommunity, "")
+	err := req.Authorize(ctx, messaging.ManageCommunity, "")
 	if err != nil {
 		return err
 	}
@@ -502,7 +502,7 @@ func (m *moderation) setWarnWindow(ctx context.Context, req module.Request, val 
 
 	span, valid := parseSpan(val)
 	if !valid {
-		return bot.Refuse("I can't read %q as a warn window up to 28 days. Use 12h, 24h, 7d or off.", val)
+		return messaging.Refuse("I can't read %q as a warn window up to 28 days. Use 12h, 24h, 7d or off.", val)
 	}
 
 	err := m.settings.Set(ctx, req.Message.Community, warnWindowKey, span.String())
@@ -530,7 +530,7 @@ func (m *moderation) setDailyCap(ctx context.Context, req module.Request, val st
 
 	limit, convErr := strconv.Atoi(val)
 	if convErr != nil || limit < 1 {
-		return bot.Refuse("Daily kick cap must be a positive number or `off`.")
+		return messaging.Refuse("Daily kick cap must be a positive number or `off`.")
 	}
 
 	err := m.settings.Set(ctx, req.Message.Community, dailyCapKey, strconv.Itoa(limit))
@@ -555,7 +555,7 @@ func (m *moderation) record(ctx context.Context, req module.Request, done, reaso
 		entry += ": " + reason
 	}
 
-	err = req.Chat.SendTo(ctx, bot.Address(channel), entry)
+	err = req.Chat.SendTo(ctx, messaging.Address(channel), entry)
 	if err != nil {
 		m.log.WarnContext(ctx, "moderation log not written",
 			"community", req.Message.Community, "channel", channel, "error", err)
@@ -567,7 +567,7 @@ func (m *moderation) record(ctx context.Context, req module.Request, done, reaso
 }
 
 func (m *moderation) audit(
-	ctx context.Context, req module.Request, action, outcome string, member bot.Address, reason string,
+	ctx context.Context, req module.Request, action, outcome string, member messaging.Address, reason string,
 ) error {
 	return m.store.audit(ctx, auditEntry{
 		community: req.Message.Community,
@@ -583,50 +583,50 @@ func (m *moderation) audit(
 // target reads the member a moderation command starts with, checks that the
 // author may do action to them, and enforces self/bot protection invariants.
 func (m *moderation) target(
-	ctx context.Context, req module.Request, opName string, action bot.Action,
-) (member bot.Entity, rest string, err error) {
+	ctx context.Context, req module.Request, opName string, action messaging.Action,
+) (member messaging.Entity, rest string, err error) {
 	ref, rest := module.CutWord(req.Args)
 	if ref == "" {
-		return bot.Entity{}, "", req.Incomplete()
+		return messaging.Entity{}, "", req.Incomplete()
 	}
 
 	member, err = req.Member(ctx, ref)
 	if err != nil {
-		return bot.Entity{}, "", err
+		return messaging.Entity{}, "", err
 	}
 
 	err = req.Authorize(ctx, action, member.Address)
 	if err != nil {
-		if _, refused := errors.AsType[*bot.RefusalError](err); refused {
+		if _, refused := errors.AsType[*messaging.RefusalError](err); refused {
 			err = errors.Join(err, m.audit(ctx, req, opName, outcomeRefused, member.Address, err.Error()))
 		}
 
-		return bot.Entity{}, "", err
+		return messaging.Entity{}, "", err
 	}
 
 	if member.Address == req.Message.User {
 		auditErr := m.audit(ctx, req, opName, outcomeRefused, member.Address, "self target")
 		if auditErr != nil {
-			return bot.Entity{}, "", auditErr
+			return messaging.Entity{}, "", auditErr
 		}
 
-		return bot.Entity{}, "", bot.Deny("You can't moderate yourself.")
+		return messaging.Entity{}, "", messaging.Deny("You can't moderate yourself.")
 	}
 
 	if isSelfTarget(req.Server, member.Address) {
 		auditErr := m.audit(ctx, req, opName, outcomeRefused, member.Address, "bot target")
 		if auditErr != nil {
-			return bot.Entity{}, "", auditErr
+			return messaging.Entity{}, "", auditErr
 		}
 
-		return bot.Entity{}, "", bot.Deny("I can't moderate myself.")
+		return messaging.Entity{}, "", messaging.Deny("I can't moderate myself.")
 	}
 
 	return member, rest, nil
 }
 
-func isSelfTarget(server bot.Community, member bot.Address) bool {
-	self, ok := server.(bot.Self)
+func isSelfTarget(server messaging.Community, member messaging.Address) bool {
+	self, ok := server.(messaging.Self)
 	if !ok {
 		return false
 	}
@@ -636,7 +636,7 @@ func isSelfTarget(server bot.Community, member bot.Address) bool {
 	return own != "" && member == own
 }
 
-func moderatorName(msg bot.Message) string {
+func moderatorName(msg messaging.Message) string {
 	if msg.PushName == "" {
 		return string(msg.User)
 	}

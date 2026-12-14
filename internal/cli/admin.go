@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // adminLabel is the registered_by of everyone the operator registers.
@@ -172,7 +172,7 @@ func (o Operator) say(format string, args ...any) error {
 
 // addressOperand parses the arguments of a subcommand that takes one address
 // and flags, and returns the address as auth stores it.
-func addressOperand(flags *flag.FlagSet, args []string, parse func(string) (bot.Address, error)) (string, error) {
+func addressOperand(flags *flag.FlagSet, args []string, parse func(string) (messaging.Address, error)) (string, error) {
 	operand, err := parseOperand(flags, args)
 	if err != nil {
 		return "", err

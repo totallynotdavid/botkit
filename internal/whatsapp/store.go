@@ -8,7 +8,7 @@ import (
 
 	"go.mau.fi/whatsmeow/types"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // A promise is to make someone an admin of a group once they enter it. chat is
@@ -77,7 +77,7 @@ func (m made) forgetPromises(ctx context.Context, chat types.JID) error {
 	return nil
 }
 
-func (m made) promise(ctx context.Context, chat types.JID, user bot.Address) error {
+func (m made) promise(ctx context.Context, chat types.JID, user messaging.Address) error {
 	_, err := m.db.ExecContext(ctx,
 		`INSERT INTO whatsapp_promises (chat, user) VALUES (?, ?) ON CONFLICT DO NOTHING`, chat.String(), user)
 	if err != nil {
@@ -89,7 +89,7 @@ func (m made) promise(ctx context.Context, chat types.JID, user bot.Address) err
 
 // promised returns which of the two chats user is to be an admin of.
 func (m made) promised(
-	ctx context.Context, user bot.Address, group, community types.JID,
+	ctx context.Context, user messaging.Address, group, community types.JID,
 ) (chats []types.JID, err error) {
 	rows, err := m.db.QueryContext(ctx,
 		`SELECT chat FROM whatsapp_promises WHERE user = ? AND chat IN (?, ?)`,
@@ -119,7 +119,7 @@ func (m made) promised(
 	return chats, nil
 }
 
-func (m made) keep(ctx context.Context, chat types.JID, user bot.Address) error {
+func (m made) keep(ctx context.Context, chat types.JID, user messaging.Address) error {
 	_, err := m.db.ExecContext(ctx,
 		`DELETE FROM whatsapp_promises WHERE chat = ? AND user = ?`, chat.String(), user)
 	if err != nil {

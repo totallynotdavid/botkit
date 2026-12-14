@@ -6,7 +6,7 @@ import (
 	api "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 func (s *session) onMessage(event *events.MessageCreate) {
@@ -25,7 +25,7 @@ func (s *session) onMessage(event *events.MessageCreate) {
 	}
 
 	author := address(message.Author.ID)
-	received := bot.Message{
+	received := messaging.Message{
 		ID:       message.ID.String(),
 		Chat:     address(message.ChannelID),
 		Sender:   author,
@@ -47,7 +47,7 @@ func (s *session) onMessage(event *events.MessageCreate) {
 		received.PushName = *message.Member.Nick
 	}
 
-	s.emit(bot.MessageReceived{Message: received})
+	s.emit(messaging.MessageReceived{Message: received})
 }
 
 func (s *session) onJoin(event *events.GuildMemberJoin) {
@@ -55,7 +55,7 @@ func (s *session) onJoin(event *events.GuildMemberJoin) {
 		return
 	}
 
-	joined := bot.MemberJoined{
+	joined := messaging.MemberJoined{
 		Community: address(event.GuildID),
 		User:      address(event.Member.User.ID),
 		Name:      event.Member.EffectiveName(),
@@ -71,7 +71,7 @@ func (s *session) onJoin(event *events.GuildMemberJoin) {
 }
 
 // quoted returns what is attached to the message a reply answers.
-func quoted(answered *api.Message) *bot.Media {
+func quoted(answered *api.Message) *messaging.Media {
 	if answered == nil {
 		return nil
 	}
@@ -80,13 +80,13 @@ func quoted(answered *api.Message) *bot.Media {
 }
 
 // attached returns the first attachment. The bots read one per message.
-func attached(attachments []api.Attachment) *bot.Media {
+func attached(attachments []api.Attachment) *messaging.Media {
 	if len(attachments) == 0 {
 		return nil
 	}
 
 	first := attachments[0]
-	media := &bot.Media{Kind: bot.MediaDocument, Raw: first}
+	media := &messaging.Media{Kind: messaging.MediaDocument, Raw: first}
 
 	if first.ContentType == nil {
 		return media
@@ -97,11 +97,11 @@ func attached(attachments []api.Attachment) *bot.Media {
 	family, _, _ := strings.Cut(media.MIME, "/")
 	switch family {
 	case "image":
-		media.Kind = bot.MediaImage
+		media.Kind = messaging.MediaImage
 	case "video":
-		media.Kind = bot.MediaVideo
+		media.Kind = messaging.MediaVideo
 	case "audio":
-		media.Kind = bot.MediaAudio
+		media.Kind = messaging.MediaAudio
 	}
 
 	return media

@@ -12,7 +12,7 @@ import (
 	api "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/rest"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -23,17 +23,17 @@ const (
 
 // OfferCommands keeps the commands that the next Connect shows as slash
 // commands.
-func (c *Client) OfferCommands(specs []bot.CommandSpec) {
+func (c *Client) OfferCommands(specs []messaging.CommandSpec) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	c.offered = specs
 }
 
-func (s *session) offer(name string) (bot.CommandSpec, bool) {
-	at := slices.IndexFunc(s.offered, func(spec bot.CommandSpec) bool { return spec.Name == name })
+func (s *session) offer(name string) (messaging.CommandSpec, bool) {
+	at := slices.IndexFunc(s.offered, func(spec messaging.CommandSpec) bool { return spec.Name == name })
 	if at < 0 {
-		return bot.CommandSpec{}, false
+		return messaging.CommandSpec{}, false
 	}
 
 	return s.offered[at], true
@@ -60,20 +60,20 @@ func (c *Client) publish(ctx context.Context, disgo *disgobot.Client) {
 	}
 }
 
-func slashCommand(spec bot.CommandSpec) api.SlashCommandCreate {
+func slashCommand(spec messaging.CommandSpec) api.SlashCommandCreate {
 	command := api.SlashCommandCreate{Name: spec.Name, Description: description(spec.Description, spec.Name)}
 
 	switch spec.Scope {
-	case bot.OnlyDirect:
+	case messaging.OnlyDirect:
 		command.Contexts = []api.InteractionContextType{api.InteractionContextTypeBotDM}
-	case bot.OnlyCommunity:
+	case messaging.OnlyCommunity:
 		command.Contexts = []api.InteractionContextType{api.InteractionContextTypeGuild}
-	case bot.Anywhere:
+	case messaging.Anywhere:
 		command.Contexts = []api.InteractionContextType{api.InteractionContextTypeGuild, api.InteractionContextTypeBotDM}
 	}
 
 	// Discord refuses a required option after an optional one.
-	params := slices.SortedStableFunc(slices.Values(spec.Params), func(a, b bot.Param) int {
+	params := slices.SortedStableFunc(slices.Values(spec.Params), func(a, b messaging.Param) int {
 		return cmp.Compare(optional(a), optional(b))
 	})
 	for _, param := range params {
@@ -83,7 +83,7 @@ func slashCommand(spec bot.CommandSpec) api.SlashCommandCreate {
 	return command
 }
 
-func optional(param bot.Param) int {
+func optional(param messaging.Param) int {
 	if param.Required {
 		return 0
 	}
@@ -91,17 +91,17 @@ func optional(param bot.Param) int {
 	return 1
 }
 
-func slashOption(param bot.Param) api.ApplicationCommandOption { //nolint:ireturn // disgo has a type per kind.
+func slashOption(param messaging.Param) api.ApplicationCommandOption { //nolint:ireturn // disgo has a type per kind.
 	about := description(param.Description, param.Name)
 
 	switch param.Kind {
-	case bot.Member:
+	case messaging.Member:
 		return api.ApplicationCommandOptionUser{Name: param.Name, Description: about, Required: param.Required}
-	case bot.Role:
+	case messaging.Role:
 		return api.ApplicationCommandOptionRole{Name: param.Name, Description: about, Required: param.Required}
-	case bot.Channel:
+	case messaging.Channel:
 		return api.ApplicationCommandOptionChannel{Name: param.Name, Description: about, Required: param.Required}
-	case bot.Text:
+	case messaging.Text:
 	}
 
 	text := api.ApplicationCommandOptionString{Name: param.Name, Description: about, Required: param.Required}

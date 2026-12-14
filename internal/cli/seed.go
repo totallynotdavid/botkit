@@ -6,10 +6,10 @@ import (
 	"log/slog"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
-func seedOwners(ctx context.Context, service *auth.Service, owners []bot.Address, log *slog.Logger) error {
+func seedOwners(ctx context.Context, service *auth.Service, owners []messaging.Address, log *slog.Logger) error {
 	ids := make([]string, len(owners))
 	for i, owner := range owners {
 		ids[i] = string(owner)

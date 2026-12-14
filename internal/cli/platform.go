@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/hub"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Platform is a messaging service a bot can run on. The package that connects
@@ -22,14 +22,14 @@ type Platform struct {
 	Name string
 	// ParseUser and ParseGroup read an address the operator typed. They refuse
 	// text that could never match one the service delivers.
-	ParseUser, ParseGroup func(raw string) (bot.Address, error)
+	ParseUser, ParseGroup func(raw string) (messaging.Address, error)
 	// Owns reports whether the service made addr, so that a bot on several
 	// platforms sends through the right one. It knows every address the service
 	// hands out, also those an operator cannot type.
-	Owns func(addr bot.Address) bool
+	Owns func(addr messaging.Address) bool
 	// REPLUser is who types in the offline REPL of a bot that manages no
 	// community.
-	REPLUser bot.Address
+	REPLUser messaging.Address
 	// Configure reads the service's own settings from env and returns the
 	// function that connects to it. It runs for every platform a bot lists, even
 	// one the operator left out, so it does not require a setting that only the
@@ -42,24 +42,24 @@ type Platform struct {
 
 // OpenClient returns the connection to the service. It may keep its session in
 // database.
-type OpenClient func(ctx context.Context, database *sql.DB, log *slog.Logger) (bot.Transport, error)
+type OpenClient func(ctx context.Context, database *sql.DB, log *slog.Logger) (messaging.Transport, error)
 
 // platforms are the services a bot lists.
 type platforms []Platform
 
 // parseUser reads a user's address on any of the platforms.
-func (p platforms) parseUser(raw string) (bot.Address, error) {
-	return p.parse(func(platform Platform) (bot.Address, error) { return platform.ParseUser(raw) })
+func (p platforms) parseUser(raw string) (messaging.Address, error) {
+	return p.parse(func(platform Platform) (messaging.Address, error) { return platform.ParseUser(raw) })
 }
 
 // parseGroup reads a group's address on any of the platforms.
-func (p platforms) parseGroup(raw string) (bot.Address, error) {
-	return p.parse(func(platform Platform) (bot.Address, error) { return platform.ParseGroup(raw) })
+func (p platforms) parseGroup(raw string) (messaging.Address, error) {
+	return p.parse(func(platform Platform) (messaging.Address, error) { return platform.ParseGroup(raw) })
 }
 
 // parseChat reads the address of a group, or of the user a direct chat is with,
 // on any of the platforms.
-func (p platforms) parseChat(raw string) (bot.Address, error) {
+func (p platforms) parseChat(raw string) (messaging.Address, error) {
 	group, groupErr := p.parseGroup(raw)
 	if groupErr == nil {
 		return group, nil
@@ -75,7 +75,7 @@ func (p platforms) parseChat(raw string) (bot.Address, error) {
 
 // parse returns the address the first platform to accept it reads. When all
 // refuse, the error holds the reason of each.
-func (p platforms) parse(with func(Platform) (bot.Address, error)) (bot.Address, error) {
+func (p platforms) parse(with func(Platform) (messaging.Address, error)) (messaging.Address, error) {
 	var refused error
 
 	for _, platform := range p {
@@ -124,7 +124,7 @@ func (p platforms) links(env *config.Env) []link {
 
 // join opens every link as the one transport the bot talks through.
 func join(links []link) OpenClient {
-	return func(ctx context.Context, database *sql.DB, log *slog.Logger) (bot.Transport, error) {
+	return func(ctx context.Context, database *sql.DB, log *slog.Logger) (messaging.Transport, error) {
 		opened := make([]hub.Link, 0, len(links))
 
 		for _, link := range links {

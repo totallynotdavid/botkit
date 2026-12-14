@@ -9,7 +9,7 @@ import (
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // rule is what Discord asks for an action.
@@ -22,23 +22,23 @@ type rule struct {
 	byBot bool
 }
 
-func ruleOf(action bot.Action) (rule, bool) {
+func ruleOf(action messaging.Action) (rule, bool) {
 	switch action {
-	case bot.ManageCommunity:
+	case messaging.ManageCommunity:
 		return rule{permission: api.PermissionManageGuild, name: "Manage Server"}, true
-	case bot.GrantRole:
+	case messaging.GrantRole:
 		return rule{permission: api.PermissionManageRoles, name: "Manage Roles", byBot: true}, true
-	case bot.WarnMember:
+	case messaging.WarnMember:
 		return rule{permission: api.PermissionModerateMembers, name: "Timeout Members"}, true
-	case bot.TimeOutMember:
+	case messaging.TimeOutMember:
 		return rule{permission: api.PermissionModerateMembers, name: "Timeout Members", byBot: true}, true
-	case bot.KickMember:
+	case messaging.KickMember:
 		return rule{permission: api.PermissionKickMembers, name: "Kick Members", byBot: true}, true
-	case bot.ArrangeChats:
+	case messaging.ArrangeChats:
 		return rule{permission: api.PermissionManageChannels, name: "Manage Channels", byBot: true}, true
-	case bot.InvitePeople:
+	case messaging.InvitePeople:
 		return createInvite(), true
-	case bot.JoinCall:
+	case messaging.JoinCall:
 		return connect(), true
 	default:
 		return rule{}, false
@@ -46,7 +46,7 @@ func ruleOf(action bot.Action) (rule, bool) {
 }
 
 func (c *Client) Authorize(
-	ctx context.Context, community, actor bot.Address, action bot.Action, target bot.Address,
+	ctx context.Context, community, actor messaging.Address, action messaging.Action, target messaging.Address,
 ) error {
 	server, err := c.guild(community)
 	if err != nil {
@@ -55,7 +55,7 @@ func (c *Client) Authorize(
 
 	needs, known := ruleOf(action)
 	if !known {
-		return bot.Deny("I don't know how to allow that.")
+		return messaging.Deny("I don't know how to allow that.")
 	}
 
 	user, err := server.member(ctx, actor)
@@ -64,7 +64,7 @@ func (c *Client) Authorize(
 	}
 
 	if !server.allows(user, needs) {
-		return bot.Deny("You need the %s permission to do that.", needs.name)
+		return messaging.Deny("You need the %s permission to do that.", needs.name)
 	}
 
 	// self stays empty when the bot itself changes nothing in Discord.
@@ -78,7 +78,7 @@ func (c *Client) Authorize(
 
 		if !server.allows(self, needs) {
 			// The angle brackets keep Discord from adding a preview.
-			return bot.Deny("I need the %s permission to do that. Someone with Manage Server can give it to me: <%s>",
+			return messaging.Deny("I need the %s permission to do that. Someone with Manage Server can give it to me: <%s>",
 				needs.name, addLink(server.client.ApplicationID, server.ID, server.needed))
 		}
 	}
@@ -111,7 +111,7 @@ func (g guild) needs(ctx context.Context, channel api.GuildChannel, permissions 
 
 	for _, needed := range permissions {
 		if !has.Has(needed.permission) {
-			return bot.Deny("I need the %s permission in **%s** to do that.", needed.name, channel.Name())
+			return messaging.Deny("I need the %s permission in **%s** to do that.", needed.name, channel.Name())
 		}
 	}
 
@@ -120,23 +120,23 @@ func (g guild) needs(ctx context.Context, channel api.GuildChannel, permissions 
 
 // mayTarget checks the ranks an action depends on.
 func (g guild) mayTarget(
-	ctx context.Context, actor, self api.Member, action bot.Action, target bot.Address,
+	ctx context.Context, actor, self api.Member, action messaging.Action, target messaging.Address,
 ) error {
 	switch action {
-	case bot.GrantRole:
+	case messaging.GrantRole:
 		return g.mayGrant(actor, self, target)
-	case bot.WarnMember, bot.TimeOutMember, bot.KickMember:
+	case messaging.WarnMember, messaging.TimeOutMember, messaging.KickMember:
 		return g.mayModerate(ctx, actor, self, action, target)
-	case bot.InvitePeople:
+	case messaging.InvitePeople:
 		return g.mayInvite(actor, target)
-	case bot.ManageCommunity, bot.ArrangeChats, bot.JoinCall:
+	case messaging.ManageCommunity, messaging.ArrangeChats, messaging.JoinCall:
 	}
 
 	return nil
 }
 
 // mayGrant checks that the role is below the top role of both actor and self.
-func (g guild) mayGrant(actor, self api.Member, target bot.Address) error {
+func (g guild) mayGrant(actor, self api.Member, target messaging.Address) error {
 	id, err := parseID(target)
 	if err != nil {
 		return err
@@ -146,13 +146,13 @@ func (g guild) mayGrant(actor, self api.Member, target bot.Address) error {
 
 	switch {
 	case !ok:
-		return bot.Refuse("That role no longer exists.")
+		return messaging.Refuse("That role no longer exists.")
 	case role.Managed || role.ID == g.ID:
-		return bot.Refuse("Discord doesn't let anyone give the role %s.", role.Name)
+		return messaging.Refuse("Discord doesn't let anyone give the role %s.", role.Name)
 	case !g.rank(actor).above(placeOf(role)):
-		return bot.Deny("The role %s is not below yours.", role.Name)
+		return messaging.Deny("The role %s is not below yours.", role.Name)
 	case !g.rank(self).above(placeOf(role)):
-		return bot.Deny("The role %s is not below mine. Move my role up in the server's settings.", role.Name)
+		return messaging.Deny("The role %s is not below mine. Move my role up in the server's settings.", role.Name)
 	default:
 		return nil
 	}
@@ -161,7 +161,7 @@ func (g guild) mayGrant(actor, self api.Member, target bot.Address) error {
 // mayModerate checks that actor outranks target, and self too when the bot acts
 // on them in Discord.
 func (g guild) mayModerate(
-	ctx context.Context, actor, self api.Member, action bot.Action, target bot.Address,
+	ctx context.Context, actor, self api.Member, action messaging.Action, target messaging.Address,
 ) error {
 	member, err := g.member(ctx, target)
 	if err != nil {
@@ -172,25 +172,25 @@ func (g guild) mayModerate(
 	rank := g.rank(member)
 
 	if !g.rank(actor).above(rank) {
-		return bot.Deny("You can't do that to %s. Their role is not below yours.", name)
+		return messaging.Deny("You can't do that to %s. Their role is not below yours.", name)
 	}
 
-	if action == bot.WarnMember {
+	if action == messaging.WarnMember {
 		return nil
 	}
 
 	if !g.rank(self).above(rank) {
-		return bot.Deny("I can't do that to %s. Their role is not below mine.", name)
+		return messaging.Deny("I can't do that to %s. Their role is not below mine.", name)
 	}
 
-	if action == bot.TimeOutMember && g.client.Caches.MemberPermissions(member).Has(api.PermissionAdministrator) {
-		return bot.Refuse("Discord doesn't allow a timeout for %s, who is an administrator.", name)
+	if action == messaging.TimeOutMember && g.client.Caches.MemberPermissions(member).Has(api.PermissionAdministrator) {
+		return messaging.Refuse("Discord doesn't allow a timeout for %s, who is an administrator.", name)
 	}
 
 	return nil
 }
 
-func (g guild) member(ctx context.Context, user bot.Address) (api.Member, error) {
+func (g guild) member(ctx context.Context, user messaging.Address) (api.Member, error) {
 	userID, err := parseID(user)
 	if err != nil {
 		return api.Member{}, err
@@ -198,7 +198,7 @@ func (g guild) member(ctx context.Context, user bot.Address) (api.Member, error)
 
 	member, err := g.client.Rest.GetMember(g.ID, userID, rest.WithCtx(ctx))
 	if hasCode(err, rest.JSONErrorCodeUnknownMember, rest.JSONErrorCodeUnknownUser) {
-		return api.Member{}, bot.Refuse("That member is no longer here.")
+		return api.Member{}, messaging.Refuse("That member is no longer here.")
 	}
 
 	if err != nil {

@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -22,10 +22,10 @@ const (
 
 // asker is who asked for a deletion, and where. Only the same person confirms
 // it, in the same chat.
-type asker struct{ user, chat bot.Address }
+type asker struct{ user, chat messaging.Address }
 
 type deletion struct {
-	place   bot.Address
+	place   messaging.Address
 	expires time.Time
 }
 
@@ -36,7 +36,7 @@ type deletions struct {
 	waiting map[asker]deletion
 }
 
-func (d *deletions) ask(who asker, place bot.Address, now time.Time) {
+func (d *deletions) ask(who asker, place messaging.Address, now time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
@@ -50,7 +50,7 @@ func (d *deletions) ask(who asker, place bot.Address, now time.Time) {
 }
 
 // confirm returns the place that who asked to delete, once.
-func (d *deletions) confirm(who asker, now time.Time) (bot.Address, bool) {
+func (d *deletions) confirm(who asker, now time.Time) (messaging.Address, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
@@ -80,7 +80,7 @@ func (p *places) discard(ctx context.Context, req module.Request) error {
 
 		at := slices.IndexFunc(made, func(one madePlace) bool { return one.address == address })
 		if !waits || at < 0 {
-			return bot.Refuse("There is nothing to confirm. Write `%sdelete` with the name of the place first.", req.Prefix)
+			return messaging.Refuse("There is nothing to confirm. Write `%sdelete` with the name of the place first.", req.Prefix)
 		}
 
 		return p.carryOut(ctx, req, made[at])
@@ -92,7 +92,7 @@ func (p *places) discard(ctx context.Context, req module.Request) error {
 	}
 
 	if place.address == req.Message.Chat || place.address == req.Message.Community {
-		return bot.Refuse("Write me that in another place: this one goes away.")
+		return messaging.Refuse("Write me that in another place: this one goes away.")
 	}
 
 	p.deletions.ask(who, place.address, req.Message.Time)
@@ -111,7 +111,7 @@ func (p *places) deletable(ctx context.Context, req module.Request) ([]madePlace
 
 	var denied error
 	if req.Server != nil {
-		denied = req.Authorize(ctx, bot.ArrangeChats, "")
+		denied = req.Authorize(ctx, messaging.ArrangeChats, "")
 	}
 
 	if denied != nil && !owner {
@@ -154,7 +154,7 @@ func find(ctx context.Context, req module.Request, made []madePlace, ref string)
 
 	switch len(found) {
 	case 0:
-		return madePlace{}, bot.Refuse("I only delete places I made, and I made none here called %s.", ref)
+		return madePlace{}, messaging.Refuse("I only delete places I made, and I made none here called %s.", ref)
 	case 1:
 		return found[0], nil
 	}
@@ -164,19 +164,19 @@ func find(ctx context.Context, req module.Request, made []madePlace, ref string)
 		fmt.Fprintf(&options, "\n%s: %s", one.kind, one.address)
 	}
 
-	return madePlace{}, bot.Refuse("I made several places called %s. Write one of these instead of the name:%s",
+	return madePlace{}, messaging.Refuse("I made several places called %s. Write one of these instead of the name:%s",
 		ref, options.String())
 }
 
 // mention returns the chat of the community that ref names, or "" when it names
 // none.
-func mention(ctx context.Context, req module.Request, ref string) (bot.Address, error) {
+func mention(ctx context.Context, req module.Request, ref string) (messaging.Address, error) {
 	if req.Server == nil {
 		return "", nil
 	}
 
 	chat, err := req.Channel(ctx, ref)
-	if _, unknown := errors.AsType[*bot.RefusalError](err); unknown {
+	if _, unknown := errors.AsType[*messaging.RefusalError](err); unknown {
 		return "", nil
 	}
 
@@ -199,29 +199,29 @@ func (m madePlace) loss() string {
 
 // erase deletes place on its service and returns the places that are gone with
 // it, itself included.
-func erase(ctx context.Context, req module.Request, place madePlace) ([]bot.Address, error) {
+func erase(ctx context.Context, req module.Request, place madePlace) ([]messaging.Address, error) {
 	service, err := req.Chat.CommunityOf(cmp.Or(place.community, place.address))
 	if err != nil {
 		return nil, fmt.Errorf("reach the %s: %w", place.kind, err)
 	}
 
-	maker, makes := service.(bot.ChatMaker)
-	founder, founds := service.(bot.Founder)
+	maker, makes := service.(messaging.ChatMaker)
+	founder, founds := service.(messaging.Founder)
 
-	gone := []bot.Address{place.address}
+	gone := []messaging.Address{place.address}
 
 	switch {
 	case place.community != "" && makes:
 		err = maker.DeleteChat(ctx, place.community, place.address)
 	case place.kind == community && founds:
-		var closed []bot.Address
+		var closed []messaging.Address
 
 		closed, err = founder.DeleteCommunity(ctx, place.address)
 		gone = append(gone, closed...)
 	case place.community == "" && founds:
 		err = founder.DeleteBroadcast(ctx, place.address)
 	default:
-		err = bot.Refuse("I can't delete that %s from here.", place.kind)
+		err = messaging.Refuse("I can't delete that %s from here.", place.kind)
 	}
 
 	if err != nil {

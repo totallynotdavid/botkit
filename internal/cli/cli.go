@@ -30,9 +30,9 @@ import (
 	"syscall"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // runName is the subcommand a command line without one means.
@@ -80,7 +80,7 @@ type Build func(ctx context.Context, database *sql.DB, users *auth.Service, log 
 
 // Built is what a bot supplies to run.
 type Built struct {
-	App bot.App
+	App messaging.App
 	// Jobs are what the bot does on its own while it runs.
 	Jobs []Job
 	// Hooks are the requests of other programs it answers, when Command.HTTP is

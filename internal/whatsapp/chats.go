@@ -11,19 +11,19 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 var (
-	_ bot.Channels   = (*Client)(nil)
-	_ bot.ChatLinker = (*Client)(nil)
-	_ bot.Invites    = (*Client)(nil)
+	_ messaging.Channels   = (*Client)(nil)
+	_ messaging.ChatLinker = (*Client)(nil)
+	_ messaging.Invites    = (*Client)(nil)
 )
 
 // ListChannels returns the groups of a community, or the group itself when it
 // is in none. The announcement group comes first and the others by name, because
 // WhatsApp gives them in a different order each time.
-func (c *Client) ListChannels(ctx context.Context, community bot.Address) ([]bot.Entity, error) {
+func (c *Client) ListChannels(ctx context.Context, community messaging.Address) ([]messaging.Entity, error) {
 	groups, err := c.groupsOf(ctx, community)
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func (c *Client) ListChannels(ctx context.Context, community bot.Address) ([]bot
 		}
 	})
 
-	chats := make([]bot.Entity, 0, len(groups))
+	chats := make([]messaging.Entity, 0, len(groups))
 	for _, group := range groups {
 		chats = append(chats, chat(group))
 	}
@@ -51,23 +51,23 @@ func (c *Client) ListChannels(ctx context.Context, community bot.Address) ([]bot
 }
 
 // FindChannel takes a group's name or JID.
-func (c *Client) FindChannel(ctx context.Context, community bot.Address, ref string) (bot.Entity, error) {
+func (c *Client) FindChannel(ctx context.Context, community messaging.Address, ref string) (messaging.Entity, error) {
 	groups, err := c.groupsOf(ctx, community)
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	group, err := oneCalled(groups, ref)
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	if group == nil {
-		return bot.Entity{}, bot.Refuse("I can't find the group %s here. `places` lists those I am in.", ref)
+		return messaging.Entity{}, messaging.Refuse("I can't find the group %s here. `places` lists those I am in.", ref)
 	}
 
 	if group.IsAnnounce && !c.adminOf(group) {
-		return bot.Entity{}, bot.Deny("Only admins write in %s. Make me one first.", chat(group).Mention)
+		return messaging.Entity{}, messaging.Deny("Only admins write in %s. Make me one first.", chat(group).Mention)
 	}
 
 	return chat(group), nil
@@ -75,36 +75,36 @@ func (c *Client) FindChannel(ctx context.Context, community bot.Address, ref str
 
 // Invite returns the link of a group, or of the community. It works until an
 // admin resets it.
-func (c *Client) Invite(ctx context.Context, _, chat bot.Address) (bot.Invite, error) {
+func (c *Client) Invite(ctx context.Context, _, chat messaging.Address) (messaging.Invite, error) {
 	group, err := parseJID(chat)
 	if err != nil {
-		return bot.Invite{}, err
+		return messaging.Invite{}, err
 	}
 
 	link, err := c.groups.GetGroupInviteLink(ctx, group, false)
 
 	switch {
 	case errors.Is(err, whatsmeow.ErrGroupInviteLinkUnauthorized):
-		return bot.Invite{}, bot.Deny("WhatsApp gives that link only to admins. Make me one first.")
+		return messaging.Invite{}, messaging.Deny("WhatsApp gives that link only to admins. Make me one first.")
 	case err != nil:
-		return bot.Invite{}, readError("the link of", group, err)
+		return messaging.Invite{}, readError("the link of", group, err)
 	}
 
-	return bot.Invite{Link: link}, nil
+	return messaging.Invite{Link: link}, nil
 }
 
 // LinkChat puts a group that is in no community into this one.
 func (c *Client) LinkChat(
-	ctx context.Context, community, actor bot.Address, ref string,
-) (bot.Entity, error) {
+	ctx context.Context, community, actor messaging.Address, ref string,
+) (messaging.Entity, error) {
 	parent, err := parseJID(community)
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	joined, err := c.joined(ctx)
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	var theirs []*types.GroupInfo
@@ -117,16 +117,16 @@ func (c *Client) LinkChat(
 
 	group, err := oneCalled(theirs, ref)
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	if group == nil {
-		return bot.Entity{}, bot.Refuse(
+		return messaging.Entity{}, messaging.Refuse(
 			"I can't find a group called %s that you are an admin of. Add me to it. It must be in no community yet.", ref)
 	}
 
 	if !c.adminOf(group) {
-		return bot.Entity{}, bot.Deny("I need to be an admin of %s to do that.", group.Name)
+		return messaging.Entity{}, messaging.Deny("I need to be an admin of %s to do that.", group.Name)
 	}
 
 	return chat(group), c.move(ctx, group.JID, parent, c.groups.LinkGroup(ctx, parent, group.JID))
@@ -134,7 +134,7 @@ func (c *Client) LinkChat(
 
 // UnlinkChat takes a group out of the community. WhatsApp keeps the group and
 // its members.
-func (c *Client) UnlinkChat(ctx context.Context, community, chat bot.Address) error {
+func (c *Client) UnlinkChat(ctx context.Context, community, chat messaging.Address) error {
 	parent, err := parseJID(community)
 	if err != nil {
 		return err
@@ -146,7 +146,7 @@ func (c *Client) UnlinkChat(ctx context.Context, community, chat bot.Address) er
 	}
 
 	if at, _ := c.place(ctx, group); at.announcements {
-		return bot.Refuse("A community always keeps its announcement group.")
+		return messaging.Refuse("A community always keeps its announcement group.")
 	}
 
 	return c.move(ctx, group, types.EmptyJID, c.groups.UnlinkGroup(ctx, parent, group))
@@ -159,7 +159,7 @@ func (c *Client) move(ctx context.Context, group, parent types.JID, err error) e
 	const refused = "WhatsApp didn't let me do that. I need to be an admin of the community and of the group."
 
 	if errors.Is(err, whatsmeow.ErrIQForbidden) || errors.Is(err, whatsmeow.ErrIQNotAuthorized) {
-		return bot.Deny(refused)
+		return messaging.Deny(refused)
 	}
 
 	if err != nil {
@@ -175,7 +175,7 @@ func (c *Client) move(ctx context.Context, group, parent types.JID, err error) e
 	}
 
 	if info.LinkedParentJID != parent {
-		return bot.Deny(refused)
+		return messaging.Deny(refused)
 	}
 
 	return nil
@@ -183,7 +183,7 @@ func (c *Client) move(ctx context.Context, group, parent types.JID, err error) e
 
 // groupsOf returns the groups of community that the bot is in. A group in no
 // community is its own only chat.
-func (c *Client) groupsOf(ctx context.Context, community bot.Address) ([]*types.GroupInfo, error) {
+func (c *Client) groupsOf(ctx context.Context, community messaging.Address) ([]*types.GroupInfo, error) {
 	jid, err := parseJID(community)
 	if err != nil {
 		return nil, err
@@ -233,7 +233,7 @@ func oneCalled(groups []*types.GroupInfo, ref string) (*types.GroupInfo, error) 
 		}
 
 		if found != nil {
-			return nil, bot.Refuse("There is more than one group called %s. Rename one of them first.", ref)
+			return nil, messaging.Refuse("There is more than one group called %s. Rename one of them first.", ref)
 		}
 
 		found = group
@@ -252,11 +252,11 @@ func isCalled(name, ref string) bool {
 
 // chat describes a group. WhatsApp names an announcement group after its
 // community, so its name alone would not say which one it is.
-func chat(group *types.GroupInfo) bot.Entity {
+func chat(group *types.GroupInfo) messaging.Entity {
 	mention := group.Name
 	if group.IsDefaultSubGroup {
 		mention = "the announcement group"
 	}
 
-	return bot.Entity{Address: address(group.JID), Name: group.Name, Mention: mention}
+	return messaging.Entity{Address: address(group.JID), Name: group.Name, Mention: mention}
 }

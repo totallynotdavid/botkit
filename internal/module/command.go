@@ -8,8 +8,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/command"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -33,17 +33,17 @@ const (
 	InBoth
 )
 
-func (p Place) scope() bot.Scope {
+func (p Place) scope() messaging.Scope {
 	switch p {
 	case InDirect:
-		return bot.OnlyDirect
+		return messaging.OnlyDirect
 	case InBoth:
-		return bot.Anywhere
+		return messaging.Anywhere
 	case InCommunity:
-		return bot.OnlyCommunity
+		return messaging.OnlyCommunity
 	}
 
-	return bot.OnlyCommunity
+	return messaging.OnlyCommunity
 }
 
 const (
@@ -65,12 +65,12 @@ type Command struct {
 	Examples []string
 	// Params are what a service with a command menu asks for, in the order Run
 	// reads them. See command.Info.
-	Params []bot.Param
+	Params []messaging.Param
 	// Does are the actions the bot itself carries out in the community, such as
 	// KickMember. The bot asks a Discord server for the permissions they take.
 	// Leave out what only the member needs a permission for, such as
 	// ManageCommunity.
-	Does []bot.Action
+	Does []messaging.Action
 	// Run handles one use. The user sees the outcome as command.Command says.
 	Run func(ctx context.Context, req Request) error
 }
@@ -80,8 +80,8 @@ type routed struct {
 	Command
 
 	prefix  string
-	isOwner func(ctx context.Context, user bot.Address) (bool, error)
-	forget  func(ctx context.Context, place bot.Address) error
+	isOwner func(ctx context.Context, user messaging.Address) (bool, error)
+	forget  func(ctx context.Context, place messaging.Address) error
 }
 
 func (c *routed) Name() string { return c.Command.Name }
@@ -99,14 +99,14 @@ func (c *routed) Info() command.Info {
 	return info
 }
 
-func (c *routed) Run(ctx context.Context, msg bot.Message, args string, chat *bot.Chat) error {
+func (c *routed) Run(ctx context.Context, msg messaging.Message, args string, chat *messaging.Chat) error {
 	req := Request{
 		Message: msg, Args: args, Chat: chat, Prefix: c.prefix,
 		command: c.Command.Name, isOwner: c.isOwner, forget: c.forget,
 	}
 
 	if c.Place == InDirect && msg.Group {
-		return bot.Refuse("Write me that in a direct message, not here.")
+		return messaging.Refuse("Write me that in a direct message, not here.")
 	}
 
 	if c.Place != InCommunity && !msg.Group {
@@ -114,11 +114,11 @@ func (c *routed) Run(ctx context.Context, msg bot.Message, args string, chat *bo
 	}
 
 	if msg.Community == "" && msg.Group {
-		return bot.Refuse("I can't tell which community this group is in right now. Try again in a minute.")
+		return messaging.Refuse("I can't tell which community this group is in right now. Try again in a minute.")
 	}
 
 	if msg.Community == "" {
-		return bot.Refuse("That only works inside a server or a group.")
+		return messaging.Refuse("That only works inside a server or a group.")
 	}
 
 	server, err := chat.Community()
@@ -133,27 +133,27 @@ func (c *routed) Run(ctx context.Context, msg bot.Message, args string, chat *bo
 
 // Request is one use of a command.
 type Request struct {
-	Message bot.Message
+	Message messaging.Message
 	// Args is the text after the command's name.
 	Args string
-	Chat *bot.Chat
+	Chat *messaging.Chat
 	// Server is the community the request came from, or nil in a direct chat.
-	Server bot.Community
+	Server messaging.Community
 	// Prefix starts a command, for a reply that names one.
 	Prefix string
 
 	command string
-	isOwner func(ctx context.Context, user bot.Address) (bool, error)
-	forget  func(ctx context.Context, place bot.Address) error
+	isOwner func(ctx context.Context, user messaging.Address) (bool, error)
+	forget  func(ctx context.Context, place messaging.Address) error
 }
 
 // Forget drops what the modules keep about a place that no longer exists.
-func (r Request) Forget(ctx context.Context, place bot.Address) error {
+func (r Request) Forget(ctx context.Context, place messaging.Address) error {
 	return r.forget(ctx, place)
 }
 
 // Authorize refuses the request unless its author may do action to target.
-func (r Request) Authorize(ctx context.Context, action bot.Action, target bot.Address) error {
+func (r Request) Authorize(ctx context.Context, action messaging.Action, target messaging.Address) error {
 	err := r.Server.Authorize(ctx, r.Message.Community, r.Message.User, action, target)
 	if err != nil {
 		return fmt.Errorf("authorize: %w", err)
@@ -163,10 +163,10 @@ func (r Request) Authorize(ctx context.Context, action bot.Action, target bot.Ad
 }
 
 // Member finds the member the user named.
-func (r Request) Member(ctx context.Context, ref string) (bot.Entity, error) {
+func (r Request) Member(ctx context.Context, ref string) (messaging.Entity, error) {
 	member, err := r.Server.FindMember(ctx, r.Message.Community, ref)
 	if err != nil {
-		return bot.Entity{}, fmt.Errorf("find member: %w", err)
+		return messaging.Entity{}, fmt.Errorf("find member: %w", err)
 	}
 
 	return member, nil
@@ -175,55 +175,55 @@ func (r Request) Member(ctx context.Context, ref string) (bot.Entity, error) {
 // Roles returns the community's roles, or refuses where the service has none.
 //
 //nolint:ireturn // the capability is an interface each transport implements.
-func (r Request) Roles() (bot.Roles, error) {
-	return capability[bot.Roles](r, "There are no roles here.")
+func (r Request) Roles() (messaging.Roles, error) {
+	return capability[messaging.Roles](r, "There are no roles here.")
 }
 
 // TimeOuts returns the community's timeouts, or refuses where the service has
 // none.
 //
 //nolint:ireturn // the capability is an interface each transport implements.
-func (r Request) TimeOuts() (bot.TimeOuts, error) {
-	return capability[bot.TimeOuts](r, "I can't time out members here.")
+func (r Request) TimeOuts() (messaging.TimeOuts, error) {
+	return capability[messaging.TimeOuts](r, "I can't time out members here.")
 }
 
 // Calls returns the community's calls, or refuses where the bot cannot join one.
 //
 //nolint:ireturn // the capability is an interface each transport implements.
-func (r Request) Calls() (bot.Calls, error) {
-	return capability[bot.Calls](r, "I can't join calls here.")
+func (r Request) Calls() (messaging.Calls, error) {
+	return capability[messaging.Calls](r, "I can't join calls here.")
 }
 
 // ChatMaker returns the community as one that takes new chats, or refuses where
 // the bot cannot make one.
 //
 //nolint:ireturn // the capability is an interface each transport implements.
-func (r Request) ChatMaker() (bot.ChatMaker, error) {
-	return capability[bot.ChatMaker](r, "I can't make a chat here.")
+func (r Request) ChatMaker() (messaging.ChatMaker, error) {
+	return capability[messaging.ChatMaker](r, "I can't make a chat here.")
 }
 
 // ChatLinker returns the community as one that takes in chats which already
 // exist, or refuses where a chat cannot move.
 //
 //nolint:ireturn // the capability is an interface each transport implements.
-func (r Request) ChatLinker() (bot.ChatLinker, error) {
-	return capability[bot.ChatLinker](r, "Chats can't move in or out here.")
+func (r Request) ChatLinker() (messaging.ChatLinker, error) {
+	return capability[messaging.ChatLinker](r, "Chats can't move in or out here.")
 }
 
 // Invites returns the community as one that people enter with a link, or
 // refuses where the bot cannot get one.
 //
 //nolint:ireturn // the capability is an interface each transport implements.
-func (r Request) Invites() (bot.Invites, error) {
-	return capability[bot.Invites](r, "I can't get a link here.")
+func (r Request) Invites() (messaging.Invites, error) {
+	return capability[messaging.Invites](r, "I can't get a link here.")
 }
 
 // Channels returns the community as one with several chats, or refuses where
 // the bot cannot look them up.
 //
 //nolint:ireturn // the capability is an interface each transport implements.
-func (r Request) Channels() (bot.Channels, error) {
-	return capability[bot.Channels](r,
+func (r Request) Channels() (messaging.Channels, error) {
+	return capability[messaging.Channels](r,
 		"There are no channels here. Write `here` for this chat, or `announcements`.")
 }
 
@@ -231,27 +231,27 @@ func (r Request) Channels() (bot.Channels, error) {
 // communities there. It also works in a direct chat.
 //
 //nolint:ireturn // the capability is an interface each transport implements.
-func (r Request) Founder() (bot.Founder, bool) {
+func (r Request) Founder() (messaging.Founder, bool) {
 	service, err := r.Chat.Service()
 	if err != nil {
 		return nil, false
 	}
 
-	founder, founds := service.(bot.Founder)
+	founder, founds := service.(messaging.Founder)
 
 	return founder, founds
 }
 
 // Role finds the role the user named.
-func (r Request) Role(ctx context.Context, ref string) (bot.Entity, error) {
+func (r Request) Role(ctx context.Context, ref string) (messaging.Entity, error) {
 	roles, err := r.Roles()
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	role, err := roles.FindRole(ctx, r.Message.Community, ref)
 	if err != nil {
-		return bot.Entity{}, fmt.Errorf("find role: %w", err)
+		return messaging.Entity{}, fmt.Errorf("find role: %w", err)
 	}
 
 	return role, nil
@@ -260,15 +260,15 @@ func (r Request) Role(ctx context.Context, ref string) (bot.Entity, error) {
 // Channel finds the channel the user named. Two words work on every service:
 // "here" is the chat of the request, and "announcements" is where the community
 // tells its members news.
-func (r Request) Channel(ctx context.Context, ref string) (bot.Entity, error) {
+func (r Request) Channel(ctx context.Context, ref string) (messaging.Entity, error) {
 	if strings.EqualFold(ref, here) {
-		return bot.Entity{Address: r.Message.Chat, Name: thisChat, Mention: thisChat}, nil
+		return messaging.Entity{Address: r.Message.Chat, Name: thisChat, Mention: thisChat}, nil
 	}
 
 	if strings.EqualFold(ref, announcements) {
 		chat, err := r.Server.FindAnnouncements(ctx, r.Message.Community)
 		if err != nil {
-			return bot.Entity{}, fmt.Errorf("find announcements: %w", err)
+			return messaging.Entity{}, fmt.Errorf("find announcements: %w", err)
 		}
 
 		return chat, nil
@@ -276,12 +276,12 @@ func (r Request) Channel(ctx context.Context, ref string) (bot.Entity, error) {
 
 	channels, err := r.Channels()
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	channel, err := channels.FindChannel(ctx, r.Message.Community, ref)
 	if err != nil {
-		return bot.Entity{}, fmt.Errorf("find channel: %w", err)
+		return messaging.Entity{}, fmt.Errorf("find channel: %w", err)
 	}
 
 	return channel, nil
@@ -293,7 +293,7 @@ func IsLink(ref string) bool { return strings.Contains(ref, "://") }
 // Feed finds where to publish what the user wrote: a channel, as Channel does,
 // or the public feed a link names. A setting that writes about members takes a
 // Channel, so that it never ends up in public.
-func (r Request) Feed(ctx context.Context, ref string) (bot.Entity, error) {
+func (r Request) Feed(ctx context.Context, ref string) (messaging.Entity, error) {
 	if IsLink(ref) {
 		return r.Broadcast(ctx, ref)
 	}
@@ -303,14 +303,14 @@ func (r Request) Feed(ctx context.Context, ref string) (bot.Entity, error) {
 
 // Broadcast finds the public feed that link names, on any service the bot runs
 // on. A feed of the bot's own account is for the people who run the bot.
-func (r Request) Broadcast(ctx context.Context, link string) (bot.Entity, error) {
+func (r Request) Broadcast(ctx context.Context, link string) (messaging.Entity, error) {
 	feed, err := r.Chat.FindBroadcast(ctx, link)
-	if errors.Is(err, bot.ErrNoBroadcasts) {
-		return bot.Entity{}, bot.Refuse("I cannot post to a link. None of the services I run on has public channels.")
+	if errors.Is(err, messaging.ErrNoBroadcasts) {
+		return messaging.Entity{}, messaging.Refuse("I cannot post to a link. None of the services I run on has public channels.")
 	}
 
 	if err != nil {
-		return bot.Entity{}, fmt.Errorf("find the feed: %w", err)
+		return messaging.Entity{}, fmt.Errorf("find the feed: %w", err)
 	}
 
 	if !feed.Own {
@@ -319,11 +319,11 @@ func (r Request) Broadcast(ctx context.Context, link string) (bot.Entity, error)
 
 	runsBot, err := r.isOwner(ctx, r.Message.User)
 	if err != nil {
-		return bot.Entity{}, fmt.Errorf("check the owner: %w", err)
+		return messaging.Entity{}, fmt.Errorf("check the owner: %w", err)
 	}
 
 	if !runsBot {
-		return bot.Entity{}, bot.Deny("Only the people who run this bot can use that channel: it belongs to the bot's own account.")
+		return messaging.Entity{}, messaging.Deny("Only the people who run this bot can use that channel: it belongs to the bot's own account.")
 	}
 
 	return feed.Entity, nil
@@ -341,7 +341,7 @@ func (r Request) Reply(ctx context.Context, format string, args ...any) error {
 
 // Incomplete refuses a request that lacks an argument.
 func (r Request) Incomplete() error {
-	return bot.Refuse("Something is missing there. See `%shelp %s`.", r.Prefix, r.command)
+	return messaging.Refuse("Something is missing there. See `%shelp %s`.", r.Prefix, r.command)
 }
 
 // capability returns the community as a T, or refuses with the given text where
@@ -351,7 +351,7 @@ func (r Request) Incomplete() error {
 func capability[T any](r Request, refusal string) (T, error) {
 	able, ok := r.Server.(T)
 	if !ok {
-		return able, bot.Refuse("%s", refusal)
+		return able, messaging.Refuse("%s", refusal)
 	}
 
 	return able, nil
@@ -382,7 +382,7 @@ func Preview(text string) string {
 // CheckLength refuses a text that is too long to store and send again.
 func CheckLength(text string) error {
 	if utf8.RuneCountInString(text) > maxText {
-		return bot.Refuse("That text is too long. Keep it under %d characters.", maxText)
+		return messaging.Refuse("That text is too long. Keep it under %d characters.", maxText)
 	}
 
 	return nil

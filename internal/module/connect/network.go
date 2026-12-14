@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"slices"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Network tells another module which communities are connected, and announces in
@@ -30,15 +30,15 @@ func OpenNetwork(ctx context.Context, host module.Host) (*Network, error) {
 
 // Connected returns the communities connected to own, by the name each had when
 // it connected.
-func (n *Network) Connected(ctx context.Context, own bot.Address) ([]bot.Entity, error) {
+func (n *Network) Connected(ctx context.Context, own messaging.Address) ([]messaging.Entity, error) {
 	connected, err := n.store.connections(ctx, own)
 	if err != nil {
 		return nil, err
 	}
 
-	communities := make([]bot.Entity, 0, len(connected))
+	communities := make([]messaging.Entity, 0, len(connected))
 	for _, each := range connected {
-		communities = append(communities, bot.Entity{Address: each.community, Name: each.name})
+		communities = append(communities, messaging.Entity{Address: each.community, Name: each.name})
 	}
 
 	return communities, nil
@@ -78,7 +78,7 @@ func (n *Network) Announce(ctx context.Context, req module.Request, text string)
 	return missed, nil
 }
 
-func publish(ctx context.Context, chat *bot.Chat, community bot.Address, text string) error {
+func publish(ctx context.Context, chat *messaging.Chat, community messaging.Address, text string) error {
 	there, err := chat.CommunityOf(community)
 	if err != nil {
 		return fmt.Errorf("reach %s: %w", community, err)
@@ -99,7 +99,7 @@ func publish(ctx context.Context, chat *bot.Chat, community bot.Address, text st
 
 // reason is what a user may read about err.
 func reason(err error) string {
-	refusal, ok := errors.AsType[*bot.RefusalError](err)
+	refusal, ok := errors.AsType[*messaging.RefusalError](err)
 	if ok {
 		return refusal.Text
 	}

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -35,7 +35,7 @@ func reminder(start, now time.Time) time.Time {
 
 // remindDue reminds the people of the events that are about to start, and
 // forgets those that have started.
-func (e *events) remindDue(ctx context.Context, transport bot.Transport, now time.Time) error {
+func (e *events) remindDue(ctx context.Context, transport messaging.Transport, now time.Time) error {
 	err := e.store.forget(ctx, now.Add(-lateness))
 	if err != nil {
 		return err
@@ -55,15 +55,15 @@ func (e *events) remindDue(ctx context.Context, transport bot.Transport, now tim
 }
 
 // remind writes to each person in the chat where they last answered.
-func (e *events) remind(ctx context.Context, transport bot.Transport, due *event, now time.Time) error {
+func (e *events) remind(ctx context.Context, transport messaging.Transport, due *event, now time.Time) error {
 	answers, err := e.byPerson(ctx, due.id)
 	if err != nil {
 		return err
 	}
 
-	var chats []bot.Address
+	var chats []messaging.Address
 
-	waiting := map[bot.Address][]answer{}
+	waiting := map[messaging.Address][]answer{}
 
 	for i := range answers {
 		given := answers[i]
@@ -92,7 +92,7 @@ func (e *events) remind(ctx context.Context, transport bot.Transport, due *event
 // tell marks the answers before it writes, so a crash loses a reminder and never
 // repeats it. A failed one is tried again on the next call.
 func (e *events) tell(
-	ctx context.Context, transport bot.Transport, chat bot.Address, text string, group []answer,
+	ctx context.Context, transport messaging.Transport, chat messaging.Address, text string, group []answer,
 ) error {
 	var (
 		claimed  []answer

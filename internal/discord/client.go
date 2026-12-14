@@ -1,4 +1,4 @@
-// Package discord implements bot.Transport and bot.Community over disgo. It is
+// Package discord implements messaging.Transport and messaging.Community over disgo. It is
 // the only package that imports disgo.
 //
 // An address is a Discord ID followed by "@discord": a user's, a channel's, a
@@ -23,7 +23,7 @@ import (
 	api "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/rest"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -52,21 +52,21 @@ var (
 )
 
 var (
-	_ bot.Transport      = (*Client)(nil)
-	_ bot.Community      = (*Client)(nil)
-	_ bot.Roles          = (*Client)(nil)
-	_ bot.Channels       = (*Client)(nil)
-	_ bot.TimeOuts       = (*Client)(nil)
-	_ bot.Calls          = (*Client)(nil)
-	_ bot.CommandMenu    = (*Client)(nil)
-	_ bot.Replier        = (*Client)(nil)
-	_ bot.Publisher      = (*Client)(nil)
-	_ bot.Invites        = (*Client)(nil)
-	_ bot.Stickers       = (*Client)(nil)
-	_ bot.StickerReplier = (*Client)(nil)
-	_ bot.AudioSender    = (*Client)(nil)
-	_ bot.AudioReplier   = (*Client)(nil)
-	_ bot.Self           = (*Client)(nil)
+	_ messaging.Transport      = (*Client)(nil)
+	_ messaging.Community      = (*Client)(nil)
+	_ messaging.Roles          = (*Client)(nil)
+	_ messaging.Channels       = (*Client)(nil)
+	_ messaging.TimeOuts       = (*Client)(nil)
+	_ messaging.Calls          = (*Client)(nil)
+	_ messaging.CommandMenu    = (*Client)(nil)
+	_ messaging.Replier        = (*Client)(nil)
+	_ messaging.Publisher      = (*Client)(nil)
+	_ messaging.Invites        = (*Client)(nil)
+	_ messaging.Stickers       = (*Client)(nil)
+	_ messaging.StickerReplier = (*Client)(nil)
+	_ messaging.AudioSender    = (*Client)(nil)
+	_ messaging.AudioReplier   = (*Client)(nil)
+	_ messaging.Self           = (*Client)(nil)
 )
 
 // Client is a Discord bot user. Its only credential is the token, so it keeps
@@ -81,7 +81,7 @@ type Client struct {
 	// mu orders Connect and Disconnect, and guards offered. It is held through
 	// the dial.
 	mu      sync.Mutex
-	offered []bot.CommandSpec
+	offered []messaging.CommandSpec
 	// session is read without mu, so a send never waits for a dial.
 	session atomic.Pointer[session]
 
@@ -95,10 +95,10 @@ func New(token string, log *slog.Logger) *Client {
 	return &Client{token: token, log: log, http: &http.Client{Timeout: httpTimeout}}
 }
 
-func (c *Client) Connect(ctx context.Context, handle func(bot.Event)) error {
+func (c *Client) Connect(ctx context.Context, handle func(messaging.Event)) error {
 	if c.token == "" {
-		return &bot.SessionEndedError{
-			Reason: bot.NotPaired,
+		return &messaging.SessionEndedError{
+			Reason: messaging.NotPaired,
 			Remedy: "no Discord bot is configured; set " + KeyToken + " to the bot's token",
 		}
 	}
@@ -107,7 +107,7 @@ func (c *Client) Connect(ctx context.Context, handle func(bot.Event)) error {
 	defer c.mu.Unlock()
 
 	if c.session.Load() != nil {
-		return bot.ErrAlreadyConnected
+		return messaging.ErrAlreadyConnected
 	}
 
 	started, err := c.open(ctx, handle)
@@ -132,7 +132,7 @@ func (c *Client) Disconnect() {
 
 // SendText sends text to the channel recipient, in several messages when it is
 // longer than Discord allows in one.
-func (c *Client) SendText(ctx context.Context, recipient bot.Address, text string) error {
+func (c *Client) SendText(ctx context.Context, recipient messaging.Address, text string) error {
 	_, err := c.send(ctx, recipient, textMessages(text))
 	if err != nil {
 		return fmt.Errorf("send text to %s: %w", recipient, err)
@@ -143,7 +143,7 @@ func (c *Client) SendText(ctx context.Context, recipient bot.Address, text strin
 
 // Publish sends text to the channel recipient. If it is an announcement channel,
 // the servers that follow it get the text too.
-func (c *Client) Publish(ctx context.Context, recipient bot.Address, text string) error {
+func (c *Client) Publish(ctx context.Context, recipient messaging.Address, text string) error {
 	sent, err := c.send(ctx, recipient, textMessages(text))
 	if err != nil {
 		return fmt.Errorf("publish text to %s: %w", recipient, err)
@@ -177,7 +177,7 @@ func (c *Client) Publish(ctx context.Context, recipient bot.Address, text string
 
 // SelfAddress returns the connected bot user's Discord address, or "" when
 // disconnected.
-func (c *Client) SelfAddress() bot.Address {
+func (c *Client) SelfAddress() messaging.Address {
 	running, err := c.running()
 	if err != nil {
 		return ""
@@ -187,7 +187,7 @@ func (c *Client) SelfAddress() bot.Address {
 }
 
 // SendImage sends img to the channel recipient.
-func (c *Client) SendImage(ctx context.Context, recipient bot.Address, img bot.Image) error {
+func (c *Client) SendImage(ctx context.Context, recipient messaging.Address, img messaging.Image) error {
 	_, err := c.send(ctx, recipient, imageMessages(img))
 	if err != nil {
 		return fmt.Errorf("send image to %s: %w", recipient, err)
@@ -197,7 +197,7 @@ func (c *Client) SendImage(ctx context.Context, recipient bot.Address, img bot.I
 }
 
 // SendSticker sends sticker as a WebP attachment to the channel recipient.
-func (c *Client) SendSticker(ctx context.Context, recipient bot.Address, sticker bot.Sticker) error {
+func (c *Client) SendSticker(ctx context.Context, recipient messaging.Address, sticker messaging.Sticker) error {
 	_, err := c.send(ctx, recipient, stickerMessages(sticker))
 	if err != nil {
 		return fmt.Errorf("send sticker to %s: %w", recipient, err)
@@ -207,7 +207,7 @@ func (c *Client) SendSticker(ctx context.Context, recipient bot.Address, sticker
 }
 
 // SendAudio sends audio as an attachment to the channel recipient.
-func (c *Client) SendAudio(ctx context.Context, recipient bot.Address, audio bot.Audio) error {
+func (c *Client) SendAudio(ctx context.Context, recipient messaging.Address, audio messaging.Audio) error {
 	_, err := c.send(ctx, recipient, audioMessages(audio))
 	if err != nil {
 		return fmt.Errorf("send audio to %s: %w", recipient, err)
@@ -229,7 +229,7 @@ func textMessages(text string) []api.MessageCreate {
 
 // imageMessages puts the image in the first message, with as much of the caption
 // as fits.
-func imageMessages(img bot.Image) []api.MessageCreate {
+func imageMessages(img messaging.Image) []api.MessageCreate {
 	messages := textMessages(img.Caption)
 	if len(messages) == 0 {
 		messages = make([]api.MessageCreate, 1)
@@ -241,13 +241,13 @@ func imageMessages(img bot.Image) []api.MessageCreate {
 	return messages
 }
 
-func stickerMessages(sticker bot.Sticker) []api.MessageCreate {
+func stickerMessages(sticker messaging.Sticker) []api.MessageCreate {
 	return []api.MessageCreate{{
 		Files: []*api.File{api.NewFile("sticker.webp", "", bytes.NewReader(sticker.Data))},
 	}}
 }
 
-func audioMessages(audio bot.Audio) []api.MessageCreate {
+func audioMessages(audio messaging.Audio) []api.MessageCreate {
 	ext := "ogg"
 
 	if _, sub, ok := strings.Cut(audio.MIME, "/"); ok {
@@ -264,7 +264,7 @@ func audioMessages(audio bot.Audio) []api.MessageCreate {
 
 // React replaces the bot's reaction. Discord keeps every reaction a user adds,
 // so the client removes the one it set before.
-func (c *Client) React(ctx context.Context, msg bot.Message, emoji string) error {
+func (c *Client) React(ctx context.Context, msg messaging.Message, emoji string) error {
 	if asked := c.interactions.get(msg.ID); asked != nil {
 		return c.mark(ctx, asked, emoji)
 	}
@@ -308,7 +308,7 @@ func (c *Client) React(ctx context.Context, msg bot.Message, emoji string) error
 	return nil
 }
 
-func (c *Client) Download(ctx context.Context, media *bot.Media) ([]byte, error) {
+func (c *Client) Download(ctx context.Context, media *messaging.Media) ([]byte, error) {
 	attachment, ok := media.Raw.(api.Attachment)
 	if !ok {
 		return nil, ErrForeignMedia
@@ -347,7 +347,7 @@ func (c *Client) Download(ctx context.Context, media *bot.Media) ([]byte, error)
 
 // send returns the messages it created.
 func (c *Client) send(
-	ctx context.Context, recipient bot.Address, messages []api.MessageCreate,
+	ctx context.Context, recipient messaging.Address, messages []api.MessageCreate,
 ) ([]*api.Message, error) {
 	disgo, err := c.connected()
 	if err != nil {

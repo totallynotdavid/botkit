@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Times are Unix seconds.
@@ -39,17 +39,17 @@ CREATE INDEX IF NOT EXISTS idx_moderation_log ON moderation_log(community, actio
 `
 
 type warning struct {
-	moderator bot.Address
+	moderator messaging.Address
 	reason    string
 	at        time.Time
 }
 
 type auditEntry struct {
-	community bot.Address
+	community messaging.Address
 	action    string
 	outcome   string
-	member    bot.Address
-	moderator bot.Address
+	member    messaging.Address
+	moderator messaging.Address
 	reason    string
 	at        time.Time
 }
@@ -68,7 +68,7 @@ func newStore(ctx context.Context, database *sql.DB) (*store, error) {
 	return &store{db: database}, nil
 }
 
-func (s *store) warn(ctx context.Context, community, member bot.Address, given warning) error {
+func (s *store) warn(ctx context.Context, community, member messaging.Address, given warning) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO warnings (community, member, moderator, reason, created_at)
 		VALUES (?, ?, ?, ?, ?)`, community, member, given.moderator, given.reason, given.at.Unix())
@@ -80,7 +80,7 @@ func (s *store) warn(ctx context.Context, community, member bot.Address, given w
 }
 
 // unwarn removes the member's latest warning and reports whether there was one.
-func (s *store) unwarn(ctx context.Context, community, member bot.Address) (bool, error) {
+func (s *store) unwarn(ctx context.Context, community, member messaging.Address) (bool, error) {
 	removed, err := sqlite.Change(ctx, s.db, `
 		DELETE FROM warnings WHERE id =
 			(SELECT id FROM warnings WHERE community = ? AND member = ? ORDER BY created_at DESC, id DESC LIMIT 1)`,
@@ -93,7 +93,7 @@ func (s *store) unwarn(ctx context.Context, community, member bot.Address) (bool
 }
 
 // warnings returns the member's warnings, oldest first.
-func (s *store) warnings(ctx context.Context, community, member bot.Address) (given []warning, err error) {
+func (s *store) warnings(ctx context.Context, community, member messaging.Address) (given []warning, err error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT moderator, reason, created_at FROM warnings
 		WHERE community = ? AND member = ? ORDER BY created_at, id`, community, member)
@@ -139,7 +139,7 @@ func (s *store) audit(ctx context.Context, entry auditEntry) error {
 }
 
 func (s *store) hasWarningSince(
-	ctx context.Context, community, member bot.Address, since time.Time,
+	ctx context.Context, community, member messaging.Address, since time.Time,
 ) (bool, error) {
 	var count int
 
@@ -154,7 +154,7 @@ func (s *store) hasWarningSince(
 	return count > 0, nil
 }
 
-func (s *store) kicksSince(ctx context.Context, community bot.Address, since time.Time) (int, error) {
+func (s *store) kicksSince(ctx context.Context, community messaging.Address, since time.Time) (int, error) {
 	var count int
 
 	err := s.db.QueryRowContext(ctx, `

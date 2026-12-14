@@ -10,7 +10,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // KeyChannels is the environment key of the WhatsApp channels the bot may post
@@ -54,33 +54,33 @@ func parseChannel(link string) (string, error) {
 // FindBroadcast finds a WhatsApp channel by its link. WhatsApp does not say
 // whether another account administers a channel, so the operator lists the
 // channels that the admins of a community may post in.
-func (c *Client) FindBroadcast(ctx context.Context, ref string) (bot.Broadcast, error) {
+func (c *Client) FindBroadcast(ctx context.Context, ref string) (messaging.Broadcast, error) {
 	invite, err := parseChannel(ref)
 	if err != nil {
-		return bot.Broadcast{}, bot.Refuse("That is not the link of a WhatsApp channel.")
+		return messaging.Broadcast{}, messaging.Refuse("That is not the link of a WhatsApp channel.")
 	}
 
 	// Asked before WhatsApp is, so nobody makes the bot look up other channels.
 	own, err := c.mayPostIn(ctx, invite)
 	if err != nil {
-		return bot.Broadcast{}, err
+		return messaging.Broadcast{}, err
 	}
 
 	info, err := c.newsletters.GetNewsletterInfoWithInvite(ctx, invite)
 	if err != nil {
-		return bot.Broadcast{}, fmt.Errorf("look up channel %s: %w", invite, err)
+		return messaging.Broadcast{}, fmt.Errorf("look up channel %s: %w", invite, err)
 	}
 
 	// The answer to an invite leaves out the account's own role.
 	err = c.checkChannel(ctx, info.ID)
 	if err != nil {
-		return bot.Broadcast{}, err
+		return messaging.Broadcast{}, err
 	}
 
 	name := info.ThreadMeta.Name.Text
 
-	return bot.Broadcast{
-		Entity: bot.Entity{Address: bot.Address(info.ID.String()), Name: name, Mention: "the channel " + name},
+	return messaging.Broadcast{
+		Entity: messaging.Entity{Address: messaging.Address(info.ID.String()), Name: name, Mention: "the channel " + name},
 		Own:    own,
 	}, nil
 }
@@ -100,7 +100,7 @@ func (c *Client) checkChannel(ctx context.Context, channel types.JID) error {
 
 	if info.ViewerMeta == nil ||
 		(info.ViewerMeta.Role != types.NewsletterRoleOwner && info.ViewerMeta.Role != types.NewsletterRoleAdmin) {
-		return bot.Refuse("My account must be an admin of that channel first.")
+		return messaging.Refuse("My account must be an admin of that channel first.")
 	}
 
 	return nil
@@ -119,7 +119,7 @@ func (c *Client) mayPostIn(ctx context.Context, invite string) (own bool, err er
 	}
 
 	if !own {
-		return false, bot.Deny("I may not post in that channel. Whoever runs me can allow it with `%s`.", KeyChannels)
+		return false, messaging.Deny("I may not post in that channel. Whoever runs me can allow it with `%s`.", KeyChannels)
 	}
 
 	return true, nil

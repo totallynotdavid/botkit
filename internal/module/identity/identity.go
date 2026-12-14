@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -61,17 +61,17 @@ func OpenPeople(ctx context.Context, host module.Host) (*People, error) {
 
 // Accounts returns every account of the person that address belongs to, which is
 // only address until they link another.
-func (p *People) Accounts(ctx context.Context, address bot.Address) ([]bot.Address, error) {
+func (p *People) Accounts(ctx context.Context, address messaging.Address) ([]messaging.Address, error) {
 	linked, err := p.store.accounts(ctx, address)
 	if err != nil {
 		return nil, err
 	}
 
 	if len(linked) == 0 {
-		return []bot.Address{address}, nil
+		return []messaging.Address{address}, nil
 	}
 
-	addresses := make([]bot.Address, 0, len(linked))
+	addresses := make([]messaging.Address, 0, len(linked))
 	for _, each := range linked {
 		addresses = append(addresses, each.address)
 	}
@@ -87,7 +87,7 @@ func (i *identity) commands() []module.Command {
 			Place:       module.InDirect,
 			Usage:       "link [<code> | confirm]",
 			Examples:    []string{"link", "link 7KQ2M4XD", "link confirm"},
-			Params:      []bot.Param{{Name: "code", Description: "The code from your other account, or confirm"}},
+			Params:      []messaging.Param{{Name: "code", Description: "The code from your other account, or confirm"}},
 			Run:         i.link,
 		},
 		{
@@ -103,7 +103,7 @@ func (i *identity) commands() []module.Command {
 			Place:       module.InDirect,
 			Usage:       "unlink [number]",
 			Examples:    []string{"unlink", "unlink 2"},
-			Params:      []bot.Param{{Name: "number", Description: "The account's number in the list"}},
+			Params:      []messaging.Param{{Name: "number", Description: "The account's number in the list"}},
 			Run:         i.unlink,
 		},
 	}
@@ -144,11 +144,11 @@ func (i *identity) claim(ctx context.Context, req module.Request) error {
 	}
 
 	if owner == nil {
-		return bot.Refuse("That code is wrong or too old. Write me `%slink` from your other account to get one.", req.Prefix)
+		return messaging.Refuse("That code is wrong or too old. Write me `%slink` from your other account to get one.", req.Prefix)
 	}
 
 	if owner.address == user {
-		return bot.Refuse("You asked for that code from this same account. Write it to me from the other one.")
+		return messaging.Refuse("You asked for that code from this same account. Write it to me from the other one.")
 	}
 
 	linked, err := i.store.accounts(ctx, user)
@@ -157,7 +157,7 @@ func (i *identity) claim(ctx context.Context, req module.Request) error {
 	}
 
 	if slices.ContainsFunc(linked, func(each account) bool { return each.address == owner.address }) {
-		return bot.Refuse("This account and %s are already linked.", owner.name)
+		return messaging.Refuse("This account and %s are already linked.", owner.name)
 	}
 
 	return req.Reply(ctx, "That code is from %s. If that account is yours, write me `%slink %s`. "+
@@ -173,7 +173,7 @@ func (i *identity) confirm(ctx context.Context, req module.Request) error {
 	}
 
 	if owner == nil {
-		return bot.Refuse("There is nothing to confirm. Write me `%slink <code>` first.", req.Prefix)
+		return messaging.Refuse("There is nothing to confirm. Write me `%slink <code>` first.", req.Prefix)
 	}
 
 	// The accounts are linked even when the notice fails.
@@ -219,7 +219,7 @@ func (i *identity) unlink(ctx context.Context, req module.Request) error {
 
 	number, err := strconv.Atoi(req.Args)
 	if err != nil || number < 1 || number > len(linked) {
-		return bot.Refuse("That is not a number from `%saccounts`.", req.Prefix)
+		return messaging.Refuse("That is not a number from `%saccounts`.", req.Prefix)
 	}
 
 	return i.store.unlink(ctx, linked[number-1].address)
@@ -234,7 +234,7 @@ func (i *identity) linked(ctx context.Context, req module.Request) ([]account, e
 	}
 
 	if len(linked) == 0 {
-		return nil, bot.Refuse("This account is not linked to another. Write me `%slink` to start.", req.Prefix)
+		return nil, messaging.Refuse("This account is not linked to another. Write me `%slink` to start.", req.Prefix)
 	}
 
 	return linked, nil

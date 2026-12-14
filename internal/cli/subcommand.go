@@ -14,9 +14,9 @@ import (
 	"text/tabwriter"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // ErrUsage is wrapped by the error of a subcommand run with arguments it does
@@ -57,17 +57,17 @@ type Operator struct {
 
 // ParseUser reads a user's address as any of the bot's platforms writes it. Its
 // error wraps ErrUsage.
-func (o Operator) ParseUser(raw string) (bot.Address, error) {
+func (o Operator) ParseUser(raw string) (messaging.Address, error) {
 	return parseAddress(raw, o.platforms.parseUser)
 }
 
 // ParseGroup reads a group's address as any of the bot's platforms writes it.
 // Its error wraps ErrUsage.
-func (o Operator) ParseGroup(raw string) (bot.Address, error) {
+func (o Operator) ParseGroup(raw string) (messaging.Address, error) {
 	return parseAddress(raw, o.platforms.parseGroup)
 }
 
-func parseAddress(raw string, parse func(string) (bot.Address, error)) (bot.Address, error) {
+func parseAddress(raw string, parse func(string) (messaging.Address, error)) (messaging.Address, error) {
 	address, err := parse(raw)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrUsage, err)

@@ -12,7 +12,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // keepMembers is how long the members of a community's groups are not read
@@ -75,7 +75,7 @@ func (c *Client) linkedMembers(ctx context.Context, community types.JID) ([]type
 // readError turns WhatsApp's limit on questions into an answer for the user.
 func readError(what string, group types.JID, err error) error {
 	if errors.Is(err, whatsmeow.ErrIQRateOverLimit) {
-		return bot.Refuse("WhatsApp doesn't let me look that up right now. Try again in a minute.")
+		return messaging.Refuse("WhatsApp doesn't let me look that up right now. Try again in a minute.")
 	}
 
 	return fmt.Errorf("read %s %s: %w", what, group, err)
@@ -137,14 +137,14 @@ func isJID(wanted string, jid types.JID) bool {
 }
 
 // sender matches the member whose messages carry user as Message.User.
-func (c *Client) sender(ctx context.Context, user bot.Address) matcher {
+func (c *Client) sender(ctx context.Context, user messaging.Address) matcher {
 	return func(member *types.GroupParticipant) bool {
 		return user != "" && (c.memberUser(ctx, member) == user || address(member.LID) == user)
 	}
 }
 
 // admin reports whether user is an admin of info.
-func (c *Client) admin(ctx context.Context, info *types.GroupInfo, user bot.Address) bool {
+func (c *Client) admin(ctx context.Context, info *types.GroupInfo, user messaging.Address) bool {
 	matches := c.sender(ctx, user)
 
 	for i := range info.Participants {

@@ -9,16 +9,16 @@ import (
 	api "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/snowflake/v2"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // permissionsFor returns what the bot needs in a server to run the offered
 // commands. A bot that works only in direct messages needs nothing.
-func permissionsFor(offered []bot.CommandSpec) []rule {
+func permissionsFor(offered []messaging.CommandSpec) []rule {
 	var needed []rule
 
 	for _, spec := range offered {
-		if spec.Scope == bot.OnlyDirect {
+		if spec.Scope == messaging.OnlyDirect {
 			continue
 		}
 

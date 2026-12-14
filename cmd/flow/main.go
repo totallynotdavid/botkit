@@ -19,13 +19,13 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/discord"
 	"github.com/totallynotdavid/botkit/internal/flow"
 	"github.com/totallynotdavid/botkit/internal/flow/fsm"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 func main() {
@@ -70,7 +70,7 @@ func followUpJob(app *flow.App) cli.Job {
 	return cli.Job{
 		Name:  "follow-up",
 		Every: time.Hour,
-		Run: func(ctx context.Context, transport bot.Transport, now time.Time) error {
+		Run: func(ctx context.Context, transport messaging.Transport, now time.Time) error {
 			_, err := app.FollowUp(ctx, transport, now)
 			if err != nil {
 				return fmt.Errorf("follow up: %w", err)

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const placesSchema = `
@@ -22,9 +22,9 @@ CREATE TABLE IF NOT EXISTS module_places (
 type Move struct {
 	// Chat is the chat that moved. From is Chat when the chat was a community of
 	// its own, and then nothing of From is left to anyone else.
-	Chat bot.Address
-	From bot.Address
-	To   bot.Address
+	Chat messaging.Address
+	From messaging.Address
+	To   messaging.Address
 }
 
 // Args names the fields for a query as :chat, :source and :target.
@@ -36,11 +36,11 @@ func (m Move) Args() []any {
 type places struct {
 	db       *sql.DB
 	onMove   []func(ctx context.Context, change *sql.Tx, move Move) error
-	onDelete []func(ctx context.Context, change *sql.Tx, place bot.Address) error
+	onDelete []func(ctx context.Context, change *sql.Tx, place messaging.Address) error
 
 	// mu is held during a move or a deletion, so a command waits for the data.
 	mu    sync.Mutex
-	known map[bot.Address]bot.Address
+	known map[messaging.Address]messaging.Address
 }
 
 // openPlaces also creates the settings table, because a move carries settings.
@@ -50,13 +50,13 @@ func openPlaces(ctx context.Context, database *sql.DB) (*places, error) {
 		return nil, fmt.Errorf("create places tables: %w", err)
 	}
 
-	return &places{db: database, known: map[bot.Address]bot.Address{}}, nil
+	return &places{db: database, known: map[messaging.Address]messaging.Address{}}, nil
 }
 
 // forget drops what is kept about a place that no longer exists. What a deleted
 // community keeps about itself stays: its groups go on, and settle gives them
 // their copy.
-func (p *places) forget(ctx context.Context, place bot.Address) (err error) {
+func (p *places) forget(ctx context.Context, place messaging.Address) (err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -98,7 +98,7 @@ func (p *places) forget(ctx context.Context, place bot.Address) (err error) {
 
 // settle makes the data of chat be in community before anyone reads it. An empty
 // community means that the service could not tell, and changes nothing.
-func (p *places) settle(ctx context.Context, chat, community bot.Address) error {
+func (p *places) settle(ctx context.Context, chat, community messaging.Address) error {
 	if chat == "" || community == "" {
 		return nil
 	}
@@ -120,7 +120,7 @@ func (p *places) settle(ctx context.Context, chat, community bot.Address) error 
 	return nil
 }
 
-func (p *places) record(ctx context.Context, chat, community bot.Address) (err error) {
+func (p *places) record(ctx context.Context, chat, community messaging.Address) (err error) {
 	change, err := p.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)

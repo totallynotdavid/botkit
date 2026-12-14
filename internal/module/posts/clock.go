@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Clock tells another module the timezone of each community, which its admins
@@ -25,14 +25,14 @@ func OpenClock(ctx context.Context, host module.Host) (*Clock, error) {
 }
 
 // Zone refuses when community has set no timezone.
-func (c *Clock) Zone(ctx context.Context, community bot.Address, prefix string) (*time.Location, error) {
+func (c *Clock) Zone(ctx context.Context, community messaging.Address, prefix string) (*time.Location, error) {
 	zone, set, err := c.store.chosenZone(ctx, community)
 	if err != nil {
 		return nil, err
 	}
 
 	if !set {
-		return nil, bot.Refuse("I don't know your timezone yet. Set it first, as in `%stimezone America/Lima`.", prefix)
+		return nil, messaging.Refuse("I don't know your timezone yet. Set it first, as in `%stimezone America/Lima`.", prefix)
 	}
 
 	return zone, nil

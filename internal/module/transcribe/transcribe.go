@@ -8,10 +8,10 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/module"
 	"github.com/totallynotdavid/botkit/internal/speech"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -35,7 +35,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	}
 
 	feature := &transcribe{speech: host.Speech}
-	live := &calls{transcribe: feature, log: host.Log, prefix: host.Prefix, open: map[bot.Address]*call{}}
+	live := &calls{transcribe: feature, log: host.Log, prefix: host.Prefix, open: map[messaging.Address]*call{}}
 
 	return module.Module{Commands: append([]module.Command{{
 		Name:        "transcribe",
@@ -49,7 +49,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 func (t *transcribe) run(ctx context.Context, req module.Request) error {
 	recording := audioOf(req.Message)
 	if recording == nil {
-		return bot.Refuse("Reply to a voice message with `%stranscribe`.", req.Prefix)
+		return messaging.Refuse("Reply to a voice message with `%stranscribe`.", req.Prefix)
 	}
 
 	data, err := req.Chat.Download(ctx, recording)
@@ -58,7 +58,7 @@ func (t *transcribe) run(ctx context.Context, req module.Request) error {
 	}
 
 	if len(data) > maxAudio*megabyte {
-		return bot.Refuse("That audio is too long for me. I take up to %d MB.", maxAudio)
+		return messaging.Refuse("That audio is too long for me. I take up to %d MB.", maxAudio)
 	}
 
 	text, err := t.speech.Transcribe(ctx, data, recording.MIME)
@@ -67,16 +67,16 @@ func (t *transcribe) run(ctx context.Context, req module.Request) error {
 	}
 
 	if text == "" {
-		return bot.Refuse("I hear nobody speak there.")
+		return messaging.Refuse("I hear nobody speak there.")
 	}
 
 	return req.Reply(ctx, "%s", text)
 }
 
 // audioOf returns the audio msg carries, or the one it replies to.
-func audioOf(msg bot.Message) *bot.Media {
-	for _, media := range []*bot.Media{msg.Media, msg.Quoted} {
-		if media != nil && (media.Kind == bot.MediaAudio || strings.HasPrefix(media.MIME, "audio/")) {
+func audioOf(msg messaging.Message) *messaging.Media {
+	for _, media := range []*messaging.Media{msg.Media, msg.Quoted} {
+		if media != nil && (media.Kind == messaging.MediaAudio || strings.HasPrefix(media.MIME, "audio/")) {
 			return media
 		}
 	}

@@ -13,7 +13,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // The errors Parse wraps. A flow with several mistakes reports all of them,
@@ -222,8 +222,8 @@ func checkMediaKinds(values []string) error {
 	}
 
 	for _, value := range values {
-		switch bot.MediaKind(value) {
-		case bot.MediaImage, bot.MediaVideo, bot.MediaAudio, bot.MediaDocument, bot.MediaSticker:
+		switch messaging.MediaKind(value) {
+		case messaging.MediaImage, messaging.MediaVideo, messaging.MediaAudio, messaging.MediaDocument, messaging.MediaSticker:
 		default:
 			return fmt.Errorf("%w: %q", ErrMediaKind, value)
 		}

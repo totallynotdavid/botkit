@@ -11,9 +11,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
 	"github.com/totallynotdavid/botkit/internal/module/identity"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -55,8 +55,8 @@ func (t *tasks) commands() []module.Command {
 			Description: "Give a member something to do",
 			Usage:       "task <@member> <what>",
 			Examples:    []string{"task @ana Send the invoice to the client"},
-			Params: []bot.Param{
-				{Name: "member", Description: "Who has to do it", Kind: bot.Member, Required: true},
+			Params: []messaging.Param{
+				{Name: "member", Description: "Who has to do it", Kind: messaging.Member, Required: true},
 				{Name: "what", Description: "What they have to do", Required: true},
 			},
 			Run: t.give,
@@ -74,7 +74,7 @@ func (t *tasks) commands() []module.Command {
 			Place:       module.InBoth,
 			Usage:       "done [number]",
 			Examples:    []string{"done", "done 12"},
-			Params:      []bot.Param{{Name: "number", Description: "The task's number, when you have several"}},
+			Params:      []messaging.Param{{Name: "number", Description: "The task's number, when you have several"}},
 			Run:         t.finish,
 		},
 		{
@@ -82,7 +82,7 @@ func (t *tasks) commands() []module.Command {
 			Description: "Let other programs give tasks in this channel",
 			Usage:       "webhook [off]",
 			Examples:    []string{"webhook", "webhook off"},
-			Params:      []bot.Param{{Name: "state", Description: "off to stop it", Choices: []string{off}}},
+			Params:      []messaging.Param{{Name: "state", Description: "off to stop it", Choices: []string{off}}},
 			Run:         t.webhook,
 		},
 	}
@@ -105,7 +105,7 @@ func (t *tasks) give(ctx context.Context, req module.Request) error {
 	}
 
 	if member.Address != req.Message.User {
-		err = req.Authorize(ctx, bot.ManageCommunity, "")
+		err = req.Authorize(ctx, messaging.ManageCommunity, "")
 		if err != nil {
 			return fmt.Errorf("give a task to another: %w", err)
 		}
@@ -192,7 +192,7 @@ func (t *tasks) finish(ctx context.Context, req module.Request) error {
 	}
 
 	if !finished {
-		return bot.Refuse("Task %d was already done.", chosen.id)
+		return messaging.Refuse("Task %d was already done.", chosen.id)
 	}
 
 	if req.Message.Chat == chosen.channel {
@@ -224,7 +224,7 @@ func (t *tasks) choose(ctx context.Context, req module.Request) (*task, error) {
 		return nil, err
 	}
 
-	unknown := bot.Refuse("There is no task %d. See `%s%s`.", number, req.Prefix, listName)
+	unknown := messaging.Refuse("There is no task %d. See `%s%s`.", number, req.Prefix, listName)
 
 	if len(found) == 0 || (req.Server != nil && found[0].community != req.Message.Community) {
 		return nil, unknown
@@ -255,7 +255,7 @@ func (t *tasks) mayFinish(ctx context.Context, req module.Request, given *task, 
 		return unknown
 	}
 
-	err = req.Authorize(ctx, bot.ManageCommunity, "")
+	err = req.Authorize(ctx, messaging.ManageCommunity, "")
 	if err != nil {
 		return fmt.Errorf("finish the task of another: %w", err)
 	}
@@ -272,11 +272,11 @@ func (t *tasks) only(ctx context.Context, req module.Request) (*task, error) {
 
 	switch len(open) {
 	case 0:
-		return nil, bot.Refuse("You have nothing to do here.")
+		return nil, messaging.Refuse("You have nothing to do here.")
 	case 1:
 		return &open[0], nil
 	default:
-		return nil, bot.Refuse("You have %d tasks. Say which one: `%sdone %d`. See `%s%s`.",
+		return nil, messaging.Refuse("You have %d tasks. Say which one: `%sdone %d`. See `%s%s`.",
 			len(open), req.Prefix, open[0].id, req.Prefix, listName)
 	}
 }
@@ -284,7 +284,7 @@ func (t *tasks) only(ctx context.Context, req module.Request) (*task, error) {
 // webhook opens the channel it is written in to the programs that hold the
 // token, or closes it. The address it shows is no secret.
 func (t *tasks) webhook(ctx context.Context, req module.Request) error {
-	err := req.Authorize(ctx, bot.ManageCommunity, "")
+	err := req.Authorize(ctx, messaging.ManageCommunity, "")
 	if err != nil {
 		return fmt.Errorf("open a channel to programs: %w", err)
 	}

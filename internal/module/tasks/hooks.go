@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 func (t *tasks) hooks() []cli.Hook {
@@ -24,7 +24,7 @@ func (t *tasks) hooks() []cli.Hook {
 // order is the body of POST /tasks.
 type order struct {
 	// Channel is the address that the webhook command shows.
-	Channel bot.Address `json:"channel"`
+	Channel messaging.Address `json:"channel"`
 	// To is a member's ID on the service, or a phone number on WhatsApp.
 	To   string `json:"to"`
 	Text string `json:"text"`
@@ -42,7 +42,7 @@ type missing struct {
 
 // receive gives a task for another program. A task nobody was told about is not
 // kept, so the program can send it again.
-func (t *tasks) receive(request *http.Request, transport bot.Transport) (cli.Response, error) {
+func (t *tasks) receive(request *http.Request, transport messaging.Transport) (cli.Response, error) {
 	ctx := request.Context()
 
 	asked, err := readOrder(request)
@@ -79,12 +79,12 @@ func readOrder(request *http.Request) (order, error) {
 
 	err := body.Decode(&asked)
 	if err != nil {
-		return order{}, bot.Refuse("Send JSON such as {\"channel\": \"...\", \"to\": \"...\", \"text\": \"...\"}.")
+		return order{}, messaging.Refuse("Send JSON such as {\"channel\": \"...\", \"to\": \"...\", \"text\": \"...\"}.")
 	}
 
 	asked.To, asked.Text = strings.TrimSpace(asked.To), strings.TrimSpace(asked.Text)
 	if asked.Channel == "" || asked.To == "" || asked.Text == "" {
-		return order{}, bot.Refuse("A task needs a channel, a to and a text.")
+		return order{}, messaging.Refuse("A task needs a channel, a to and a text.")
 	}
 
 	err = module.CheckLength(asked.Text)
@@ -96,17 +96,17 @@ func readOrder(request *http.Request) (order, error) {
 }
 
 // address finds the channel and the member of asked.
-func (t *tasks) address(ctx context.Context, transport bot.Transport, asked order) (given *task, mention string, err error) {
+func (t *tasks) address(ctx context.Context, transport messaging.Transport, asked order) (given *task, mention string, err error) {
 	community, err := t.store.accepting(ctx, asked.Channel)
 	if err != nil {
 		return nil, "", err
 	}
 
 	if community == "" {
-		return nil, "", bot.Refuse("That channel takes no tasks. A manager has to write %swebhook in it.", t.prefix)
+		return nil, "", messaging.Refuse("That channel takes no tasks. A manager has to write %swebhook in it.", t.prefix)
 	}
 
-	server, err := bot.CommunityAt(transport, community)
+	server, err := messaging.CommunityAt(transport, community)
 	if err != nil {
 		return nil, "", fmt.Errorf("reach the community: %w", err)
 	}
@@ -123,7 +123,7 @@ func (t *tasks) address(ctx context.Context, transport bot.Transport, asked orde
 
 // status tells whether a task is done. It knows only the tasks programs sent:
 // what members ask of each other is theirs.
-func (t *tasks) status(request *http.Request, _ bot.Transport) (cli.Response, error) {
+func (t *tasks) status(request *http.Request, _ messaging.Transport) (cli.Response, error) {
 	none := cli.Response{Status: http.StatusNotFound, Body: missing{Error: "There is no such task."}}
 
 	number, err := strconv.ParseInt(request.PathValue("id"), 10, 64)

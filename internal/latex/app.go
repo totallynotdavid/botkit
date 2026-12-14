@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/command"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 var errInvalidApp = errors.New("latex app: router, permissions and database are required")
@@ -32,20 +32,20 @@ CREATE TABLE IF NOT EXISTS latex_user_state (
 // uses the command router's permission service and persists first visits in
 // SQLite.
 type App struct {
-	router      bot.App
+	router      messaging.App
 	permissions command.Permissions
 	database    *sql.DB
 }
 
 var (
-	_ bot.App           = (*App)(nil)
-	_ bot.Selective     = (*App)(nil)
-	_ bot.CommandLister = (*App)(nil)
+	_ messaging.App           = (*App)(nil)
+	_ messaging.Selective     = (*App)(nil)
+	_ messaging.CommandLister = (*App)(nil)
 )
 
 // NewApp creates an App backed by database. The database also holds auth and
 // WhatsApp session state, so a restart preserves each user's first visit.
-func NewApp(ctx context.Context, router bot.App, permissions command.Permissions, database *sql.DB) (*App, error) {
+func NewApp(ctx context.Context, router messaging.App, permissions command.Permissions, database *sql.DB) (*App, error) {
 	if router == nil || permissions == nil || database == nil {
 		return nil, errInvalidApp
 	}
@@ -58,20 +58,20 @@ func NewApp(ctx context.Context, router bot.App, permissions command.Permissions
 	return &App{router: router, permissions: permissions, database: database}, nil
 }
 
-// Wants implements bot.Selective.
-func (a *App) Wants(msg bot.Message) bool {
+// Wants implements messaging.Selective.
+func (a *App) Wants(msg messaging.Message) bool {
 	if isGreetingMessage(msg.Text) {
 		return true
 	}
 
-	selective, ok := a.router.(bot.Selective)
+	selective, ok := a.router.(messaging.Selective)
 
 	return !ok || selective.Wants(msg)
 }
 
-// ListCommands implements bot.CommandLister.
-func (a *App) ListCommands() []bot.CommandSpec {
-	lister, ok := a.router.(bot.CommandLister)
+// ListCommands implements messaging.CommandLister.
+func (a *App) ListCommands() []messaging.CommandSpec {
+	lister, ok := a.router.(messaging.CommandLister)
 	if !ok {
 		return nil
 	}
@@ -81,7 +81,7 @@ func (a *App) ListCommands() []bot.CommandSpec {
 
 // Handle authorizes a greeting before it can produce any reply. This keeps
 // group registration and user registration identical to command handling.
-func (a *App) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
+func (a *App) Handle(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
 	if isGreetingMessage(msg.Text) {
 		return a.welcome(ctx, msg, chat)
 	}
@@ -94,7 +94,7 @@ func (a *App) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) error
 	return nil
 }
 
-func (a *App) welcome(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
+func (a *App) welcome(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
 	allowed, err := a.authorized(ctx, msg)
 	if err != nil {
 		return fmt.Errorf("authorize welcome: %w", err)
@@ -127,7 +127,7 @@ func (a *App) welcome(ctx context.Context, msg bot.Message, chat *bot.Chat) erro
 	return nil
 }
 
-func (a *App) authorized(ctx context.Context, msg bot.Message) (bool, error) {
+func (a *App) authorized(ctx context.Context, msg messaging.Message) (bool, error) {
 	group := ""
 	if msg.Group {
 		group = string(msg.Chat)
@@ -151,7 +151,7 @@ func isGreetingMessage(text string) bool {
 // The primary key and DO NOTHING let at most one of several concurrent
 // greetings see true. The state lives only in the database, so every process
 // sharing it agrees.
-func (a *App) firstVisit(ctx context.Context, user bot.Address) (bool, error) {
+func (a *App) firstVisit(ctx context.Context, user messaging.Address) (bool, error) {
 	result, err := a.database.ExecContext(ctx,
 		`INSERT INTO latex_user_state (user_id, first_seen) VALUES (?, CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO NOTHING`, user)
 	if err != nil {

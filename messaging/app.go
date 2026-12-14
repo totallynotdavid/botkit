@@ -1,9 +1,13 @@
-package bot
+package messaging
 
 import (
 	"context"
+	"errors"
 	"fmt"
 )
+
+// ErrStopping is returned by Chat.Go once the runtime is on its way out.
+var ErrStopping = errors.New("the bot is stopping")
 
 // App handles messages the runtime accepted. Apps are built in cmd with their
 // dependencies, so there is no Init or Env grab-bag.
@@ -38,6 +42,17 @@ type Chat struct {
 	ended func() *SessionEndedError
 	// background runs work as Go says.
 	background func(name string, work func(ctx context.Context) error) error
+}
+
+// NewChat returns the Chat for one event: msg arrived on transport. ended
+// returns the session's end, or nil while it lasts, and background runs work as
+// Chat.Go says. Only a runtime calls it.
+func NewChat(
+	transport Transport, msg Message,
+	ended func() *SessionEndedError,
+	background func(name string, work func(ctx context.Context) error) error,
+) *Chat {
+	return &Chat{client: transport, msg: msg, ended: ended, background: background}
 }
 
 // Go runs work that outlasts the answer to the message, such as staying in a

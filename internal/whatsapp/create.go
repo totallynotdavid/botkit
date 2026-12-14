@@ -9,26 +9,26 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 var (
-	_ bot.ChatMaker = (*Client)(nil)
-	_ bot.Founder   = (*Client)(nil)
+	_ messaging.ChatMaker = (*Client)(nil)
+	_ messaging.Founder   = (*Client)(nil)
 )
 
 // CreateChat makes a group in a WhatsApp community.
 func (c *Client) CreateChat(
-	ctx context.Context, community, creator bot.Address, spec bot.ChatSpec,
-) (bot.NewPlace, error) {
+	ctx context.Context, community, creator messaging.Address, spec messaging.ChatSpec,
+) (messaging.NewPlace, error) {
 	parent, err := parseJID(community)
 	if err != nil {
-		return bot.NewPlace{}, err
+		return messaging.NewPlace{}, err
 	}
 
 	person, err := parseJID(creator)
 	if err != nil {
-		return bot.NewPlace{}, err
+		return messaging.NewPlace{}, err
 	}
 
 	request := whatsmeow.ReqCreateGroup{
@@ -43,7 +43,7 @@ func (c *Client) CreateChat(
 
 	group, err := c.created(c.groups.CreateGroup(ctx, request))
 	if err != nil {
-		return bot.NewPlace{}, err
+		return messaging.NewPlace{}, err
 	}
 
 	return c.handOver(ctx, group, person, group.Participants)
@@ -51,15 +51,15 @@ func (c *Client) CreateChat(
 
 // CreateCommunity starts a WhatsApp community, which comes with its
 // announcement group and a group called General.
-func (c *Client) CreateCommunity(ctx context.Context, founder bot.Address, name string) (bot.NewPlace, error) {
+func (c *Client) CreateCommunity(ctx context.Context, founder messaging.Address, name string) (messaging.NewPlace, error) {
 	person, err := parseJID(founder)
 	if err != nil {
-		return bot.NewPlace{}, err
+		return messaging.NewPlace{}, err
 	}
 
 	community, err := c.created(c.groups.CreateCommunity(ctx, name))
 	if err != nil {
-		return bot.NewPlace{}, err
+		return messaging.NewPlace{}, err
 	}
 
 	var members []types.GroupParticipant
@@ -72,19 +72,19 @@ func (c *Client) CreateCommunity(ctx context.Context, founder bot.Address, name 
 
 // CreateBroadcast starts a WhatsApp channel. The bot may post in it without it
 // being listed in KeyChannels.
-func (c *Client) CreateBroadcast(ctx context.Context, name string) (bot.NewPlace, error) {
+func (c *Client) CreateBroadcast(ctx context.Context, name string) (messaging.NewPlace, error) {
 	channel, err := c.newsletters.CreateNewsletter(ctx, whatsmeow.CreateNewsletterParams{Name: name})
 	if err != nil {
-		return bot.NewPlace{}, fmt.Errorf("create channel: %w", err)
+		return messaging.NewPlace{}, fmt.Errorf("create channel: %w", err)
 	}
 
 	err = c.made.addChannel(ctx, channel.ThreadMeta.InviteCode)
 	if err != nil {
-		return bot.NewPlace{}, err
+		return messaging.NewPlace{}, err
 	}
 
-	return bot.NewPlace{
-		Entity: bot.Entity{Address: address(channel.ID), Name: name, Mention: name},
+	return messaging.NewPlace{
+		Entity: messaging.Entity{Address: address(channel.ID), Name: name, Mention: name},
 		Link:   whatsmeow.NewsletterLinkPrefix + channel.ThreadMeta.InviteCode,
 	}, nil
 }
@@ -93,9 +93,9 @@ func (c *Client) CreateBroadcast(ctx context.Context, name string) (bot.NewPlace
 func (c *Client) created(group *types.GroupInfo, err error) (*types.GroupInfo, error) {
 	switch {
 	case errors.Is(err, whatsmeow.ErrIQNotAcceptable):
-		return nil, bot.Refuse("WhatsApp doesn't take that name. Try a shorter one.")
+		return nil, messaging.Refuse("WhatsApp doesn't take that name. Try a shorter one.")
 	case errors.Is(err, whatsmeow.ErrIQForbidden), errors.Is(err, whatsmeow.ErrIQNotAuthorized):
-		return nil, bot.Deny("WhatsApp didn't let me do that. I need to be an admin of the community.")
+		return nil, messaging.Deny("WhatsApp didn't let me do that. I need to be an admin of the community.")
 	case err != nil:
 		return nil, fmt.Errorf("create group: %w", err)
 	}
@@ -128,15 +128,15 @@ func (c *Client) addToCommunity(ctx context.Context, community, person types.JID
 // when they enter if they are not among members.
 func (c *Client) handOver(
 	ctx context.Context, group *types.GroupInfo, person types.JID, members []types.GroupParticipant,
-) (bot.NewPlace, error) {
-	place := bot.NewPlace{
-		Entity: bot.Entity{Address: address(group.JID), Name: group.Name, Mention: group.Name},
+) (messaging.NewPlace, error) {
+	place := messaging.NewPlace{
+		Entity: messaging.Entity{Address: address(group.JID), Name: group.Name, Mention: group.Name},
 	}
 
 	if !c.isOwn(person) && !c.promoteAmong(ctx, group.JID, person, members) {
 		err := c.made.promise(ctx, group.JID, address(person))
 		if err != nil {
-			return bot.NewPlace{}, err
+			return messaging.NewPlace{}, err
 		}
 
 		place.Pending = true

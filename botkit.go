@@ -33,10 +33,10 @@ package botkit
 import (
 	"context"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/module"
 	"github.com/totallynotdavid/botkit/internal/module/identity"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // A bot and its parts.
@@ -76,48 +76,48 @@ type (
 // What a bot reads from a service, and what it answers with.
 type (
 	// Address names a person, a chat or a community, with the service it is on.
-	Address = bot.Address
+	Address = messaging.Address
 	// Message is what somebody wrote.
-	Message = bot.Message
+	Message = messaging.Message
 	// MemberJoined is a person who joined a community.
-	MemberJoined = bot.MemberJoined
+	MemberJoined = messaging.MemberJoined
 	// Entity is a member, a role or a channel.
-	Entity = bot.Entity
+	Entity = messaging.Entity
 	// Chat answers the message or the join that the bot is handling.
-	Chat = bot.Chat
+	Chat = messaging.Chat
 	// Image is a picture to send.
-	Image = bot.Image
+	Image = messaging.Image
 	// Transport is the connection a Job or a Hook sends through.
-	Transport = bot.Transport
+	Transport = messaging.Transport
 	// Community looks up and removes members, and checks their permissions.
-	Community = bot.Community
+	Community = messaging.Community
 	// Roles is a Community whose members have roles, as on Discord.
-	Roles = bot.Roles
+	Roles = messaging.Roles
 	// TimeOuts is a Community that can keep a member from writing, as on
 	// Discord.
-	TimeOuts = bot.TimeOuts
+	TimeOuts = messaging.TimeOuts
 	// Channels is a Community with several chats: the groups of a WhatsApp
 	// community or the channels of a Discord server.
-	Channels = bot.Channels
+	Channels = messaging.Channels
 	// Invites is a Community that people enter with a link.
-	Invites = bot.Invites
+	Invites = messaging.Invites
 	// Invite is a link that lets a person in.
-	Invite = bot.Invite
+	Invite = messaging.Invite
 	// ChatLinker is a Community that takes in chats which already exist, as on
 	// WhatsApp.
-	ChatLinker = bot.ChatLinker
+	ChatLinker = messaging.ChatLinker
 	// ChatMaker is a Community where the bot makes and deletes chats: a group in a
 	// WhatsApp community or a channel in a Discord server.
-	ChatMaker = bot.ChatMaker
+	ChatMaker = messaging.ChatMaker
 	// ChatSpec describes the chat a ChatMaker makes.
-	ChatSpec = bot.ChatSpec
+	ChatSpec = messaging.ChatSpec
 	// Founder is a Transport that starts and ends communities and channels of its
 	// own, as on WhatsApp.
-	Founder = bot.Founder
+	Founder = messaging.Founder
 	// NewPlace is what a ChatMaker or a Founder made.
-	NewPlace = bot.NewPlace
+	NewPlace = messaging.NewPlace
 	// RefusalError is an error whose text the user reads.
-	RefusalError = bot.RefusalError
+	RefusalError = messaging.RefusalError
 )
 
 // Place says where a command works.
@@ -131,33 +131,33 @@ const (
 )
 
 // Param is one value a command takes, for a service that asks for each.
-type Param = bot.Param
+type Param = messaging.Param
 
 // ParamKind is what the user picks for a Param.
-type ParamKind = bot.ParamKind
+type ParamKind = messaging.ParamKind
 
 // The kinds of Param.
 const (
-	Text    = bot.Text
-	Member  = bot.Member
-	Role    = bot.Role
-	Channel = bot.Channel
+	Text    = messaging.Text
+	Member  = messaging.Member
+	Role    = messaging.Role
+	Channel = messaging.Channel
 )
 
 // Action is something the service guards with a permission. See
 // Request.Authorize.
-type Action = bot.Action
+type Action = messaging.Action
 
 // The actions.
 const (
-	ManageCommunity = bot.ManageCommunity
-	GrantRole       = bot.GrantRole
-	WarnMember      = bot.WarnMember
-	TimeOutMember   = bot.TimeOutMember
-	KickMember      = bot.KickMember
-	ArrangeChats    = bot.ArrangeChats
-	InvitePeople    = bot.InvitePeople
-	JoinCall        = bot.JoinCall
+	ManageCommunity = messaging.ManageCommunity
+	GrantRole       = messaging.GrantRole
+	WarnMember      = messaging.WarnMember
+	TimeOutMember   = messaging.TimeOutMember
+	KickMember      = messaging.KickMember
+	ArrangeChats    = messaging.ArrangeChats
+	InvitePeople    = messaging.InvitePeople
+	JoinCall        = messaging.JoinCall
 )
 
 // Main runs the command line of b and exits. The exit status is 0 after SIGINT
@@ -183,24 +183,24 @@ func OpenPeople(ctx context.Context, host Host) (*People, error) {
 //
 //nolint:ireturn // the capability is an interface each service implements.
 func CommunityAt(transport Transport, community Address) (Community, error) {
-	return bot.CommunityAt(transport, community)
+	return messaging.CommunityAt(transport, community)
 }
 
 // Publish sends news to chat through transport. It also reaches the servers that
 // follow a Discord announcement channel, unlike Transport.SendText.
 func Publish(ctx context.Context, transport Transport, chat Address, text string) error {
-	return bot.Publish(ctx, transport, chat, text)
+	return messaging.Publish(ctx, transport, chat, text)
 }
 
 // Refuse returns an error that tells the user why the bot cannot do what they
 // asked.
 func Refuse(format string, args ...any) error {
-	return bot.Refuse(format, args...)
+	return messaging.Refuse(format, args...)
 }
 
 // Deny is Refuse for a user who lacks a permission.
 func Deny(format string, args ...any) error {
-	return bot.Deny(format, args...)
+	return messaging.Deny(format, args...)
 }
 
 // CutWord splits the text of a command at its first run of white space.

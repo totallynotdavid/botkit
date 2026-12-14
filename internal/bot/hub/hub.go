@@ -1,4 +1,4 @@
-// Package hub joins several messaging services into one bot.Transport, so that
+// Package hub joins several messaging services into one messaging.Transport, so that
 // a bot written once serves people on all of them.
 package hub
 
@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // ErrUnownedAddress is returned for an address that belongs to no platform of
@@ -23,12 +23,12 @@ var ErrForeignMedia = errors.New("media did not come from this hub")
 type Link struct {
 	// Name is how the log names the platform.
 	Name      string
-	Transport bot.Transport
+	Transport messaging.Transport
 	// Owns reports whether an address belongs to the platform.
-	Owns func(addr bot.Address) bool
+	Owns func(addr messaging.Address) bool
 }
 
-// Hub is a bot.Transport over its links. It sends to the platform that owns the
+// Hub is a messaging.Transport over its links. It sends to the platform that owns the
 // recipient and reports the events of all of them, one at a time.
 //
 // A platform whose session ends stays out until the next Connect while the
@@ -48,20 +48,20 @@ type link struct {
 	// dialed is set while the transport needs a Disconnect.
 	dialed bool
 	up     bool
-	ended  *bot.SessionEndedError
+	ended  *messaging.SessionEndedError
 }
 
 var (
-	_ bot.Transport      = (*Hub)(nil)
-	_ bot.CommunityHost  = (*Hub)(nil)
-	_ bot.CommandMenu    = (*Hub)(nil)
-	_ bot.Broadcasts     = (*Hub)(nil)
-	_ bot.Replier        = (*Hub)(nil)
-	_ bot.Publisher      = (*Hub)(nil)
-	_ bot.Stickers       = (*Hub)(nil)
-	_ bot.StickerReplier = (*Hub)(nil)
-	_ bot.AudioSender    = (*Hub)(nil)
-	_ bot.AudioReplier   = (*Hub)(nil)
+	_ messaging.Transport      = (*Hub)(nil)
+	_ messaging.CommunityHost  = (*Hub)(nil)
+	_ messaging.CommandMenu    = (*Hub)(nil)
+	_ messaging.Broadcasts     = (*Hub)(nil)
+	_ messaging.Replier        = (*Hub)(nil)
+	_ messaging.Publisher      = (*Hub)(nil)
+	_ messaging.Stickers       = (*Hub)(nil)
+	_ messaging.StickerReplier = (*Hub)(nil)
+	_ messaging.AudioSender    = (*Hub)(nil)
+	_ messaging.AudioReplier   = (*Hub)(nil)
 )
 
 // origin is the Raw value of the media the hub delivers.
@@ -82,16 +82,16 @@ func New(log *slog.Logger, links ...Link) *Hub {
 // Connect connects every platform. One that has no session, such as an unpaired
 // WhatsApp, is reported and left out. Any other failure fails them all, because
 // the service manager retries it by starting the bot again.
-func (h *Hub) Connect(ctx context.Context, handle func(bot.Event)) error {
+func (h *Hub) Connect(ctx context.Context, handle func(messaging.Event)) error {
 	err := h.start()
 	if err != nil {
 		return err
 	}
 
 	for _, each := range h.links {
-		err = each.Transport.Connect(ctx, func(evt bot.Event) { h.receive(each, evt, handle) })
+		err = each.Transport.Connect(ctx, func(evt messaging.Event) { h.receive(each, evt, handle) })
 
-		end, ended := errors.AsType[*bot.SessionEndedError](err)
+		end, ended := errors.AsType[*messaging.SessionEndedError](err)
 
 		switch {
 		case ended:
@@ -134,60 +134,60 @@ func (h *Hub) Disconnect() {
 	h.running = false
 }
 
-func (h *Hub) SendText(ctx context.Context, recipient bot.Address, text string) error {
-	return h.through(recipient, func(to bot.Transport) error { return to.SendText(ctx, recipient, text) })
+func (h *Hub) SendText(ctx context.Context, recipient messaging.Address, text string) error {
+	return h.through(recipient, func(to messaging.Transport) error { return to.SendText(ctx, recipient, text) })
 }
 
-func (h *Hub) SendImage(ctx context.Context, recipient bot.Address, img bot.Image) error {
-	return h.through(recipient, func(to bot.Transport) error { return to.SendImage(ctx, recipient, img) })
+func (h *Hub) SendImage(ctx context.Context, recipient messaging.Address, img messaging.Image) error {
+	return h.through(recipient, func(to messaging.Transport) error { return to.SendImage(ctx, recipient, img) })
 }
 
-func (h *Hub) SendSticker(ctx context.Context, recipient bot.Address, sticker bot.Sticker) error {
-	return h.through(recipient, func(to bot.Transport) error {
-		return bot.ReplySticker(ctx, to, bot.Message{Chat: recipient}, sticker)
+func (h *Hub) SendSticker(ctx context.Context, recipient messaging.Address, sticker messaging.Sticker) error {
+	return h.through(recipient, func(to messaging.Transport) error {
+		return messaging.ReplySticker(ctx, to, messaging.Message{Chat: recipient}, sticker)
 	})
 }
 
-func (h *Hub) ReplySticker(ctx context.Context, msg bot.Message, sticker bot.Sticker) error {
-	return h.through(msg.Chat, func(to bot.Transport) error { return bot.ReplySticker(ctx, to, msg, sticker) })
+func (h *Hub) ReplySticker(ctx context.Context, msg messaging.Message, sticker messaging.Sticker) error {
+	return h.through(msg.Chat, func(to messaging.Transport) error { return messaging.ReplySticker(ctx, to, msg, sticker) })
 }
 
-func (h *Hub) SendAudio(ctx context.Context, recipient bot.Address, audio bot.Audio) error {
-	return h.through(recipient, func(to bot.Transport) error {
-		return bot.ReplyAudio(ctx, to, bot.Message{Chat: recipient}, audio)
+func (h *Hub) SendAudio(ctx context.Context, recipient messaging.Address, audio messaging.Audio) error {
+	return h.through(recipient, func(to messaging.Transport) error {
+		return messaging.ReplyAudio(ctx, to, messaging.Message{Chat: recipient}, audio)
 	})
 }
 
-func (h *Hub) ReplyAudio(ctx context.Context, msg bot.Message, audio bot.Audio) error {
-	return h.through(msg.Chat, func(to bot.Transport) error { return bot.ReplyAudio(ctx, to, msg, audio) })
+func (h *Hub) ReplyAudio(ctx context.Context, msg messaging.Message, audio messaging.Audio) error {
+	return h.through(msg.Chat, func(to messaging.Transport) error { return messaging.ReplyAudio(ctx, to, msg, audio) })
 }
 
-func (h *Hub) Publish(ctx context.Context, recipient bot.Address, text string) error {
-	return h.through(recipient, func(to bot.Transport) error { return bot.Publish(ctx, to, recipient, text) })
+func (h *Hub) Publish(ctx context.Context, recipient messaging.Address, text string) error {
+	return h.through(recipient, func(to messaging.Transport) error { return messaging.Publish(ctx, to, recipient, text) })
 }
 
-func (h *Hub) ReplyText(ctx context.Context, msg bot.Message, text string) error {
-	return h.through(msg.Chat, func(to bot.Transport) error { return bot.ReplyText(ctx, to, msg, text) })
+func (h *Hub) ReplyText(ctx context.Context, msg messaging.Message, text string) error {
+	return h.through(msg.Chat, func(to messaging.Transport) error { return messaging.ReplyText(ctx, to, msg, text) })
 }
 
-func (h *Hub) ReplyImage(ctx context.Context, msg bot.Message, img bot.Image) error {
-	return h.through(msg.Chat, func(to bot.Transport) error { return bot.ReplyImage(ctx, to, msg, img) })
+func (h *Hub) ReplyImage(ctx context.Context, msg messaging.Message, img messaging.Image) error {
+	return h.through(msg.Chat, func(to messaging.Transport) error { return messaging.ReplyImage(ctx, to, msg, img) })
 }
 
 // OfferCommands gives the commands to each platform that has a menu for them.
-func (h *Hub) OfferCommands(specs []bot.CommandSpec) {
+func (h *Hub) OfferCommands(specs []messaging.CommandSpec) {
 	for _, each := range h.links {
-		if menu, ok := each.Transport.(bot.CommandMenu); ok {
+		if menu, ok := each.Transport.(messaging.CommandMenu); ok {
 			menu.OfferCommands(specs)
 		}
 	}
 }
 
-func (h *Hub) React(ctx context.Context, msg bot.Message, emoji string) error {
-	return h.through(msg.Chat, func(to bot.Transport) error { return to.React(ctx, msg, emoji) })
+func (h *Hub) React(ctx context.Context, msg messaging.Message, emoji string) error {
+	return h.through(msg.Chat, func(to messaging.Transport) error { return to.React(ctx, msg, emoji) })
 }
 
-func (h *Hub) Download(ctx context.Context, media *bot.Media) ([]byte, error) {
+func (h *Hub) Download(ctx context.Context, media *messaging.Media) ([]byte, error) {
 	from, ok := media.Raw.(origin)
 	if !ok {
 		return nil, ErrForeignMedia
@@ -207,15 +207,15 @@ func (h *Hub) Download(ctx context.Context, media *bot.Media) ([]byte, error) {
 // CommunityOf returns the platform of community, which manages it.
 //
 //nolint:ireturn // the capability is an interface each transport implements.
-func (h *Hub) CommunityOf(community bot.Address) (bot.Community, error) {
+func (h *Hub) CommunityOf(community messaging.Address) (messaging.Community, error) {
 	owner, err := h.owner(community)
 	if err != nil {
 		return nil, err
 	}
 
-	in, ok := owner.Transport.(bot.Community)
+	in, ok := owner.Transport.(messaging.Community)
 	if !ok {
-		return nil, fmt.Errorf("%s: %w", owner.Name, bot.ErrNoCommunity)
+		return nil, fmt.Errorf("%s: %w", owner.Name, messaging.ErrNoCommunity)
 	}
 
 	return in, nil
@@ -223,16 +223,16 @@ func (h *Hub) CommunityOf(community bot.Address) (bot.Community, error) {
 
 // FindBroadcast asks each platform that has feeds until one knows the link. A
 // link names no platform, unlike an address.
-func (h *Hub) FindBroadcast(ctx context.Context, ref string) (bot.Broadcast, error) {
-	err := bot.ErrNoBroadcasts
+func (h *Hub) FindBroadcast(ctx context.Context, ref string) (messaging.Broadcast, error) {
+	err := messaging.ErrNoBroadcasts
 
 	for _, each := range h.links {
-		feeds, ok := each.Transport.(bot.Broadcasts)
+		feeds, ok := each.Transport.(messaging.Broadcasts)
 		if !ok {
 			continue
 		}
 
-		var found bot.Broadcast
+		var found messaging.Broadcast
 
 		found, err = feeds.FindBroadcast(ctx, ref)
 		if err == nil {
@@ -242,7 +242,7 @@ func (h *Hub) FindBroadcast(ctx context.Context, ref string) (bot.Broadcast, err
 		err = fmt.Errorf("%s: %w", each.Name, err)
 	}
 
-	return bot.Broadcast{}, err
+	return messaging.Broadcast{}, err
 }
 
 func (h *Hub) start() error {
@@ -250,7 +250,7 @@ func (h *Hub) start() error {
 	defer h.mu.Unlock()
 
 	if h.running {
-		return bot.ErrAlreadyConnected
+		return messaging.ErrAlreadyConnected
 	}
 
 	h.running = true
@@ -261,24 +261,24 @@ func (h *Hub) start() error {
 	return nil
 }
 
-func (h *Hub) receive(from *link, evt bot.Event, handle func(bot.Event)) {
+func (h *Hub) receive(from *link, evt messaging.Event, handle func(messaging.Event)) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	switch evt := evt.(type) {
-	case bot.MessageReceived:
+	case messaging.MessageReceived:
 		evt.Message.Media = from.mark(evt.Message.Media)
 		evt.Message.Quoted = from.mark(evt.Message.Quoted)
 
 		handle(evt)
-	case bot.Connected:
+	case messaging.Connected:
 		h.log.Info("platform connected", slog.String("platform", from.Name))
 		h.setUp(from, true, evt, handle)
-	case bot.Disconnected:
+	case messaging.Disconnected:
 		h.log.Warn("platform disconnected, waiting to reconnect", slog.String("platform", from.Name))
 		h.setUp(from, false, evt, handle)
-	case bot.SessionEnded:
-		h.end(from, &bot.SessionEndedError{Reason: evt.Reason, Detail: evt.Detail, Remedy: evt.Remedy})
+	case messaging.SessionEnded:
+		h.end(from, &messaging.SessionEndedError{Reason: evt.Reason, Detail: evt.Detail, Remedy: evt.Remedy})
 
 		if h.over() != nil {
 			handle(evt)
@@ -289,7 +289,7 @@ func (h *Hub) receive(from *link, evt bot.Event, handle func(bot.Event)) {
 }
 
 // mark returns a copy of media that Download can trace back to l.
-func (l *link) mark(media *bot.Media) *bot.Media {
+func (l *link) mark(media *messaging.Media) *messaging.Media {
 	if media == nil {
 		return nil
 	}
@@ -302,7 +302,7 @@ func (l *link) mark(media *bot.Media) *bot.Media {
 
 // setUp records whether from is connected. The bot hears only about the first
 // platform that comes up and the last one that drops. h.mu must be held.
-func (h *Hub) setUp(from *link, up bool, evt bot.Event, handle func(bot.Event)) {
+func (h *Hub) setUp(from *link, up bool, evt messaging.Event, handle func(messaging.Event)) {
 	before := h.anyUp()
 	from.up = up
 
@@ -322,7 +322,7 @@ func (h *Hub) anyUp() bool {
 }
 
 // end leaves from out for the rest of the run. h.mu must be held.
-func (h *Hub) end(from *link, end *bot.SessionEndedError) {
+func (h *Hub) end(from *link, end *messaging.SessionEndedError) {
 	from.up, from.ended = false, end
 
 	h.log.Error("platform is out until the operator acts",
@@ -335,8 +335,8 @@ func (h *Hub) end(from *link, end *bot.SessionEndedError) {
 
 // over returns why the last platform ended, or nil while one has not. h.mu must
 // be held.
-func (h *Hub) over() *bot.SessionEndedError {
-	var last *bot.SessionEndedError
+func (h *Hub) over() *messaging.SessionEndedError {
+	var last *messaging.SessionEndedError
 
 	for _, each := range h.links {
 		if each.ended == nil {
@@ -349,7 +349,7 @@ func (h *Hub) over() *bot.SessionEndedError {
 	return last
 }
 
-func (h *Hub) owner(addr bot.Address) (*link, error) {
+func (h *Hub) owner(addr messaging.Address) (*link, error) {
 	for _, each := range h.links {
 		if each.Owns(addr) {
 			return each, nil
@@ -360,7 +360,7 @@ func (h *Hub) owner(addr bot.Address) (*link, error) {
 }
 
 // through runs call on the transport of the platform that owns addr.
-func (h *Hub) through(addr bot.Address, call func(bot.Transport) error) error {
+func (h *Hub) through(addr messaging.Address, call func(messaging.Transport) error) error {
 	owner, err := h.owner(addr)
 	if err != nil {
 		return err

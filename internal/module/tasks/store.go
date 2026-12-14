@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Times are Unix seconds. The author is empty for a task another program sent,
@@ -40,13 +40,13 @@ const columns = `id, community, channel, assignee, assignee_name, author, text, 
 // task is something one member has to do.
 type task struct {
 	id        int64
-	community bot.Address
+	community messaging.Address
 	// channel is where the task was given.
-	channel  bot.Address
-	assignee bot.Address
+	channel  messaging.Address
+	assignee messaging.Address
 	name     string
 	// author is "" for a task another program sent.
-	author bot.Address
+	author messaging.Address
 	text   string
 	// finished is zero while the task is open.
 	finished time.Time
@@ -106,12 +106,12 @@ func (s *store) find(ctx context.Context, id int64) ([]task, error) {
 }
 
 // openIn returns the open tasks of community, oldest first.
-func (s *store) openIn(ctx context.Context, community bot.Address) ([]task, error) {
+func (s *store) openIn(ctx context.Context, community messaging.Address) ([]task, error) {
 	return s.query(ctx, `SELECT `+columns+` FROM tasks WHERE community = ? AND done_at IS NULL ORDER BY id`, community)
 }
 
 // openOf returns the open tasks of any of accounts, oldest first.
-func (s *store) openOf(ctx context.Context, accounts []bot.Address) ([]task, error) {
+func (s *store) openOf(ctx context.Context, accounts []messaging.Address) ([]task, error) {
 	list, err := json.Marshal(accounts)
 	if err != nil {
 		return nil, fmt.Errorf("encode accounts: %w", err)
@@ -157,7 +157,7 @@ func (s *store) query(ctx context.Context, query string, args ...any) (found []t
 }
 
 // accept lets other programs give tasks in channel.
-func (s *store) accept(ctx context.Context, channel, community bot.Address) error {
+func (s *store) accept(ctx context.Context, channel, community messaging.Address) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO task_channels (channel, community) VALUES (?, ?) ON CONFLICT(channel) DO NOTHING`, channel, community)
 	if err != nil {
@@ -168,7 +168,7 @@ func (s *store) accept(ctx context.Context, channel, community bot.Address) erro
 }
 
 // refuse takes back accept.
-func (s *store) refuse(ctx context.Context, channel bot.Address) error {
+func (s *store) refuse(ctx context.Context, channel messaging.Address) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM task_channels WHERE channel = ?`, channel)
 	if err != nil {
 		return fmt.Errorf("refuse tasks in %s: %w", channel, err)
@@ -179,8 +179,8 @@ func (s *store) refuse(ctx context.Context, channel bot.Address) error {
 
 // accepting returns the community of channel, or "" where other programs may
 // not give tasks.
-func (s *store) accepting(ctx context.Context, channel bot.Address) (bot.Address, error) {
-	var community bot.Address
+func (s *store) accepting(ctx context.Context, channel messaging.Address) (messaging.Address, error) {
+	var community messaging.Address
 
 	err := s.db.QueryRowContext(ctx, `SELECT community FROM task_channels WHERE channel = ?`, channel).Scan(&community)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {

@@ -3,8 +3,8 @@ package cli
 import (
 	"strings"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -21,9 +21,9 @@ const (
 // scene is the fake service a REPL talks in.
 type scene struct {
 	client    *fake.Client
-	transport bot.Transport
+	transport messaging.Transport
 	// chat is where the user writes.
-	chat bot.Address
+	chat messaging.Address
 	// say sends text as the user.
 	say func(text string)
 	// join adds a member to the community. Nil for a bot that manages none.
@@ -35,7 +35,7 @@ type scene struct {
 }
 
 // replUser is who types in the REPL of the bot cfg describes.
-func replUser(cfg settings, owner bool) bot.Address {
+func replUser(cfg settings, owner bool) messaging.Address {
 	switch {
 	case !cfg.community:
 		return cfg.links[0].platform.REPLUser
@@ -46,7 +46,7 @@ func replUser(cfg settings, owner bool) bot.Address {
 	}
 }
 
-func newScene(cfg settings, user bot.Address) scene {
+func newScene(cfg settings, user messaging.Address) scene {
 	if !cfg.community {
 		client := fake.New()
 
@@ -55,7 +55,7 @@ func newScene(cfg settings, user bot.Address) scene {
 			transport: client,
 			chat:      user,
 			say: func(text string) {
-				client.Deliver(bot.Message{Sender: user, PushName: "REPL user", Text: text})
+				client.Deliver(messaging.Message{Sender: user, PushName: "REPL user", Text: text})
 			},
 		}
 	}
@@ -69,8 +69,8 @@ func newScene(cfg settings, user bot.Address) scene {
 		say:       func(text string) { server.Post(user, fake.General, text) },
 		join:      server.Join,
 		direct: func(name, text string) {
-			server.Deliver(bot.Message{
-				Sender: bot.Address(name), Chat: bot.Address(directChat + name), PushName: name, Text: text,
+			server.Deliver(messaging.Message{
+				Sender: messaging.Address(name), Chat: messaging.Address(directChat + name), PushName: name, Text: text,
 			})
 		},
 		hint: "You are " + string(user) + " in #general of a made-up server.\n" +
@@ -97,7 +97,7 @@ func (s scene) act(line string) {
 }
 
 // label names a chat the user does not write in, as the REPL shows it.
-func label(chat bot.Address) string {
+func label(chat messaging.Address) string {
 	if strings.HasPrefix(string(chat), directChat) {
 		return string(chat)
 	}

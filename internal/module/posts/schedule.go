@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -40,12 +40,12 @@ func parseSchedule(text string) (plan schedule, rest string, err error) {
 
 		weekday, found := ParseWeekday(day)
 		if !found {
-			return schedule{}, "", bot.Refuse("I don't know the day %q. Use mon, tue, wed, thu, fri, sat or sun.", day)
+			return schedule{}, "", messaging.Refuse("I don't know the day %q. Use mon, tue, wed, thu, fri, sat or sun.", day)
 		}
 
 		plan.weekday = weekday
 	default:
-		return schedule{}, "", bot.Refuse("Say `daily` or `weekly` first, as in `daily 09:00` or `weekly mon 09:00`.")
+		return schedule{}, "", messaging.Refuse("Say `daily` or `weekly` first, as in `daily 09:00` or `weekly mon 09:00`.")
 	}
 
 	clock, rest := module.CutWord(rest)
@@ -62,7 +62,7 @@ func parseSchedule(text string) (plan schedule, rest string, err error) {
 func ParseTime(text string) (hour, minute int, err error) {
 	at, err := time.Parse(clockLayout, text)
 	if err != nil {
-		return 0, 0, bot.Refuse("I can't read the time %q. Use 24-hour time, as in 09:00 or 18:30.", text)
+		return 0, 0, messaging.Refuse("I can't read the time %q. Use 24-hour time, as in 09:00 or 18:30.", text)
 	}
 
 	return at.Hour(), at.Minute(), nil

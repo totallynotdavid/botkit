@@ -11,7 +11,7 @@ import (
 	"unicode"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -25,13 +25,13 @@ type Info struct {
 	Description string
 	Usage       string
 	Examples    []string
-	Scope       bot.Scope
+	Scope       messaging.Scope
 	// Params are the values a menu asks for. They are joined into args in this
 	// order. Without them, the menu of a command whose Usage has arguments asks
 	// for one text.
-	Params []bot.Param
-	// Does is as in bot.CommandSpec.
-	Does []bot.Action
+	Params []messaging.Param
+	// Does is as in messaging.CommandSpec.
+	Does []messaging.Action
 }
 
 // Command is one "!name" a user can run.
@@ -39,10 +39,10 @@ type Command interface {
 	Name() string
 	Info() Info
 	// Run handles the command. args is the text after the name, trimmed but
-	// otherwise as the user typed it. A returned *bot.RefusalError is sent to the
+	// otherwise as the user typed it. A returned *messaging.RefusalError is sent to the
 	// user. Any other error makes the router react with ❌ and report the error
 	// to the runtime.
-	Run(ctx context.Context, m bot.Message, args string, c *bot.Chat) error
+	Run(ctx context.Context, m messaging.Message, args string, c *messaging.Chat) error
 }
 
 // ErrGroupWithoutID is returned by Handle for a group message that names no
@@ -64,7 +64,7 @@ func (Everyone) Authorize(context.Context, string, string, string) (auth.Decisio
 	return auth.Allowed, nil
 }
 
-// Router is a bot.App that runs the command a message names, after checking
+// Router is a messaging.App that runs the command a message names, after checking
 // that its sender may and, in a group, that the group is registered. It reacts
 // ✅ when the command succeeds, ❌ when it fails or does not exist, and 🚫,
 // with the reason, when the sender is not allowed.
@@ -80,9 +80,9 @@ type Router struct {
 }
 
 var (
-	_ bot.App           = (*Router)(nil)
-	_ bot.Selective     = (*Router)(nil)
-	_ bot.CommandLister = (*Router)(nil)
+	_ messaging.App           = (*Router)(nil)
+	_ messaging.Selective     = (*Router)(nil)
+	_ messaging.CommandLister = (*Router)(nil)
 )
 
 // NewRouter routes messages that start with prefix to cmds and to a help
@@ -100,9 +100,9 @@ func NewRouter(prefix string, perms Permissions, cmds ...Command) *Router {
 	return router
 }
 
-// Wants implements bot.Selective. A message without the prefix is not for the
+// Wants implements messaging.Selective. A message without the prefix is not for the
 // router.
-func (r *Router) Wants(msg bot.Message) bool {
+func (r *Router) Wants(msg messaging.Message) bool {
 	name, _, ok := r.parse(msg.Text)
 	if ok && r.IgnoreUnknown {
 		_, ok = r.commands[name]
@@ -111,9 +111,9 @@ func (r *Router) Wants(msg bot.Message) bool {
 	return ok
 }
 
-// ListCommands implements bot.CommandLister.
-func (r *Router) ListCommands() []bot.CommandSpec {
-	specs := make([]bot.CommandSpec, 0, len(r.commands))
+// ListCommands implements messaging.CommandLister.
+func (r *Router) ListCommands() []messaging.CommandSpec {
+	specs := make([]messaging.CommandSpec, 0, len(r.commands))
 
 	for _, name := range slices.Sorted(maps.Keys(r.commands)) {
 		info := r.commands[name].Info()
@@ -121,10 +121,10 @@ func (r *Router) ListCommands() []bot.CommandSpec {
 
 		params := info.Params
 		if usage := strings.TrimSpace(strings.TrimPrefix(info.Usage, typed)); params == nil && usage != "" {
-			params = []bot.Param{{Name: "text", Description: usage}}
+			params = []messaging.Param{{Name: "text", Description: usage}}
 		}
 
-		specs = append(specs, bot.CommandSpec{
+		specs = append(specs, messaging.CommandSpec{
 			Name: name, Description: info.Description, Typed: typed, Scope: info.Scope, Params: params,
 			Does: info.Does,
 		})
@@ -133,8 +133,8 @@ func (r *Router) ListCommands() []bot.CommandSpec {
 	return specs
 }
 
-// Handle implements bot.App. It ignores a message the router does not want.
-func (r *Router) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
+// Handle implements messaging.App. It ignores a message the router does not want.
+func (r *Router) Handle(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
 	if !r.Wants(msg) {
 		return nil
 	}
@@ -177,12 +177,12 @@ func (r *Router) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) er
 
 // finish answers a command that ended with result. It returns what the runtime
 // must report.
-func (r *Router) finish(ctx context.Context, chat *bot.Chat, result error) error {
+func (r *Router) finish(ctx context.Context, chat *messaging.Chat, result error) error {
 	if result == nil {
 		return chat.React(ctx, reactionOK) //nolint:wrapcheck // Handle wraps it.
 	}
 
-	refusal, ok := errors.AsType[*bot.RefusalError](result)
+	refusal, ok := errors.AsType[*messaging.RefusalError](result)
 	if !ok {
 		return errors.Join(result, chat.React(ctx, reactionFailed))
 	}
@@ -239,11 +239,11 @@ func (r *Router) denial(decision auth.Decision, name string, inGroup bool) strin
 	return fmt.Sprintf("You do not have permission to use the `%s%s` command.", r.prefix, name)
 }
 
-func (r *Router) unknown(ctx context.Context, chat *bot.Chat, name string) error {
+func (r *Router) unknown(ctx context.Context, chat *messaging.Chat, name string) error {
 	return r.reply(ctx, chat, reactionFailed,
 		fmt.Sprintf("Command %#q not found. Use `%shelp` to see available commands.", r.prefix+name, r.prefix))
 }
 
-func (r *Router) reply(ctx context.Context, chat *bot.Chat, reaction, text string) error {
+func (r *Router) reply(ctx context.Context, chat *messaging.Chat, reaction, text string) error {
 	return errors.Join(chat.React(ctx, reaction), chat.Send(ctx, text))
 }

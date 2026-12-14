@@ -12,8 +12,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -32,7 +32,7 @@ const (
 
 type places struct {
 	log       *slog.Logger
-	isOwner   func(ctx context.Context, user bot.Address) (bool, error)
+	isOwner   func(ctx context.Context, user messaging.Address) (bool, error)
 	store     *store
 	deletions deletions
 }
@@ -60,14 +60,14 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 				"create group Book club", "create channel News", "create announcements Club news",
 				"create community Chess fans",
 			},
-			Params: []bot.Param{
+			Params: []messaging.Param{
 				{
 					Name: "kind", Description: "What to make",
 					Choices: []string{group, channel, announcements, community},
 				},
 				{Name: "name", Description: "Its name"},
 			},
-			Does: []bot.Action{bot.ArrangeChats},
+			Does: []messaging.Action{messaging.ArrangeChats},
 			Run:  feature.create,
 		}, {
 			Name:        "delete",
@@ -75,29 +75,29 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 			Place:       module.InBoth,
 			Usage:       "delete <place> | delete confirm",
 			Examples:    []string{"delete Book club", "delete confirm"},
-			Params:      []bot.Param{{Name: "place", Description: "Its name, or confirm"}},
-			Does:        []bot.Action{bot.ArrangeChats},
+			Params:      []messaging.Param{{Name: "place", Description: "Its name, or confirm"}},
+			Does:        []messaging.Action{messaging.ArrangeChats},
 			Run:         feature.discard,
 		}, {
 			Name:        "places",
 			Description: "Lists the groups or channels here, or adds or removes a group",
 			Usage:       "places [add <group> | remove <group>]",
 			Examples:    []string{"places", "places add Book club", "places remove Book club"},
-			Params: []bot.Param{
+			Params: []messaging.Param{
 				{Name: "change", Description: "What to do with a group", Choices: []string{add, remove}},
 				{Name: "group", Description: "Its name"},
 			},
-			Does: []bot.Action{bot.ArrangeChats},
+			Does: []messaging.Action{messaging.ArrangeChats},
 			Run:  feature.arrange,
 		}, {
 			Name:        "invite",
 			Description: "Gets a link to this community or to one of its places",
 			Usage:       "invite [place]",
 			Examples:    []string{"invite", "invite here", "invite announcements"},
-			Params: []bot.Param{
-				{Name: "place", Description: "Where the link leads", Kind: bot.Channel},
+			Params: []messaging.Param{
+				{Name: "place", Description: "Where the link leads", Kind: messaging.Channel},
 			},
-			Does: []bot.Action{bot.InvitePeople},
+			Does: []messaging.Action{messaging.InvitePeople},
 			Run:  feature.invite,
 		}},
 	}, nil
@@ -112,16 +112,16 @@ func (p *places) create(ctx context.Context, req module.Request) error {
 	}
 
 	if utf8.RuneCountInString(name) > maxName {
-		return bot.Refuse("That name is too long. Keep it under %d characters.", maxName)
+		return messaging.Refuse("That name is too long. Keep it under %d characters.", maxName)
 	}
 
 	switch strings.ToLower(kind) {
 	case group:
-		return p.createChat(ctx, req, group, bot.ChatSpec{Name: name})
+		return p.createChat(ctx, req, group, messaging.ChatSpec{Name: name})
 	case channel:
 		return p.createChannel(ctx, req, name)
 	case announcements:
-		return p.createChat(ctx, req, "place for announcements", bot.ChatSpec{Name: name, Announcements: true})
+		return p.createChat(ctx, req, "place for announcements", messaging.ChatSpec{Name: name, Announcements: true})
 	case community:
 		return p.createCommunity(ctx, req, name)
 	default:
@@ -132,10 +132,10 @@ func (p *places) create(ctx context.Context, req module.Request) error {
 func (p *places) createCommunity(ctx context.Context, req module.Request, name string) error {
 	founder, founds := req.Founder()
 	if !founds {
-		return bot.Refuse("I can't make a community on this service. Make it yourself, then add me to it.")
+		return messaging.Refuse("I can't make a community on this service. Make it yourself, then add me to it.")
 	}
 
-	return p.found(ctx, req, community, func() (bot.NewPlace, error) {
+	return p.found(ctx, req, community, func() (messaging.NewPlace, error) {
 		return founder.CreateCommunity(ctx, req.Message.User, name)
 	})
 }
@@ -145,10 +145,10 @@ func (p *places) createCommunity(ctx context.Context, req module.Request, name s
 func (p *places) createChannel(ctx context.Context, req module.Request, name string) error {
 	founder, founds := req.Founder()
 	if !founds {
-		return p.createChat(ctx, req, channel, bot.ChatSpec{Name: name})
+		return p.createChat(ctx, req, channel, messaging.ChatSpec{Name: name})
 	}
 
-	return p.found(ctx, req, channel, func() (bot.NewPlace, error) {
+	return p.found(ctx, req, channel, func() (messaging.NewPlace, error) {
 		return founder.CreateBroadcast(ctx, name)
 	})
 }
@@ -156,7 +156,7 @@ func (p *places) createChannel(ctx context.Context, req module.Request, name str
 // found makes a place that belongs to the bot's own account, which only the
 // people who run the bot may ask for.
 func (p *places) found(
-	ctx context.Context, req module.Request, kind string, start func() (bot.NewPlace, error),
+	ctx context.Context, req module.Request, kind string, start func() (messaging.NewPlace, error),
 ) error {
 	owner, err := p.isOwner(ctx, req.Message.User)
 	if err != nil {
@@ -164,7 +164,7 @@ func (p *places) found(
 	}
 
 	if !owner {
-		return bot.Deny("Only the people who run this bot can do that: it would belong to the bot's own account.")
+		return messaging.Deny("Only the people who run this bot can do that: it would belong to the bot's own account.")
 	}
 
 	place, err := start()
@@ -173,12 +173,12 @@ func (p *places) found(
 }
 
 // createChat makes a chat in the community of the request.
-func (p *places) createChat(ctx context.Context, req module.Request, kind string, spec bot.ChatSpec) error {
+func (p *places) createChat(ctx context.Context, req module.Request, kind string, spec messaging.ChatSpec) error {
 	if req.Server == nil {
-		return bot.Refuse("Write me that in the community where the %s should be.", kind)
+		return messaging.Refuse("Write me that in the community where the %s should be.", kind)
 	}
 
-	err := req.Authorize(ctx, bot.ArrangeChats, "")
+	err := req.Authorize(ctx, messaging.ArrangeChats, "")
 	if err != nil {
 		return err
 	}
@@ -194,7 +194,7 @@ func (p *places) createChat(ctx context.Context, req module.Request, kind string
 }
 
 func (p *places) report(
-	ctx context.Context, req module.Request, made madePlace, place bot.NewPlace, err error,
+	ctx context.Context, req module.Request, made madePlace, place messaging.NewPlace, err error,
 ) error {
 	if err != nil {
 		return fmt.Errorf("make a %s: %w", made.kind, err)

@@ -5,12 +5,12 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // unplan drops the posts to a place that was deleted.
-func unplan(ctx context.Context, change *sql.Tx, place bot.Address) error {
+func unplan(ctx context.Context, change *sql.Tx, place messaging.Address) error {
 	_, err := change.ExecContext(ctx, `DELETE FROM posts WHERE channel = ?`, place)
 	if err != nil {
 		return fmt.Errorf("remove the posts to a deleted place: %w", err)

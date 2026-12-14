@@ -11,10 +11,10 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
-var _ bot.Community = (*Client)(nil)
+var _ messaging.Community = (*Client)(nil)
 
 // mentionPattern matches how WhatsApp writes a mention in a message's text: the
 // user part of the member's JID.
@@ -25,19 +25,19 @@ var mentionPattern = regexp.MustCompile(`@(\d+)`)
 const joinedFromCommunity = "linked_group_join"
 
 // FindMember takes a mention, a phone number or a JID.
-func (c *Client) FindMember(ctx context.Context, community bot.Address, ref string) (bot.Entity, error) {
+func (c *Client) FindMember(ctx context.Context, community messaging.Address, ref string) (messaging.Entity, error) {
 	info, err := c.group(ctx, community)
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	member, found, err := c.member(ctx, info, c.named(ctx, ref))
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	if !found {
-		return bot.Entity{}, bot.Refuse(
+		return messaging.Entity{}, messaging.Refuse(
 			"I can't find %s in this %s. Mention them or write their phone number.", ref, kind(info),
 		)
 	}
@@ -49,7 +49,7 @@ func (c *Client) FindMember(ctx context.Context, community bot.Address, ref stri
 // bot. An admin of only one group of a community is not one of the community.
 // WhatsApp has no finer permissions, and no admin outranks another for the bot.
 func (c *Client) Authorize(
-	ctx context.Context, community, actor bot.Address, action bot.Action, target bot.Address,
+	ctx context.Context, community, actor messaging.Address, action messaging.Action, target messaging.Address,
 ) error {
 	info, err := c.group(ctx, community)
 	if err != nil {
@@ -57,34 +57,34 @@ func (c *Client) Authorize(
 	}
 
 	if !c.admin(ctx, info, actor) {
-		return bot.Deny("You need to be an admin of this %s to do that.", kind(info))
+		return messaging.Deny("You need to be an admin of this %s to do that.", kind(info))
 	}
 
 	switch action {
-	case bot.ManageCommunity, bot.InvitePeople:
+	case messaging.ManageCommunity, messaging.InvitePeople:
 		return nil
-	case bot.ArrangeChats:
+	case messaging.ArrangeChats:
 		return c.takesGroups(info)
-	case bot.WarnMember:
+	case messaging.WarnMember:
 		return c.ordinary(ctx, info, target)
-	case bot.KickMember:
+	case messaging.KickMember:
 		err = c.needsAdmin(info)
 		if err != nil {
 			return err
 		}
 
 		return c.ordinary(ctx, info, target)
-	case bot.GrantRole, bot.TimeOutMember, bot.JoinCall:
-		return bot.Refuse("WhatsApp groups don't have that.")
+	case messaging.GrantRole, messaging.TimeOutMember, messaging.JoinCall:
+		return messaging.Refuse("WhatsApp groups don't have that.")
 	default:
-		return bot.Deny("I don't know how to allow that.")
+		return messaging.Deny("I don't know how to allow that.")
 	}
 }
 
 // takesGroups refuses a group in no community, which cannot hold others.
 func (c *Client) takesGroups(info *types.GroupInfo) error {
 	if !info.IsParent {
-		return bot.Refuse("This group is in no community. Only a community can have more groups.")
+		return messaging.Refuse("This group is in no community. Only a community can have more groups.")
 	}
 
 	return c.needsAdmin(info)
@@ -93,14 +93,14 @@ func (c *Client) takesGroups(info *types.GroupInfo) error {
 // needsAdmin refuses what WhatsApp lets only an admin's account do.
 func (c *Client) needsAdmin(info *types.GroupInfo) error {
 	if !c.adminOf(info) {
-		return bot.Deny("I need to be an admin of this %s to do that.", kind(info))
+		return messaging.Deny("I need to be an admin of this %s to do that.", kind(info))
 	}
 
 	return nil
 }
 
 // ordinary refuses a target who is an admin or no longer a member.
-func (c *Client) ordinary(ctx context.Context, info *types.GroupInfo, target bot.Address) error {
+func (c *Client) ordinary(ctx context.Context, info *types.GroupInfo, target messaging.Address) error {
 	member, found, err := c.member(ctx, info, c.sender(ctx, target))
 
 	switch {
@@ -109,7 +109,7 @@ func (c *Client) ordinary(ctx context.Context, info *types.GroupInfo, target bot
 	case !found:
 		return errLeft(info)
 	case isAdmin(member):
-		return bot.Deny("I can't do that to an admin of the %s.", kind(info))
+		return messaging.Deny("I can't do that to an admin of the %s.", kind(info))
 	default:
 		return nil
 	}
@@ -117,7 +117,7 @@ func (c *Client) ordinary(ctx context.Context, info *types.GroupInfo, target bot
 
 // Kick removes member from the group, or from every group of the community.
 // WhatsApp keeps no reason.
-func (c *Client) Kick(ctx context.Context, community, user bot.Address, _ string) error {
+func (c *Client) Kick(ctx context.Context, community, user messaging.Address, _ string) error {
 	info, err := c.group(ctx, community)
 	if err != nil {
 		return err
@@ -134,7 +134,7 @@ func (c *Client) Kick(ctx context.Context, community, user bot.Address, _ string
 
 	code, err := c.remove(ctx, info, member.JID)
 	if errors.Is(err, whatsmeow.ErrIQForbidden) || errors.Is(err, whatsmeow.ErrIQNotAuthorized) {
-		return bot.Deny("WhatsApp didn't let me remove them. I need to be an admin of this %s.", kind(info))
+		return messaging.Deny("WhatsApp didn't let me remove them. I need to be an admin of this %s.", kind(info))
 	}
 
 	if err != nil {
@@ -142,7 +142,7 @@ func (c *Client) Kick(ctx context.Context, community, user bot.Address, _ string
 	}
 
 	if code != 0 {
-		return bot.Deny("WhatsApp didn't let me remove them (error %d).", code)
+		return messaging.Deny("WhatsApp didn't let me remove them (error %d).", code)
 	}
 
 	c.roster.forget()
@@ -152,34 +152,34 @@ func (c *Client) Kick(ctx context.Context, community, user bot.Address, _ string
 
 // FindAnnouncements returns the group that WhatsApp adds every member of a
 // community to, or the group itself when it is in none.
-func (c *Client) FindAnnouncements(ctx context.Context, community bot.Address) (bot.Entity, error) {
+func (c *Client) FindAnnouncements(ctx context.Context, community messaging.Address) (messaging.Entity, error) {
 	info, err := c.group(ctx, community)
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	// Only admins of a community write in its announcement group. A group can be
 	// set to the same.
 	if (info.IsParent || info.IsAnnounce) && !c.adminOf(info) {
-		return bot.Entity{}, bot.Deny("Only admins write announcements here. Make me one first.")
+		return messaging.Entity{}, messaging.Deny("Only admins write announcements here. Make me one first.")
 	}
 
 	if !info.IsParent {
-		return bot.Entity{Address: community, Name: info.Name, Mention: "this group"}, nil
+		return messaging.Entity{Address: community, Name: info.Name, Mention: "this group"}, nil
 	}
 
 	group, ok := c.announcements(ctx, info.JID)
 	if !ok {
-		return bot.Entity{}, bot.Refuse(
+		return messaging.Entity{}, messaging.Refuse(
 			"I can't find the announcement group of this community right now. Try again in a minute.")
 	}
 
-	return bot.Entity{Address: address(group), Name: info.Name, Mention: "the announcement group"}, nil
+	return messaging.Entity{Address: address(group), Name: info.Name, Mention: "the announcement group"}, nil
 }
 
 // CommunityName returns the subject of the community, or of the group when it is
 // in none.
-func (c *Client) CommunityName(ctx context.Context, community bot.Address) (string, error) {
+func (c *Client) CommunityName(ctx context.Context, community messaging.Address) (string, error) {
 	info, err := c.group(ctx, community)
 	if err != nil {
 		return "", err
@@ -221,7 +221,7 @@ func (c *Client) change(
 }
 
 func errLeft(info *types.GroupInfo) error {
-	return bot.Refuse("They are no longer in this %s.", kind(info))
+	return messaging.Refuse("They are no longer in this %s.", kind(info))
 }
 
 // kind is what people call info.
@@ -234,19 +234,19 @@ func kind(info *types.GroupInfo) string {
 }
 
 // group reads a community or a group in none.
-func (c *Client) group(ctx context.Context, community bot.Address) (*types.GroupInfo, error) {
+func (c *Client) group(ctx context.Context, community messaging.Address) (*types.GroupInfo, error) {
 	jid, err := parseJID(community)
 	if err != nil {
 		return nil, err
 	}
 
 	if jid.Server != types.GroupServer {
-		return nil, fmt.Errorf("%s: %w", community, bot.ErrNoCommunity)
+		return nil, fmt.Errorf("%s: %w", community, messaging.ErrNoCommunity)
 	}
 
 	info, err := c.groups.GetGroupInfo(ctx, jid)
 	if errors.Is(err, whatsmeow.ErrNotInGroup) || errors.Is(err, whatsmeow.ErrGroupNotFound) {
-		return nil, bot.Refuse("I am not in that group.")
+		return nil, messaging.Refuse("I am not in that group.")
 	}
 
 	if err != nil {
@@ -257,7 +257,7 @@ func (c *Client) group(ctx context.Context, community bot.Address) (*types.Group
 }
 
 // memberUser is the Message.User of what member writes.
-func (c *Client) memberUser(ctx context.Context, member *types.GroupParticipant) bot.Address {
+func (c *Client) memberUser(ctx context.Context, member *types.GroupParticipant) messaging.Address {
 	if !member.PhoneNumber.IsEmpty() {
 		return address(member.PhoneNumber)
 	}
@@ -265,14 +265,14 @@ func (c *Client) memberUser(ctx context.Context, member *types.GroupParticipant)
 	return c.phoneUser(ctx, address(member.JID))
 }
 
-func (c *Client) entity(ctx context.Context, member *types.GroupParticipant) bot.Entity {
+func (c *Client) entity(ctx context.Context, member *types.GroupParticipant) messaging.Entity {
 	user := c.memberUser(ctx, member)
 
-	return bot.Entity{Address: user, Name: c.name(ctx, user, member.JID), Mention: mention(member.JID)}
+	return messaging.Entity{Address: user, Name: c.name(ctx, user, member.JID), Mention: mention(member.JID)}
 }
 
 // name returns what the account knows a person by, or their number.
-func (c *Client) name(ctx context.Context, user bot.Address, jid types.JID) string {
+func (c *Client) name(ctx context.Context, user messaging.Address, jid types.JID) string {
 	phone, err := parseJID(user)
 	if err != nil {
 		phone = jid
@@ -304,7 +304,7 @@ func (c *Client) name(ctx context.Context, user bot.Address, jid types.JID) stri
 // joins reports the people change added to a group, which is the lobby: WhatsApp
 // announces members in it. A community's announcement group is no lobby, because
 // a greeting there would notify everyone.
-func (c *Client) joins(ctx context.Context, change *events.GroupInfo) []bot.MemberJoined {
+func (c *Client) joins(ctx context.Context, change *events.GroupInfo) []messaging.MemberJoined {
 	if len(change.Join) == 0 {
 		return nil
 	}
@@ -314,7 +314,7 @@ func (c *Client) joins(ctx context.Context, change *events.GroupInfo) []bot.Memb
 		return nil
 	}
 
-	var lobby bot.Address
+	var lobby messaging.Address
 
 	if !site.parent && !site.announcements {
 		if change.JoinReason == joinedFromCommunity {
@@ -324,7 +324,7 @@ func (c *Client) joins(ctx context.Context, change *events.GroupInfo) []bot.Memb
 		lobby = address(change.JID)
 	}
 
-	joined := make([]bot.MemberJoined, 0, len(change.Join))
+	joined := make([]messaging.MemberJoined, 0, len(change.Join))
 
 	for _, jid := range change.Join {
 		if c.isOwn(jid) {
@@ -332,7 +332,7 @@ func (c *Client) joins(ctx context.Context, change *events.GroupInfo) []bot.Memb
 		}
 
 		user := c.phoneUser(ctx, address(jid))
-		joined = append(joined, bot.MemberJoined{
+		joined = append(joined, messaging.MemberJoined{
 			Community: address(site.community),
 			Lobby:     lobby,
 			User:      user,
@@ -414,10 +414,10 @@ func isAdmin(member *types.GroupParticipant) bool { return member.IsAdmin || mem
 
 func mention(jid types.JID) string { return "@" + jid.User }
 
-func address(jid types.JID) bot.Address {
+func address(jid types.JID) messaging.Address {
 	if jid.IsEmpty() {
 		return ""
 	}
 
-	return bot.Address(jid.ToNonAD().String())
+	return messaging.Address(jid.ToNonAD().String())
 }

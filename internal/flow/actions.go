@@ -11,9 +11,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/flow/fsm"
 	"github.com/totallynotdavid/botkit/internal/flow/names"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // voucherDirMode keeps the voucher directory to the bot's user. The file names
@@ -28,9 +28,9 @@ var ErrInvalidName = errors.New("invalid name")
 // profile name.
 var voucherUnsafe = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
 
-// Downloader fetches the bytes of a message's media. *bot.Chat satisfies it.
+// Downloader fetches the bytes of a message's media. *messaging.Chat satisfies it.
 type Downloader interface {
-	Download(ctx context.Context, media *bot.Media) ([]byte, error)
+	Download(ctx context.Context, media *messaging.Media) ([]byte, error)
 }
 
 // actionEscalate hands the user to a person when the flow explicitly asks for
@@ -40,7 +40,7 @@ const actionEscalate = "escalate_to_human_agent"
 // handler carries out one action. msg is the message that took the user along
 // the transition and origin is the node the action came from. media fetches
 // the message's attachment.
-type handler func(ctx context.Context, media Downloader, state *State, msg bot.Message, origin string) error
+type handler func(ctx context.Context, media Downloader, state *State, msg messaging.Message, origin string) error
 
 // Actions applies the actions of a flow to a user's State.
 type Actions struct {
@@ -65,10 +65,10 @@ func NewActions(voucherDir string) *Actions {
 		"update_lead_interest_advanced": stateOnly(func(state *State, _ string) { state.CourseInterest = "advanced" }),
 		"update_lead_consulted_price":   stateOnly(func(state *State, _ string) { state.ConsultedPrice = true }),
 		actionEscalate:                  stateOnly(func(state *State, _ string) { state.RequiresHumanAgent = true }),
-		"save_user_name": func(_ context.Context, _ Downloader, state *State, msg bot.Message, _ string) error {
+		"save_user_name": func(_ context.Context, _ Downloader, state *State, msg messaging.Message, _ string) error {
 			return saveUserName(state, msg.Text)
 		},
-		"save_payment_voucher": func(ctx context.Context, media Downloader, state *State, msg bot.Message, _ string) error {
+		"save_payment_voucher": func(ctx context.Context, media Downloader, state *State, msg messaging.Message, _ string) error {
 			return actions.savePaymentVoucher(ctx, media, state, msg)
 		},
 	}
@@ -78,7 +78,7 @@ func NewActions(voucherDir string) *Actions {
 
 // stateOnly adapts an action that changes the state and needs nothing else.
 func stateOnly(change func(state *State, origin string)) handler {
-	return func(_ context.Context, _ Downloader, state *State, _ bot.Message, origin string) error {
+	return func(_ context.Context, _ Downloader, state *State, _ messaging.Message, origin string) error {
 		change(state, origin)
 
 		return nil
@@ -96,11 +96,11 @@ func (a *Actions) Knows(action string) bool {
 // transition, and origin is the node the action came from. media fetches the
 // attachment of msg: it is per call because the connection that received msg
 // answers it. An empty action does nothing.
-func (a *Actions) Apply(ctx context.Context, media Downloader, action string, state *State, msg bot.Message, origin string) error {
+func (a *Actions) Apply(ctx context.Context, media Downloader, action string, state *State, msg messaging.Message, origin string) error {
 	return a.apply(ctx, media, action, state, msg, origin)
 }
 
-func (a *Actions) apply(ctx context.Context, media Downloader, action string, state *State, msg bot.Message, origin string) error {
+func (a *Actions) apply(ctx context.Context, media Downloader, action string, state *State, msg messaging.Message, origin string) error {
 	if action == "" {
 		return nil
 	}
@@ -150,8 +150,8 @@ func introduction(text string) string {
 
 // savePaymentVoucher stores the image of msg as the user's voucher. Anything
 // else escalates to a person, who then asks for the voucher.
-func (a *Actions) savePaymentVoucher(ctx context.Context, media Downloader, state *State, msg bot.Message) error {
-	if msg.Media == nil || msg.Media.Kind != bot.MediaImage {
+func (a *Actions) savePaymentVoucher(ctx context.Context, media Downloader, state *State, msg messaging.Message) error {
+	if msg.Media == nil || msg.Media.Kind != messaging.MediaImage {
 		state.RequiresHumanAgent = true
 
 		return nil
@@ -201,7 +201,7 @@ func writeVoucher(dir, pattern string, data []byte) (string, error) {
 // where id is the user's address without its service, such as a phone number,
 // and * becomes a random number. The profile name keeps only ASCII letters,
 // digits, hyphens and underscores, and spaces become underscores.
-func voucherPattern(user bot.Address, pushName string) string {
+func voucherPattern(user messaging.Address, pushName string) string {
 	userID, _, _ := strings.Cut(string(user), "@")
 
 	name := strings.Trim(voucherUnsafe.ReplaceAllString(strings.ReplaceAll(pushName, " ", "_"), ""), "_")

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Times are Unix seconds. A place is empty for a post to the chat it was planned
@@ -36,18 +36,18 @@ CREATE TABLE IF NOT EXISTS post_zones (
 // post is a message the bot sends on a schedule.
 type post struct {
 	id        int64
-	community bot.Address
-	channel   bot.Address
+	community messaging.Address
+	channel   messaging.Address
 	// place is how a person reads channel.
 	place  string
 	plan   schedule
 	text   string
-	author bot.Address
+	author messaging.Address
 	next   time.Time
 }
 
 // placeFrom names where the post goes for a person in chat.
-func (p *post) placeFrom(chat bot.Address) string {
+func (p *post) placeFrom(chat messaging.Address) string {
 	switch {
 	case p.channel == chat:
 		return "this chat"
@@ -80,7 +80,7 @@ func newStore(ctx context.Context, database *sql.DB) (*store, error) {
 }
 
 // zone is UTC until the community sets one.
-func (s *store) zone(ctx context.Context, community bot.Address) (*time.Location, error) {
+func (s *store) zone(ctx context.Context, community messaging.Address) (*time.Location, error) {
 	zone, set, err := s.chosenZone(ctx, community)
 	if err != nil || set {
 		return zone, err
@@ -89,7 +89,7 @@ func (s *store) zone(ctx context.Context, community bot.Address) (*time.Location
 	return time.UTC, nil
 }
 
-func (s *store) chosenZone(ctx context.Context, community bot.Address) (zone *time.Location, set bool, err error) {
+func (s *store) chosenZone(ctx context.Context, community messaging.Address) (zone *time.Location, set bool, err error) {
 	var name string
 
 	err = s.db.QueryRowContext(ctx, `SELECT zone FROM post_zones WHERE community = ?`, community).Scan(&name)
@@ -110,7 +110,7 @@ func (s *store) chosenZone(ctx context.Context, community bot.Address) (zone *ti
 }
 
 // setZone changes the clock the community's posts follow, from now on.
-func (s *store) setZone(ctx context.Context, community bot.Address, zone *time.Location, now time.Time) (err error) {
+func (s *store) setZone(ctx context.Context, community messaging.Address, zone *time.Location, now time.Time) (err error) {
 	posts, err := s.posts(ctx, community)
 	if err != nil {
 		return err
@@ -171,7 +171,7 @@ func (s *store) add(ctx context.Context, planned post) (int64, error) {
 }
 
 // remove reports whether the community had the post.
-func (s *store) remove(ctx context.Context, community bot.Address, id int64) (bool, error) {
+func (s *store) remove(ctx context.Context, community messaging.Address, id int64) (bool, error) {
 	removed, err := sqlite.Change(ctx, s.db, `DELETE FROM posts WHERE community = ? AND id = ?`, community, id)
 	if err != nil {
 		return false, fmt.Errorf("remove post %d: %w", id, err)
@@ -182,7 +182,7 @@ func (s *store) remove(ctx context.Context, community bot.Address, id int64) (bo
 
 const selectPosts = `SELECT id, community, channel, place, schedule, text, author, next_at FROM posts `
 
-func (s *store) posts(ctx context.Context, community bot.Address) ([]post, error) {
+func (s *store) posts(ctx context.Context, community messaging.Address) ([]post, error) {
 	return s.query(ctx, selectPosts+`WHERE community = ? ORDER BY id`, community)
 }
 

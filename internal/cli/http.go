@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -36,10 +36,10 @@ const (
 type Hook struct {
 	// Pattern is an http.ServeMux pattern with a method, such as "POST /tasks".
 	Pattern string
-	// Handle answers one request. A *bot.RefusalError is sent to the client as
+	// Handle answers one request. A *messaging.RefusalError is sent to the client as
 	// the reason; any other error is logged and the client learns only that it
 	// failed.
-	Handle func(request *http.Request, transport bot.Transport) (Response, error)
+	Handle func(request *http.Request, transport messaging.Transport) (Response, error)
 }
 
 // Response is the answer to a request: a status and a body sent as JSON.
@@ -53,7 +53,7 @@ type failure struct {
 }
 
 // HookHandler answers requests that carry token with hooks.
-func HookHandler(hooks []Hook, token string, transport bot.Transport, log *slog.Logger) http.Handler {
+func HookHandler(hooks []Hook, token string, transport messaging.Transport, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 
 	for _, hook := range hooks {
@@ -100,7 +100,7 @@ func authorized(token string, next http.Handler, log *slog.Logger) http.Handler 
 
 // failed logs an error that is not the client's, and returns what to answer.
 func failed(ctx context.Context, hook Hook, err error, log *slog.Logger) Response {
-	refusal, refused := errors.AsType[*bot.RefusalError](err)
+	refusal, refused := errors.AsType[*messaging.RefusalError](err)
 	if refused {
 		return Response{Status: http.StatusUnprocessableEntity, Body: failure{Error: refusal.Text}}
 	}
@@ -122,7 +122,7 @@ func respond(ctx context.Context, writer http.ResponseWriter, response Response,
 
 // startHooks listens for requests at cfg. It returns once the port is open, and
 // stop waits for the requests in progress. Without an address it does nothing.
-func startHooks(ctx context.Context, client bot.Transport, hooks []Hook, cfg config.HTTP, log *slog.Logger) (stop func(), err error) {
+func startHooks(ctx context.Context, client messaging.Transport, hooks []Hook, cfg config.HTTP, log *slog.Logger) (stop func(), err error) {
 	if cfg.Addr == "" {
 		return func() {}, nil
 	}

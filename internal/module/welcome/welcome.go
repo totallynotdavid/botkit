@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -33,7 +33,7 @@ type welcome struct {
 }
 
 type arrival struct {
-	community, user bot.Address
+	community, user messaging.Address
 }
 
 // New is a module.New.
@@ -53,7 +53,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 			Examples: []string{
 				"welcome set Hi {user}, read #rules first!", "welcome channel #general", "welcome test", "welcome off",
 			},
-			Params: []bot.Param{
+			Params: []messaging.Param{
 				{Name: "change", Description: "What to do", Choices: []string{"set", "channel", "test", "off"}},
 				{Name: "value", Description: "The greeting for set, or the channel for channel"},
 			},
@@ -63,7 +63,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	}, nil
 }
 
-func (w *welcome) greet(ctx context.Context, join bot.MemberJoined, chat *bot.Chat) error {
+func (w *welcome) greet(ctx context.Context, join messaging.MemberJoined, chat *messaging.Chat) error {
 	text, err := w.settings.Get(ctx, join.Community, textKey)
 	if err != nil || text == "" {
 		return err
@@ -74,7 +74,7 @@ func (w *welcome) greet(ctx context.Context, join bot.MemberJoined, chat *bot.Ch
 		return err
 	}
 
-	recipient := bot.Address(channel)
+	recipient := messaging.Address(channel)
 	if recipient == "" {
 		recipient = join.Lobby
 	}
@@ -93,7 +93,7 @@ func (w *welcome) greet(ctx context.Context, join bot.MemberJoined, chat *bot.Ch
 
 // arrives reports whether this is the first join of an arrival. A person who
 // enters a WhatsApp community joins several of its groups at once.
-func (w *welcome) arrives(join bot.MemberJoined, now time.Time) bool {
+func (w *welcome) arrives(join messaging.MemberJoined, now time.Time) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
@@ -110,7 +110,7 @@ func (w *welcome) arrives(join bot.MemberJoined, now time.Time) bool {
 }
 
 func (w *welcome) configure(ctx context.Context, req module.Request) error {
-	err := req.Authorize(ctx, bot.ManageCommunity, "")
+	err := req.Authorize(ctx, messaging.ManageCommunity, "")
 	if err != nil {
 		return err
 	}
@@ -164,7 +164,7 @@ func (w *welcome) test(ctx context.Context, req module.Request) error {
 	}
 
 	if text == "" {
-		return bot.Refuse("There is no greeting yet. Start with `%swelcome set Hi {user}!`", req.Prefix)
+		return messaging.Refuse("There is no greeting yet. Start with `%swelcome set Hi {user}!`", req.Prefix)
 	}
 
 	author, err := req.Member(ctx, string(req.Message.User))

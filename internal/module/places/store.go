@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // community is empty for a place that belongs to none: a community itself, or a
@@ -23,8 +23,8 @@ CREATE TABLE IF NOT EXISTS places_made (
 
 // madePlace is a place the bot made.
 type madePlace struct {
-	address   bot.Address
-	community bot.Address
+	address   messaging.Address
+	community messaging.Address
 	kind      string
 	name      string
 }
@@ -55,7 +55,7 @@ func (s *store) add(ctx context.Context, place madePlace) error {
 }
 
 // within returns the places made in community and those that belong to none.
-func (s *store) within(ctx context.Context, community bot.Address) (made []madePlace, err error) {
+func (s *store) within(ctx context.Context, community messaging.Address) (made []madePlace, err error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT place, community, kind, name FROM places_made WHERE community IN ('', ?) ORDER BY name, place`,
 		community)
@@ -84,7 +84,7 @@ func (s *store) within(ctx context.Context, community bot.Address) (made []madeP
 	return made, nil
 }
 
-func (s *store) forget(ctx context.Context, place bot.Address) error {
+func (s *store) forget(ctx context.Context, place messaging.Address) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM places_made WHERE place = ?`, place)
 	if err != nil {
 		return fmt.Errorf("forget place %s: %w", place, err)

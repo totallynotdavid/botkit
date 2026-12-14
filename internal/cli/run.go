@@ -12,6 +12,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/ratelimit"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Run is the run subcommand with the environment and the logger supplied. It
@@ -103,7 +104,7 @@ func closeBuilt(built Built) error {
 
 // runBot runs the bot, its jobs and its hooks. The jobs and the hooks stop
 // before it returns, so none uses the store after run closes it.
-func runBot(ctx context.Context, client bot.Transport, built Built, limiter *ratelimit.Limiter, cfg settings, log *slog.Logger) error {
+func runBot(ctx context.Context, client messaging.Transport, built Built, limiter *ratelimit.Limiter, cfg settings, log *slog.Logger) error {
 	runtime := bot.New(client, built.App, log, bot.Options{
 		Groups:      cfg.groups,
 		OwnMessages: cfg.shared.OwnMessages,

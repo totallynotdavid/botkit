@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const day = 24 * time.Hour
@@ -33,7 +33,7 @@ func (p *places) arrange(ctx context.Context, req module.Request) error {
 }
 
 func (*places) list(ctx context.Context, req module.Request) error {
-	err := req.Authorize(ctx, bot.ManageCommunity, "")
+	err := req.Authorize(ctx, messaging.ManageCommunity, "")
 	if err != nil {
 		return err
 	}
@@ -99,8 +99,8 @@ func (p *places) remove(ctx context.Context, req module.Request, name string) er
 }
 
 //nolint:ireturn // the capability is an interface each transport implements.
-func chatLinker(ctx context.Context, req module.Request) (bot.ChatLinker, error) {
-	err := req.Authorize(ctx, bot.ArrangeChats, "")
+func chatLinker(ctx context.Context, req module.Request) (messaging.ChatLinker, error) {
+	err := req.Authorize(ctx, messaging.ArrangeChats, "")
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +109,7 @@ func chatLinker(ctx context.Context, req module.Request) (bot.ChatLinker, error)
 }
 
 func (p *places) invite(ctx context.Context, req module.Request) error {
-	target := bot.Entity{Address: req.Message.Community, Mention: "this community"}
+	target := messaging.Entity{Address: req.Message.Community, Mention: "this community"}
 
 	if req.Args != "" {
 		chat, err := req.Channel(ctx, req.Args)
@@ -120,7 +120,7 @@ func (p *places) invite(ctx context.Context, req module.Request) error {
 		target = chat
 	}
 
-	err := req.Authorize(ctx, bot.InvitePeople, target.Address)
+	err := req.Authorize(ctx, messaging.InvitePeople, target.Address)
 	if err != nil {
 		return err
 	}

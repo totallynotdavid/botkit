@@ -9,10 +9,10 @@ import (
 	"errors"
 	"log/slog"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/command"
 	"github.com/totallynotdavid/botkit/internal/speech"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Host is what a bot gives its modules. A module creates its own tables in
@@ -30,11 +30,11 @@ type Host struct {
 	TTS *speech.TTSClient
 	// Owns reports whether user is one of the people who run the bot, whom the
 	// operator names in BOTKIT_OWNERS. It is nil in a bot that has none.
-	Owns func(ctx context.Context, user bot.Address) (bool, error)
+	Owns func(ctx context.Context, user messaging.Address) (bool, error)
 }
 
 // IsOwner reports whether user is one of the people who run the bot.
-func (h Host) IsOwner(ctx context.Context, user bot.Address) (bool, error) {
+func (h Host) IsOwner(ctx context.Context, user messaging.Address) (bool, error) {
 	if h.Owns == nil {
 		return false, nil
 	}
@@ -47,14 +47,14 @@ type Module struct {
 	Commands []Command
 	// OnJoin runs when a member joins a community. The other modules' run even
 	// when it fails.
-	OnJoin func(ctx context.Context, join bot.MemberJoined, chat *bot.Chat) error
+	OnJoin func(ctx context.Context, join messaging.MemberJoined, chat *messaging.Chat) error
 	// OnMove moves what the module keeps about a community in its own tables, as
 	// part of change. Settings move on their own.
 	OnMove func(ctx context.Context, change *sql.Tx, move Move) error
 	// OnDelete drops what the module keeps in its own tables about a place that
 	// no longer exists, as part of change. Settings that name it are dropped on
 	// their own.
-	OnDelete func(ctx context.Context, change *sql.Tx, place bot.Address) error
+	OnDelete func(ctx context.Context, change *sql.Tx, place messaging.Address) error
 	Jobs     []cli.Job
 	Hooks    []cli.Hook
 }
@@ -115,22 +115,22 @@ func Build(ctx context.Context, host Host, parts ...New) (cli.Built, error) {
 	return cli.Built{App: &joined, Jobs: jobs, Hooks: hooks}, nil
 }
 
-// app is the bot.App of a list of modules.
+// app is the messaging.App of a list of modules.
 type app struct {
 	*command.Router
 
 	places *places
-	onJoin []func(ctx context.Context, join bot.MemberJoined, chat *bot.Chat) error
+	onJoin []func(ctx context.Context, join messaging.MemberJoined, chat *messaging.Chat) error
 }
 
 var (
-	_ bot.App         = (*app)(nil)
-	_ bot.Selective   = (*app)(nil)
-	_ bot.JoinHandler = (*app)(nil)
+	_ messaging.App         = (*app)(nil)
+	_ messaging.Selective   = (*app)(nil)
+	_ messaging.JoinHandler = (*app)(nil)
 )
 
-// Handle implements bot.App.
-func (a *app) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
+// Handle implements messaging.App.
+func (a *app) Handle(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
 	if msg.Group {
 		err := a.places.settle(ctx, msg.Chat, msg.Community)
 		if err != nil {
@@ -141,8 +141,8 @@ func (a *app) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) error
 	return a.Router.Handle(ctx, msg, chat) //nolint:wrapcheck // app is the Router with more.
 }
 
-// HandleJoin implements bot.JoinHandler.
-func (a *app) HandleJoin(ctx context.Context, join bot.MemberJoined, chat *bot.Chat) error {
+// HandleJoin implements messaging.JoinHandler.
+func (a *app) HandleJoin(ctx context.Context, join messaging.MemberJoined, chat *messaging.Chat) error {
 	err := a.places.settle(ctx, join.Lobby, join.Community)
 	if err != nil {
 		return err

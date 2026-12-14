@@ -13,7 +13,7 @@ import (
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -105,14 +105,14 @@ func (c *Client) onCommand(running *session, event *events.ApplicationCommandInt
 		application: event.ApplicationID(), token: event.Token(), expires: time.Now().Add(answerLifetime),
 	})
 
-	running.emit(bot.MessageReceived{Message: received})
+	running.emit(messaging.MessageReceived{Message: received})
 }
 
 // picked is the message for an interaction, without its text.
-func picked(event *events.ApplicationCommandInteractionCreate) bot.Message {
+func picked(event *events.ApplicationCommandInteractionCreate) messaging.Message {
 	user := event.User()
 	author := address(user.ID)
-	received := bot.Message{
+	received := messaging.Message{
 		ID:       event.ID().String(),
 		Chat:     address(event.Channel().ID()),
 		Sender:   author,
@@ -136,7 +136,7 @@ func picked(event *events.ApplicationCommandInteractionCreate) bot.Message {
 
 // typed writes the options in the order the command declares them. Discord
 // shows the required ones first.
-func typed(spec bot.CommandSpec, data api.SlashCommandInteractionData) string {
+func typed(spec messaging.CommandSpec, data api.SlashCommandInteractionData) string {
 	words := []string{spec.Typed}
 
 	for _, param := range spec.Params {
@@ -146,13 +146,13 @@ func typed(spec bot.CommandSpec, data api.SlashCommandInteractionData) string {
 		}
 
 		switch param.Kind {
-		case bot.Member:
+		case messaging.Member:
 			words = append(words, api.UserMention(option.Snowflake()))
-		case bot.Role:
+		case messaging.Role:
 			words = append(words, api.RoleMention(option.Snowflake()))
-		case bot.Channel:
+		case messaging.Channel:
 			words = append(words, api.ChannelMention(option.Snowflake()))
-		case bot.Text:
+		case messaging.Text:
 			words = append(words, option.String())
 		}
 	}
@@ -162,7 +162,7 @@ func typed(spec bot.CommandSpec, data api.SlashCommandInteractionData) string {
 
 // ReplyText answers a slash command in its own message, and any other message
 // in the channel.
-func (c *Client) ReplyText(ctx context.Context, msg bot.Message, text string) error {
+func (c *Client) ReplyText(ctx context.Context, msg messaging.Message, text string) error {
 	asked := c.interactions.get(msg.ID)
 	if asked == nil {
 		return c.SendText(ctx, msg.Chat, text)
@@ -171,7 +171,7 @@ func (c *Client) ReplyText(ctx context.Context, msg bot.Message, text string) er
 	return c.answer(ctx, asked, textMessages(text))
 }
 
-func (c *Client) ReplyImage(ctx context.Context, msg bot.Message, img bot.Image) error {
+func (c *Client) ReplyImage(ctx context.Context, msg messaging.Message, img messaging.Image) error {
 	asked := c.interactions.get(msg.ID)
 	if asked == nil {
 		return c.SendImage(ctx, msg.Chat, img)
@@ -180,7 +180,7 @@ func (c *Client) ReplyImage(ctx context.Context, msg bot.Message, img bot.Image)
 	return c.answer(ctx, asked, imageMessages(img))
 }
 
-func (c *Client) ReplySticker(ctx context.Context, msg bot.Message, sticker bot.Sticker) error {
+func (c *Client) ReplySticker(ctx context.Context, msg messaging.Message, sticker messaging.Sticker) error {
 	asked := c.interactions.get(msg.ID)
 	if asked == nil {
 		return c.SendSticker(ctx, msg.Chat, sticker)
@@ -189,7 +189,7 @@ func (c *Client) ReplySticker(ctx context.Context, msg bot.Message, sticker bot.
 	return c.answer(ctx, asked, stickerMessages(sticker))
 }
 
-func (c *Client) ReplyAudio(ctx context.Context, msg bot.Message, audio bot.Audio) error {
+func (c *Client) ReplyAudio(ctx context.Context, msg messaging.Message, audio messaging.Audio) error {
 	asked := c.interactions.get(msg.ID)
 	if asked == nil {
 		return c.SendAudio(ctx, msg.Chat, audio)

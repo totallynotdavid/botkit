@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Times are Unix seconds. A connection is two rows, one for each side, and chat
@@ -46,9 +46,9 @@ CREATE TABLE IF NOT EXISTS connected_feeds (
 
 // community is one side of a connection.
 type community struct {
-	community bot.Address
+	community messaging.Address
 	// chat is where its admin connected it, and where it gets notices.
-	chat bot.Address
+	chat messaging.Address
 	name string
 }
 
@@ -114,7 +114,7 @@ func (s *store) claim(
 
 // confirm connects owner to the community that claimed its code, and spends the
 // code. The result is nil when there is no valid claim at now.
-func (s *store) confirm(ctx context.Context, owner bot.Address, now time.Time) (*connection, error) {
+func (s *store) confirm(ctx context.Context, owner messaging.Address, now time.Time) (*connection, error) {
 	var made *connection
 
 	err := s.change(ctx, func(txn *sql.Tx) error {
@@ -147,7 +147,7 @@ func (s *store) confirm(ctx context.Context, owner bot.Address, now time.Time) (
 
 // save records other as connected to own. Two communities that connect again
 // keep their place in the list.
-func save(ctx context.Context, txn *sql.Tx, own bot.Address, other community) error {
+func save(ctx context.Context, txn *sql.Tx, own messaging.Address, other community) error {
 	_, err := txn.ExecContext(ctx, `
 		INSERT INTO connected_communities (community, other, chat, name) VALUES (?, ?, ?, ?)
 		ON CONFLICT(community, other) DO UPDATE SET chat = excluded.chat, name = excluded.name`,
@@ -160,7 +160,7 @@ func save(ctx context.Context, txn *sql.Tx, own bot.Address, other community) er
 }
 
 // connections returns the communities connected to own, oldest first.
-func (s *store) connections(ctx context.Context, own bot.Address) (connected []community, err error) {
+func (s *store) connections(ctx context.Context, own messaging.Address) (connected []community, err error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT other, chat, name FROM connected_communities WHERE community = ? ORDER BY rowid`, own)
 	if err != nil {
@@ -190,7 +190,7 @@ func (s *store) connections(ctx context.Context, own bot.Address) (connected []c
 
 // disconnect ends the connection on both sides and returns the name that other
 // knew own by.
-func (s *store) disconnect(ctx context.Context, own, other bot.Address) (string, error) {
+func (s *store) disconnect(ctx context.Context, own, other messaging.Address) (string, error) {
 	var name string
 
 	err := s.change(ctx, func(txn *sql.Tx) error {
@@ -237,7 +237,7 @@ func (s *store) change(ctx context.Context, work func(txn *sql.Tx) error) error 
 
 // end ends the connections to and from a place that was deleted: a community, or
 // the feed of one.
-func end(ctx context.Context, change *sql.Tx, place bot.Address) error {
+func end(ctx context.Context, change *sql.Tx, place messaging.Address) error {
 	_, err := change.ExecContext(ctx, `
 		DELETE FROM connected_communities WHERE :place IN (community, other);
 

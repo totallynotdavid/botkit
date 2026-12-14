@@ -11,8 +11,8 @@ import (
 	"github.com/disgoorg/disgo/voice"
 	"github.com/disgoorg/snowflake/v2"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/ogg"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -43,14 +43,14 @@ type listener struct {
 	log     *slog.Logger
 	conn    voice.Conn
 	channel api.GuildAudioChannel
-	handle  func(bot.CallEvent) error
+	handle  func(messaging.CallEvent) error
 	speech  *speech
 	// met are the accounts that were in the call at any moment.
 	met map[snowflake.ID]*participant
 }
 
 type participant struct {
-	entity bot.Entity
+	entity messaging.Entity
 	// heard is false for a bot, and for a person whose name Discord did not give.
 	heard bool
 	// told is when handle returned from their CallJoined. What they said before
@@ -69,9 +69,9 @@ func (p *participant) consents(at time.Time) bool {
 	return p != nil && p.heard && !p.told.IsZero() && at.After(p.told)
 }
 
-// Listen implements bot.Calls in Discord's voice channels.
+// Listen implements messaging.Calls in Discord's voice channels.
 func (c *Client) Listen(
-	ctx context.Context, community, user bot.Address, handle func(bot.CallEvent) error,
+	ctx context.Context, community, user messaging.Address, handle func(messaging.CallEvent) error,
 ) error {
 	server, err := c.guild(community)
 	if err != nil {
@@ -101,24 +101,24 @@ func (c *Client) Listen(
 	return joined.listen(ctx)
 }
 
-func (g guild) callOf(user bot.Address) (api.GuildAudioChannel, error) { //nolint:ireturn // disgo has a type per kind.
+func (g guild) callOf(user messaging.Address) (api.GuildAudioChannel, error) { //nolint:ireturn // disgo has a type per kind.
 	userID, err := parseID(user)
 	if err != nil {
 		return nil, err
 	}
 
 	if g.client.VoiceManager.GetConn(g.ID) != nil {
-		return nil, bot.Refuse("I'm already in a call here.")
+		return nil, messaging.Refuse("I'm already in a call here.")
 	}
 
 	state, inCall := g.client.Caches.VoiceState(g.ID, userID)
 	if !inCall || state.ChannelID == nil {
-		return nil, bot.Refuse("Join a call first, then ask me again.")
+		return nil, messaging.Refuse("Join a call first, then ask me again.")
 	}
 
 	channel, ok := g.client.Caches.GuildAudioChannel(*state.ChannelID)
 	if !ok {
-		return nil, bot.Deny("I can't see the call you are in. I need the View Channel permission there.")
+		return nil, messaging.Deny("I can't see the call you are in. I need the View Channel permission there.")
 	}
 
 	return channel, nil
@@ -136,7 +136,7 @@ func (g guild) join(ctx context.Context, channel api.GuildAudioChannel, log *slo
 		log.WarnContext(ctx, "cannot join a call", "channel", channel.ID(), "error", err)
 		hangUp(ctx, conn)
 
-		return nil, bot.Refuse("I couldn't get into **%s**. It may be full.", channel.Name())
+		return nil, messaging.Refuse("I couldn't get into **%s**. It may be full.", channel.Name())
 	}
 
 	return conn, nil
@@ -287,7 +287,7 @@ func (l *listener) moved() bool {
 func (l *listener) greet(ctx context.Context) (alone bool, err error) {
 	present := l.present()
 
-	var newcomers []bot.Entity
+	var newcomers []messaging.Entity
 
 	for _, user := range present {
 		if l.met[user] != nil {
@@ -301,7 +301,7 @@ func (l *listener) greet(ctx context.Context) (alone bool, err error) {
 	}
 
 	if len(newcomers) > 0 {
-		err = l.handle(bot.CallJoined{Call: l.entity(), People: newcomers})
+		err = l.handle(messaging.CallJoined{Call: l.entity(), People: newcomers})
 		if err != nil {
 			return false, err
 		}
@@ -339,19 +339,19 @@ func (l *listener) meet(ctx context.Context, user snowflake.ID) *participant {
 
 	return &participant{
 		heard:  !member.User.Bot,
-		entity: bot.Entity{Address: address(user), Name: member.EffectiveName(), Mention: member.Mention()},
+		entity: messaging.Entity{Address: address(user), Name: member.EffectiveName(), Mention: member.Mention()},
 	}
 }
 
-func (l *listener) entity() bot.Entity {
-	return bot.Entity{
+func (l *listener) entity() messaging.Entity {
+	return messaging.Entity{
 		Address: address(l.channel.ID()), Name: l.channel.Name(), Mention: api.ChannelMention(l.channel.ID()),
 	}
 }
 
 func (l *listener) report(said []utterance) error {
 	for _, one := range said {
-		err := l.handle(bot.CallSpoken{
+		err := l.handle(messaging.CallSpoken{
 			Speaker: l.met[one.user].entity, Audio: ogg.Opus(one.packets), MIME: ogg.MIME,
 		})
 		if err != nil {

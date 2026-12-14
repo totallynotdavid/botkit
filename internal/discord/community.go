@@ -16,7 +16,7 @@ import (
 	"github.com/disgoorg/omit"
 	"github.com/disgoorg/snowflake/v2"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // announcements is the usual name of the channel for news.
@@ -31,7 +31,7 @@ type guild struct {
 	needed []rule
 }
 
-func (c *Client) guild(community bot.Address) (guild, error) {
+func (c *Client) guild(community messaging.Address) (guild, error) {
 	running, err := c.running()
 	if err != nil {
 		return guild{}, err
@@ -45,46 +45,46 @@ func (c *Client) guild(community bot.Address) (guild, error) {
 	// Discord sends the servers one by one after it accepts the bot.
 	found, ok := running.client.Caches.Guild(serverID)
 	if !ok {
-		return guild{}, bot.Refuse("I'm still starting up here. Try again in a moment.")
+		return guild{}, messaging.Refuse("I'm still starting up here. Try again in a moment.")
 	}
 
 	return guild{CacheGuild: found, client: running.client, needed: running.needed}, nil
 }
 
-func (c *Client) FindMember(ctx context.Context, community bot.Address, ref string) (bot.Entity, error) {
+func (c *Client) FindMember(ctx context.Context, community messaging.Address, ref string) (messaging.Entity, error) {
 	server, err := c.guild(community)
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
-	unknown := bot.Refuse("I can't find the member %s here. Mention them or give their ID.", ref)
+	unknown := messaging.Refuse("I can't find the member %s here. Mention them or give their ID.", ref)
 
 	userID, ok := mentioned(ref, "@!", "@")
 	if !ok {
-		return bot.Entity{}, unknown
+		return messaging.Entity{}, unknown
 	}
 
 	member, err := server.client.Rest.GetMember(server.ID, userID, rest.WithCtx(ctx))
 	if hasCode(err, rest.JSONErrorCodeUnknownMember, rest.JSONErrorCodeUnknownUser) {
-		return bot.Entity{}, unknown
+		return messaging.Entity{}, unknown
 	}
 
 	if err != nil {
-		return bot.Entity{}, fmt.Errorf("get member %s: %w", userID, err)
+		return messaging.Entity{}, fmt.Errorf("get member %s: %w", userID, err)
 	}
 
-	return bot.Entity{Address: address(userID), Name: member.EffectiveName(), Mention: member.Mention()}, nil
+	return messaging.Entity{Address: address(userID), Name: member.EffectiveName(), Mention: member.Mention()}, nil
 }
 
-func (c *Client) FindRole(_ context.Context, community bot.Address, ref string) (bot.Entity, error) {
+func (c *Client) FindRole(_ context.Context, community messaging.Address, ref string) (messaging.Entity, error) {
 	server, err := c.guild(community)
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	roleID, _ := mentioned(ref, "@&")
 
-	var named []bot.Entity
+	var named []messaging.Entity
 
 	for role := range server.client.Caches.Roles(server.ID) {
 		// The role with the server's own ID is @everyone.
@@ -92,7 +92,7 @@ func (c *Client) FindRole(_ context.Context, community bot.Address, ref string) 
 			continue
 		}
 
-		found := bot.Entity{Address: address(role.ID), Name: role.Name, Mention: role.Mention()}
+		found := messaging.Entity{Address: address(role.ID), Name: role.Name, Mention: role.Mention()}
 		if role.ID == roleID {
 			return found, nil
 		}
@@ -105,10 +105,10 @@ func (c *Client) FindRole(_ context.Context, community bot.Address, ref string) 
 	return only(named, "role", ref)
 }
 
-func (c *Client) FindChannel(ctx context.Context, community bot.Address, ref string) (bot.Entity, error) {
+func (c *Client) FindChannel(ctx context.Context, community messaging.Address, ref string) (messaging.Entity, error) {
 	server, err := c.guild(community)
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	channelID, _ := mentioned(ref, "#")
@@ -127,14 +127,14 @@ func (c *Client) FindChannel(ctx context.Context, community bot.Address, ref str
 
 	channel, err := only(named, "channel", ref)
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	return server.writable(ctx, channel)
 }
 
 // ListChannels returns the text channels the bot can see, in the server's order.
-func (c *Client) ListChannels(ctx context.Context, community bot.Address) ([]bot.Entity, error) {
+func (c *Client) ListChannels(ctx context.Context, community messaging.Address) ([]messaging.Entity, error) {
 	server, err := c.guild(community)
 	if err != nil {
 		return nil, err
@@ -149,7 +149,7 @@ func (c *Client) ListChannels(ctx context.Context, community bot.Address) ([]bot
 		return cmp.Or(cmp.Compare(one.Position(), other.Position()), cmp.Compare(one.ID(), other.ID()))
 	})
 
-	var seen []bot.Entity
+	var seen []messaging.Entity
 
 	for _, channel := range channels {
 		if server.client.Caches.MemberPermissionsInChannel(channel, self).Has(api.PermissionViewChannel) {
@@ -162,10 +162,10 @@ func (c *Client) ListChannels(ctx context.Context, community bot.Address) ([]bot
 
 // FindAnnouncements returns the channel called announcements, or the server's
 // only announcement channel when none has that name.
-func (c *Client) FindAnnouncements(ctx context.Context, community bot.Address) (bot.Entity, error) {
+func (c *Client) FindAnnouncements(ctx context.Context, community messaging.Address) (messaging.Entity, error) {
 	server, err := c.guild(community)
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	var named, news []api.GuildChannel
@@ -185,20 +185,20 @@ func (c *Client) FindAnnouncements(ctx context.Context, community bot.Address) (
 	}
 
 	if len(named) == 0 {
-		return bot.Entity{}, bot.Refuse(
+		return messaging.Entity{}, messaging.Refuse(
 			"I don't know which channel is for announcements. Mention it, or name one #%s.", announcements)
 	}
 
 	channel, err := only(named, "channel", announcements)
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	return server.writable(ctx, channel)
 }
 
 // CommunityName returns the name of the server.
-func (c *Client) CommunityName(_ context.Context, community bot.Address) (string, error) {
+func (c *Client) CommunityName(_ context.Context, community messaging.Address) (string, error) {
 	server, err := c.guild(community)
 	if err != nil {
 		return "", err
@@ -221,10 +221,10 @@ func (g guild) textChannels() iter.Seq[api.GuildChannel] {
 
 // writable returns channel for the user, or a refusal when the bot cannot write
 // in it.
-func (g guild) writable(ctx context.Context, channel api.GuildChannel) (bot.Entity, error) {
+func (g guild) writable(ctx context.Context, channel api.GuildChannel) (messaging.Entity, error) {
 	err := g.needs(ctx, channel, viewChannel(), sendMessages())
 	if err != nil {
-		return bot.Entity{}, err
+		return messaging.Entity{}, err
 	}
 
 	return entity(channel), nil
@@ -236,11 +236,11 @@ func only[T any](named []T, kind, ref string) (T, error) { //nolint:ireturn // T
 
 	switch len(named) {
 	case 0:
-		return none, bot.Refuse("I can't find the %s %s here.", kind, ref)
+		return none, messaging.Refuse("I can't find the %s %s here.", kind, ref)
 	case 1:
 		return named[0], nil
 	default:
-		return none, bot.Refuse("There is more than one %s called %s. Mention it or give its ID.", kind, ref)
+		return none, messaging.Refuse("There is more than one %s called %s. Mention it or give its ID.", kind, ref)
 	}
 }
 
@@ -270,7 +270,7 @@ func mentioned(ref string, sigils ...string) (snowflake.ID, bool) {
 	return id, err == nil
 }
 
-func (c *Client) GiveRole(ctx context.Context, community, member, role bot.Address) error {
+func (c *Client) GiveRole(ctx context.Context, community, member, role messaging.Address) error {
 	return c.manage(community, member, func(server guild, user snowflake.ID) error {
 		id, err := parseID(role)
 		if err != nil {
@@ -281,7 +281,7 @@ func (c *Client) GiveRole(ctx context.Context, community, member, role bot.Addre
 	})
 }
 
-func (c *Client) TakeRole(ctx context.Context, community, member, role bot.Address) error {
+func (c *Client) TakeRole(ctx context.Context, community, member, role messaging.Address) error {
 	return c.manage(community, member, func(server guild, user snowflake.ID) error {
 		id, err := parseID(role)
 		if err != nil {
@@ -293,7 +293,7 @@ func (c *Client) TakeRole(ctx context.Context, community, member, role bot.Addre
 }
 
 func (c *Client) TimeOut(
-	ctx context.Context, community, member bot.Address, until time.Time, reason string,
+	ctx context.Context, community, member messaging.Address, until time.Time, reason string,
 ) error {
 	end := omit.NewNilPtr[time.Time]()
 	if !until.IsZero() {
@@ -308,7 +308,7 @@ func (c *Client) TimeOut(
 	})
 }
 
-func (c *Client) Kick(ctx context.Context, community, member bot.Address, reason string) error {
+func (c *Client) Kick(ctx context.Context, community, member messaging.Address, reason string) error {
 	return c.manage(community, member, func(server guild, user snowflake.ID) error {
 		return server.client.Rest.RemoveMember(server.ID, user, rest.WithCtx(ctx), rest.WithReason(reason))
 	})
@@ -317,7 +317,7 @@ func (c *Client) Kick(ctx context.Context, community, member bot.Address, reason
 // manage runs change on member, and turns what Discord refuses into words for
 // the user. Authorize checks first, but the server may change in between.
 func (c *Client) manage(
-	community, member bot.Address, change func(server guild, user snowflake.ID) error,
+	community, member messaging.Address, change func(server guild, user snowflake.ID) error,
 ) error {
 	server, err := c.guild(community)
 	if err != nil {
@@ -335,11 +335,11 @@ func (c *Client) manage(
 	case err == nil:
 		return nil
 	case hasCode(err, rest.JSONErrorCodeLackPermissionsToPerformAction, rest.JSONErrorCodeMissingAccess):
-		return bot.Deny("Discord doesn't let me do that here. Check my role and its permissions.")
+		return messaging.Deny("Discord doesn't let me do that here. Check my role and its permissions.")
 	case hasCode(err, rest.JSONErrorCodeUnknownMember, rest.JSONErrorCodeUnknownUser):
-		return bot.Refuse("That member is no longer here.")
+		return messaging.Refuse("That member is no longer here.")
 	case hasCode(err, rest.JSONErrorCodeUnknownRole):
-		return bot.Refuse("That role no longer exists.")
+		return messaging.Refuse("That role no longer exists.")
 	default:
 		return fmt.Errorf("change member %s: %w", member, err)
 	}

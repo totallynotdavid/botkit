@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Times are Unix seconds. The accounts of one person share the random value of
@@ -36,10 +36,10 @@ CREATE TABLE IF NOT EXISTS link_codes (
 
 // account is one person's account on one service.
 type account struct {
-	address bot.Address
+	address messaging.Address
 	// chat is the direct chat of the account with the bot.
-	chat bot.Address
-	// name is the bot.Message Account.
+	chat messaging.Address
+	// name is the messaging.Message Account.
 	name string
 }
 
@@ -72,7 +72,7 @@ func (s *store) issue(ctx context.Context, owner account, code string, expires t
 // claim records that claimant wrote code, in place of any other it wrote, and
 // returns the account that asked for the code. The result is nil when the code
 // is not valid at now. Claiming one's own code leaves nothing to confirm.
-func (s *store) claim(ctx context.Context, claimant bot.Address, code string, now time.Time) (*account, error) {
+func (s *store) claim(ctx context.Context, claimant messaging.Address, code string, now time.Time) (*account, error) {
 	var owner *account
 
 	err := s.change(ctx, func(txn *sql.Tx) error {
@@ -149,7 +149,7 @@ func link(ctx context.Context, txn *sql.Tx, owner, claimant account) error {
 
 // accounts returns every account of the person address belongs to, in the order
 // they were linked, or none when address is linked to nothing.
-func (s *store) accounts(ctx context.Context, address bot.Address) (linked []account, err error) {
+func (s *store) accounts(ctx context.Context, address messaging.Address) (linked []account, err error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT address, chat, name FROM linked_accounts
 		WHERE person = (SELECT person FROM linked_accounts WHERE address = ?) ORDER BY rowid`, address)
@@ -180,7 +180,7 @@ func (s *store) accounts(ctx context.Context, address bot.Address) (linked []acc
 
 // unlink takes address away from its person. A single account left behind is
 // linked to nothing, so it goes too.
-func (s *store) unlink(ctx context.Context, address bot.Address) error {
+func (s *store) unlink(ctx context.Context, address messaging.Address) error {
 	err := s.change(ctx, func(txn *sql.Tx) error {
 		var person string
 

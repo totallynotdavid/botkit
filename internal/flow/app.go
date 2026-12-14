@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/flow/fsm"
 	"github.com/totallynotdavid/botkit/internal/flow/names"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -52,15 +52,15 @@ const (
 // mediaNames says each kind of media the way the wrong-media reply asks for it.
 //
 //nolint:gochecknoglobals // a read-only table.
-var mediaNames = map[bot.MediaKind]string{
-	bot.MediaImage:    "una *imagen* (foto)",
-	bot.MediaVideo:    "un *video*",
-	bot.MediaAudio:    "un *audio*",
-	bot.MediaDocument: "un *documento*",
-	bot.MediaSticker:  "un *sticker*",
+var mediaNames = map[messaging.MediaKind]string{
+	messaging.MediaImage:    "una *imagen* (foto)",
+	messaging.MediaVideo:    "un *video*",
+	messaging.MediaAudio:    "un *audio*",
+	messaging.MediaDocument: "un *documento*",
+	messaging.MediaSticker:  "un *sticker*",
 }
 
-var _ bot.App = (*App)(nil)
+var _ messaging.App = (*App)(nil)
 
 // App walks users through a flow: each message is one Store turn that routes
 // the message, runs the actions on the way, and stores the exchange. The
@@ -91,7 +91,7 @@ func New(flow *fsm.Flow, store *Store, actions *Actions, cfg Config, log *slog.L
 // Handle returns the action's error after storing that recovery reply. A name
 // that does not look like one is not a failure, only a question asked again.
 // If the turn cannot be stored, a voucher it saved is removed.
-func (a *App) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
+func (a *App) Handle(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
 	ctx, cancel := context.WithTimeout(ctx, messageTimeout)
 	defer cancel()
 
@@ -120,7 +120,7 @@ func (a *App) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) error
 // row before the send, so two schedulers cannot send the same reminder inside
 // the rate window. The production CLI calls this from its hourly scheduler;
 // ordinary inbound turns never trigger it implicitly.
-func (a *App) FollowUp(ctx context.Context, transport bot.Transport, now time.Time) (int, error) {
+func (a *App) FollowUp(ctx context.Context, transport messaging.Transport, now time.Time) (int, error) {
 	now = now.UTC()
 
 	users, err := a.store.ClaimFollowUps(ctx, now, followUpInterval)
@@ -172,7 +172,7 @@ func (a *App) releaseFollowUp(ctx context.Context, user FollowUp) error {
 
 // send sends each reply after the typing delay. The delay ends early when ctx
 // does, and then nothing more is sent.
-func (a *App) send(ctx context.Context, chat *bot.Chat, replies []string) error {
+func (a *App) send(ctx context.Context, chat *messaging.Chat, replies []string) error {
 	var errs []error
 
 	for _, text := range replies {
@@ -211,8 +211,8 @@ func (a *App) typing(ctx context.Context) error {
 // turn is what happens for one message inside Store.Turn.
 type turn struct {
 	app  *App
-	chat *bot.Chat
-	msg  bot.Message
+	chat *messaging.Chat
+	msg  messaging.Message
 	log  *slog.Logger
 
 	state         *State
@@ -405,7 +405,7 @@ func (t *turn) fallback(ctx context.Context, from string) {
 // names it when it gets another. It reports whether it answered.
 func (t *turn) rejectMedia(from string) bool {
 	kind := t.mediaKind()
-	if kind == "" || kind == bot.MediaImage {
+	if kind == "" || kind == messaging.MediaImage {
 		return false
 	}
 
@@ -432,7 +432,7 @@ func (t *turn) expectedMedia(node string) string {
 		}
 
 		for _, kind := range tr.Condition.Value {
-			name := mediaNames[bot.MediaKind(kind)]
+			name := mediaNames[messaging.MediaKind(kind)]
 			if !slices.Contains(asked, name) {
 				asked = append(asked, name)
 			}
@@ -442,7 +442,7 @@ func (t *turn) expectedMedia(node string) string {
 	return strings.Join(asked, " o ")
 }
 
-func (t *turn) mediaKind() bot.MediaKind {
+func (t *turn) mediaKind() messaging.MediaKind {
 	if t.msg.Media == nil {
 		return ""
 	}

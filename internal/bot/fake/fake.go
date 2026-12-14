@@ -1,4 +1,4 @@
-// Package fake is an in-memory bot.Transport for tests. Tests deliver messages
+// Package fake is an in-memory messaging.Transport for tests. Tests deliver messages
 // and session events by hand and read back what the bot sent; nothing reaches
 // the network.
 package fake
@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // OwnAddress is the account a paired fake client is logged in as.
-const OwnAddress bot.Address = "51900000000@s.whatsapp.net"
+const OwnAddress messaging.Address = "51900000000@s.whatsapp.net"
 
 // Remedy is what the operator is told when a fake session ends.
 const Remedy = "link the fake account again"
@@ -31,24 +31,24 @@ var (
 )
 
 var (
-	_ bot.Transport   = (*Client)(nil)
-	_ bot.WorkTracker = (*Client)(nil)
-	_ bot.Stickers    = (*Client)(nil)
-	_ bot.AudioSender = (*Client)(nil)
+	_ messaging.Transport   = (*Client)(nil)
+	_ messaging.WorkTracker = (*Client)(nil)
+	_ messaging.Stickers    = (*Client)(nil)
+	_ messaging.AudioSender = (*Client)(nil)
 )
 
 // Sent is one message the bot sent. Exactly one of Text, Image, Sticker and Audio is set.
 type Sent struct {
-	To      bot.Address
+	To      messaging.Address
 	Text    string
-	Image   *bot.Image
-	Sticker *bot.Sticker
-	Audio   *bot.Audio
+	Image   *messaging.Image
+	Sticker *messaging.Sticker
+	Audio   *messaging.Audio
 }
 
 // Reaction is one reaction the bot set.
 type Reaction struct {
-	Chat      bot.Address
+	Chat      messaging.Address
 	MessageID string
 	Emoji     string
 }
@@ -59,11 +59,11 @@ type Client struct {
 	mu        sync.Mutex
 	paired    bool
 	stalled   bool
-	onConnect []bot.Event
-	handle    func(bot.Event)
-	dialing   func(bot.Event) // the handler of a stalled Connect, until it returns
-	dialUp    chan struct{}   // closed once a Connect is stalled
-	up        chan struct{}   // closed while connected
+	onConnect []messaging.Event
+	handle    func(messaging.Event)
+	dialing   func(messaging.Event) // the handler of a stalled Connect, until it returns
+	dialUp    chan struct{}         // closed once a Connect is stalled
+	up        chan struct{}         // closed while connected
 	sendErr   error
 	sent      []Sent
 	reactions []Reaction
@@ -106,14 +106,14 @@ func (c *Client) StallConnect() {
 // EmitOnConnect queues events that Connect emits after it has attached the
 // handler and before it returns, like a connection that reports something
 // during its handshake.
-func (c *Client) EmitOnConnect(events ...bot.Event) {
+func (c *Client) EmitOnConnect(events ...messaging.Event) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	c.onConnect = append(c.onConnect, events...)
 }
 
-func (c *Client) Connect(ctx context.Context, handle func(bot.Event)) error {
+func (c *Client) Connect(ctx context.Context, handle func(messaging.Event)) error {
 	stalled, queued, err := c.attach(handle)
 	if err != nil {
 		return err
@@ -182,7 +182,7 @@ func (c *Client) Connected() bool {
 
 // Emit hands evt to the connected handler and returns once the handler does.
 // Like a closed connection, a disconnected client drops it.
-func (c *Client) Emit(evt bot.Event) {
+func (c *Client) Emit(evt messaging.Event) {
 	c.mu.Lock()
 
 	handle := c.handle
@@ -200,7 +200,7 @@ func (c *Client) Emit(evt bot.Event) {
 // Deliver emits msg as a received message and returns it as delivered. Empty
 // fields are filled the way a direct message arrives: a generated ID, Chat
 // and User equal to Sender, Account to User, and the current time.
-func (c *Client) Deliver(msg bot.Message) bot.Message {
+func (c *Client) Deliver(msg messaging.Message) messaging.Message {
 	c.mu.Lock()
 	if msg.ID == "" {
 		c.lastID++
@@ -224,15 +224,15 @@ func (c *Client) Deliver(msg bot.Message) bot.Message {
 		msg.Time = time.Now()
 	}
 
-	c.Emit(bot.MessageReceived{Message: msg})
+	c.Emit(messaging.MessageReceived{Message: msg})
 
 	return msg
 }
 
 // EndSession emits a SessionEnded event with Remedy, as a service does when the
 // account is unlinked, replaced or banned.
-func (c *Client) EndSession(reason bot.SessionEndReason, detail string) {
-	c.Emit(bot.SessionEnded{Reason: reason, Detail: detail, Remedy: Remedy})
+func (c *Client) EndSession(reason messaging.SessionEndReason, detail string) {
+	c.Emit(messaging.SessionEnded{Reason: reason, Detail: detail, Remedy: Remedy})
 }
 
 // FailSends makes every later send and reaction return err, until it is
@@ -244,30 +244,30 @@ func (c *Client) FailSends(err error) {
 	c.sendErr = err
 }
 
-func (c *Client) SendText(_ context.Context, recipient bot.Address, text string) error {
+func (c *Client) SendText(_ context.Context, recipient messaging.Address, text string) error {
 	return c.record(func() { c.sent = append(c.sent, Sent{To: recipient, Text: text}) })
 }
 
-func (c *Client) SendImage(_ context.Context, recipient bot.Address, img bot.Image) error {
+func (c *Client) SendImage(_ context.Context, recipient messaging.Address, img messaging.Image) error {
 	return c.record(func() { c.sent = append(c.sent, Sent{To: recipient, Image: &img}) })
 }
 
-func (c *Client) SendSticker(_ context.Context, recipient bot.Address, sticker bot.Sticker) error {
+func (c *Client) SendSticker(_ context.Context, recipient messaging.Address, sticker messaging.Sticker) error {
 	return c.record(func() { c.sent = append(c.sent, Sent{To: recipient, Sticker: &sticker}) })
 }
 
-func (c *Client) SendAudio(_ context.Context, recipient bot.Address, audio bot.Audio) error {
+func (c *Client) SendAudio(_ context.Context, recipient messaging.Address, audio messaging.Audio) error {
 	return c.record(func() { c.sent = append(c.sent, Sent{To: recipient, Audio: &audio}) })
 }
 
-func (c *Client) React(_ context.Context, msg bot.Message, emoji string) error {
+func (c *Client) React(_ context.Context, msg messaging.Message, emoji string) error {
 	return c.record(func() {
 		c.reactions = append(c.reactions, Reaction{Chat: msg.Chat, MessageID: msg.ID, Emoji: emoji})
 	})
 }
 
 // Download returns media.Raw, which tests set to the media's bytes.
-func (c *Client) Download(_ context.Context, media *bot.Media) ([]byte, error) {
+func (c *Client) Download(_ context.Context, media *messaging.Media) ([]byte, error) {
 	data, ok := media.Raw.([]byte)
 	if !ok {
 		return nil, ErrForeignMedia
@@ -413,16 +413,16 @@ func (c *Client) record(add func()) error {
 // attach connects the handler unless the client is stalled, which it reports
 // so Connect can wait outside the lock. It also returns the events Connect
 // emits once the lock is released.
-func (c *Client) attach(handle func(bot.Event)) (stalled bool, queued []bot.Event, err error) {
+func (c *Client) attach(handle func(messaging.Event)) (stalled bool, queued []messaging.Event, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if !c.paired {
-		return false, nil, &bot.SessionEndedError{Reason: bot.NotPaired, Remedy: Remedy}
+		return false, nil, &messaging.SessionEndedError{Reason: messaging.NotPaired, Remedy: Remedy}
 	}
 
 	if c.handle != nil {
-		return false, nil, bot.ErrAlreadyConnected
+		return false, nil, messaging.ErrAlreadyConnected
 	}
 
 	if c.stalled {

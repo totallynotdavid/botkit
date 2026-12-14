@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const schema = `
@@ -32,7 +32,7 @@ func newStore(ctx context.Context, database *sql.DB) (*store, error) {
 	return &store{db: database}, nil
 }
 
-func (s *store) add(ctx context.Context, community, role bot.Address) error {
+func (s *store) add(ctx context.Context, community, role messaging.Address) error {
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO offered_roles (community, role) VALUES (?, ?) ON CONFLICT DO NOTHING`, community, role)
 	if err != nil {
@@ -43,7 +43,7 @@ func (s *store) add(ctx context.Context, community, role bot.Address) error {
 }
 
 // remove reports whether role was on the list.
-func (s *store) remove(ctx context.Context, community, role bot.Address) (bool, error) {
+func (s *store) remove(ctx context.Context, community, role messaging.Address) (bool, error) {
 	removed, err := sqlite.Change(ctx, s.db,
 		`DELETE FROM offered_roles WHERE community = ? AND role = ?`, community, role)
 	if err != nil {
@@ -53,7 +53,7 @@ func (s *store) remove(ctx context.Context, community, role bot.Address) (bool, 
 	return removed, nil
 }
 
-func (s *store) offered(ctx context.Context, community bot.Address) (roles []bot.Address, err error) {
+func (s *store) offered(ctx context.Context, community messaging.Address) (roles []messaging.Address, err error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT role FROM offered_roles WHERE community = ? ORDER BY rowid`, community)
 	if err != nil {
@@ -63,7 +63,7 @@ func (s *store) offered(ctx context.Context, community bot.Address) (roles []bot
 	defer func() { err = errors.Join(err, rows.Close()) }()
 
 	for rows.Next() {
-		var role bot.Address
+		var role messaging.Address
 
 		err = rows.Scan(&role)
 		if err != nil {

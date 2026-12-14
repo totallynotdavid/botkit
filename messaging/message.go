@@ -1,7 +1,8 @@
-// Package bot is the runtime every bot shares. It defines the messages and
-// events an app sees and the Transport it needs from a messaging service, so
-// apps and their tests never depend on a service's library.
-package bot
+// Package messaging is what a bot and a messaging service say to each other:
+// the messages and events an app sees, the Chat it answers with and the
+// Transport a service implements. Apps and their tests depend on it and never
+// on a service's library.
+package messaging
 
 import "time"
 

@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Via says which step of the routing produced a Route.
@@ -46,7 +46,7 @@ type Route struct {
 // ignores globals still allows those that lead to HelpNode. Once globals have
 // had their chance, node media conditions are tried first when the message has
 // an attachment, so a caption does not steal a photo.
-func (f *Flow) DetermineNext(current, text string, media bot.MediaKind) Route {
+func (f *Flow) DetermineNext(current, text string, media messaging.MediaKind) Route {
 	node, ok := f.Nodes[current]
 	if !ok {
 		return Route{Node: f.StartNode, Via: ViaReset}
@@ -73,7 +73,7 @@ func (f *Flow) DetermineNext(current, text string, media bot.MediaKind) Route {
 
 // matchNode returns the first of a node's transitions that matches, or nil.
 // For a message with media, the media conditions are tried before the others.
-func matchNode(transitions []Transition, input string, media bot.MediaKind) *Transition {
+func matchNode(transitions []Transition, input string, media messaging.MediaKind) *Transition {
 	if media != "" {
 		for idx := range transitions {
 			if cond := &transitions[idx].Condition; cond.isMedia() && cond.matches(input, media) {
@@ -93,7 +93,7 @@ func matchNode(transitions []Transition, input string, media bot.MediaKind) *Tra
 
 // matchGlobal returns the first global transition that matches, or nil. A node
 // that ignores globals still allows those that lead to HelpNode.
-func (f *Flow) matchGlobal(input string, media bot.MediaKind, onlyHelp bool) *Transition {
+func (f *Flow) matchGlobal(input string, media messaging.MediaKind, onlyHelp bool) *Transition {
 	for idx := range f.GlobalTransitions {
 		tr := &f.GlobalTransitions[idx]
 		if (!onlyHelp || tr.Target == HelpNode) && tr.Condition.matches(input, media) {
@@ -109,7 +109,7 @@ func (c *Condition) isMedia() bool {
 }
 
 // matches tests a lowercased, trimmed text and the media kind against the condition.
-func (c *Condition) matches(input string, media bot.MediaKind) bool {
+func (c *Condition) matches(input string, media messaging.MediaKind) bool {
 	switch c.Type {
 	case ConditionExact:
 		return slices.ContainsFunc(c.Value, func(value string) bool { return strings.EqualFold(input, value) })

@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -57,7 +57,7 @@ func (c *connect) commands() []module.Command {
 			Examples: []string{
 				"connect", "connect 7KQ2M4XD", "connect confirm", "connect https://whatsapp.com/channel/0029Va...",
 			},
-			Params: []bot.Param{
+			Params: []messaging.Param{
 				{Name: "code", Description: "The code from the other community, confirm, or the link of a channel"},
 			},
 			Run: authorized(c.connect),
@@ -73,7 +73,7 @@ func (c *connect) commands() []module.Command {
 			Description: "End the connection to another community or a channel",
 			Usage:       "disconnect <number>",
 			Examples:    []string{"disconnect 1"},
-			Params:      []bot.Param{{Name: "number", Description: "Its number in the list of connections"}},
+			Params:      []messaging.Param{{Name: "number", Description: "Its number in the list of connections"}},
 			Run:         authorized(c.disconnect),
 		},
 		{
@@ -81,7 +81,7 @@ func (c *connect) commands() []module.Command {
 			Description: "Post news here and everywhere this community is connected to",
 			Usage:       "announce <text>",
 			Examples:    []string{"announce The tournament starts on Friday at 19:00"},
-			Params:      []bot.Param{{Name: "text", Description: "The news"}},
+			Params:      []messaging.Param{{Name: "text", Description: "The news"}},
 			Run:         authorized(c.announce),
 		},
 	}
@@ -90,7 +90,7 @@ func (c *connect) commands() []module.Command {
 // authorized runs a command only for those who manage the community.
 func authorized(run func(context.Context, module.Request) error) func(context.Context, module.Request) error {
 	return func(ctx context.Context, req module.Request) error {
-		err := req.Authorize(ctx, bot.ManageCommunity, "")
+		err := req.Authorize(ctx, messaging.ManageCommunity, "")
 		if err != nil {
 			return err
 		}
@@ -145,12 +145,12 @@ func (c *connect) claim(ctx context.Context, req module.Request) error {
 	}
 
 	if owner == nil {
-		return bot.Refuse("That code is wrong, used or too old. An admin of the other community gets one with `%sconnect`.",
+		return messaging.Refuse("That code is wrong, used or too old. An admin of the other community gets one with `%sconnect`.",
 			req.Prefix)
 	}
 
 	if owner.community == own.community {
-		return bot.Refuse("That code is from this same community. Write it in the other one.")
+		return messaging.Refuse("That code is from this same community. Write it in the other one.")
 	}
 
 	err = req.Chat.SendTo(ctx, owner.chat, fmt.Sprintf(
@@ -173,7 +173,7 @@ func (c *connect) confirm(ctx context.Context, req module.Request) error {
 	}
 
 	if connected == nil {
-		return bot.Refuse("There is nothing to confirm. Write `%sconnect` to get a code for the other community.", req.Prefix)
+		return messaging.Refuse("There is nothing to confirm. Write `%sconnect` to get a code for the other community.", req.Prefix)
 	}
 
 	c.log.InfoContext(ctx, "communities_connected",
@@ -215,7 +215,7 @@ func (c *connect) list(ctx context.Context, req module.Request) error {
 
 // all returns what own is connected to, in the order that numbers it: the
 // communities, and then the feeds.
-func (c *connect) all(ctx context.Context, own bot.Address) ([]community, []bot.Entity, error) {
+func (c *connect) all(ctx context.Context, own messaging.Address) ([]community, []messaging.Entity, error) {
 	connected, err := c.store.connections(ctx, own)
 	if err != nil {
 		return nil, nil, err
@@ -241,7 +241,7 @@ func (c *connect) disconnect(ctx context.Context, req module.Request) error {
 
 	number, err := strconv.Atoi(req.Args)
 	if err != nil || number < 1 || number > len(connected)+len(feeds) {
-		return bot.Refuse("That is not a number from `%sconnections`.", req.Prefix)
+		return messaging.Refuse("That is not a number from `%sconnections`.", req.Prefix)
 	}
 
 	if number > len(connected) {
@@ -294,7 +294,7 @@ func (c *connect) announce(ctx context.Context, req module.Request) error {
 	missed = append(missed, alsoMissed...)
 
 	if len(missed) > 0 {
-		return bot.Refuse("I posted it here, but not everywhere:\n%s", strings.Join(missed, "\n"))
+		return messaging.Refuse("I posted it here, but not everywhere:\n%s", strings.Join(missed, "\n"))
 	}
 
 	return nil

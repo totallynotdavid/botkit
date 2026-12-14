@@ -10,11 +10,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/media"
 	"github.com/totallynotdavid/botkit/internal/module"
 	"github.com/totallynotdavid/botkit/internal/speech"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const maxSpeechRunes = 500
@@ -46,7 +46,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		Place:       module.InBoth,
 		Usage:       "say <text>",
 		Examples:    []string{"say Good morning everyone"},
-		Params:      []bot.Param{{Name: "text", Description: "What to say", Required: true}},
+		Params:      []messaging.Param{{Name: "text", Description: "What to say", Required: true}},
 		Run:         feature.run,
 	}}}, nil
 }
@@ -58,7 +58,7 @@ func (s *say) run(ctx context.Context, req module.Request) error {
 	}
 
 	if utf8.RuneCountInString(text) > maxSpeechRunes {
-		return bot.Refuse("That text is too long to speak. Keep it under %d characters.", maxSpeechRunes)
+		return messaging.Refuse("That text is too long to speak. Keep it under %d characters.", maxSpeechRunes)
 	}
 
 	rawAudio, err := s.tts.Synthesize(ctx, text)
@@ -71,14 +71,14 @@ func (s *say) run(ctx context.Context, req module.Request) error {
 		return fmt.Errorf("encode voice note: %w", err)
 	}
 
-	err = req.Chat.SendAudio(ctx, bot.Audio{
+	err = req.Chat.SendAudio(ctx, messaging.Audio{
 		Data:      opus.Data,
 		MIME:      opus.MIME,
 		Seconds:   opus.Seconds,
 		VoiceNote: true,
 	})
-	if errors.Is(err, bot.ErrNoAudio) {
-		return bot.Refuse("I can't send voice messages here.")
+	if errors.Is(err, messaging.ErrNoAudio) {
+		return messaging.Refuse("I can't send voice messages here.")
 	}
 
 	if err != nil {

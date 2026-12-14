@@ -8,7 +8,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -119,10 +119,10 @@ func (c *Client) announcements(ctx context.Context, community types.JID) (types.
 	return types.JID{}, false
 }
 
-// community is the bot.Message Community of what is written in chat. It is ""
+// community is the messaging.Message Community of what is written in chat. It is ""
 // while WhatsApp has not said where the group sits, so that nothing is filed
 // under the wrong community.
-func (c *Client) community(ctx context.Context, chat bot.Address) bot.Address {
+func (c *Client) community(ctx context.Context, chat messaging.Address) messaging.Address {
 	jid, err := types.ParseJID(string(chat))
 	if err != nil || jid.Server != types.GroupServer {
 		return ""

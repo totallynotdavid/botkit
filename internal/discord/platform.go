@@ -10,9 +10,9 @@ import (
 
 	"github.com/disgoorg/snowflake/v2"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // KeyToken is the environment key of the bot's token.
@@ -22,7 +22,7 @@ const KeyToken = "DISCORD_TOKEN"
 var ErrInvalidAddress = errors.New("invalid Discord ID")
 
 // replUser is who types in the offline REPL of a Discord bot.
-const replUser bot.Address = "100000000000000001" + addressSuffix
+const replUser messaging.Address = "100000000000000001" + addressSuffix
 
 // Platform connects a bot to Discord as a bot user. Its groups are the channels
 // of the servers the bot is in.
@@ -31,12 +31,12 @@ func Platform() cli.Platform {
 		Name:       "Discord",
 		ParseUser:  parseAddress,
 		ParseGroup: parseAddress,
-		Owns:       func(addr bot.Address) bool { return strings.HasSuffix(string(addr), addressSuffix) },
+		Owns:       func(addr messaging.Address) bool { return strings.HasSuffix(string(addr), addressSuffix) },
 		REPLUser:   replUser,
 		Configure: func(env *config.Env) cli.OpenClient {
 			token := env.String(KeyToken, "")
 
-			return func(_ context.Context, _ *sql.DB, log *slog.Logger) (bot.Transport, error) {
+			return func(_ context.Context, _ *sql.DB, log *slog.Logger) (messaging.Transport, error) {
 				return New(token, log), nil
 			}
 		},
@@ -53,7 +53,7 @@ const minBareID = 16
 
 // parseAddress reads the ID that Discord's "Copy ID" gives for a user or a
 // channel, such as "80351110224678912", or a whole address.
-func parseAddress(raw string) (bot.Address, error) {
+func parseAddress(raw string) (messaging.Address, error) {
 	raw = strings.TrimSpace(raw)
 
 	digits, whole := strings.CutSuffix(raw, addressSuffix)
@@ -70,7 +70,7 @@ func parseAddress(raw string) (bot.Address, error) {
 }
 
 // parseID returns the Discord ID in addr, which must be a Discord address.
-func parseID(addr bot.Address) (snowflake.ID, error) {
+func parseID(addr messaging.Address) (snowflake.ID, error) {
 	digits, ok := strings.CutSuffix(string(addr), addressSuffix)
 	if !ok {
 		return 0, fmt.Errorf("%w: %q", ErrInvalidAddress, addr)
@@ -88,4 +88,6 @@ func parseSnowflake(digits string) (snowflake.ID, error) {
 	return id, nil
 }
 
-func address(id snowflake.ID) bot.Address { return bot.Address(id.String() + addressSuffix) }
+func address(id snowflake.ID) messaging.Address {
+	return messaging.Address(id.String() + addressSuffix)
+}

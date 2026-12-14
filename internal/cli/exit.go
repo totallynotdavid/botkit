@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -23,7 +23,7 @@ func ExitStatus(ctx context.Context, err error) int {
 	switch {
 	case err == nil:
 		return ExitOK
-	case errors.As(err, new(*bot.SessionEndedError)):
+	case errors.As(err, new(*messaging.SessionEndedError)):
 		return ExitConfig
 	case ctx.Err() != nil && errors.Is(err, ctx.Err()):
 		return ExitOK

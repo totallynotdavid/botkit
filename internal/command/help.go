@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // help lists the commands, or describes one. Its text uses no emphasis, because
@@ -25,11 +25,11 @@ func (h *help) Info() Info {
 		Description: "Show available commands and their usage",
 		Usage:       h.prefix + "help [command]",
 		Examples:    []string{h.prefix + "help", h.prefix + "help " + h.firstListed()},
-		Params:      []bot.Param{{Name: "command", Description: "The command to describe"}},
+		Params:      []messaging.Param{{Name: "command", Description: "The command to describe"}},
 	}
 }
 
-func (h *help) Run(ctx context.Context, _ bot.Message, args string, chat *bot.Chat) error {
+func (h *help) Run(ctx context.Context, _ messaging.Message, args string, chat *messaging.Chat) error {
 	text := h.list()
 
 	fields := strings.Fields(args)

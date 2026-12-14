@@ -11,9 +11,9 @@ import (
 	"time"
 	_ "time/tzdata" // for a host without the timezone database.
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -59,11 +59,11 @@ func (p *posts) commands() []module.Command {
 			Examples: []string{
 				"post daily 09:00 here Good morning!", "post weekly fri 18:00 announcements Game night in an hour",
 			},
-			Params: []bot.Param{
+			Params: []messaging.Param{
 				{Name: "every", Description: "How often", Required: true, Choices: []string{daily, weekly}},
 				{Name: "day", Description: "The day of a weekly post", Choices: weekdays()},
 				{Name: "time", Description: "Such as 18:00", Required: true},
-				{Name: "channel", Description: "Where to post", Kind: bot.Channel, Required: true},
+				{Name: "channel", Description: "Where to post", Kind: messaging.Channel, Required: true},
 				{Name: "text", Description: "What to post", Required: true},
 			},
 			Run: p.plan,
@@ -80,7 +80,7 @@ func (p *posts) commands() []module.Command {
 			Description: "Remove a scheduled post",
 			Usage:       "unpost <number>",
 			Examples:    []string{"unpost 3"},
-			Params:      []bot.Param{{Name: "number", Description: "The post's number in the list", Required: true}},
+			Params:      []messaging.Param{{Name: "number", Description: "The post's number in the list", Required: true}},
 			Run:         p.remove,
 		},
 		{
@@ -88,14 +88,14 @@ func (p *posts) commands() []module.Command {
 			Description: "Show or set the timezone of this community",
 			Usage:       "timezone [Area/City]",
 			Examples:    []string{"timezone", "timezone America/Lima"},
-			Params:      []bot.Param{{Name: "zone", Description: "Such as America/Lima"}},
+			Params:      []messaging.Param{{Name: "zone", Description: "Such as America/Lima"}},
 			Run:         p.timezone,
 		},
 	}
 }
 
 func (p *posts) plan(ctx context.Context, req module.Request) error {
-	err := req.Authorize(ctx, bot.ManageCommunity, "")
+	err := req.Authorize(ctx, messaging.ManageCommunity, "")
 	if err != nil {
 		return err
 	}
@@ -141,7 +141,7 @@ func (p *posts) add(ctx context.Context, req module.Request, planned post) error
 	}
 
 	if len(existing) >= maxPosts {
-		return bot.Refuse("There are already %d scheduled posts. Remove one with `%sunpost` first.", maxPosts, req.Prefix)
+		return messaging.Refuse("There are already %d scheduled posts. Remove one with `%sunpost` first.", maxPosts, req.Prefix)
 	}
 
 	zone, err := p.store.zone(ctx, planned.community)
@@ -161,7 +161,7 @@ func (p *posts) add(ctx context.Context, req module.Request, planned post) error
 }
 
 func (p *posts) list(ctx context.Context, req module.Request) error {
-	err := req.Authorize(ctx, bot.ManageCommunity, "")
+	err := req.Authorize(ctx, messaging.ManageCommunity, "")
 	if err != nil {
 		return err
 	}
@@ -192,7 +192,7 @@ func (p *posts) list(ctx context.Context, req module.Request) error {
 }
 
 func (p *posts) remove(ctx context.Context, req module.Request) error {
-	err := req.Authorize(ctx, bot.ManageCommunity, "")
+	err := req.Authorize(ctx, messaging.ManageCommunity, "")
 	if err != nil {
 		return err
 	}
@@ -208,7 +208,7 @@ func (p *posts) remove(ctx context.Context, req module.Request) error {
 	}
 
 	if !removed {
-		return bot.Refuse("There is no post %d. See `%sposts`.", number, req.Prefix)
+		return messaging.Refuse("There is no post %d. See `%sposts`.", number, req.Prefix)
 	}
 
 	return nil
@@ -225,14 +225,14 @@ func (p *posts) timezone(ctx context.Context, req module.Request) error {
 			zone, req.Message.Time.In(zone).Format(clockLayout))
 	}
 
-	err := req.Authorize(ctx, bot.ManageCommunity, "")
+	err := req.Authorize(ctx, messaging.ManageCommunity, "")
 	if err != nil {
 		return err
 	}
 
 	zone, err := time.LoadLocation(req.Args)
 	if err != nil || zone == time.Local { //nolint:gosmopolitan // it refuses "Local", the clock of the bot's host.
-		return bot.Refuse("I don't know the timezone %q. Use a name like America/Lima or Europe/Madrid.", req.Args)
+		return messaging.Refuse("I don't know the timezone %q. Use a name like America/Lima or Europe/Madrid.", req.Args)
 	}
 
 	return p.store.setZone(ctx, req.Message.Community, zone, req.Message.Time)
@@ -241,7 +241,7 @@ func (p *posts) timezone(ctx context.Context, req module.Request) error {
 // sendDue sends the posts whose time has come. Each is moved to its next time
 // before it is sent, so a crash loses a post and never repeats it. A failed one
 // is moved back and tried again on the next call, until it is too late.
-func (p *posts) sendDue(ctx context.Context, transport bot.Transport, now time.Time) error {
+func (p *posts) sendDue(ctx context.Context, transport messaging.Transport, now time.Time) error {
 	due, err := p.store.due(ctx, now)
 	if err != nil {
 		return err
@@ -255,7 +255,7 @@ func (p *posts) sendDue(ctx context.Context, transport bot.Transport, now time.T
 	return errors.Join(failures...)
 }
 
-func (p *posts) send(ctx context.Context, transport bot.Transport, planned post, now time.Time) error {
+func (p *posts) send(ctx context.Context, transport messaging.Transport, planned post, now time.Time) error {
 	zone, err := p.store.zone(ctx, planned.community)
 	if err != nil {
 		return err
@@ -276,7 +276,7 @@ func (p *posts) send(ctx context.Context, transport bot.Transport, planned post,
 		return nil
 	}
 
-	err = bot.Publish(ctx, transport, planned.channel, planned.text)
+	err = messaging.Publish(ctx, transport, planned.channel, planned.text)
 	if err == nil {
 		return nil
 	}
