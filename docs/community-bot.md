@@ -130,17 +130,17 @@ for.
 
 | Action                                                 | The member needs               | The bot needs   |
 | ------------------------------------------------------ | ------------------------------ | --------------- |
-| Settings, greetings, posts, and the moderation log     | Manage Server                  | —               |
-| `!modlog`, `!modguard`                                 | Manage Server                  | —               |
+| Settings, greetings, posts, and the moderation log     | Manage Server                  | none            |
+| `!modlog`, `!modguard`                                 | Manage Server                  | none            |
 | `!roles add`, `!roles remove`                          | Manage Roles                   | Manage Roles    |
 | `!autorole`                                            | Manage Server and Manage Roles | Manage Roles    |
-| `!warn`, `!unwarn`, `!warnings` of another member      | Timeout Members                | —               |
+| `!warn`, `!unwarn`, `!warnings` of another member      | Timeout Members                | none            |
 | `!timeout`                                             | Timeout Members                | Timeout Members |
 | `!kick`                                                | Kick Members                   | Kick Members    |
 | `!create`, `!delete`                                   | Manage Channels                | Manage Channels |
-| `!places`                                              | Manage Server                  | —               |
-| `!connect`, `!connections`, `!disconnect`, `!announce` | Manage Server                  | —               |
-| `!event`, `!cancel`                                    | Manage Server                  | —               |
+| `!places`                                              | Manage Server                  | none            |
+| `!connect`, `!connections`, `!disconnect`, `!announce` | Manage Server                  | none            |
+| `!event`, `!cancel`                                    | Manage Server                  | none            |
 | `!invite`                                              | Create Invite                  | Create Invite   |
 
 Rank counts too. A moderator can act only on a member whose top role is below
