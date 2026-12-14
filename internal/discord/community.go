@@ -195,6 +195,16 @@ func (c *Client) FindAnnouncements(ctx context.Context, community bot.Address) (
 	return server.writable(ctx, channel)
 }
 
+// CommunityName returns the name of the server.
+func (c *Client) CommunityName(_ context.Context, community bot.Address) (string, error) {
+	server, err := c.guild(community)
+	if err != nil {
+		return "", err
+	}
+
+	return server.Name, nil
+}
+
 // textChannels are the channels a message can be written to by name.
 func (g guild) textChannels() iter.Seq[api.GuildChannel] {
 	return func(yield func(api.GuildChannel) bool) {

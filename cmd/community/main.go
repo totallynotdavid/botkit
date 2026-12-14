@@ -1,6 +1,6 @@
 // Command community is the bot that helps run a Discord server or a WhatsApp
-// group: it greets members, lets them pick roles, helps moderators and posts on
-// a schedule.
+// group: it greets members, lets them pick roles, helps moderators, posts on a
+// schedule and announces in several communities at once.
 //
 //	community [run]                      run the bot
 //	community pair [--phone +<digits>]   link a WhatsApp account

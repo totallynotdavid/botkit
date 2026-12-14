@@ -83,6 +83,35 @@ func (c *Chat) SendTo(ctx context.Context, recipient Address, text string) error
 	return nil
 }
 
+// Publish sends news to another chat and to its followers. See Publisher.
+func (c *Chat) Publish(ctx context.Context, recipient Address, text string) error {
+	err := c.check()
+	if err != nil {
+		return err
+	}
+
+	err = Publish(ctx, c.client, recipient, text)
+	if err != nil {
+		return fmt.Errorf("publish: %w", err)
+	}
+
+	return nil
+}
+
+// CommunityOf returns the operations of another community, on any service the
+// bot runs on, or ErrNoCommunity. The service checks no permission of the
+// message's author there unless the app asks it to with Authorize.
+//
+//nolint:ireturn // the capability is an interface each transport implements.
+func (c *Chat) CommunityOf(community Address) (Community, error) {
+	err := c.check()
+	if err != nil {
+		return nil, err
+	}
+
+	return CommunityAt(c.client, community)
+}
+
 // Community returns the operations of the community the event came from, or
 // ErrNoCommunity.
 //

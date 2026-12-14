@@ -208,8 +208,9 @@ A [`module.Module`](../internal/module/module.go) is one feature of a bot: its
 commands, what it does when a member joins, its jobs, and its hooks.
 `module.Build` makes a bot of a list of them, so a new bot picks the features it
 needs and adds its own. `internal/community` is such a list: `roles`,
-`moderation`, `welcome`, `posts`, `places`, `transcribe`, and `identity`.
-`internal/team` is another: `tasks`, `posts`, `transcribe`, and `identity`.
+`moderation`, `welcome`, `posts`, `places`, `connect`, `transcribe`, and
+`identity`. `internal/team` is another: `tasks`, `posts`, `transcribe`, and
+`identity`.
 
 A module creates its own tables and reads no other module's. It asks the other
 package instead, as `tasks` asks `identity.People` which accounts are one
@@ -234,6 +235,13 @@ belong to one person. It works on addresses, which name their service, so it
 knows no platform. Both accounts write to the bot, so each service vouches for
 its own side, and no website has to sign anyone in. Its commands are `InDirect`:
 the router refuses them in a group, where others would read the code.
+
+[`connect`](../internal/module/connect/connect.go) keeps which communities
+announce in each other. It also works on addresses alone. `bot.Chat.CommunityOf`
+and `bot.Chat.Publish` reach a community on any platform of the hub. They check
+no permission there, so a module asks first that both communities agreed. A
+connection is a pair and never a set: in a set, one member could admit a
+community that the others never agreed to.
 
 [`tasks`](../internal/module/tasks/tasks.go) saves a task before it announces
 it, since the announcement shows the number. A program's task that cannot be

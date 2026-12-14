@@ -1,7 +1,8 @@
 // Package community is a bot that helps run a community: it greets members, lets
 // them pick roles, records warnings, removes troublemakers, posts on a schedule,
-// makes new groups and channels, writes down voice messages and links the
-// accounts one person has on several services. Each community configures it from
+// makes new groups and channels, announces in several communities at once, writes
+// down voice messages and links the accounts one person has on several services.
+// Each community configures it from
 // the chat. Who may do what there is the service's own permissions, so the bot
 // keeps no list of moderators.
 package community
@@ -10,6 +11,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/discord"
 	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/internal/module/connect"
 	"github.com/totallynotdavid/botkit/internal/module/identity"
 	"github.com/totallynotdavid/botkit/internal/module/moderation"
 	"github.com/totallynotdavid/botkit/internal/module/places"
@@ -26,7 +28,8 @@ func Bot() module.Bot {
 		Name:      "community",
 		Platforms: []cli.Platform{discord.Platform(), whatsapp.Platform()},
 		Modules: []module.New{
-			roles.New, moderation.New, welcome.New, posts.New, places.New, transcribe.New, identity.New,
+			roles.New, moderation.New, welcome.New, posts.New, places.New, connect.New, transcribe.New,
+			identity.New,
 		},
 	}
 }

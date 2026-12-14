@@ -177,6 +177,17 @@ func (c *Client) FindAnnouncements(ctx context.Context, community bot.Address) (
 	return bot.Entity{Address: address(group), Name: info.Name, Mention: "the announcement group"}, nil
 }
 
+// CommunityName returns the subject of the community, or of the group when it is
+// in none.
+func (c *Client) CommunityName(ctx context.Context, community bot.Address) (string, error) {
+	info, err := c.group(ctx, community)
+	if err != nil {
+		return "", err
+	}
+
+	return info.Name, nil
+}
+
 // remove returns the error code WhatsApp gave for member, or 0.
 func (c *Client) remove(ctx context.Context, info *types.GroupInfo, member types.JID) (int, error) {
 	if info.IsParent {

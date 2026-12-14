@@ -56,6 +56,9 @@ type Community interface {
 	// which is its only chat if it has one. It refuses a chat the bot cannot
 	// write in.
 	FindAnnouncements(ctx context.Context, community Address) (Entity, error)
+	// CommunityName returns what people call community. Its admins choose it, so
+	// two communities can have the same one.
+	CommunityName(ctx context.Context, community Address) (string, error)
 }
 
 // Roles is a Community whose members have roles.

@@ -120,6 +120,10 @@ func (g *Group) FindAnnouncements(ctx context.Context, community bot.Address) (b
 	return g.server.FindAnnouncements(ctx, community)
 }
 
+func (g *Group) CommunityName(ctx context.Context, community bot.Address) (string, error) {
+	return g.server.CommunityName(ctx, community)
+}
+
 func (g *Group) FindChannel(ctx context.Context, community bot.Address, ref string) (bot.Entity, error) {
 	found, err := g.server.FindChannel(ctx, community, ref)
 
@@ -310,6 +314,11 @@ func (s *Server) FindChannel(_ context.Context, _ bot.Address, ref string) (bot.
 
 func (*Server) FindAnnouncements(context.Context, bot.Address) (bot.Entity, error) {
 	return entity("#", Announcements), nil
+}
+
+// CommunityName returns the address, since addresses double as names.
+func (*Server) CommunityName(_ context.Context, community bot.Address) (string, error) {
+	return string(community), nil
 }
 
 func (*Server) Authorize(_ context.Context, _, actor bot.Address, action bot.Action, target bot.Address) error {

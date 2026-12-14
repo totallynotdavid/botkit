@@ -2,9 +2,10 @@
 
 The community bot helps run a Discord server or a WhatsApp group. It greets new
 members, lets members pick roles, helps moderators, posts on a schedule, writes
-down voice messages and calls, and links the accounts one person has on both
-platforms. Each community configures it from the chat, and its settings apply to
-that community only. A community is a Discord server, a WhatsApp group, or a
+down voice messages and calls, links the accounts one person has on both
+platforms, and announces in several communities at once. Each community
+configures it from the chat, and its settings apply to that community only. A
+community is a Discord server, a WhatsApp group, or a
 [WhatsApp community](#whatsapp-communities) with all its groups.
 
 It runs on Discord unless `BOTKIT_PLATFORMS` says otherwise. First
@@ -44,42 +45,45 @@ On WhatsApp, `!post` also takes the invite link of a WhatsApp channel, such as
 list its link in
 [`BOTKIT_WHATSAPP_CHANNELS`](configuration.md#post-to-whatsapp-channels).
 
-| Command                                       | Does                                                  |
-| --------------------------------------------- | ----------------------------------------------------- |
-| `!roles`                                      | Lists the roles members can pick.                     |
-| `!roles add <@role>`, `!roles remove <@role>` | Changes that list.                                    |
-| `!join <role>`, `!leave <role>`               | Picks or drops a role from the list.                  |
-| `!warn <@member> <reason>`                    | Warns a member and keeps the warning.                 |
-| `!unwarn <@member>`                           | Removes the member's latest warning.                  |
-| `!warnings [@member]`                         | Shows your own warnings, or a member's.               |
-| `!timeout <@member> <length> [reason]`        | Stops a member from writing.                          |
-| `!timeout <@member> off`                      | Lifts the timeout.                                    |
-| `!kick <@member> [reason]`                    | Removes a member from the community.                  |
-| `!modlog <channel>`, `!modlog off`            | Reports every moderation action in a channel.         |
-| `!welcome set <text>`, `!welcome off`         | Greets new members. `{user}` mentions the member.     |
-| `!welcome channel <channel>`                  | Moves the greeting to another channel.                |
-| `!welcome test`                               | Greets you in the current channel, to check the text. |
-| `!autorole <@role>`, `!autorole off`          | Gives a role to every new member.                     |
-| `!post daily <hh:mm> <channel> <text>`        | Posts a text every day.                               |
-| `!post weekly <day> <hh:mm> <channel> <text>` | Posts a text every week.                              |
-| `!posts`, `!unpost <number>`                  | Lists or removes scheduled posts.                     |
-| `!timezone`, `!timezone <Area/City>`          | Shows or sets the clock the posts follow.             |
-| `!create group <name>`                        | Makes a group, or a channel on Discord.               |
-| `!create channel <name>`                      | Makes a channel.                                      |
-| `!create community <name>`                    | Makes a WhatsApp community.                           |
-| `!places`                                     | Lists the groups or channels the bot is in.           |
-| `!places add <group>`                         | Adds a WhatsApp group to the community.               |
-| `!places remove <group>`                      | Takes a WhatsApp group out of the community.          |
-| `!invite`, `!invite <channel>`                | Gets a link to the community, or to one place.        |
-| `!transcribe`, in reply to a voice message    | Writes down what it says.                             |
-| `!listen`, `!hangup`                          | Writes down the call you are in, or stops.            |
-| `!link`, `!link <code>`, `!link confirm`      | Links two of your accounts.                           |
-| `!accounts`                                   | Lists the accounts you linked.                        |
-| `!unlink`, `!unlink <number>`                 | Unlinks this account, or another from the list.       |
+| Command                                           | Does                                                     |
+| ------------------------------------------------- | -------------------------------------------------------- |
+| `!roles`                                          | Lists the roles members can pick.                        |
+| `!roles add <@role>`, `!roles remove <@role>`     | Changes that list.                                       |
+| `!join <role>`, `!leave <role>`                   | Picks or drops a role from the list.                     |
+| `!warn <@member> <reason>`                        | Warns a member and keeps the warning.                    |
+| `!unwarn <@member>`                               | Removes the member's latest warning.                     |
+| `!warnings [@member]`                             | Shows your own warnings, or a member's.                  |
+| `!timeout <@member> <length> [reason]`            | Stops a member from writing.                             |
+| `!timeout <@member> off`                          | Lifts the timeout.                                       |
+| `!kick <@member> [reason]`                        | Removes a member from the community.                     |
+| `!modlog <channel>`, `!modlog off`                | Reports every moderation action in a channel.            |
+| `!welcome set <text>`, `!welcome off`             | Greets new members. `{user}` mentions the member.        |
+| `!welcome channel <channel>`                      | Moves the greeting to another channel.                   |
+| `!welcome test`                                   | Greets you in the current channel, to check the text.    |
+| `!autorole <@role>`, `!autorole off`              | Gives a role to every new member.                        |
+| `!post daily <hh:mm> <channel> <text>`            | Posts a text every day.                                  |
+| `!post weekly <day> <hh:mm> <channel> <text>`     | Posts a text every week.                                 |
+| `!posts`, `!unpost <number>`                      | Lists or removes scheduled posts.                        |
+| `!timezone`, `!timezone <Area/City>`              | Shows or sets the clock the posts follow.                |
+| `!create group <name>`                            | Makes a group, or a channel on Discord.                  |
+| `!create channel <name>`                          | Makes a channel.                                         |
+| `!create community <name>`                        | Makes a WhatsApp community.                              |
+| `!places`                                         | Lists the groups or channels the bot is in.              |
+| `!places add <group>`                             | Adds a WhatsApp group to the community.                  |
+| `!places remove <group>`                          | Takes a WhatsApp group out of the community.             |
+| `!invite`, `!invite <channel>`                    | Gets a link to the community, or to one place.           |
+| `!connect`, `!connect <code>`, `!connect confirm` | Connects two communities.                                |
+| `!connections`, `!disconnect <number>`            | Lists the connected communities, or ends one connection. |
+| `!announce <text>`                                | Posts news here and in every connected community.        |
+| `!transcribe`, in reply to a voice message        | Writes down what it says.                                |
+| `!listen`, `!hangup`                              | Writes down the call you are in, or stops.               |
+| `!link`, `!link <code>`, `!link confirm`          | Links two of your accounts.                              |
+| `!accounts`                                       | Lists the accounts you linked.                           |
+| `!unlink`, `!unlink <number>`                     | Unlinks this account, or another from the list.          |
 
 A timeout length is a number with `m`, `h`, or `d`, such as `10m`, `2h`, or
-`7d`, up to 28 days. A greeting, a warning's reason, and a post hold up to 1500
-characters.
+`7d`, up to 28 days. A greeting, a warning's reason, a post, and an announcement
+hold up to 1500 characters.
 
 Until `!welcome channel` names one, greetings go to the WhatsApp group, or to
 the Discord server's system messages channel. A server without that channel gets
@@ -94,8 +98,8 @@ On WhatsApp the name is that of a group in the same community. `!welcome`,
 `!modlog`, and `!post` read it as one word, so write dashes for its spaces:
 `!modlog book-club`. `!post` also takes the link of a WhatsApp channel.
 
-A post in a Discord announcement channel also goes out to the servers that
-follow the channel. Nothing else the bot writes there does.
+A post or an announcement in a Discord announcement channel also goes out to the
+servers that follow the channel. Nothing else the bot writes there does.
 
 ## Who may do what
 
@@ -109,17 +113,18 @@ can kick, make or move a group, or get a link. Nobody can warn or kick an admin.
 On Discord, the bot asks for the permission that Discord's own interface asks
 for.
 
-| Action                                             | The member needs               | The bot needs   |
-| -------------------------------------------------- | ------------------------------ | --------------- |
-| Settings, greetings, posts, and the moderation log | Manage Server                  | —               |
-| `!roles add`, `!roles remove`                      | Manage Roles                   | Manage Roles    |
-| `!autorole`                                        | Manage Server and Manage Roles | Manage Roles    |
-| `!warn`, `!unwarn`, `!warnings` of another member  | Timeout Members                | —               |
-| `!timeout`                                         | Timeout Members                | Timeout Members |
-| `!kick`                                            | Kick Members                   | Kick Members    |
-| `!create group`, `!create channel`                 | Manage Channels                | Manage Channels |
-| `!places`                                          | Manage Server                  | —               |
-| `!invite`                                          | Create Invite                  | Create Invite   |
+| Action                                                 | The member needs               | The bot needs   |
+| ------------------------------------------------------ | ------------------------------ | --------------- |
+| Settings, greetings, posts, and the moderation log     | Manage Server                  | —               |
+| `!roles add`, `!roles remove`                          | Manage Roles                   | Manage Roles    |
+| `!autorole`                                            | Manage Server and Manage Roles | Manage Roles    |
+| `!warn`, `!unwarn`, `!warnings` of another member      | Timeout Members                | —               |
+| `!timeout`                                             | Timeout Members                | Timeout Members |
+| `!kick`                                                | Kick Members                   | Kick Members    |
+| `!create group`, `!create channel`                     | Manage Channels                | Manage Channels |
+| `!places`                                              | Manage Server                  | —               |
+| `!connect`, `!connections`, `!disconnect`, `!announce` | Manage Server                  | —               |
+| `!invite`                                              | Create Invite                  | Create Invite   |
 
 Rank counts too. A moderator can act only on a member whose top role is below
 their own, and can offer only a role below their own. The server's owner is
@@ -175,6 +180,36 @@ A group keeps what it had when it is linked to a community. Where both have a
 setting, the community's stays. A group that is unlinked takes a copy of the
 settings and warnings with it, and the posts that go to it. The bot notices at
 the next command or the next join in that group.
+
+## Connected communities
+
+Two communities can agree to announce in each other, such as a Discord server
+and the WhatsApp community of the same club. The bot must be in both. They can
+be on one platform or, with `BOTKIT_PLATFORMS=discord,whatsapp`, on two. The
+admins of each side prove that they agree:
+
+1. An admin writes `!connect` in one community. The bot answers with a code that
+   works once, for 10 minutes. A new code replaces the earlier one.
+2. An admin of the other community writes `!connect <code>` there. The bot tells
+   the first community who wrote the code, and where.
+3. If that is the right community, an admin of the first one writes
+   `!connect confirm` within 10 minutes.
+
+The third step is there because everyone in a chat can read a code posted in it.
+Nobody else can use a code that was already written once.
+
+`!announce <text>` then posts the text where each community has its
+`announcements`. The other communities also see which one the news is from. If
+the bot cannot post in its own community, it posts nowhere. If it cannot post in
+another one, it posts in the rest and says which one failed and why.
+
+A connection joins two communities and reaches no third one, even when one of
+them is connected to others. It gives no other permission, and moves no settings
+or warnings. Either side ends it with `!disconnect <number>`, and the bot tells
+the other.
+
+A WhatsApp group with connections loses them when it joins a community, because
+the agreement was with that group alone. Connect the community instead.
 
 ## Scheduled posts
 
@@ -244,8 +279,10 @@ WhatsApp group until its admins say otherwise.
 ## What the bot stores
 
 The settings, the roles to pick, the warnings with their reasons, the scheduled
-posts, and the linked accounts live in the SQLite file. A linked account is its
-address and its name or phone number. `!unlink` deletes it. The file also says
+posts, the linked accounts, and the connected communities live in the SQLite
+file. A linked account is its address and its name or phone number. `!unlink`
+deletes it. A connection is the address and name of both communities and the
+chats they were connected from. `!disconnect` deletes it. The file also says
 which community each chat belongs to, which WhatsApp channels the bot made, and
 who becomes an admin of a new group when they enter it. The bot stores no other
 messages, no recordings, and no transcripts. A warning stays after the member

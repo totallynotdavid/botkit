@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/totallynotdavid/botkit"
+	"github.com/totallynotdavid/botkit/internal/module/connect"
 	"github.com/totallynotdavid/botkit/internal/module/identity"
 	"github.com/totallynotdavid/botkit/internal/module/moderation"
 	"github.com/totallynotdavid/botkit/internal/module/places"
@@ -14,6 +15,12 @@ import (
 	"github.com/totallynotdavid/botkit/internal/module/transcribe"
 	"github.com/totallynotdavid/botkit/internal/module/welcome"
 )
+
+// Connect lets the admins of two communities connect them, on one service or on
+// two, and announces once in all the communities connected to one.
+func Connect(ctx context.Context, host botkit.Host) (botkit.Module, error) {
+	return connect.New(ctx, host)
+}
 
 // Identity lets a person link the accounts they have on several services, once
 // they prove they own each.
