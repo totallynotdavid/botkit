@@ -244,8 +244,19 @@ func printReplies(out io.Writer, stage scene, sent, reactions int) error {
 // one the user writes in.
 func printReply(out io.Writer, chat bot.Address, reply fake.Sent) error {
 	body := reply.Text
-	if reply.Image != nil {
+
+	switch {
+	case reply.Image != nil:
 		body = fmt.Sprintf("[image %s, %d bytes]", reply.Image.MIME, len(reply.Image.Data))
+	case reply.Sticker != nil:
+		kind := "sticker"
+		if reply.Sticker.Animated {
+			kind = "animated sticker"
+		}
+
+		body = fmt.Sprintf("[%s, %d bytes]", kind, len(reply.Sticker.Data))
+	case reply.Audio != nil:
+		body = fmt.Sprintf("[audio %s, %d bytes]", reply.Audio.MIME, len(reply.Audio.Data))
 	}
 
 	if reply.To != chat {

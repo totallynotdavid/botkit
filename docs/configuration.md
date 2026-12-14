@@ -41,6 +41,10 @@ status 1.
 | `BOTKIT_TRANSCRIBE_URL`      | none                                            | Server that turns speech into text ([below](#transcription)). Empty turns it off.                           |
 | `BOTKIT_TRANSCRIBE_KEY`      | none                                            | API key of that server. A local one needs none.                                                             |
 | `BOTKIT_TRANSCRIBE_MODEL`    | `whisper-1`                                     | Model that server runs. whisper.cpp ignores it.                                                             |
+| `BOTKIT_TTS_URL`             | none                                            | Server that turns text into speech ([below](#text-to-speech)). Empty turns it off.                          |
+| `BOTKIT_TTS_KEY`             | none                                            | API key of that speech synthesis server. A local one needs none.                                            |
+| `BOTKIT_TTS_MODEL`           | `tts-1`                                         | Model that speech synthesis server runs.                                                                    |
+| `BOTKIT_TTS_VOICE`           | `alloy`                                         | Voice name that speech synthesis server uses.                                                               |
 
 A user over the rate limit gets a ⚠️ reaction, and a text notice at most once
 per cooldown.
@@ -112,6 +116,12 @@ whisper.cpp takes every recording for English.
 A hosted server works too, such as `https://api.openai.com/v1` with a key. It
 then receives every recording and every call that somebody asks the bot to write
 down.
+
+### Text to speech
+
+`!say` needs a server that speaks the OpenAI audio speech API (`/audio/speech`).
+Without `BOTKIT_TTS_URL`, bots do not offer `!say`. `ffmpeg` converts the
+synthesized audio into a mono 48 kHz Ogg/Opus voice message.
 
 ## Community bot
 

@@ -49,10 +49,11 @@ func (b Bot) Command() cli.Command {
 func (b Bot) configure(env *config.Env) cli.Build {
 	prefix := env.String(config.KeyPrefix, defaultPrefix)
 	transcriber := speech.New(env.Speech())
+	synthesizer := speech.NewTTS(env.TTS())
 
 	return func(ctx context.Context, database *sql.DB, users *auth.Service, log *slog.Logger) (cli.Built, error) {
 		host := Host{
-			Database: database, Log: log, Prefix: prefix, Speech: transcriber,
+			Database: database, Log: log, Prefix: prefix, Speech: transcriber, TTS: synthesizer,
 			Owns: func(ctx context.Context, user bot.Address) (bool, error) { return users.IsOwner(ctx, string(user)) },
 		}
 

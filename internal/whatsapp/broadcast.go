@@ -21,7 +21,11 @@ const KeyChannels = "BOTKIT_WHATSAPP_CHANNELS"
 // WhatsApp channel.
 var ErrInvalidChannel = errors.New("not the link of a WhatsApp channel")
 
-var errImageInChannel = errors.New("images in a WhatsApp channel are not supported")
+var (
+	errImageInChannel   = errors.New("images in a WhatsApp channel are not supported")
+	errStickerInChannel = errors.New("stickers in a WhatsApp channel are not supported")
+	errAudioInChannel   = errors.New("audio in a WhatsApp channel are not supported")
+)
 
 // channelLink matches what "Copy link" gives for a channel. The group is the
 // channel's invite code, which whatsmeow calls a newsletter's.

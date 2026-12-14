@@ -25,6 +25,9 @@ type Host struct {
 	// Speech turns audio into text. It is nil while the operator sets no server
 	// for it.
 	Speech *speech.Client
+	// TTS turns text into audio. It is nil while the operator sets no server
+	// for it.
+	TTS *speech.TTSClient
 	// Owns reports whether user is one of the people who run the bot, whom the
 	// operator names in BOTKIT_OWNERS. It is nil in a bot that has none.
 	Owns func(ctx context.Context, user bot.Address) (bool, error)

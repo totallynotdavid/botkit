@@ -208,3 +208,39 @@ func TestASessionDiscordRefusesEndsWithItsRemedy(t *testing.T) {
 		})
 	}
 }
+
+func TestStickersAudioAndSelfAddress(t *testing.T) {
+	t.Parallel()
+
+	service := serve(t)
+	client, _ := service.connect(t)
+
+	if got := client.SelfAddress(); got == "" {
+		t.Error("SelfAddress() = empty when connected, want bot address")
+	}
+
+	err := client.SendSticker(t.Context(), at(lobbyID), bot.Sticker{Data: []byte("webp")})
+	if err != nil {
+		t.Fatalf("SendSticker() error = %v", err)
+	}
+
+	err = client.SendAudio(t.Context(), at(lobbyID), bot.Audio{
+		Data: []byte("ogg"), MIME: "audio/ogg; codecs=opus", VoiceNote: true, Seconds: 2,
+	})
+	if err != nil {
+		t.Fatalf("SendAudio() error = %v", err)
+	}
+
+	made := service.made()
+	if len(made) != 2 {
+		t.Fatalf("made %d calls, want 2", len(made))
+	}
+
+	if !strings.Contains(made[0].body, "sticker.webp") {
+		t.Errorf("sticker call did not upload sticker.webp")
+	}
+
+	if !strings.Contains(made[1].body, "voice-message.ogg") {
+		t.Errorf("audio call did not upload voice-message.ogg")
+	}
+}

@@ -1,0 +1,89 @@
+// Package say turns text into voice messages using a configured speech
+// synthesis server and ffmpeg.
+package say
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/internal/media"
+	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/internal/speech"
+)
+
+const maxSpeechRunes = 500
+
+type say struct {
+	tts       *speech.TTSClient
+	converter *media.Converter
+}
+
+// New is a module.New. Without a TTS server the module has no commands.
+func New(ctx context.Context, host module.Host) (module.Module, error) {
+	if host.TTS == nil {
+		host.Log.InfoContext(ctx, "say disabled: no TTS server is set",
+			slog.String("setting", config.KeyTTSURL))
+
+		return module.Module{}, nil
+	}
+
+	converter, err := media.New()
+	if err != nil {
+		return module.Module{}, fmt.Errorf("set up say: %w", err)
+	}
+
+	feature := &say{tts: host.TTS, converter: converter}
+
+	return module.Module{Commands: []module.Command{{
+		Name:        "say",
+		Description: "Turn text into a voice message",
+		Place:       module.InBoth,
+		Usage:       "say <text>",
+		Examples:    []string{"say Good morning everyone"},
+		Params:      []bot.Param{{Name: "text", Description: "What to say", Required: true}},
+		Run:         feature.run,
+	}}}, nil
+}
+
+func (s *say) run(ctx context.Context, req module.Request) error {
+	text := strings.TrimSpace(req.Args)
+	if text == "" {
+		return req.Incomplete()
+	}
+
+	if utf8.RuneCountInString(text) > maxSpeechRunes {
+		return bot.Refuse("That text is too long to speak. Keep it under %d characters.", maxSpeechRunes)
+	}
+
+	rawAudio, err := s.tts.Synthesize(ctx, text)
+	if err != nil {
+		return fmt.Errorf("synthesize speech: %w", err)
+	}
+
+	opus, err := s.converter.ToOggOpus(ctx, rawAudio)
+	if err != nil {
+		return fmt.Errorf("encode voice note: %w", err)
+	}
+
+	err = req.Chat.SendAudio(ctx, bot.Audio{
+		Data:      opus.Data,
+		MIME:      opus.MIME,
+		Seconds:   opus.Seconds,
+		VoiceNote: true,
+	})
+	if errors.Is(err, bot.ErrNoAudio) {
+		return bot.Refuse("I can't send voice messages here.")
+	}
+
+	if err != nil {
+		return fmt.Errorf("send voice message: %w", err)
+	}
+
+	return nil
+}

@@ -17,6 +17,8 @@ import (
 	"github.com/totallynotdavid/botkit/internal/module/places"
 	"github.com/totallynotdavid/botkit/internal/module/posts"
 	"github.com/totallynotdavid/botkit/internal/module/roles"
+	"github.com/totallynotdavid/botkit/internal/module/say"
+	"github.com/totallynotdavid/botkit/internal/module/stickers"
 	"github.com/totallynotdavid/botkit/internal/module/transcribe"
 	"github.com/totallynotdavid/botkit/internal/module/welcome"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
@@ -29,7 +31,7 @@ func Bot() module.Bot {
 		Platforms: []cli.Platform{discord.Platform(), whatsapp.Platform()},
 		Modules: []module.New{
 			roles.New, moderation.New, welcome.New, posts.New, places.New, connect.New, events.New,
-			transcribe.New, identity.New,
+			transcribe.New, stickers.New, say.New, identity.New,
 		},
 	}
 }

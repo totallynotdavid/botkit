@@ -81,16 +81,17 @@ func toMessage(evt *events.Message) (bot.Message, bool) {
 		return bot.Message{}, false
 	}
 
-	text, media := content(evt.Message)
+	msg := unwrap(evt.Message)
+
+	text, media := content(msg)
 	if strings.TrimSpace(text) == "" && media == nil {
 		return bot.Message{}, false
 	}
 
 	user := address(phoneJID(info.Sender, info.SenderAlt))
 
-	// Only a text can reply with a command, and WhatsApp repeats the original in
-	// it.
-	_, quoted := content(evt.Message.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage())
+	// A reply carries its original attachment inside its ContextInfo.
+	_, quoted := content(unwrap(quotedMessage(msg)))
 
 	return bot.Message{
 		ID:       info.ID,
@@ -136,6 +137,57 @@ func account(user bot.Address) string {
 	}
 
 	return "+" + number + " on WhatsApp"
+}
+
+func unwrap(msg *waE2E.Message) *waE2E.Message {
+	const maxUnwrapDepth = 5
+
+	for range maxUnwrapDepth {
+		if msg == nil {
+			return nil
+		}
+
+		next := innerMessage(msg)
+		if next == nil {
+			return msg
+		}
+
+		msg = next
+	}
+
+	return msg
+}
+
+func innerMessage(msg *waE2E.Message) *waE2E.Message {
+	switch {
+	case msg.GetEphemeralMessage() != nil:
+		return msg.GetEphemeralMessage().GetMessage()
+	case msg.GetViewOnceMessage() != nil:
+		return msg.GetViewOnceMessage().GetMessage()
+	case msg.GetViewOnceMessageV2() != nil:
+		return msg.GetViewOnceMessageV2().GetMessage()
+	case msg.GetViewOnceMessageV2Extension() != nil:
+		return msg.GetViewOnceMessageV2Extension().GetMessage()
+	case msg.GetDocumentWithCaptionMessage() != nil:
+		return msg.GetDocumentWithCaptionMessage().GetMessage()
+	default:
+		return nil
+	}
+}
+
+func quotedMessage(msg *waE2E.Message) *waE2E.Message {
+	switch {
+	case msg.GetExtendedTextMessage() != nil:
+		return msg.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage()
+	case msg.GetImageMessage() != nil:
+		return msg.GetImageMessage().GetContextInfo().GetQuotedMessage()
+	case msg.GetVideoMessage() != nil:
+		return msg.GetVideoMessage().GetContextInfo().GetQuotedMessage()
+	case msg.GetDocumentMessage() != nil:
+		return msg.GetDocumentMessage().GetContextInfo().GetQuotedMessage()
+	default:
+		return nil
+	}
 }
 
 func content(msg *waE2E.Message) (string, *bot.Media) {

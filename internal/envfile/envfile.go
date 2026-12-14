@@ -119,6 +119,12 @@ var docs = []doc{
 		"people ask about leaves this machine."},
 	{config.KeyTranscribeKey, "API key of a hosted transcription server. A local one needs none."},
 	{config.KeyTranscribeModel, "Model the transcription server runs. whisper.cpp ignores it."},
+	{config.KeyTTSURL, "Server that turns text into speech, such as http://127.0.0.1:8000/v1. It " +
+		"speaks the OpenAI speech API. Empty turns voice synthesis off. With a hosted server, the text " +
+		"users ask to speak leaves this machine."},
+	{config.KeyTTSKey, "API key of a hosted speech synthesis server. A local one needs none."},
+	{config.KeyTTSModel, "Model the speech synthesis server runs."},
+	{config.KeyTTSVoice, "Voice name the speech synthesis server uses."},
 
 	{latex.KeyTypst, "The typst executable, as a path or a name looked up on PATH. Set the path of the " +
 		"binary itself where PATH holds only a version-manager shim, such as under a service manager."},

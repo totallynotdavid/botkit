@@ -74,3 +74,17 @@ type Image struct {
 	MIME    string
 	Caption string
 }
+
+// Sticker is a WebP sticker to send.
+type Sticker struct {
+	Data     []byte
+	Animated bool
+}
+
+// Audio is an audio clip or voice note to send.
+type Audio struct {
+	Data      []byte
+	MIME      string
+	Seconds   uint32
+	VoiceNote bool
+}

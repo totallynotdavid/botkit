@@ -78,6 +78,7 @@ func TestTranslateMessages(t *testing.T) {
 	fromMe.Info.IsFromMe = true
 
 	image := &waE2E.ImageMessage{Caption: new("look"), Mimetype: new("image/jpeg")}
+	gif := &waE2E.VideoMessage{Mimetype: new("video/mp4"), GifPlayback: new(true)}
 	audio := &waE2E.AudioMessage{Mimetype: new("audio/ogg")}
 	doc := &waE2E.DocumentMessage{Caption: new("voucher"), Mimetype: new("application/pdf")}
 
@@ -105,6 +106,27 @@ func TestTranslateMessages(t *testing.T) {
 			direct(func(msg *bot.Message) {
 				msg.Text = "!transcribe"
 				msg.Quoted = &bot.Media{Kind: bot.MediaAudio, MIME: "audio/ogg", Raw: audio}
+			}),
+		},
+		{
+			"ephemeral reply to view-once gif",
+			incoming(alice, alice, &waE2E.Message{
+				EphemeralMessage: &waE2E.FutureProofMessage{
+					Message: &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+						Text: new("!sticker"),
+						ContextInfo: &waE2E.ContextInfo{
+							QuotedMessage: &waE2E.Message{
+								ViewOnceMessageV2: &waE2E.FutureProofMessage{
+									Message: &waE2E.Message{VideoMessage: gif},
+								},
+							},
+						},
+					}},
+				},
+			}),
+			direct(func(msg *bot.Message) {
+				msg.Text = "!sticker"
+				msg.Quoted = &bot.Media{Kind: bot.MediaVideo, MIME: "video/mp4", Raw: gif}
 			}),
 		},
 		{
