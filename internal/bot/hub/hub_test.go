@@ -159,7 +159,8 @@ func TestMediaIsDownloadedFromWhereItCame(t *testing.T) {
 
 	joined := connected(t)
 	media := &bot.Media{Kind: bot.MediaImage, Raw: []byte("a cat")}
-	joined.phone.Deliver(bot.Message{Sender: phone, Media: media})
+	answered := &bot.Media{Kind: bot.MediaAudio, Raw: []byte("a meow")}
+	joined.phone.Deliver(bot.Message{Sender: phone, Media: media, Quoted: answered})
 
 	msg, ok := joined.events[0].(bot.MessageReceived)
 	if !ok {
@@ -169,6 +170,11 @@ func TestMediaIsDownloadedFromWhereItCame(t *testing.T) {
 	data, err := joined.Download(t.Context(), msg.Message.Media)
 	if err != nil || string(data) != "a cat" {
 		t.Errorf("Download() = %q, %v, want a cat", data, err)
+	}
+
+	data, err = joined.Download(t.Context(), msg.Message.Quoted)
+	if err != nil || string(data) != "a meow" {
+		t.Errorf("Download(quoted) = %q, %v, want a meow", data, err)
 	}
 
 	_, err = joined.Download(t.Context(), media)

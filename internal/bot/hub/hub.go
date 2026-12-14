@@ -213,11 +213,8 @@ func (h *Hub) receive(from *link, evt bot.Event, handle func(bot.Event)) {
 
 	switch evt := evt.(type) {
 	case bot.MessageReceived:
-		if evt.Message.Media != nil {
-			media := *evt.Message.Media
-			media.Raw = origin{link: from, raw: media.Raw}
-			evt.Message.Media = &media
-		}
+		evt.Message.Media = from.mark(evt.Message.Media)
+		evt.Message.Quoted = from.mark(evt.Message.Quoted)
 
 		handle(evt)
 	case bot.Connected:
@@ -235,6 +232,18 @@ func (h *Hub) receive(from *link, evt bot.Event, handle func(bot.Event)) {
 	default:
 		handle(evt)
 	}
+}
+
+// mark returns a copy of media that Download can trace back to l.
+func (l *link) mark(media *bot.Media) *bot.Media {
+	if media == nil {
+		return nil
+	}
+
+	marked := *media
+	marked.Raw = origin{link: l, raw: media.Raw}
+
+	return &marked
 }
 
 // setUp records whether from is connected. The bot hears only about the first
