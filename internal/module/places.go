@@ -1,0 +1,135 @@
+package module
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"sync"
+
+	"github.com/totallynotdavid/botkit/internal/bot"
+)
+
+const placesSchema = `
+CREATE TABLE IF NOT EXISTS module_places (
+    chat TEXT PRIMARY KEY,
+    community TEXT NOT NULL
+);
+`
+
+// Move is a chat that now belongs to another community. A WhatsApp group is its
+// own community until an admin links it to one, and again once it is unlinked.
+type Move struct {
+	// Chat is the chat that moved. From is Chat when the chat was a community of
+	// its own, and then nothing of From is left to anyone else.
+	Chat bot.Address
+	From bot.Address
+	To   bot.Address
+}
+
+// Args names the fields for a query as :chat, :source and :target.
+func (m Move) Args() []any {
+	return []any{sql.Named("chat", m.Chat), sql.Named("source", m.From), sql.Named("target", m.To)}
+}
+
+// places remembers the community of each chat, to notice when it changes.
+type places struct {
+	db     *sql.DB
+	onMove []func(ctx context.Context, change *sql.Tx, move Move) error
+
+	// mu is held during a move, so a second command waits for the data.
+	mu    sync.Mutex
+	known map[bot.Address]bot.Address
+}
+
+// openPlaces also creates the settings table, because a move carries settings.
+func openPlaces(ctx context.Context, database *sql.DB) (*places, error) {
+	_, err := database.ExecContext(ctx, placesSchema+settingsSchema)
+	if err != nil {
+		return nil, fmt.Errorf("create places tables: %w", err)
+	}
+
+	return &places{db: database, known: map[bot.Address]bot.Address{}}, nil
+}
+
+// settle makes the data of chat be in community before anyone reads it. An empty
+// community means that the service could not tell, and changes nothing.
+func (p *places) settle(ctx context.Context, chat, community bot.Address) error {
+	if chat == "" || community == "" {
+		return nil
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.known[chat] == community {
+		return nil
+	}
+
+	err := p.record(ctx, chat, community)
+	if err != nil {
+		return fmt.Errorf("move %s to community %s: %w", chat, community, err)
+	}
+
+	p.known[chat] = community
+
+	return nil
+}
+
+func (p *places) record(ctx context.Context, chat, community bot.Address) (err error) {
+	change, err := p.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, change.Rollback())
+		}
+	}()
+
+	// A chat seen for the first time was a community of its own, if anything.
+	move := Move{Chat: chat, From: chat, To: community}
+
+	err = change.QueryRowContext(ctx, `SELECT community FROM module_places WHERE chat = ?`, chat).Scan(&move.From)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read its last community: %w", err)
+	}
+
+	if move.From != move.To {
+		err = p.carry(ctx, change, move)
+		if err != nil {
+			return err
+		}
+	}
+
+	_, err = change.ExecContext(ctx, `
+		INSERT INTO module_places (chat, community) VALUES (?, ?)
+		ON CONFLICT(chat) DO UPDATE SET community = excluded.community`, chat, community)
+	if err != nil {
+		return fmt.Errorf("save its community: %w", err)
+	}
+
+	err = change.Commit()
+	if err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+
+	return nil
+}
+
+func (p *places) carry(ctx context.Context, change *sql.Tx, move Move) error {
+	err := moveSettings(ctx, change, move)
+	if err != nil {
+		return err
+	}
+
+	for _, carry := range p.onMove {
+		err = carry(ctx, change, move)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}

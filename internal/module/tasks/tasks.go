@@ -45,7 +45,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 
 	feature := &tasks{store: store, people: people, log: host.Log, prefix: host.Prefix}
 
-	return module.Module{Commands: feature.commands(), Hooks: feature.hooks()}, nil
+	return module.Module{Commands: feature.commands(), Hooks: feature.hooks(), OnMove: follow}, nil
 }
 
 func (t *tasks) commands() []module.Command {

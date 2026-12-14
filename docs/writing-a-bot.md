@@ -71,7 +71,8 @@ with the database, the log, and the command prefix, and returns a
 | Field      | Runs                                                                         |
 | ---------- | ---------------------------------------------------------------------------- |
 | `Commands` | When somebody writes `!name`, or picks `/name` on Discord.                   |
-| `OnJoin`   | When somebody joins a community.                                             |
+| `OnJoin`   | When somebody joins a community, and again for each WhatsApp group in it.    |
+| `OnMove`   | When a WhatsApp group is linked to a community, or unlinked from it.         |
 | `Jobs`     | Every so often, with no message to answer. The REPL runs none.               |
 | `Hooks`    | When another program sends an HTTP request. Needs `HTTP: true` in the `Bot`. |
 
@@ -80,14 +81,19 @@ SQLite. The modules share the database, so start the names of your tables with
 the name of your module. For a value that each community changes from the chat,
 `botkit.OpenSettings` needs no table.
 
+A table that names a community needs `OnMove`. It gets the chat, the community
+it left, and the one it is in now, and changes the rows in the transaction it is
+given. `OpenSettings` does this by itself.
+
 [`example_test.go`](../example_test.go) is a whole module: a command that counts
 thanks in its own table.
 
 ## A command
 
 `Place` says where the command works. The default is `botkit.InCommunity`: a
-channel of a Discord server, or a WhatsApp group. `botkit.InDirect` is a direct
-message, and `botkit.InBoth` is either.
+channel of a Discord server, or a WhatsApp group, whether or not the group is
+part of a WhatsApp community. `botkit.InDirect` is a direct message, and
+`botkit.InBoth` is either.
 
 `Run` gets a `botkit.Request`:
 

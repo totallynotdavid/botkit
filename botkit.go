@@ -49,9 +49,12 @@ type (
 	New = module.New
 	// Host is what New receives: the database, the log and the command prefix.
 	Host = module.Host
-	// Module is one feature of a bot: Commands, OnJoin, Jobs and Hooks, all
-	// optional.
+	// Module is one feature of a bot: Commands, OnJoin, OnMove, Jobs and Hooks,
+	// all optional.
 	Module = module.Module
+	// Move is a chat that now belongs to another community. A Module with tables
+	// of its own takes its data along in OnMove.
+	Move = module.Move
 	// Command is a command people write in a chat or pick from Discord's menu.
 	Command = module.Command
 	// Request is one use of a command. Its methods reply, find the member, role

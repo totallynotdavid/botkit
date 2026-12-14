@@ -65,6 +65,24 @@ func (s *Settings) Set(ctx context.Context, community bot.Address, key, value st
 	return nil
 }
 
+// moveSettings gives the target the settings it has not set itself. A chat that
+// leaves a community takes a copy. Neither keeps a channel that is now in the
+// other one, where strangers would read what is sent to it.
+func moveSettings(ctx context.Context, change *sql.Tx, move Move) error {
+	_, err := change.ExecContext(ctx, `
+		INSERT OR IGNORE INTO module_settings (community, module, key, value)
+		SELECT :target, module, key, value FROM module_settings
+		WHERE community = :source AND (:source = :chat OR value = :chat
+			OR value NOT IN (SELECT chat FROM module_places));
+
+		DELETE FROM module_settings WHERE community = :source AND (:source = :chat OR value = :chat)`, move.Args()...)
+	if err != nil {
+		return fmt.Errorf("move settings: %w", err)
+	}
+
+	return nil
+}
+
 // SetChannel points key at the channel the user named.
 func (s *Settings) SetChannel(ctx context.Context, req Request, key, ref string) error {
 	channel, err := req.Channel(ctx, ref)

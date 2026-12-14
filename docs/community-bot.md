@@ -3,8 +3,9 @@
 The community bot helps run a Discord server or a WhatsApp group. It greets new
 members, lets members pick roles, helps moderators, posts on a schedule, writes
 down voice messages and calls, and links the accounts one person has on both
-platforms. Each community, meaning one server or one group, configures it from
-the chat. Its settings apply to that community only.
+platforms. Each community configures it from the chat, and its settings apply to
+that community only. A community is a Discord server, a WhatsApp group, or a
+[WhatsApp community](#whatsapp-communities) with all its groups.
 
 It runs on Discord unless `BOTKIT_PLATFORMS` says otherwise. First
 [create its Discord user](discord.md), or [pair it](pairing.md) with a WhatsApp
@@ -71,8 +72,10 @@ their calls. There it refuses `!roles`, `!join`, `!leave`, `!autorole`,
 
 The bot keeps no list of moderators. The community's own settings decide.
 
-On WhatsApp, the admins of the group may use every command. The bot's account
-must be an admin too before it can kick. Nobody can warn or kick an admin.
+On WhatsApp, the admins of the group may use every command. In a group of a
+WhatsApp community, they are the admins of the community, and an admin of that
+group alone is a plain member. The bot's account must be an admin too before it
+can kick. Nobody can warn or kick an admin.
 
 On Discord, the bot asks for the permission that Discord's own interface asks
 for.
@@ -91,6 +94,22 @@ their own, and can offer only a role below their own. The server's owner is
 above every role. Discord allows no timeout for an administrator.
 
 `BOTKIT_OWNERS` gives nobody extra power in a community.
+
+## WhatsApp communities
+
+WhatsApp lets an admin link several groups into one community. The bot treats
+them as one place:
+
+- The settings, warnings, and scheduled posts are the same in every group.
+- `!kick` removes the member from the community and all its groups.
+- A person who joins several groups at once is greeted once, in the first one.
+  Somebody who joins the community and none of its groups is greeted only when
+  `!welcome channel` names a group.
+
+A group keeps what it had when it is linked to a community. Where both have a
+setting, the community's stays. A group that is unlinked takes a copy of the
+settings and warnings with it, and the posts that go to it. The bot notices at
+the next command or the next join in that group.
 
 ## Scheduled posts
 
@@ -161,6 +180,6 @@ WhatsApp group until its admins say otherwise.
 
 The settings, the roles to pick, the warnings with their reasons, the scheduled
 posts, and the linked accounts live in the SQLite file. A linked account is its
-address and its name or phone number. `!unlink` deletes it. The bot stores no
-other messages, no recordings, and no transcripts. A warning stays after the
-member leaves.
+address and its name or phone number. `!unlink` deletes it. The file also says
+which community each chat belongs to. The bot stores no other messages, no
+recordings, and no transcripts. A warning stays after the member leaves.

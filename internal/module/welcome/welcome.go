@@ -4,7 +4,10 @@ package welcome
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/module"
@@ -17,10 +20,20 @@ const (
 	textKey = "text"
 	// channelKey is unset while greetings go to the community's lobby.
 	channelKey = "channel"
+
+	// sameArrival is how long one person's joins count as one.
+	sameArrival = 10 * time.Minute
 )
 
 type welcome struct {
 	settings *module.Settings
+
+	mu      sync.Mutex
+	greeted map[arrival]time.Time
+}
+
+type arrival struct {
+	community, user bot.Address
 }
 
 // New is a module.New.
@@ -30,7 +43,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		return module.Module{}, fmt.Errorf("set up welcome: %w", err)
 	}
 
-	feature := &welcome{settings: settings}
+	feature := &welcome{settings: settings, greeted: map[arrival]time.Time{}}
 
 	return module.Module{
 		Commands: []module.Command{{
@@ -66,7 +79,7 @@ func (w *welcome) greet(ctx context.Context, join bot.MemberJoined, chat *bot.Ch
 		recipient = join.Lobby
 	}
 
-	if recipient == "" {
+	if recipient == "" || !w.arrives(join, time.Now()) {
 		return nil
 	}
 
@@ -76,6 +89,24 @@ func (w *welcome) greet(ctx context.Context, join bot.MemberJoined, chat *bot.Ch
 	}
 
 	return nil
+}
+
+// arrives reports whether this is the first join of an arrival. A person who
+// enters a WhatsApp community joins several of its groups at once.
+func (w *welcome) arrives(join bot.MemberJoined, now time.Time) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	maps.DeleteFunc(w.greeted, func(_ arrival, at time.Time) bool { return now.Sub(at) >= sameArrival })
+
+	who := arrival{community: join.Community, user: join.User}
+	if _, greeted := w.greeted[who]; greeted {
+		return false
+	}
+
+	w.greeted[who] = now
+
+	return true
 }
 
 func (w *welcome) configure(ctx context.Context, req module.Request) error {

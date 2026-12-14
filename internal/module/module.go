@@ -33,6 +33,9 @@ type Module struct {
 	// OnJoin runs when a member joins a community. The other modules' run even
 	// when it fails.
 	OnJoin func(ctx context.Context, join bot.MemberJoined, chat *bot.Chat) error
+	// OnMove moves what the module keeps about a community in its own tables, as
+	// part of change. Settings move on their own.
+	OnMove func(ctx context.Context, change *sql.Tx, move Move) error
 	Jobs   []cli.Job
 	Hooks  []cli.Hook
 }
@@ -51,6 +54,13 @@ func Build(ctx context.Context, host Host, parts ...New) (cli.Built, error) {
 		hooks    []cli.Hook
 	)
 
+	places, err := openPlaces(ctx, host.Database)
+	if err != nil {
+		return cli.Built{}, err
+	}
+
+	joined.places = places
+
 	for _, part := range parts {
 		built, err := part(ctx, host)
 		if err != nil {
@@ -63,6 +73,10 @@ func Build(ctx context.Context, host Host, parts ...New) (cli.Built, error) {
 
 		if built.OnJoin != nil {
 			joined.onJoin = append(joined.onJoin, built.OnJoin)
+		}
+
+		if built.OnMove != nil {
+			places.onMove = append(places.onMove, built.OnMove)
 		}
 
 		jobs = append(jobs, built.Jobs...)
@@ -80,6 +94,7 @@ func Build(ctx context.Context, host Host, parts ...New) (cli.Built, error) {
 type app struct {
 	*command.Router
 
+	places *places
 	onJoin []func(ctx context.Context, join bot.MemberJoined, chat *bot.Chat) error
 }
 
@@ -89,8 +104,25 @@ var (
 	_ bot.JoinHandler = (*app)(nil)
 )
 
+// Handle implements bot.App.
+func (a *app) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
+	if msg.Group {
+		err := a.places.settle(ctx, msg.Chat, msg.Community)
+		if err != nil {
+			return err
+		}
+	}
+
+	return a.Router.Handle(ctx, msg, chat) //nolint:wrapcheck // app is the Router with more.
+}
+
 // HandleJoin implements bot.JoinHandler.
 func (a *app) HandleJoin(ctx context.Context, join bot.MemberJoined, chat *bot.Chat) error {
+	err := a.places.settle(ctx, join.Lobby, join.Community)
+	if err != nil {
+		return err
+	}
+
 	failures := make([]error, 0, len(a.onJoin))
 	for _, handle := range a.onJoin {
 		failures = append(failures, handle(ctx, join, chat))

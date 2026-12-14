@@ -60,7 +60,8 @@ func (s *store) warn(ctx context.Context, community, member bot.Address, given w
 func (s *store) unwarn(ctx context.Context, community, member bot.Address) (bool, error) {
 	removed, err := sqlite.Change(ctx, s.db, `
 		DELETE FROM warnings WHERE id =
-			(SELECT MAX(id) FROM warnings WHERE community = ? AND member = ?)`, community, member)
+			(SELECT id FROM warnings WHERE community = ? AND member = ? ORDER BY created_at DESC, id DESC LIMIT 1)`,
+		community, member)
 	if err != nil {
 		return false, fmt.Errorf("remove warning of %s: %w", member, err)
 	}
@@ -72,7 +73,7 @@ func (s *store) unwarn(ctx context.Context, community, member bot.Address) (bool
 func (s *store) warnings(ctx context.Context, community, member bot.Address) (given []warning, err error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT moderator, reason, created_at FROM warnings
-		WHERE community = ? AND member = ? ORDER BY id`, community, member)
+		WHERE community = ? AND member = ? ORDER BY created_at, id`, community, member)
 	if err != nil {
 		return nil, fmt.Errorf("list warnings of %s: %w", member, err)
 	}

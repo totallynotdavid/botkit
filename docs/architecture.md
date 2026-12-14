@@ -119,6 +119,14 @@ interface of its own: `bot.Roles`, `bot.Channels`, `bot.TimeOuts`, and
 one asks for it and answers that the community has none when it is missing, so a
 module runs everywhere and never asks which service it is on.
 
+A message names its chat and its community. On Discord these are the channel and
+the server. WhatsApp sends only the group, so `internal/whatsapp` keeps
+[the place of each group](../internal/whatsapp/places.go): the community it is
+linked to, or the group itself when there is none. It reads the list again after
+a connection, after joining a group, and after a link changes. While WhatsApp
+has not answered, the community is empty, and a command in that group is refused
+instead of filing data under the wrong community.
+
 An app reaches the community through `bot.Chat`. An app that implements
 `bot.JoinHandler` hears about new members. Work that outlasts its message, such
 as a call, runs in `Chat.Go`: it frees the handler slot, and the runtime ends it
@@ -183,6 +191,12 @@ person's. `module.Settings` keeps the values a community changes from the chat,
 under the community's address and the module's name, so one process serves
 several communities. When a member joins, every module runs, even when another
 fails.
+
+The community of a WhatsApp group changes when an admin links or unlinks it.
+[`module_places`](../internal/module/places.go) remembers the last community of
+each chat. Before a command or a join runs, a chat found in another community
+has its settings moved there, and each module moves its own tables in `OnMove`,
+all in one transaction.
 
 The `scheduled-posts` job of [`posts`](../internal/module/posts/posts.go) runs
 every minute. A post is moved to its next time before it is sent, so a crash

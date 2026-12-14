@@ -33,7 +33,8 @@ Commands start with `!`, or with `BOTKIT_PREFIX`. On Discord, they are also
 
 Anyone can give a task to themselves. To give one to somebody else, to finish a
 task of two other people, or to use `!webhook`, a member needs Manage Server on
-Discord, or has to be an admin of the WhatsApp group.
+Discord, or has to be an admin of the WhatsApp group, or of its
+[community](community-bot.md#whatsapp-communities) when it is in one.
 
 When a task is marked done in another chat, such as a direct message, the bot
 says so in the channel where it was given.

@@ -98,6 +98,10 @@ func (c *routed) Run(ctx context.Context, msg bot.Message, args string, chat *bo
 		return c.Command.Run(ctx, req)
 	}
 
+	if msg.Community == "" && msg.Group {
+		return bot.Refuse("I can't tell which community this group is in right now. Try again in a minute.")
+	}
+
 	if msg.Community == "" {
 		return bot.Refuse("That only works inside a server or a group.")
 	}
