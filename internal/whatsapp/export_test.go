@@ -32,6 +32,13 @@ func (c *Client) PairOffline(own types.JID, dial func(context.Context) error) {
 // whatsmeow would.
 func (c *Client) UseGroups(server groups) { c.groups = server }
 
+// UseChannels makes c read channels through server, and lets it post in those
+// with the given invite codes.
+func (c *Client) UseChannels(server newsletters, invites ...string) {
+	c.newsletters = server
+	c.channels = invites
+}
+
 // TextMessage returns what SendText sends.
 func (c *Client) TextMessage(ctx context.Context, recipient types.JID, text string) *waE2E.Message {
 	return c.textMessage(ctx, recipient, text)

@@ -54,7 +54,7 @@ func (p *posts) commands() []module.Command {
 		{
 			Name:        "post",
 			Description: "Post a message every day or every week",
-			Usage:       "post <daily | weekly <day>> <hh:mm> <#channel | here | announcements> <text>",
+			Usage:       "post <daily | weekly <day>> <hh:mm> <#channel | here | announcements | link> <text>",
 			Examples: []string{
 				"post daily 09:00 here Good morning!", "post weekly fri 18:00 announcements Game night in an hour",
 			},
@@ -118,7 +118,7 @@ func (p *posts) plan(ctx context.Context, req module.Request) error {
 		return err
 	}
 
-	channel, err := req.Channel(ctx, ref)
+	channel, err := req.Feed(ctx, ref)
 	if err != nil {
 		return err
 	}

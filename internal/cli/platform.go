@@ -21,9 +21,12 @@ type Platform struct {
 	// is what the operator writes in BOTKIT_PLATFORMS.
 	Name string
 	// ParseUser and ParseGroup read an address the operator typed. They refuse
-	// text that could never match one the service delivers, so an address belongs
-	// to one platform only.
+	// text that could never match one the service delivers.
 	ParseUser, ParseGroup func(raw string) (bot.Address, error)
+	// Owns reports whether the service made addr, so that a bot on several
+	// platforms sends through the right one. It knows every address the service
+	// hands out, also those an operator cannot type.
+	Owns func(addr bot.Address) bool
 	// REPLUser is who types in the offline REPL of a bot that manages no
 	// community.
 	REPLUser bot.Address
@@ -40,14 +43,6 @@ type Platform struct {
 // OpenClient returns the connection to the service. It may keep its session in
 // database.
 type OpenClient func(ctx context.Context, database *sql.DB, log *slog.Logger) (bot.Transport, error)
-
-// owns reports whether addr is a user or a group of the platform.
-func (p Platform) owns(addr bot.Address) bool {
-	_, userErr := p.ParseUser(string(addr))
-	_, groupErr := p.ParseGroup(string(addr))
-
-	return userErr == nil || groupErr == nil
-}
 
 // platforms are the services a bot lists.
 type platforms []Platform
@@ -138,7 +133,7 @@ func join(links []link) OpenClient {
 				return nil, fmt.Errorf("open %s: %w", link.platform.Name, err)
 			}
 
-			opened = append(opened, hub.Link{Name: link.platform.Name, Transport: client, Owns: link.platform.owns})
+			opened = append(opened, hub.Link{Name: link.platform.Name, Transport: client, Owns: link.platform.Owns})
 		}
 
 		if len(opened) == 1 {

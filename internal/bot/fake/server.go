@@ -29,7 +29,13 @@ const (
 	// Gamers is a role below the bot's. Staff is above it.
 	Gamers bot.Address = "gamers"
 	Staff  bot.Address = "staff"
+
+	// News is the one broadcast a Group may post in.
+	News bot.Address = "news"
 )
+
+// NewsLink is the link of News.
+const NewsLink = "https://example.com/channel/news"
 
 var (
 	_ bot.Community = (*Server)(nil)
@@ -38,7 +44,8 @@ var (
 	_ bot.TimeOuts  = (*Server)(nil)
 	_ bot.Calls     = (*Server)(nil)
 
-	_ bot.Community = (*Group)(nil)
+	_ bot.Community  = (*Group)(nil)
+	_ bot.Broadcasts = (*Group)(nil)
 )
 
 // Member is a member of a Server's community.
@@ -93,6 +100,14 @@ func (g *Group) Kick(ctx context.Context, community, member bot.Address, reason 
 
 func (g *Group) FindAnnouncements(ctx context.Context, community bot.Address) (bot.Entity, error) {
 	return g.server.FindAnnouncements(ctx, community)
+}
+
+func (g *Group) FindBroadcast(_ context.Context, link string) (bot.Entity, error) {
+	if link != NewsLink {
+		return bot.Entity{}, bot.Deny("I may not post in that channel.")
+	}
+
+	return bot.Entity{Address: News, Name: string(News), Mention: "the channel " + string(News)}, nil
 }
 
 // Post delivers text as from's message in channel.

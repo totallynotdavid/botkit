@@ -221,6 +221,28 @@ func (r Request) Channel(ctx context.Context, ref string) (bot.Entity, error) {
 	return channel, nil
 }
 
+// Feed finds where to publish what the user wrote: a channel, as Channel does,
+// or the public feed a link names. A setting that writes about members takes a
+// Channel, so that it never ends up in public.
+func (r Request) Feed(ctx context.Context, ref string) (bot.Entity, error) {
+	if !strings.Contains(ref, "://") {
+		return r.Channel(ctx, ref)
+	}
+
+	broadcasts, err := capability[bot.Broadcasts](r,
+		"I cannot post to a link here. Name a channel, `here` for this chat, or `announcements`.")
+	if err != nil {
+		return bot.Entity{}, err
+	}
+
+	feed, err := broadcasts.FindBroadcast(ctx, ref)
+	if err != nil {
+		return bot.Entity{}, fmt.Errorf("find broadcast: %w", err)
+	}
+
+	return feed, nil
+}
+
 // Reply writes in the chat the request came from.
 func (r Request) Reply(ctx context.Context, format string, args ...any) error {
 	err := r.Chat.Send(ctx, fmt.Sprintf(format, args...))

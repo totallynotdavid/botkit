@@ -36,6 +36,7 @@ status 1.
 | `BOTKIT_OWN_MESSAGES`        | `false`                                         | Answer messages sent from the bot's own account.                                                              |
 | `BOTKIT_ALLOW_ONLY`          | none                                            | Users the bot answers. Everyone else is ignored. Empty answers everyone.                                      |
 | `BOTKIT_CHATS`               | none                                            | Places the bot works in ([below](#limit-the-bot-to-some-chats)). Empty means everywhere.                      |
+| `BOTKIT_WHATSAPP_CHANNELS`   | none                                            | WhatsApp channels the bot may post to ([below](#post-to-whatsapp-channels)). Empty means none.                |
 | `BOTKIT_PREFIX`              | `!`                                             | Text that starts a command of the community bot, the team bot, and any bot [you write](writing-a-bot.md).     |
 | `BOTKIT_TRANSCRIBE_URL`      | none                                            | Server that turns speech into text ([below](#transcription)). Empty turns it off.                             |
 | `BOTKIT_TRANSCRIBE_KEY`      | none                                            | API key of that server. A local one needs none.                                                               |
@@ -65,6 +66,19 @@ server or WhatsApp community as `community`.
 
 With `BOTKIT_OWN_MESSAGES`, a message typed on the bot's own account is answered
 only in a listed group or in the direct chat with a listed user.
+
+### Post to WhatsApp channels
+
+`BOTKIT_WHATSAPP_CHANNELS` is a comma-separated list of channel invite links,
+such as `https://whatsapp.com/channel/0029Va...`. The bot's WhatsApp account
+must be an owner or an admin of each channel.
+
+Anyone who may schedule posts in a community the bot serves can then send one to
+a listed channel with `!post`. A channel belongs to no community, so list only
+those that all these people may write to. After you remove a link and restart
+the bot, the posts for that channel are no longer sent.
+
+The bot only posts in a channel. It reads no commands there and greets nobody.
 
 ### Transcription
 

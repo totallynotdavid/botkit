@@ -81,9 +81,9 @@ func (e *Env) Shared(def Shared, parseUser, parseChat ParseAddress) Shared {
 	return Shared{
 		Store:     e.String(KeyStore, def.Store),
 		LogLevel:  e.Level(KeyLogLevel, def.LogLevel),
-		Owners:    e.addresses(KeyOwners, def.Owners, parseUser),
-		AllowOnly: e.addresses(KeyAllowOnly, def.AllowOnly, parseUser),
-		Chats:     e.addresses(KeyChats, def.Chats, parseChat),
+		Owners:    List(e, KeyOwners, def.Owners, parseUser),
+		AllowOnly: List(e, KeyAllowOnly, def.AllowOnly, parseUser),
+		Chats:     List(e, KeyChats, def.Chats, parseChat),
 		RateLimit: RateLimit{
 			Requests: e.Int(KeyRateLimitRequests, def.RateLimit.Requests, 1),
 			Period:   e.Duration(KeyRateLimitPeriod, def.RateLimit.Period, time.Millisecond),
@@ -94,22 +94,22 @@ func (e *Env) Shared(def Shared, parseUser, parseChat ParseAddress) Shared {
 	}
 }
 
-// addresses reads the comma-separated addresses at key, skipping blank entries.
-// It returns def when the key is unset or an entry is malformed.
-func (e *Env) addresses(key string, def []bot.Address, parse ParseAddress) []bot.Address {
+// List reads the comma-separated values at key, skipping blank entries. It
+// returns def when the key is unset or parse refuses an entry.
+func List[T ~string](env *Env, key string, def []T, parse func(string) (T, error)) []T {
 	names := make([]string, len(def))
-	for i, address := range def {
-		names[i] = string(address)
+	for i, value := range def {
+		names[i] = string(value)
 	}
 
-	e.record(key, strings.Join(names, ","))
+	env.record(key, strings.Join(names, ","))
 
-	raw, set := e.value(key)
+	raw, set := env.value(key)
 	if !set {
 		return def
 	}
 
-	var addresses []bot.Address
+	var values []T
 
 	for entry := range strings.SplitSeq(raw, ",") {
 		entry = strings.TrimSpace(entry)
@@ -117,15 +117,15 @@ func (e *Env) addresses(key string, def []bot.Address, parse ParseAddress) []bot
 			continue
 		}
 
-		address, err := parse(entry)
+		value, err := parse(entry)
 		if err != nil {
-			e.fail(key, raw, err)
+			env.fail(key, raw, err)
 
 			return def
 		}
 
-		addresses = append(addresses, address)
+		values = append(values, value)
 	}
 
-	return addresses
+	return values
 }

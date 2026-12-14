@@ -38,6 +38,10 @@ written in. `announcements` is where the community tells its members news:
   admin of the community to write there.
 - In a WhatsApp group without a community, the group itself.
 
+On WhatsApp, `!post` also takes the invite link of a WhatsApp channel, such as
+`https://whatsapp.com/channel/0029Va...`. The operator lists the links first, in
+[`BOTKIT_WHATSAPP_CHANNELS`](configuration.md#post-to-whatsapp-channels).
+
 | Command                                       | Does                                                  |
 | --------------------------------------------- | ----------------------------------------------------- |
 | `!roles`                                      | Lists the roles members can pick.                     |
@@ -74,8 +78,8 @@ no greeting.
 
 WhatsApp groups have no roles, channels, or timeouts, and the bot cannot join
 their calls. There it refuses `!roles`, `!join`, `!leave`, `!autorole`,
-`!timeout`, and `!listen`, and a command can name no channel but `here` and
-`announcements`.
+`!timeout`, and `!listen`. A command there can name only `here` and
+`announcements`, and `!post` a channel's link too.
 
 A post in a Discord announcement channel also goes out to the servers that
 follow the channel. Nothing else the bot writes there does.

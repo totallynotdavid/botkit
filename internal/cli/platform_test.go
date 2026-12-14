@@ -78,6 +78,25 @@ func TestOneBotAnswersOnEveryPlatformTheOperatorChose(t *testing.T) {
 	}
 }
 
+func TestEveryAddressBelongsToTheServiceThatMadeIt(t *testing.T) {
+	t.Parallel()
+
+	phone, server := whatsapp.Platform(), discord.Platform()
+
+	for addr, onPhone := range map[bot.Address]bool{
+		alice:                           true,
+		group:                           true,
+		"200000000000001@lid":           true,
+		"120363000000000099@newsletter": true,
+		dora:                            false,
+	} {
+		if phone.Owns(addr) != onPhone || server.Owns(addr) == onPhone {
+			t.Errorf("%s: WhatsApp owns it: %t, Discord owns it: %t, want WhatsApp: %t",
+				addr, phone.Owns(addr), server.Owns(addr), onPhone)
+		}
+	}
+}
+
 func TestABotWorksOnlyInTheChatsTheOperatorLists(t *testing.T) {
 	t.Parallel()
 

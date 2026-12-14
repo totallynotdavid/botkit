@@ -24,20 +24,26 @@ func Platform() cli.Platform {
 		Name:        "WhatsApp",
 		ParseUser:   ParseUser,
 		ParseGroup:  ParseGroup,
+		Owns:        owns,
 		REPLUser:    replUser,
-		Configure:   func(*config.Env) cli.OpenClient { return openTransport },
+		Configure:   configure,
 		Subcommands: []cli.Subcommand{pairSubcommand()},
 	}
 }
 
-//nolint:ireturn // cli.OpenClient's contract is the interface, so tests can supply a fake.
-func openTransport(ctx context.Context, database *sql.DB, log *slog.Logger) (bot.Transport, error) {
-	client, err := Open(ctx, database, log)
-	if err != nil {
-		return nil, err
-	}
+func configure(env *config.Env) cli.OpenClient {
+	channels := config.List(env, KeyChannels, nil, parseChannel)
 
-	return client, nil
+	return func(ctx context.Context, database *sql.DB, log *slog.Logger) (bot.Transport, error) {
+		client, err := Open(ctx, database, log)
+		if err != nil {
+			return nil, err
+		}
+
+		client.channels = channels
+
+		return client, nil
+	}
 }
 
 func pairSubcommand() cli.Subcommand {

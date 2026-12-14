@@ -100,6 +100,9 @@ part of a WhatsApp community. `botkit.InDirect` is a direct message, and
 - `Args` is the text after the name. `botkit.CutWord` takes its first word.
 - `Reply` answers in the chat.
 - `Member`, `Role`, and `Channel` turn what the user typed into the real one.
+- `Feed` is `Channel` for a command that only posts news. It also takes the link
+  of a WhatsApp channel that the operator
+  [listed](configuration.md#post-to-whatsapp-channels).
 - `Authorize` asks the platform whether the user may do something to a member.
   Discord answers from its permissions, and WhatsApp from the admins of the
   group.

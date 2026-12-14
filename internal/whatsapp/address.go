@@ -46,6 +46,21 @@ func ParseGroup(raw string) (bot.Address, error) {
 	return address, nil
 }
 
+// owns reports whether addr is a user, a group or a channel of WhatsApp.
+func owns(addr bot.Address) bool {
+	_, server, err := splitJID(string(addr))
+	if err != nil {
+		return false
+	}
+
+	switch server {
+	case types.DefaultUserServer, types.HiddenUserServer, types.GroupServer, types.NewsletterServer:
+		return true
+	default:
+		return false
+	}
+}
+
 func splitJID(raw string) (address bot.Address, server string, err error) {
 	entry := strings.TrimSpace(raw)
 

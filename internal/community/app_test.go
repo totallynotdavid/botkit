@@ -351,6 +351,9 @@ func TestAGroupGetsWhatItsServiceHas(t *testing.T) {
 		"!autorole @gamers":     noRoles,
 		"!modlog #mod-log":      noChannels,
 		"!welcome channel #any": noChannels,
+		// What these two write is about members, so it never goes to a public feed.
+		"!modlog " + fake.NewsLink:          noChannels,
+		"!welcome channel " + fake.NewsLink: noChannels,
 	} {
 		got := chat.says(t, fake.Owner, command)
 		if got.reaction != failed || len(got.replies) != 1 || !strings.Contains(got.replies[0].Text, reason) {

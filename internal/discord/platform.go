@@ -31,6 +31,7 @@ func Platform() cli.Platform {
 		Name:       "Discord",
 		ParseUser:  parseAddress,
 		ParseGroup: parseAddress,
+		Owns:       func(addr bot.Address) bool { return strings.HasSuffix(string(addr), addressSuffix) },
 		REPLUser:   replUser,
 		Configure: func(env *config.Env) cli.OpenClient {
 			token := env.String(KeyToken, "")

@@ -114,10 +114,15 @@ library.
 A transport whose groups are communities the bot can manage also implements
 [`bot.Community`](../internal/bot/community.go): it finds members, removes them,
 and says whether a member may do an action. What only some services have is an
-interface of its own: `bot.Roles`, `bot.Channels`, `bot.TimeOuts`, and
-`bot.Calls`. Discord implements all four and WhatsApp none. A command that needs
-one asks for it and answers that the community has none when it is missing, so a
-module runs everywhere and never asks which service it is on.
+interface of its own. Discord implements `bot.Roles`, `bot.Channels`,
+`bot.TimeOuts`, and `bot.Calls`. WhatsApp implements `bot.Broadcasts`, which
+finds a WhatsApp channel from its link. A command that needs one asks for it and
+answers that the community has none when it is missing, so a module runs
+everywhere and never asks which service it is on.
+
+A WhatsApp channel has no members the bot can manage, so it is a place to post
+and never a `bot.Community`. The transport checks the operator's list and the
+account's role each time it sends there, because a scheduled post outlives both.
 
 A message names its chat and its community. On Discord these are the channel and
 the server. WhatsApp sends only the group, so `internal/whatsapp` keeps

@@ -39,7 +39,7 @@ func CommunityAt(transport Transport, community Address) (Community, error) {
 //
 // Every such service has these operations. What only some have is an interface
 // of its own, which the app finds with a type assertion: Roles, Channels,
-// TimeOuts and Calls.
+// Broadcasts, TimeOuts and Calls.
 //
 // An error for the user to read, such as an unknown role or a missing
 // permission, is a *RefusalError.
@@ -70,6 +70,14 @@ type Roles interface {
 type Channels interface {
 	// FindChannel refuses a channel the bot cannot write in.
 	FindChannel(ctx context.Context, community Address, ref string) (Entity, error)
+}
+
+// Broadcasts is a Community on a service with public, post-only feeds that
+// belong to no community, such as WhatsApp channels.
+type Broadcasts interface {
+	// FindBroadcast finds a feed by its link. It refuses one the bot may not post
+	// in.
+	FindBroadcast(ctx context.Context, link string) (Entity, error)
 }
 
 // TimeOuts is a Community that can keep one member from writing.

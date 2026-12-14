@@ -2,9 +2,12 @@ package community_test
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 )
 
@@ -108,6 +111,48 @@ func TestAPostForTheAnnouncementsGoesThereOnEveryService(t *testing.T) {
 			}
 
 			chat.sends(t, planned().Add(time.Hour), 1)
+		})
+	}
+}
+
+func TestAPostGoesToTheFeedItsLinkNames(t *testing.T) {
+	t.Parallel()
+
+	chat := openGroup(t)
+
+	got := chat.saysAt(t, fake.Owner, "!post daily 14:00 "+fake.NewsLink+" Game night", planned())
+	if got.reaction != done {
+		t.Fatalf("post got %+v, want %s", got, done)
+	}
+
+	sent, err := chat.due(t, planned().Add(time.Hour))
+	if want := []fake.Sent{{To: fake.News, Text: "Game night"}}; err != nil || !slices.Equal(sent, want) {
+		t.Errorf("sent %+v, %v, want %+v", sent, err, want)
+	}
+}
+
+func TestALinkTheBotMayNotPostToIsRefused(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		start  func(*testing.T) *room
+		from   bot.Address
+		link   string
+		reason string
+	}{
+		"not allowed":              {openGroup, fake.Owner, "https://example.com/channel/other", "may not post"},
+		"a service without feeds":  {open, fake.Owner, fake.NewsLink, "cannot post to a link"},
+		"a member without a right": {openGroup, fake.Ana, fake.NewsLink, "permission"},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			got := test.start(t).says(t, test.from, "!post daily 14:00 "+test.link+" Game night")
+			if len(got.replies) != 1 || !strings.Contains(got.replies[0].Text, test.reason) {
+				t.Errorf("post got %+v, want a refusal with %q", got, test.reason)
+			}
 		})
 	}
 }

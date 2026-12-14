@@ -35,6 +35,10 @@ type Client struct {
 	groups groups
 	places places
 	roster roster
+	// newsletters reads channels through wa. Tests replace it too.
+	newsletters newsletters
+	// channels holds the invite codes of the channels the bot may post in.
+	channels []string
 	// lids is the store's LID-to-phone map. A device only references it once
 	// paired, so the client keeps its own handle.
 	lids store.LIDStore
@@ -69,14 +73,15 @@ func Open(ctx context.Context, database *sql.DB, log *slog.Logger) (*Client, err
 
 	nameDevice()
 
-	wa := whatsmeow.NewClient(device, waLogger{log: log, module: "Client"})
+	client := whatsmeow.NewClient(device, waLogger{log: log, module: "Client"})
 
 	return &Client{
-		wa:     wa,
-		dial:   wa.ConnectContext,
-		groups: server{wa},
-		lids:   container.LIDMap,
-		log:    log,
+		wa:          client,
+		dial:        client.ConnectContext,
+		groups:      server{client},
+		newsletters: client,
+		lids:        container.LIDMap,
+		log:         log,
 	}, nil
 }
 
@@ -138,6 +143,14 @@ func (c *Client) SendText(ctx context.Context, recipient bot.Address, text strin
 		return err
 	}
 
+	// Asked again for a scheduled post, which may be older than the setting.
+	if jid.Server == types.NewsletterServer {
+		err = c.checkChannel(ctx, jid)
+		if err != nil {
+			return err
+		}
+	}
+
 	_, err = c.wa.SendMessage(ctx, jid, c.textMessage(ctx, jid, text))
 	if err != nil {
 		return fmt.Errorf("send text to %s: %w", recipient, err)
@@ -150,6 +163,11 @@ func (c *Client) SendImage(ctx context.Context, recipient bot.Address, img bot.I
 	jid, err := parseJID(recipient)
 	if err != nil {
 		return err
+	}
+
+	// A channel takes unencrypted media, which needs another upload.
+	if jid.Server == types.NewsletterServer {
+		return errImageInChannel
 	}
 
 	uploaded, err := c.wa.Upload(ctx, img.Data, whatsmeow.MediaImage)
