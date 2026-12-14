@@ -9,28 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
-	"github.com/totallynotdavid/botkit/internal/command"
 	"github.com/totallynotdavid/botkit/internal/latex"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 )
 
-type welcomeRouter func(context.Context, messaging.Message, *messaging.Chat) error
-
-func (f welcomeRouter) Handle(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
-	return f(ctx, msg, chat)
-}
-
-type permissions func(context.Context, string, string, string) (auth.Decision, error)
-
-const lidAlice = "lid:alice"
-
-func (p permissions) Authorize(ctx context.Context, user, group, name string) (auth.Decision, error) {
-	return p(ctx, user, group, name)
-}
+const aliceNumber messaging.Address = "51900000001@s.whatsapp.net"
 
 func newDatabase(t *testing.T) *sql.DB {
 	t.Helper()
@@ -50,25 +37,23 @@ func newDatabase(t *testing.T) *sql.DB {
 	return database
 }
 
-func startApp(t *testing.T, database *sql.DB, perms command.Permissions) (*fake.Client, context.CancelFunc, <-chan error) {
+func newHost(database *sql.DB) module.Host {
+	return module.Host{Database: database, Log: slog.New(slog.DiscardHandler), Prefix: "!"}
+}
+
+// startBot runs the latex module over a fake client that reads groups.
+func startBot(t *testing.T, database *sql.DB) (client *fake.Client, stop func()) {
 	t.Helper()
 
-	client := fake.New()
-
-	router := welcomeRouter(func(ctx context.Context, _ messaging.Message, chat *messaging.Chat) error {
-		return chat.Send(ctx, "command handled")
-	})
-
-	app, err := latex.NewApp(t.Context(), router, perms, database)
+	built, err := module.Build(t.Context(), newHost(database), latex.Module(latex.DefaultConfig()))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	runtime := bot.New(client, app, slog.New(slog.DiscardHandler), bot.Options{})
+	client = fake.New()
+	runtime := bot.New(client, built.App, slog.New(slog.DiscardHandler), bot.Options{Groups: true})
 
-	ctx, stop := context.WithCancel(t.Context())
-	t.Cleanup(stop)
-
+	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 
 	go func() { done <- runtime.Run(ctx) }()
@@ -78,121 +63,85 @@ func startApp(t *testing.T, database *sql.DB, perms command.Permissions) (*fake.
 		t.Fatal(err)
 	}
 
-	return client, stop, done
+	return client, func() {
+		cancel()
+
+		err := <-done
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("Run() = %v, want context.Canceled", err)
+		}
+
+		err = built.Close()
+		if err != nil {
+			t.Errorf("close module: %v", err)
+		}
+	}
 }
 
-func waitForTurn(t *testing.T, client *fake.Client, sent, reactions int) {
+// say delivers a message from Alice, in a group when group is set, and waits
+// for the bot to finish with it.
+func say(t *testing.T, client *fake.Client, group bool, text string) {
 	t.Helper()
+
+	msg := messaging.Message{Sender: "lid:alice", User: aliceNumber, Text: text}
+	if group {
+		msg.Chat, msg.Community, msg.Group = "1@g.us", "1@g.us", true
+	}
+
+	client.Deliver(msg)
 
 	err := client.WaitForWork(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	gotSent := len(client.Sent())
-	gotReactions := len(client.Reactions())
-
-	if gotSent < sent || gotReactions < reactions {
-		t.Fatalf("turn completed with sent=%d reactions=%d, want at least sent=%d reactions=%d", gotSent, gotReactions, sent, reactions)
-	}
 }
 
-func TestAppListsTheCommandsOfItsRouter(t *testing.T) {
-	t.Parallel()
-
-	allow := permissions(func(context.Context, string, string, string) (auth.Decision, error) {
-		return auth.Allowed, nil
-	})
-
-	app, err := latex.NewApp(t.Context(), command.NewRouter("!", allow), allow, newDatabase(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if specs := app.ListCommands(); len(specs) != 1 || specs[0].Name != "help" {
-		t.Errorf("commands = %+v, want the router's help", specs)
-	}
-}
-
-func TestAppGuidesAUserThroughAnOfflineConversation(t *testing.T) {
+func TestModuleGreetsInDirectChats(t *testing.T) {
 	t.Parallel()
 
 	database := newDatabase(t)
-	allow := permissions(func(context.Context, string, string, string) (auth.Decision, error) {
-		return auth.Allowed, nil
-	})
-	client, stop, done := startApp(t, database, allow)
-	user := messaging.Address("51900000001@s.whatsapp.net")
-
-	client.Deliver(messaging.Message{Sender: lidAlice, User: user, Text: "hola"})
-	waitForTurn(t, client, 0, 0)
-	client.Deliver(messaging.Message{Sender: lidAlice, User: user, Text: "!latex x"})
-	waitForTurn(t, client, 1, 1)
+	client, stop := startBot(t, database)
+	say(t, client, false, "hola")
 
 	sent := client.Sent()
-	if len(sent) != 2 || !strings.Contains(sent[0].Text, "Tinta") || sent[1].Text != "command handled" {
-		t.Fatalf("sent = %+v, want welcome followed by command response", sent)
+	if len(sent) != 1 || !strings.Contains(sent[0].Text, "Tinta") {
+		t.Fatalf("sent = %+v, want the welcome", sent)
 	}
 
-	reactions := client.Reactions()
-	if len(reactions) != 1 || reactions[0].Emoji != "👋" {
+	if reactions := client.Reactions(); len(reactions) != 1 || reactions[0].Emoji != "👋" {
 		t.Fatalf("reactions = %+v, want one welcome reaction", reactions)
 	}
 
 	stop()
-	stopRuntime(t, done)
 
-	client, stop, done = startApp(t, database, allow)
-	client.Deliver(messaging.Message{Sender: "lid:alice", User: user, Text: "hello"})
-	waitForTurn(t, client, 0, 0)
+	// The first visit is in the database, so a restart remembers it.
+	client, stop = startBot(t, database)
+	defer stop()
 
-	if got := client.Sent()[0].Text; got != "Welcome back! ✨ Use `!latex <equation>` to render math, or `!help` to see the menu." {
-		t.Fatalf("persisted greeting = %q, want welcome back", got)
+	say(t, client, false, "hello")
+
+	const welcomeBack = "Welcome back! ✨ Use `!latex <equation>` to render math, or `!help` to see the menu."
+
+	if sent := client.Sent(); len(sent) != 1 || sent[0].Text != welcomeBack {
+		t.Fatalf("sent = %+v, want %q", sent, welcomeBack)
 	}
-
-	stop()
-	stopRuntime(t, done)
 }
 
-func TestAppDoesNotWelcomeUnauthorizedGroups(t *testing.T) {
+func TestModuleGreetsAGroupOnlyWhenAsked(t *testing.T) {
 	t.Parallel()
 
-	database := newDatabase(t)
-	perms := permissions(func(_ context.Context, _, group, _ string) (auth.Decision, error) {
-		if group != "" {
-			return auth.GroupNotRegistered, nil
-		}
+	client, stop := startBot(t, newDatabase(t))
+	defer stop()
 
-		return auth.Allowed, nil
-	})
-	client, stop, done := startApp(t, database, perms)
-	client.Deliver(messaging.Message{
-		Sender: "51900000001@s.whatsapp.net",
-		User:   "51900000001@s.whatsapp.net",
-		Chat:   "120363000000000000@g.us",
-		Group:  true,
-		Text:   "hola",
-	})
+	say(t, client, true, "hola")
 
-	err := client.WaitForWork(t.Context())
-	if err != nil {
-		t.Fatalf("WaitForWork() = %v", err)
+	if sent := client.Sent(); len(sent) != 0 {
+		t.Fatalf("sent = %+v, want silence: people greet each other in groups", sent)
 	}
 
-	if len(client.Sent()) != 0 || len(client.Reactions()) != 0 {
-		t.Fatalf("unauthorized group got replies: sent=%+v reactions=%+v", client.Sent(), client.Reactions())
-	}
+	say(t, client, true, "!start")
 
-	stop()
-	stopRuntime(t, done)
-}
-
-func stopRuntime(t *testing.T, done <-chan error) {
-	t.Helper()
-
-	err := <-done
-
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("Run() = %v, want context.Canceled", err)
+	if sent := client.Sent(); len(sent) != 1 || !strings.Contains(sent[0].Text, "Tinta") {
+		t.Fatalf("sent = %+v, want the welcome", sent)
 	}
 }

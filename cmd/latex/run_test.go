@@ -110,7 +110,7 @@ func TestRunAnswersSeededOwnerInDirectChatsAndGroups(t *testing.T) {
 	client.Deliver(messaging.Message{Sender: owner, Text: help})
 	waitForTurn(t, client)
 
-	// Groups reach the router, which refuses one nobody registered.
+	// A group needs no registration: help is answered there too.
 	client.Deliver(messaging.Message{Sender: owner, Chat: group, Group: true, Text: help})
 	waitForTurn(t, client)
 
@@ -120,7 +120,7 @@ func TestRunAnswersSeededOwnerInDirectChatsAndGroups(t *testing.T) {
 	}
 
 	if sent[1].To != group {
-		t.Errorf("group notice went to %q, want the group", sent[1].To)
+		t.Errorf("group help went to %q, want the group", sent[1].To)
 	}
 
 	client.Deliver(messaging.Message{Sender: owner, Chat: group, Group: true, Text: "hola"})
@@ -130,7 +130,7 @@ func TestRunAnswersSeededOwnerInDirectChatsAndGroups(t *testing.T) {
 	waitForTurn(t, client)
 
 	if len(client.Sent()) != beforeSent || len(client.Reactions()) != beforeReactions {
-		t.Errorf("unauthorized group greeting activity: sent=%d reactions=%d, want sent=%d reactions=%d", len(client.Sent()), len(client.Reactions()), beforeSent, beforeReactions)
+		t.Errorf("group greeting activity: sent=%d reactions=%d, want sent=%d reactions=%d", len(client.Sent()), len(client.Reactions()), beforeSent, beforeReactions)
 	}
 
 	stop()

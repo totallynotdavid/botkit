@@ -7,20 +7,17 @@ import (
 	"image"
 	_ "image/png" // registers the decoder the tests use to read renders.
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
-	"github.com/totallynotdavid/botkit/internal/command"
 	"github.com/totallynotdavid/botkit/internal/latex"
-	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/internal/typst"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 )
 
 const (
@@ -78,56 +75,26 @@ func (r result) reactions() []string {
 	return out
 }
 
-// newService returns an auth service over a temporary database in which member
-// may run latex.
-func newService(t *testing.T) *auth.Service {
-	t.Helper()
-
-	database, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "auth.db"), sqlite.WithoutSync())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() {
-		closeErr := database.Close()
-		if closeErr != nil {
-			t.Errorf("close database: %v", closeErr)
-		}
-	})
-
-	service, err := auth.New(t.Context(), database, auth.Rank{Name: "member", Level: 100, Commands: []string{"help", "latex"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = service.RegisterUser(t.Context(), string(member), "member", "test")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return service
-}
-
-// render sends "!latex <code>" from a registered member through the router,
-// the fake client and a real auth service, and waits for it to finish.
+// render sends "!latex <code>" from a member to a bot of the latex module
+// over the fake client, and waits for it to finish.
 func render(t *testing.T, config latex.Config, code string) result {
 	t.Helper()
 
-	latexCommand, err := latex.New(config)
+	built, err := module.Build(t.Context(), newHost(newDatabase(t)), latex.Module(config))
 	if err != nil {
-		t.Fatalf("latex.New: %v", err)
+		t.Fatalf("module.Build: %v", err)
 	}
 
 	t.Cleanup(func() {
-		closeErr := latexCommand.Close()
+		closeErr := built.Close()
 		if closeErr != nil {
-			t.Errorf("close command: %v", closeErr)
+			t.Errorf("close module: %v", closeErr)
 		}
 	})
 
 	results := &outcomes{done: make(chan struct{}, 1)}
 	client := fake.New()
-	runtime := bot.New(client, command.NewRouter("!", newService(t), latexCommand), slog.New(slog.DiscardHandler), bot.Options{Recorder: results})
+	runtime := bot.New(client, built.App, slog.New(slog.DiscardHandler), bot.Options{Recorder: results})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	stopped := make(chan struct{})
@@ -337,16 +304,16 @@ func TestNewRejectsBadConfig(t *testing.T) {
 	config := latex.DefaultConfig()
 	config.MaxLength = 0
 
-	_, err := latex.New(config)
+	_, err := latex.Module(config)(t.Context(), newHost(newDatabase(t)))
 	if !errors.Is(err, latex.ErrInvalidConfig) {
-		t.Errorf("New with no max length = %v, want ErrInvalidConfig", err)
+		t.Errorf("Module with no max length = %v, want ErrInvalidConfig", err)
 	}
 
 	config = latex.DefaultConfig()
 	config.Limits.Timeout = 0
 
-	_, err = latex.New(config)
+	_, err = latex.Module(config)(t.Context(), newHost(newDatabase(t)))
 	if !errors.Is(err, typst.ErrInvalidLimits) {
-		t.Errorf("New with no timeout = %v, want ErrInvalidLimits", err)
+		t.Errorf("Module with no timeout = %v, want ErrInvalidLimits", err)
 	}
 }
