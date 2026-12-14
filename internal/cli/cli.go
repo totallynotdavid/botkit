@@ -129,7 +129,7 @@ func read(cmd Command, env *config.Env) settings {
 	all := platforms(cmd.Platforms)
 
 	cfg := settings{
-		shared:    env.Shared(defaults, all.parseUser),
+		shared:    env.Shared(defaults, all.parseUser, all.parseChat),
 		platforms: all,
 		links:     all.links(env),
 		store:     cmd.Store,

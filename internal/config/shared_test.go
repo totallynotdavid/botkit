@@ -18,12 +18,24 @@ const (
 	luis bot.Address = "luis"
 )
 
-var errNotAUser = errors.New("not a user")
+var (
+	errNotAUser = errors.New("not a user")
+	errNotAChat = errors.New("not a chat")
+)
 
 // parseUser stands in for a platform's parser: a user is any text without "@".
 func parseUser(raw string) (bot.Address, error) {
 	if strings.Contains(raw, "@") {
 		return "", errNotAUser
+	}
+
+	return bot.Address(raw), nil
+}
+
+// parseChat stands in for a platform's parser: a chat starts with "#".
+func parseChat(raw string) (bot.Address, error) {
+	if !strings.HasPrefix(raw, "#") {
+		return "", errNotAChat
 	}
 
 	return bot.Address(raw), nil
@@ -37,6 +49,7 @@ func TestSharedOverridesEachType(t *testing.T) {
 		config.KeyLogLevel:          "debug",
 		config.KeyOwners:            "ana, luis",
 		config.KeyAllowOnly:         "rosa",
+		config.KeyChats:             "#test, #lab",
 		config.KeyRateLimitRequests: "20",
 		config.KeyRateLimitPeriod:   "30s",
 		config.KeyRateLimitCooldown: "2m",
@@ -44,13 +57,14 @@ func TestSharedOverridesEachType(t *testing.T) {
 		config.KeyOwnMessages:       "true",
 	})
 
-	got := env.Shared(config.DefaultShared(), parseUser)
+	got := env.Shared(config.DefaultShared(), parseUser, parseChat)
 
 	want := config.Shared{
 		Store:       "/var/lib/bot/state.db",
 		LogLevel:    slog.LevelDebug,
 		Owners:      []bot.Address{ana, luis},
 		AllowOnly:   []bot.Address{"rosa"},
+		Chats:       []bot.Address{"#test", "#lab"},
 		RateLimit:   config.RateLimit{Requests: 20, Period: 30 * time.Second, Cooldown: 2 * time.Minute},
 		MaxInFlight: 3,
 		OwnMessages: true,
@@ -72,7 +86,7 @@ func TestSharedKeepsCallerDefaults(t *testing.T) {
 	def := config.DefaultShared()
 	def.RateLimit.Requests = 60
 
-	got := fromMap(map[string]string{config.KeyMaxInFlight: "2"}).Shared(def, parseUser)
+	got := fromMap(map[string]string{config.KeyMaxInFlight: "2"}).Shared(def, parseUser, parseChat)
 
 	if got.RateLimit.Requests != 60 || got.MaxInFlight != 2 {
 		t.Errorf("Shared() requests = %d, in flight = %d, want 60 and 2", got.RateLimit.Requests, got.MaxInFlight)
@@ -91,7 +105,7 @@ func TestSharedUserListsSkipBlankEntries(t *testing.T) {
 	} {
 		env := fromMap(map[string]string{config.KeyOwners: raw})
 
-		got := env.Shared(config.DefaultShared(), parseUser).Owners
+		got := env.Shared(config.DefaultShared(), parseUser, parseChat).Owners
 		if !slices.Equal(got, want) || env.Err() != nil {
 			t.Errorf("%s=%q: owners = %v, Err() = %v, want %v", config.KeyOwners, raw, got, env.Err(), want)
 		}
@@ -112,9 +126,10 @@ func TestSharedBadValuesNameTheirKey(t *testing.T) {
 		{config.KeyOwnMessages, "maybe", nil},
 		{config.KeyOwners, "ana,@luis", errNotAUser},
 		{config.KeyAllowOnly, "@luis", errNotAUser},
+		{config.KeyChats, "#test,luis", errNotAChat},
 	} {
 		env := fromMap(map[string]string{test.key: test.value})
-		env.Shared(config.DefaultShared(), parseUser)
+		env.Shared(config.DefaultShared(), parseUser, parseChat)
 
 		err := env.Err()
 		if err == nil || !strings.Contains(err.Error(), test.key+"=") {

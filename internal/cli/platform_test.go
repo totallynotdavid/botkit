@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,65 @@ func TestOneBotAnswersOnEveryPlatformTheOperatorChose(t *testing.T) {
 		sent := client.Sent()
 		if len(sent) != 1 || sent[0].Text != "hello "+string(sender) {
 			t.Errorf("sent %+v, want one greeting to %s", sent, sender)
+		}
+	}
+}
+
+func TestABotWorksOnlyInTheChatsTheOperatorLists(t *testing.T) {
+	t.Parallel()
+
+	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
+	defer stop()
+
+	const server bot.Address = "81384788765712384@discord"
+
+	phone, guild := fake.New(), fake.New()
+	cmd := greeter(phone, guild)
+	cmd.Groups = true
+	done := started(ctx, cmd, runEnvironment(t, map[string]string{
+		config.KeyPlatforms: "whatsapp, discord",
+		config.KeyChats:     string(group) + ", 81384788765712384, " + string(alice),
+	}), nil)
+
+	for _, client := range []*fake.Client{phone, guild} {
+		err := client.WaitConnected(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	phone.Deliver(bot.Message{Sender: bob})
+	phone.Deliver(bot.Message{Sender: alice})
+	phone.Deliver(bot.Message{Sender: bob, Chat: group, Community: group, Group: true})
+	guild.Deliver(bot.Message{Sender: dora})
+	guild.Deliver(bot.Message{Sender: dora, Chat: "1@discord", Community: server, Group: true})
+
+	for client, want := range map[*fake.Client]int{phone: 2, guild: 1} {
+		err := client.WaitForActivity(ctx, want-1, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stop()
+
+	err := stopped(t, done)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Run() = %v, want context.Canceled", err)
+	}
+
+	for client, want := range map[*fake.Client][]bot.Address{phone: {group, alice}, guild: {"1@discord"}} {
+		answers := client.Sent()
+
+		got := make([]bot.Address, 0, len(answers))
+		for _, sent := range answers {
+			got = append(got, sent.To)
+		}
+
+		slices.Sort(got)
+
+		if !slices.Equal(got, want) {
+			t.Errorf("answered in %v, want %v", got, want)
 		}
 	}
 }

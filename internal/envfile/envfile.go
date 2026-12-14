@@ -105,6 +105,9 @@ var docs = []doc{
 	{config.KeyOwnMessages, "Answer messages sent from the bot's own account."},
 	{config.KeyAllowOnly, "Comma-separated users the bot answers. Messages from anyone else are ignored. " +
 		"Empty answers everyone. Useful to test a bot on an account others also message."},
+	{config.KeyChats, "Comma-separated places the bot works in: a WhatsApp group such as 120363000000000000@g.us, a " +
+		"Discord server or channel, or a user for the direct chat with them. It ignores messages and new members " +
+		"anywhere else. Empty means everywhere. Set it before pairing an account that has chats of its own."},
 	{config.KeyPrefix, "Text that starts a command of the community and team bots."},
 
 	{latex.KeyTypst, "The typst executable, as a path or a name looked up on PATH. Set the path of the " +

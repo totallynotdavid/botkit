@@ -108,6 +108,7 @@ func runBot(ctx context.Context, client bot.Transport, built Built, limiter *rat
 		Groups:      cfg.groups,
 		OwnMessages: cfg.shared.OwnMessages,
 		AllowOnly:   cfg.shared.AllowOnly,
+		Chats:       cfg.shared.Chats,
 		Limiter:     limiter,
 		MaxInFlight: cfg.shared.MaxInFlight,
 	})

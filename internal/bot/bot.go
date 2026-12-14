@@ -49,6 +49,7 @@ var (
 const (
 	dropFromMe       = "from_me"
 	dropGroup        = "group"
+	dropChat         = "chat"
 	dropNotAllowed   = "not_allowed"
 	dropNotWanted    = "not_wanted"
 	dropRateLimited  = "rate_limited"
@@ -67,6 +68,10 @@ type Options struct {
 	// AllowOnly limits the senders (Message.User) the bot answers. Empty
 	// means everyone.
 	AllowOnly []Address
+	// Chats limits where the bot works: to a chat, to every chat of a community,
+	// or to the direct chat with a user. It ignores messages and joins anywhere
+	// else. Empty means everywhere.
+	Chats []Address
 	// Limiter limits requests per user. Nil disables the limit.
 	Limiter *ratelimit.Limiter
 	// Recorder receives the runtime's events. Nil logs them at debug level.
@@ -300,6 +305,8 @@ func (b *Bot) filter(msg Message) string {
 		return dropFromMe
 	case msg.Group && !b.opts.Groups:
 		return dropGroup
+	case !b.worksIn(msg):
+		return dropChat
 	case len(b.opts.AllowOnly) > 0 && !slices.Contains(b.opts.AllowOnly, msg.User):
 		return dropNotAllowed
 	}
@@ -312,11 +319,26 @@ func (b *Bot) filter(msg Message) string {
 	return ""
 }
 
+// worksIn reports whether Chats covers the chat of msg.
+func (b *Bot) worksIn(msg Message) bool {
+	if len(b.opts.Chats) == 0 || slices.Contains(b.opts.Chats, msg.Chat) {
+		return true
+	}
+
+	if msg.Group {
+		return slices.Contains(b.opts.Chats, msg.Community)
+	}
+
+	// The User of an own message is the bot's account, not the person the direct
+	// chat is with, so listing that account must not open every direct chat.
+	return !msg.FromMe && slices.Contains(b.opts.Chats, msg.User)
+}
+
 // onJoin runs on the connection's goroutine. An app without HandleJoin ignores
-// joins.
+// joins, and the bot ignores those of a community outside Chats.
 func (b *Bot) onJoin(join MemberJoined) {
 	greeter, ok := b.app.(JoinHandler)
-	if !ok {
+	if !ok || (len(b.opts.Chats) > 0 && !slices.Contains(b.opts.Chats, join.Community)) {
 		return
 	}
 

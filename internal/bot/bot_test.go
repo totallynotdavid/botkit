@@ -28,6 +28,11 @@ func count(n *atomic.Int32) appFunc {
 func TestFiltersDropWhatTheOptionsExclude(t *testing.T) {
 	t.Parallel()
 
+	const unlisted = "chat"
+
+	inGroup := bot.Options{Groups: true, Chats: []bot.Address{group}}
+	withAlice := bot.Options{Groups: true, OwnMessages: true, Chats: []bot.Address{alice}}
+
 	cases := []struct {
 		name   string
 		opts   bot.Options
@@ -41,6 +46,16 @@ func TestFiltersDropWhatTheOptionsExclude(t *testing.T) {
 		{"sender outside allow list", bot.Options{AllowOnly: []bot.Address{bob}}, bot.Message{Sender: alice}, "not_allowed"},
 		{"sender on allow list", bot.Options{AllowOnly: []bot.Address{bob}}, bot.Message{Sender: bob}, ""},
 		{"anyone when the allow list is empty", bot.Options{}, bot.Message{Sender: alice}, ""},
+		{"listed group", inGroup, bot.Message{Sender: alice, Chat: group, Group: true}, ""},
+		{"group off the chat list", inGroup, bot.Message{Sender: alice, Chat: "other@g.us", Group: true}, unlisted},
+		{"direct chat off the chat list", inGroup, bot.Message{Sender: alice}, unlisted},
+		{"channel of a listed community", inGroup, bot.Message{Sender: alice, Chat: "channel", Group: true, Community: group}, ""},
+		{"direct chat with a listed user", withAlice, bot.Message{Sender: alice, Chat: "1@lid"}, ""},
+		{"listed user in an unlisted group", withAlice, bot.Message{Sender: alice, Chat: group, Group: true}, unlisted},
+		{"own message to a listed user", withAlice, bot.Message{Sender: fake.OwnAddress, Chat: alice, FromMe: true}, ""},
+		// Someone who lists their own number must not have the bot answer in
+		// every direct chat they write in.
+		{"own message to an unlisted user", withAlice, bot.Message{Sender: alice, Chat: bob, FromMe: true}, unlisted},
 	}
 
 	for _, scenario := range cases {
@@ -88,6 +103,39 @@ func (r *rig) expectDropped(t *testing.T, reason string, handled *atomic.Int32) 
 
 	if handled.Load() != 0 || len(r.rec.named("message_handled")) != 0 {
 		t.Error("dropped message reached the app")
+	}
+}
+
+// host greets whoever joins.
+type host struct{ appFunc }
+
+func (host) HandleJoin(ctx context.Context, join bot.MemberJoined, chat *bot.Chat) error {
+	err := chat.Send(ctx, "welcome "+join.Name)
+	if err != nil {
+		return fmt.Errorf("greet: %w", err)
+	}
+
+	return nil
+}
+
+func TestJoinsOutsideTheChatListAreNotGreeted(t *testing.T) {
+	t.Parallel()
+
+	const other bot.Address = "other@g.us"
+
+	env := start(t, host{count(new(atomic.Int32))}, bot.Options{Groups: true, Chats: []bot.Address{group}})
+
+	env.client.Emit(bot.MemberJoined{Community: other, Lobby: other, User: alice, Name: "alice"})
+	env.client.Emit(bot.MemberJoined{Community: group, Lobby: group, User: bob, Name: "bob"})
+
+	// Stopping waits for the greetings that are running.
+	eventually(t, "a greeting", func() bool { return len(env.client.Sent()) > 0 })
+	env.stop()
+	env.wait(t)
+
+	sent := env.client.Sent()
+	if len(sent) != 1 || sent[0].To != group || sent[0].Text != "welcome bob" {
+		t.Errorf("sent %+v, want only bob greeted in the listed group", sent)
 	}
 }
 

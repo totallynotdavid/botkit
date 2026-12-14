@@ -62,6 +62,22 @@ func (p platforms) parseGroup(raw string) (bot.Address, error) {
 	return p.parse(func(platform Platform) (bot.Address, error) { return platform.ParseGroup(raw) })
 }
 
+// parseChat reads the address of a group, or of the user a direct chat is with,
+// on any of the platforms.
+func (p platforms) parseChat(raw string) (bot.Address, error) {
+	group, groupErr := p.parseGroup(raw)
+	if groupErr == nil {
+		return group, nil
+	}
+
+	user, userErr := p.parseUser(raw)
+	if userErr == nil {
+		return user, nil
+	}
+
+	return "", fmt.Errorf("%w; %w", groupErr, userErr)
+}
+
 // parse returns the address the first platform to accept it reads. When all
 // refuse, the error holds the reason of each.
 func (p platforms) parse(with func(Platform) (bot.Address, error)) (bot.Address, error) {

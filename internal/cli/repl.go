@@ -122,6 +122,8 @@ func stopREPLRuntime(stop context.CancelFunc, done <-chan error) error {
 	return nil
 }
 
+// startREPLRuntime leaves out the Chats setting: it names real chats, and the
+// REPL has only its own.
 func startREPLRuntime(ctx context.Context, client bot.Transport, setup prepared, cfg settings, log *slog.Logger) <-chan error {
 	runtime := bot.New(client, setup.built.App, log, bot.Options{
 		Groups:      cfg.groups,

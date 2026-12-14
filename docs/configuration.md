@@ -35,10 +35,30 @@ status 1.
 | `BOTKIT_MAX_IN_FLIGHT`       | `10`                                            | Messages handled at once, at least 1. Beyond it the bot reacts ⚠️ and sends a busy notice.                    |
 | `BOTKIT_OWN_MESSAGES`        | `false`                                         | Answer messages sent from the bot's own account.                                                              |
 | `BOTKIT_ALLOW_ONLY`          | none                                            | Users the bot answers. Everyone else is ignored. Empty answers everyone.                                      |
+| `BOTKIT_CHATS`               | none                                            | Places the bot works in ([below](#limit-the-bot-to-some-chats)). Empty means everywhere.                      |
 | `BOTKIT_PREFIX`              | `!`                                             | Text that starts a command of the community bot, the team bot, and any bot [you write](writing-a-bot.md).     |
 
 A user over the rate limit gets a ⚠️ reaction, and a text notice at most once
 per cooldown.
+
+### Limit the bot to some chats
+
+`BOTKIT_CHATS` is a comma-separated list. The bot ignores messages everywhere
+else and sends nothing there in reply. Set it before you pair an account that
+has chats of its own. Each entry is one of these:
+
+- A WhatsApp group, such as `120363000000000000@g.us`.
+- A Discord server, which covers all its channels, or one channel.
+- A user, for the direct chat with that person.
+
+The bot greets new members only in a server or group on the list. A listed
+channel does not cover the members who join its server.
+
+To find the address of a chat, send a message there while the bot runs with
+`BOTKIT_LOG_LEVEL=debug`. The `message_dropped` line has it as `chat`.
+
+With `BOTKIT_OWN_MESSAGES`, a message typed on the bot's own account is answered
+only in a listed group or in the direct chat with a listed user.
 
 ## Community bot
 

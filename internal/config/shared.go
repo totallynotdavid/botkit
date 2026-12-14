@@ -20,6 +20,7 @@ const (
 	KeyMaxInFlight       = "BOTKIT_MAX_IN_FLIGHT"
 	KeyOwnMessages       = "BOTKIT_OWN_MESSAGES"
 	KeyAllowOnly         = "BOTKIT_ALLOW_ONLY"
+	KeyChats             = "BOTKIT_CHATS"
 )
 
 // KeyPrefix is the environment key of the text that starts a command, for a bot
@@ -47,7 +48,12 @@ type Shared struct {
 	// AllowOnly limits the senders the bot answers to these users. Empty means
 	// everyone.
 	AllowOnly []bot.Address
+	// Chats limits the bot to these chats and communities. Empty means everywhere.
+	Chats []bot.Address
 }
+
+// ParseAddress reads an address the operator typed.
+type ParseAddress func(raw string) (bot.Address, error)
 
 const (
 	defaultRequests = 5
@@ -69,14 +75,15 @@ func DefaultShared() Shared {
 }
 
 // Shared reads the shared settings, each falling back to its value in def.
-// parseUser checks each user in a list here, so a malformed one fails startup
-// with the key named.
-func (e *Env) Shared(def Shared, parseUser func(raw string) (bot.Address, error)) Shared {
+// parseUser and parseChat check each address in a list here, so a malformed one
+// fails startup with the key named.
+func (e *Env) Shared(def Shared, parseUser, parseChat ParseAddress) Shared {
 	return Shared{
 		Store:     e.String(KeyStore, def.Store),
 		LogLevel:  e.Level(KeyLogLevel, def.LogLevel),
-		Owners:    e.users(KeyOwners, def.Owners, parseUser),
-		AllowOnly: e.users(KeyAllowOnly, def.AllowOnly, parseUser),
+		Owners:    e.addresses(KeyOwners, def.Owners, parseUser),
+		AllowOnly: e.addresses(KeyAllowOnly, def.AllowOnly, parseUser),
+		Chats:     e.addresses(KeyChats, def.Chats, parseChat),
 		RateLimit: RateLimit{
 			Requests: e.Int(KeyRateLimitRequests, def.RateLimit.Requests, 1),
 			Period:   e.Duration(KeyRateLimitPeriod, def.RateLimit.Period, time.Millisecond),
@@ -87,12 +94,12 @@ func (e *Env) Shared(def Shared, parseUser func(raw string) (bot.Address, error)
 	}
 }
 
-// users reads the comma-separated users at key, skipping blank entries. It
-// returns def when the key is unset or an entry is malformed.
-func (e *Env) users(key string, def []bot.Address, parse func(raw string) (bot.Address, error)) []bot.Address {
+// addresses reads the comma-separated addresses at key, skipping blank entries.
+// It returns def when the key is unset or an entry is malformed.
+func (e *Env) addresses(key string, def []bot.Address, parse ParseAddress) []bot.Address {
 	names := make([]string, len(def))
-	for i, user := range def {
-		names[i] = string(user)
+	for i, address := range def {
+		names[i] = string(address)
 	}
 
 	e.record(key, strings.Join(names, ","))
@@ -102,7 +109,7 @@ func (e *Env) users(key string, def []bot.Address, parse func(raw string) (bot.A
 		return def
 	}
 
-	var users []bot.Address
+	var addresses []bot.Address
 
 	for entry := range strings.SplitSeq(raw, ",") {
 		entry = strings.TrimSpace(entry)
@@ -110,15 +117,15 @@ func (e *Env) users(key string, def []bot.Address, parse func(raw string) (bot.A
 			continue
 		}
 
-		user, err := parse(entry)
+		address, err := parse(entry)
 		if err != nil {
 			e.fail(key, raw, err)
 
 			return def
 		}
 
-		users = append(users, user)
+		addresses = append(addresses, address)
 	}
 
-	return users
+	return addresses
 }
