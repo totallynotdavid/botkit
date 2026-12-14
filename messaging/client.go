@@ -3,6 +3,7 @@ package messaging
 import (
 	"context"
 	"errors"
+	"fmt"
 )
 
 // ErrAlreadyConnected is returned by Connect when an earlier Connect has not
@@ -26,6 +27,33 @@ type Transport interface {
 	// React sets emoji as the bot's reaction to msg. An empty emoji removes it.
 	React(ctx context.Context, msg Message, emoji string) error
 	Download(ctx context.Context, media *Media) ([]byte, error)
+}
+
+// Joined is a Transport over several services, such as Discord and WhatsApp.
+// What only some services can do is not on the Joined transport but on the
+// service that owns the address, so ask ServiceFor before a type assertion.
+// Broadcasts and CommandMenu are the exceptions, because they name no address.
+type Joined interface {
+	Transport
+	ServiceFor(address Address) (Transport, error)
+}
+
+// ServiceFor returns the service of address: transport itself, unless it is
+// Joined.
+//
+//nolint:ireturn // each service has its own Transport.
+func ServiceFor(transport Transport, address Address) (Transport, error) {
+	joined, ok := transport.(Joined)
+	if !ok {
+		return transport, nil
+	}
+
+	service, err := joined.ServiceFor(address)
+	if err != nil {
+		return nil, fmt.Errorf("find the service: %w", err)
+	}
+
+	return service, nil
 }
 
 // WorkTracker is an optional transport hook for deterministic clients. The

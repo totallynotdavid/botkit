@@ -52,16 +52,9 @@ type link struct {
 }
 
 var (
-	_ messaging.Transport      = (*Hub)(nil)
-	_ messaging.CommunityHost  = (*Hub)(nil)
-	_ messaging.CommandMenu    = (*Hub)(nil)
-	_ messaging.Broadcasts     = (*Hub)(nil)
-	_ messaging.Replier        = (*Hub)(nil)
-	_ messaging.Publisher      = (*Hub)(nil)
-	_ messaging.Stickers       = (*Hub)(nil)
-	_ messaging.StickerReplier = (*Hub)(nil)
-	_ messaging.AudioSender    = (*Hub)(nil)
-	_ messaging.AudioReplier   = (*Hub)(nil)
+	_ messaging.Joined      = (*Hub)(nil)
+	_ messaging.CommandMenu = (*Hub)(nil)
+	_ messaging.Broadcasts  = (*Hub)(nil)
 )
 
 // origin is the Raw value of the media the hub delivers.
@@ -142,38 +135,6 @@ func (h *Hub) SendImage(ctx context.Context, recipient messaging.Address, img me
 	return h.through(recipient, func(to messaging.Transport) error { return to.SendImage(ctx, recipient, img) })
 }
 
-func (h *Hub) SendSticker(ctx context.Context, recipient messaging.Address, sticker messaging.Sticker) error {
-	return h.through(recipient, func(to messaging.Transport) error {
-		return messaging.ReplySticker(ctx, to, messaging.Message{Chat: recipient}, sticker)
-	})
-}
-
-func (h *Hub) ReplySticker(ctx context.Context, msg messaging.Message, sticker messaging.Sticker) error {
-	return h.through(msg.Chat, func(to messaging.Transport) error { return messaging.ReplySticker(ctx, to, msg, sticker) })
-}
-
-func (h *Hub) SendAudio(ctx context.Context, recipient messaging.Address, audio messaging.Audio) error {
-	return h.through(recipient, func(to messaging.Transport) error {
-		return messaging.ReplyAudio(ctx, to, messaging.Message{Chat: recipient}, audio)
-	})
-}
-
-func (h *Hub) ReplyAudio(ctx context.Context, msg messaging.Message, audio messaging.Audio) error {
-	return h.through(msg.Chat, func(to messaging.Transport) error { return messaging.ReplyAudio(ctx, to, msg, audio) })
-}
-
-func (h *Hub) Publish(ctx context.Context, recipient messaging.Address, text string) error {
-	return h.through(recipient, func(to messaging.Transport) error { return messaging.Publish(ctx, to, recipient, text) })
-}
-
-func (h *Hub) ReplyText(ctx context.Context, msg messaging.Message, text string) error {
-	return h.through(msg.Chat, func(to messaging.Transport) error { return messaging.ReplyText(ctx, to, msg, text) })
-}
-
-func (h *Hub) ReplyImage(ctx context.Context, msg messaging.Message, img messaging.Image) error {
-	return h.through(msg.Chat, func(to messaging.Transport) error { return messaging.ReplyImage(ctx, to, msg, img) })
-}
-
 // OfferCommands gives the commands to each platform that has a menu for them.
 func (h *Hub) OfferCommands(specs []messaging.CommandSpec) {
 	for _, each := range h.links {
@@ -204,21 +165,16 @@ func (h *Hub) Download(ctx context.Context, media *messaging.Media) ([]byte, err
 	return data, nil
 }
 
-// CommunityOf returns the platform of community, which manages it.
+// ServiceFor returns the transport of the platform that owns addr.
 //
-//nolint:ireturn // the capability is an interface each transport implements.
-func (h *Hub) CommunityOf(community messaging.Address) (messaging.Community, error) {
-	owner, err := h.owner(community)
+//nolint:ireturn // each platform has its own transport.
+func (h *Hub) ServiceFor(addr messaging.Address) (messaging.Transport, error) {
+	owner, err := h.owner(addr)
 	if err != nil {
 		return nil, err
 	}
 
-	in, ok := owner.Transport.(messaging.Community)
-	if !ok {
-		return nil, fmt.Errorf("%s: %w", owner.Name, messaging.ErrNoCommunity)
-	}
-
-	return in, nil
+	return owner.Transport, nil
 }
 
 // FindBroadcast asks each platform that has feeds until one knows the link. A

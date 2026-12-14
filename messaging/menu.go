@@ -68,18 +68,28 @@ const (
 
 // ReplyText answers msg through to, in the chat when to is not a Replier.
 func ReplyText(ctx context.Context, to Transport, msg Message, text string) error {
-	if replier, ok := to.(Replier); ok {
+	service, err := ServiceFor(to, msg.Chat)
+	if err != nil {
+		return err
+	}
+
+	if replier, ok := service.(Replier); ok {
 		return replier.ReplyText(ctx, msg, text) //nolint:wrapcheck // the caller names the operation.
 	}
 
-	return to.SendText(ctx, msg.Chat, text) //nolint:wrapcheck // the caller names the operation.
+	return service.SendText(ctx, msg.Chat, text) //nolint:wrapcheck // the caller names the operation.
 }
 
 // ReplyImage is ReplyText for an image.
 func ReplyImage(ctx context.Context, to Transport, msg Message, img Image) error {
-	if replier, ok := to.(Replier); ok {
+	service, err := ServiceFor(to, msg.Chat)
+	if err != nil {
+		return err
+	}
+
+	if replier, ok := service.(Replier); ok {
 		return replier.ReplyImage(ctx, msg, img) //nolint:wrapcheck // the caller names the operation.
 	}
 
-	return to.SendImage(ctx, msg.Chat, img) //nolint:wrapcheck // the caller names the operation.
+	return service.SendImage(ctx, msg.Chat, img) //nolint:wrapcheck // the caller names the operation.
 }

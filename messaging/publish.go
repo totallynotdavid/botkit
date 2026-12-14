@@ -14,9 +14,14 @@ type Publisher interface {
 // to is a Publisher. A reply or a log entry belongs in SendText, because what is
 // published leaves the community.
 func Publish(ctx context.Context, to Transport, recipient Address, text string) error {
-	if publisher, ok := to.(Publisher); ok {
+	service, err := ServiceFor(to, recipient)
+	if err != nil {
+		return err
+	}
+
+	if publisher, ok := service.(Publisher); ok {
 		return publisher.Publish(ctx, recipient, text) //nolint:wrapcheck // the caller names the operation.
 	}
 
-	return to.SendText(ctx, recipient, text) //nolint:wrapcheck // the caller names the operation.
+	return service.SendText(ctx, recipient, text) //nolint:wrapcheck // the caller names the operation.
 }

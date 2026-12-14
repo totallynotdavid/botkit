@@ -16,16 +16,12 @@ var ErrNoCommunity = errors.New("the transport cannot manage a community")
 //
 //nolint:ireturn // the capability is an interface each transport implements.
 func CommunityAt(transport Transport, community Address) (Community, error) {
-	if host, joined := transport.(CommunityHost); joined {
-		found, err := host.CommunityOf(community)
-		if err != nil {
-			return nil, fmt.Errorf("find the community: %w", err)
-		}
-
-		return found, nil
+	service, err := ServiceFor(transport, community)
+	if err != nil {
+		return nil, fmt.Errorf("find the community: %w", err)
 	}
 
-	found, ok := transport.(Community)
+	found, ok := service.(Community)
 	if !ok {
 		return nil, ErrNoCommunity
 	}
@@ -217,13 +213,6 @@ type CallSpoken struct {
 
 func (CallJoined) callEvent() {}
 func (CallSpoken) callEvent() {}
-
-// CommunityHost is an optional capability of a Transport that joins several
-// services. Each community is managed by the service it lives on.
-type CommunityHost interface {
-	// CommunityOf returns ErrNoCommunity when that service has none.
-	CommunityOf(community Address) (Community, error)
-}
 
 // Entity is a member, a role or a channel of a community.
 type Entity struct {
