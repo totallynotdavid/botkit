@@ -39,7 +39,7 @@ func CommunityAt(transport Transport, community Address) (Community, error) {
 //
 // Every such service has these operations. What only some have is an interface
 // of its own, which the app finds with a type assertion: Roles, Channels,
-// Broadcasts, ChatMaker, ChatLinker, Invites, Founder, TimeOuts and Calls.
+// ChatMaker, ChatLinker, Invites, Founder, TimeOuts and Calls.
 //
 // An error for the user to read, such as an unknown role or a missing
 // permission, is a *RefusalError.
@@ -91,12 +91,27 @@ type Invite struct {
 	Lasts time.Duration
 }
 
-// Broadcasts is a Community on a service with public, post-only feeds that
-// belong to no community, such as WhatsApp channels.
+// ErrNoBroadcasts is returned by Chat.FindBroadcast when no service of the bot
+// has feeds.
+var ErrNoBroadcasts = errors.New("the transport has no feeds")
+
+// Broadcasts is an optional Transport capability: a service with public,
+// post-only feeds that belong to no community, such as WhatsApp channels. The
+// app reaches it with Chat.FindBroadcast.
 type Broadcasts interface {
 	// FindBroadcast finds a feed by its link. It refuses one the bot may not post
 	// in.
-	FindBroadcast(ctx context.Context, link string) (Entity, error)
+	FindBroadcast(ctx context.Context, link string) (Broadcast, error)
+}
+
+// Broadcast is a feed the bot may post in.
+type Broadcast struct {
+	Entity
+
+	// Own reports that the bot made the feed and its operator did not open it to
+	// the communities the bot serves. Anyone can read the link of a public feed,
+	// so the app asks more of a person than to know it.
+	Own bool
 }
 
 // ChatMaker is a Community where the bot makes chats and deletes them. Both

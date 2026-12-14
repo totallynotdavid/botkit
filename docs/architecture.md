@@ -115,15 +115,18 @@ A transport whose groups are communities the bot can manage also implements
 [`bot.Community`](../internal/bot/community.go): it finds members, removes them,
 and says whether a member may do an action. What only some services have is an
 interface of its own. Discord implements `bot.Roles`, `bot.Channels`,
-`bot.TimeOuts`, and `bot.Calls`. WhatsApp implements `bot.Broadcasts`, which
-finds a WhatsApp channel from its link. A command that needs one asks for it and
+`bot.TimeOuts`, and `bot.Calls`. A command that needs one asks for it and
 answers that the community has none when it is missing, so a module runs
 everywhere and never asks which service it is on.
 
 A WhatsApp channel has no members the bot can manage, so it is a place to post
-and never a `bot.Community`. Each time the transport sends there, it checks that
-the operator listed the channel or the bot made it, and that the account still
-administers it, because a scheduled post outlives both.
+and never a `bot.Community`. The transport itself implements `bot.Broadcasts`,
+which finds a channel from its link. The hub asks each platform, so a Discord
+server can use one too. The transport says whether the channel belongs to the
+bot's account alone, and `module.Request` then lets only an owner of the bot use
+it. Each time the transport sends there, it checks that the operator listed the
+channel or the bot made it, and that the account still administers it, because a
+scheduled post outlives both.
 
 A community that can get new chats implements `bot.ChatMaker`, as both platforms
 do. A transport that can start a community or a channel of its own implements
@@ -245,7 +248,9 @@ announce in each other. It also works on addresses alone. `bot.Chat.CommunityOf`
 and `bot.Chat.Publish` reach a community on any platform of the hub. They check
 no permission there, so a module asks first that both communities agreed. A
 connection is a pair and never a set: in a set, one member could admit a
-community that the others never agreed to.
+community that the others never agreed to. It also keeps the feeds that get the
+announcements of a community. `connect.Network`, which `events` uses, leaves
+them out, because nobody can answer in a feed.
 
 [`events`](../internal/module/events/events.go) joins three other modules. It
 asks `connect.Network` who hears of an event, `identity.People` which answers

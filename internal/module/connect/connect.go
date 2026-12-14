@@ -3,6 +3,9 @@
 // all of them. Each side proves that its admins agree: one asks for a code, the
 // other writes it, and the first confirms. A connection lets each side announce
 // in the other, and invite its members to events, and nothing more.
+//
+// A community can also connect a public feed, such as a WhatsApp channel, which
+// then gets its announcements. Events stay out of feeds: nobody can answer there.
 package connect
 
 import (
@@ -49,29 +52,33 @@ func (c *connect) commands() []module.Command {
 	return []module.Command{
 		{
 			Name:        "connect",
-			Description: "Connect this community to another one, to announce in both",
-			Usage:       "connect [<code> | confirm]",
-			Examples:    []string{"connect", "connect 7KQ2M4XD", "connect confirm"},
-			Params:      []bot.Param{{Name: "code", Description: "The code from the other community, or confirm"}},
-			Run:         authorized(c.connect),
+			Description: "Connect this community to another one or to a channel, to announce there too",
+			Usage:       "connect [<code> | confirm | <channel link>]",
+			Examples: []string{
+				"connect", "connect 7KQ2M4XD", "connect confirm", "connect https://whatsapp.com/channel/0029Va...",
+			},
+			Params: []bot.Param{
+				{Name: "code", Description: "The code from the other community, confirm, or the link of a channel"},
+			},
+			Run: authorized(c.connect),
 		},
 		{
 			Name:        "connections",
-			Description: "List the communities connected to this one",
+			Description: "List the communities and channels connected to this one",
 			Usage:       "connections",
 			Run:         authorized(c.list),
 		},
 		{
 			Name:        "disconnect",
-			Description: "End the connection to another community",
+			Description: "End the connection to another community or a channel",
 			Usage:       "disconnect <number>",
 			Examples:    []string{"disconnect 1"},
-			Params:      []bot.Param{{Name: "number", Description: "The community's number in the list"}},
+			Params:      []bot.Param{{Name: "number", Description: "Its number in the list of connections"}},
 			Run:         authorized(c.disconnect),
 		},
 		{
 			Name:        "announce",
-			Description: "Post news here and in every connected community",
+			Description: "Post news here and everywhere this community is connected to",
 			Usage:       "announce <text>",
 			Examples:    []string{"announce The tournament starts on Friday at 19:00"},
 			Params:      []bot.Param{{Name: "text", Description: "The news"}},
@@ -98,6 +105,8 @@ func (c *connect) connect(ctx context.Context, req module.Request) error {
 		return c.offer(ctx, req)
 	case strings.EqualFold(req.Args, confirmation):
 		return c.confirm(ctx, req)
+	case module.IsLink(req.Args):
+		return c.connectFeed(ctx, req)
 	default:
 		return c.claim(ctx, req)
 	}
@@ -178,21 +187,46 @@ func (c *connect) confirm(ctx context.Context, req module.Request) error {
 }
 
 func (c *connect) list(ctx context.Context, req module.Request) error {
-	connected, err := c.store.connections(ctx, req.Message.Community)
+	connected, feeds, err := c.all(ctx, req.Message.Community)
 	if err != nil {
 		return err
 	}
 
-	if len(connected) == 0 {
-		return req.Reply(ctx, "This community is connected to no other. Write `%sconnect` to start.", req.Prefix)
+	names := make([]string, 0, len(connected)+len(feeds))
+	for _, each := range connected {
+		names = append(names, each.name)
+	}
+
+	for _, feed := range feeds {
+		names = append(names, feed.Name)
+	}
+
+	if len(names) == 0 {
+		return req.Reply(ctx, "This community is connected to nothing. Write `%sconnect` to start.", req.Prefix)
 	}
 
 	var list strings.Builder
-	for index, each := range connected {
-		fmt.Fprintf(&list, "%d. %s\n", index+1, each.name)
+	for index, name := range names {
+		fmt.Fprintf(&list, "%d. %s\n", index+1, name)
 	}
 
 	return req.Reply(ctx, "Connected to:\n%sUse `%sdisconnect <number>` to end one.", list.String(), req.Prefix)
+}
+
+// all returns what own is connected to, in the order that numbers it: the
+// communities, and then the feeds.
+func (c *connect) all(ctx context.Context, own bot.Address) ([]community, []bot.Entity, error) {
+	connected, err := c.store.connections(ctx, own)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	feeds, err := c.store.feeds(ctx, own)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return connected, feeds, nil
 }
 
 func (c *connect) disconnect(ctx context.Context, req module.Request) error {
@@ -200,14 +234,18 @@ func (c *connect) disconnect(ctx context.Context, req module.Request) error {
 		return req.Incomplete()
 	}
 
-	connected, err := c.store.connections(ctx, req.Message.Community)
+	connected, feeds, err := c.all(ctx, req.Message.Community)
 	if err != nil {
 		return err
 	}
 
 	number, err := strconv.Atoi(req.Args)
-	if err != nil || number < 1 || number > len(connected) {
+	if err != nil || number < 1 || number > len(connected)+len(feeds) {
 		return bot.Refuse("That is not a number from `%sconnections`.", req.Prefix)
+	}
+
+	if number > len(connected) {
+		return c.disconnectFeed(ctx, req, feeds[number-len(connected)-1])
 	}
 
 	other := connected[number-1]
@@ -247,6 +285,13 @@ func (c *connect) announce(ctx context.Context, req module.Request) error {
 	if err != nil {
 		return err
 	}
+
+	alsoMissed, err := c.announceInFeeds(ctx, req, req.Args)
+	if err != nil {
+		return err
+	}
+
+	missed = append(missed, alsoMissed...)
 
 	if len(missed) > 0 {
 		return bot.Refuse("I posted it here, but not everywhere:\n%s", strings.Join(missed, "\n"))

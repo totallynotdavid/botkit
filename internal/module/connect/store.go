@@ -35,6 +35,13 @@ CREATE TABLE IF NOT EXISTS connection_codes (
     claimed_chat TEXT,
     claimed_name TEXT
 );
+
+CREATE TABLE IF NOT EXISTS connected_feeds (
+    community TEXT NOT NULL,
+    feed TEXT NOT NULL,
+    name TEXT NOT NULL,
+    PRIMARY KEY (community, feed)
+);
 `
 
 // community is one side of a connection.
@@ -229,13 +236,16 @@ func (s *store) change(ctx context.Context, work func(txn *sql.Tx) error) error 
 }
 
 // follow ends the connections of a group that joins a community. The other side
-// agreed with the admins of one group, and not with those of the community. A
-// group that leaves a community takes none of its connections.
+// agreed with the admins of one group, and not with those of the community. The
+// same goes for whoever let the group use a feed. A group that leaves a
+// community takes none of its connections.
 func follow(ctx context.Context, change *sql.Tx, move module.Move) error {
 	_, err := change.ExecContext(ctx, `
 		DELETE FROM connected_communities WHERE :source = :chat AND :source IN (community, other);
 
-		DELETE FROM connection_codes WHERE :source = :chat AND :source IN (community, claimed_by)`, move.Args()...)
+		DELETE FROM connection_codes WHERE :source = :chat AND :source IN (community, claimed_by);
+
+		DELETE FROM connected_feeds WHERE :source = :chat AND community = :source`, move.Args()...)
 	if err != nil {
 		return fmt.Errorf("end the connections of a moved group: %w", err)
 	}

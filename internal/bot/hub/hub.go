@@ -55,6 +55,7 @@ var (
 	_ bot.Transport     = (*Hub)(nil)
 	_ bot.CommunityHost = (*Hub)(nil)
 	_ bot.CommandMenu   = (*Hub)(nil)
+	_ bot.Broadcasts    = (*Hub)(nil)
 	_ bot.Replier       = (*Hub)(nil)
 	_ bot.Publisher     = (*Hub)(nil)
 )
@@ -194,6 +195,30 @@ func (h *Hub) CommunityOf(community bot.Address) (bot.Community, error) {
 	}
 
 	return in, nil
+}
+
+// FindBroadcast asks each platform that has feeds until one knows the link. A
+// link names no platform, unlike an address.
+func (h *Hub) FindBroadcast(ctx context.Context, ref string) (bot.Broadcast, error) {
+	err := bot.ErrNoBroadcasts
+
+	for _, each := range h.links {
+		feeds, ok := each.Transport.(bot.Broadcasts)
+		if !ok {
+			continue
+		}
+
+		var found bot.Broadcast
+
+		found, err = feeds.FindBroadcast(ctx, ref)
+		if err == nil {
+			return found, nil
+		}
+
+		err = fmt.Errorf("%s: %w", each.Name, err)
+	}
+
+	return bot.Broadcast{}, err
 }
 
 func (h *Hub) start() error {

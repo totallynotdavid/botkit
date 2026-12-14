@@ -178,16 +178,18 @@ func (g *Group) CreateBroadcast(_ context.Context, name string) (bot.NewPlace, e
 	return place, nil
 }
 
-func (g *Group) FindBroadcast(_ context.Context, link string) (bot.Entity, error) {
+// FindBroadcast finds News, which is open to every community, and what the bot
+// made.
+func (g *Group) FindBroadcast(_ context.Context, link string) (bot.Broadcast, error) {
 	if place, made := g.server.Made()[link]; made {
-		return entity("the channel ", place), nil
+		return bot.Broadcast{Entity: entity("the channel ", place), Own: true}, nil
 	}
 
 	if link != NewsLink {
-		return bot.Entity{}, bot.Deny("I may not post in that channel.")
+		return bot.Broadcast{}, bot.Deny("I may not post in that channel.")
 	}
 
-	return bot.Entity{Address: News, Name: string(News), Mention: "the channel " + string(News)}, nil
+	return bot.Broadcast{Entity: entity("the channel ", News)}, nil
 }
 
 // Post delivers text as from's message in channel.

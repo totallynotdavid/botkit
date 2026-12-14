@@ -176,8 +176,8 @@ func TestAChannelTheBotMadeNeedsNoSetting(t *testing.T) {
 	}
 
 	found, err := client.FindBroadcast(t.Context(), made.Link)
-	if err != nil || found.Address != newsJID {
-		t.Errorf("FindBroadcast() = %+v, %v; want the new channel", found, err)
+	if err != nil || found.Address != newsJID || !found.Own {
+		t.Errorf("FindBroadcast() = %+v, %v; want the new channel as the bot's own", found, err)
 	}
 
 	// The client is offline, so a post that is allowed fails later.

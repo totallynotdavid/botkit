@@ -79,13 +79,16 @@ only in a listed group or in the direct chat with a listed user.
 
 `BOTKIT_WHATSAPP_CHANNELS` is a comma-separated list of channel invite links,
 such as `https://whatsapp.com/channel/0029Va...`. The bot's WhatsApp account
-must be an owner or an admin of each channel. A channel that the bot made itself
-needs no entry.
+must be an owner or an admin of each channel.
 
-Anyone who may schedule posts in a community the bot serves can then send one to
-such a channel with `!post`. A channel belongs to no community, so list only
-those that all these people may write to. After you remove a link and restart
-the bot, the posts for that channel are no longer sent.
+Anyone who may schedule posts or announce in a community the bot serves can then
+write to such a channel, with `!post` or
+[`!connect`](community-bot.md#connected-channels). A channel belongs to no
+community, so list only those that all these people may write to. After you
+remove a link and restart the bot, nothing more is sent to that channel.
+
+A channel that the bot made itself needs no entry for the users in
+`BOTKIT_OWNERS`. List it to open it to the admins of every community.
 
 The bot only posts in a channel. It reads no commands there and greets nobody.
 

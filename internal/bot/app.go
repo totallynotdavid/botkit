@@ -138,6 +138,27 @@ func (c *Chat) Service() (Community, error) {
 	return CommunityAt(c.client, c.msg.Chat)
 }
 
+// FindBroadcast finds a public feed by its link, on any service the bot runs
+// on, or returns ErrNoBroadcasts. See Broadcasts.
+func (c *Chat) FindBroadcast(ctx context.Context, link string) (Broadcast, error) {
+	err := c.check()
+	if err != nil {
+		return Broadcast{}, err
+	}
+
+	feeds, ok := c.client.(Broadcasts)
+	if !ok {
+		return Broadcast{}, ErrNoBroadcasts
+	}
+
+	found, err := feeds.FindBroadcast(ctx, link)
+	if err != nil {
+		return Broadcast{}, fmt.Errorf("find broadcast: %w", err)
+	}
+
+	return found, nil
+}
+
 // SendImage answers the message with img.
 func (c *Chat) SendImage(ctx context.Context, img Image) error {
 	err := c.check()

@@ -50,32 +50,35 @@ func parseChannel(link string) (string, error) {
 // FindBroadcast finds a WhatsApp channel by its link. WhatsApp does not say
 // whether another account administers a channel, so the operator lists the
 // channels that the admins of a community may post in.
-func (c *Client) FindBroadcast(ctx context.Context, ref string) (bot.Entity, error) {
+func (c *Client) FindBroadcast(ctx context.Context, ref string) (bot.Broadcast, error) {
 	invite, err := parseChannel(ref)
 	if err != nil {
-		return bot.Entity{}, bot.Refuse("That is not the link of a WhatsApp channel.")
+		return bot.Broadcast{}, bot.Refuse("That is not the link of a WhatsApp channel.")
 	}
 
 	// Asked before WhatsApp is, so nobody makes the bot look up other channels.
-	err = c.mayPostIn(ctx, invite)
+	own, err := c.mayPostIn(ctx, invite)
 	if err != nil {
-		return bot.Entity{}, err
+		return bot.Broadcast{}, err
 	}
 
 	info, err := c.newsletters.GetNewsletterInfoWithInvite(ctx, invite)
 	if err != nil {
-		return bot.Entity{}, fmt.Errorf("look up channel %s: %w", invite, err)
+		return bot.Broadcast{}, fmt.Errorf("look up channel %s: %w", invite, err)
 	}
 
 	// The answer to an invite leaves out the account's own role.
 	err = c.checkChannel(ctx, info.ID)
 	if err != nil {
-		return bot.Entity{}, err
+		return bot.Broadcast{}, err
 	}
 
 	name := info.ThreadMeta.Name.Text
 
-	return bot.Entity{Address: bot.Address(info.ID.String()), Name: name, Mention: "the channel " + name}, nil
+	return bot.Broadcast{
+		Entity: bot.Entity{Address: bot.Address(info.ID.String()), Name: name, Mention: "the channel " + name},
+		Own:    own,
+	}, nil
 }
 
 // checkChannel refuses a channel the bot may not post in, or one that its
@@ -86,7 +89,7 @@ func (c *Client) checkChannel(ctx context.Context, channel types.JID) error {
 		return fmt.Errorf("read channel %s: %w", channel, err)
 	}
 
-	err = c.mayPostIn(ctx, info.ThreadMeta.InviteCode)
+	_, err = c.mayPostIn(ctx, info.ThreadMeta.InviteCode)
 	if err != nil {
 		return err
 	}
@@ -100,20 +103,20 @@ func (c *Client) checkChannel(ctx context.Context, channel types.JID) error {
 }
 
 // mayPostIn refuses a channel that the operator did not list and the bot did not
-// make.
-func (c *Client) mayPostIn(ctx context.Context, invite string) error {
+// make. own is true when only the second allows it.
+func (c *Client) mayPostIn(ctx context.Context, invite string) (own bool, err error) {
 	if slices.Contains(c.channels, invite) {
-		return nil
+		return false, nil
 	}
 
-	own, err := c.made.hasChannel(ctx, invite)
+	own, err = c.made.hasChannel(ctx, invite)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	if !own {
-		return bot.Deny("I may not post in that channel. Whoever runs me can allow it with `%s`.", KeyChannels)
+		return false, bot.Deny("I may not post in that channel. Whoever runs me can allow it with `%s`.", KeyChannels)
 	}
 
-	return nil
+	return true, nil
 }

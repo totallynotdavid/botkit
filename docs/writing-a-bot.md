@@ -51,7 +51,7 @@ other settings are in [configuration](configuration.md#shared-by-the-bots).
 
 | Module                | Gives the bot                                                                                           |
 | --------------------- | ------------------------------------------------------------------------------------------------------- |
-| `features.Connect`    | Two communities connected, on one platform or two, and one announcement for both.                       |
+| `features.Connect`    | One announcement for connected communities, on one platform or two, and for WhatsApp channels.          |
 | `features.Events`     | Events, who goes to them, and a reminder. Needs `features.Posts`, for its `!timezone`.                  |
 | `features.Identity`   | Linked accounts: one person, several platforms.                                                         |
 | `features.Moderation` | Warnings, timeouts, kicks, and a log of them.                                                           |
@@ -104,8 +104,9 @@ part of a WhatsApp community. `botkit.InDirect` is a direct message, and
 - `Reply` answers in the chat.
 - `Member`, `Role`, and `Channel` turn what the user typed into the real one.
 - `Feed` is `Channel` for a command that only posts news. It also takes the link
-  of a WhatsApp channel that the operator
-  [listed](configuration.md#post-to-whatsapp-channels).
+  of a WhatsApp channel that the user
+  [may use](configuration.md#post-to-whatsapp-channels). `Broadcast` takes only
+  such a link.
 - `Authorize` asks the platform whether the user may do something to a member.
   Discord answers from its permissions, and WhatsApp from the admins of the
   group.

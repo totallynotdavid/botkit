@@ -16,6 +16,13 @@ import (
 const (
 	club  bot.Address = "club@phone"
 	rival bot.Address = "rival@phone"
+	admin bot.Address = "admin"
+
+	feedLinks  = "https://feeds.example.com/"
+	openFeed   = "open"
+	closedFeed = "closed"
+	// ownFeed belongs to the account of the bot.
+	ownFeed = "ours"
 
 	getCode      = "!connect"
 	confirmTwin  = "!connect confirm"
@@ -50,6 +57,46 @@ func (s town) FindMember(ctx context.Context, community bot.Address, ref string)
 	return s.Server.FindMember(ctx, community, ref) //nolint:wrapcheck // the user reads it.
 }
 
+// Authorize also lets admin manage a community. The bot does not belong to admin.
+func (s town) Authorize(
+	ctx context.Context, community, actor bot.Address, action bot.Action, target bot.Address,
+) error {
+	if actor == admin {
+		actor = fake.Owner
+	}
+
+	return s.Server.Authorize(ctx, community, actor, action, target) //nolint:wrapcheck // the user reads it.
+}
+
+func feedAddress(name string) bot.Address { return newsOf(bot.Address(name + "@phone")) }
+
+// townWithFeeds is a town whose service also has public feeds.
+type townWithFeeds struct {
+	town
+}
+
+func (townWithFeeds) FindBroadcast(_ context.Context, link string) (bot.Broadcast, error) {
+	name, found := strings.CutPrefix(link, feedLinks)
+	if !found {
+		return bot.Broadcast{}, bot.Refuse("That is not the link of a feed.")
+	}
+
+	return bot.Broadcast{
+		Entity: bot.Entity{Address: feedAddress(name), Name: name, Mention: "the channel " + name},
+		Own:    name == ownFeed,
+	}, nil
+}
+
+// Publish fails for a feed that stopped letting the bot write after it was
+// connected.
+func (s townWithFeeds) Publish(ctx context.Context, recipient bot.Address, text string) error {
+	if recipient == feedAddress(closedFeed) {
+		return bot.Refuse("I am no longer an admin of that channel.")
+	}
+
+	return s.SendText(ctx, recipient, text) //nolint:wrapcheck // the user reads it.
+}
+
 // towns is the bot running on two services with communities at once.
 type towns struct {
 	*pair
@@ -64,7 +111,7 @@ func openTowns(t *testing.T) *towns {
 	onPhone := func(addr bot.Address) bool { return strings.HasSuffix(string(addr), "@phone") }
 	joined := hub.New(slog.New(slog.DiscardHandler),
 		hub.Link{Name: "Server", Transport: town{server}, Owns: func(addr bot.Address) bool { return !onPhone(addr) }},
-		hub.Link{Name: "Phone", Transport: town{phone}, Owns: onPhone},
+		hub.Link{Name: "Phone", Transport: townWithFeeds{town{phone}}, Owns: onPhone},
 	)
 
 	chat := run(t, server, &tracked{Hub: joined, work: server.Client}, nil, nil)
@@ -342,6 +389,6 @@ func TestAGroupThatJoinsACommunityLosesItsConnections(t *testing.T) {
 		})
 	}
 
-	wantText(t, "connections of the community", inWhole(connections), "connected to no other")
+	wantText(t, "connections of the community", inWhole(connections), "connected to nothing")
 	chat.wantNews(t, fake.Community)
 }

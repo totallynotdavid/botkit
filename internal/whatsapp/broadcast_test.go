@@ -89,8 +89,8 @@ func TestAListedChannelIsFoundByItsLink(t *testing.T) {
 			newsLink, newsLink + "/", newsLink + "?utm_source=share", "https://www.whatsapp.com/channel/" + newsInvite,
 		} {
 			channel, err := client.FindBroadcast(t.Context(), link)
-			if err != nil || channel.Address != newsJID || channel.Name != "News" {
-				t.Errorf("as %s, FindBroadcast(%q) = %+v, %v, want the channel News", role, link, channel, err)
+			if err != nil || channel.Address != newsJID || channel.Name != "News" || channel.Own {
+				t.Errorf("as %s, FindBroadcast(%q) = %+v, %v, want the channel News, open to all", role, link, channel, err)
 			}
 		}
 	}

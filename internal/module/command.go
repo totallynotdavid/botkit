@@ -2,6 +2,7 @@ package module
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -78,7 +79,8 @@ type Command struct {
 type routed struct {
 	Command
 
-	prefix string
+	prefix  string
+	isOwner func(ctx context.Context, user bot.Address) (bool, error)
 }
 
 func (c *routed) Name() string { return c.Command.Name }
@@ -97,7 +99,9 @@ func (c *routed) Info() command.Info {
 }
 
 func (c *routed) Run(ctx context.Context, msg bot.Message, args string, chat *bot.Chat) error {
-	req := Request{Message: msg, Args: args, Chat: chat, Prefix: c.prefix, command: c.Command.Name}
+	req := Request{
+		Message: msg, Args: args, Chat: chat, Prefix: c.prefix, command: c.Command.Name, isOwner: c.isOwner,
+	}
 
 	if c.Place == InDirect && msg.Group {
 		return bot.Refuse("Write me that in a direct message, not here.")
@@ -137,6 +141,7 @@ type Request struct {
 	Prefix string
 
 	command string
+	isOwner func(ctx context.Context, user bot.Address) (bool, error)
 }
 
 // Authorize refuses the request unless its author may do action to target.
@@ -274,26 +279,46 @@ func (r Request) Channel(ctx context.Context, ref string) (bot.Entity, error) {
 	return channel, nil
 }
 
+// IsLink reports whether what a user typed is a link, as Broadcast takes.
+func IsLink(ref string) bool { return strings.Contains(ref, "://") }
+
 // Feed finds where to publish what the user wrote: a channel, as Channel does,
 // or the public feed a link names. A setting that writes about members takes a
 // Channel, so that it never ends up in public.
 func (r Request) Feed(ctx context.Context, ref string) (bot.Entity, error) {
-	if !strings.Contains(ref, "://") {
-		return r.Channel(ctx, ref)
+	if IsLink(ref) {
+		return r.Broadcast(ctx, ref)
 	}
 
-	broadcasts, err := capability[bot.Broadcasts](r,
-		"I cannot post to a link here. Name a channel, `here` for this chat, or `announcements`.")
+	return r.Channel(ctx, ref)
+}
+
+// Broadcast finds the public feed that link names, on any service the bot runs
+// on. A feed of the bot's own account is for the people who run the bot.
+func (r Request) Broadcast(ctx context.Context, link string) (bot.Entity, error) {
+	feed, err := r.Chat.FindBroadcast(ctx, link)
+	if errors.Is(err, bot.ErrNoBroadcasts) {
+		return bot.Entity{}, bot.Refuse("I cannot post to a link. None of the services I run on has public channels.")
+	}
+
 	if err != nil {
-		return bot.Entity{}, err
+		return bot.Entity{}, fmt.Errorf("find the feed: %w", err)
 	}
 
-	feed, err := broadcasts.FindBroadcast(ctx, ref)
+	if !feed.Own {
+		return feed.Entity, nil
+	}
+
+	runsBot, err := r.isOwner(ctx, r.Message.User)
 	if err != nil {
-		return bot.Entity{}, fmt.Errorf("find broadcast: %w", err)
+		return bot.Entity{}, fmt.Errorf("check the owner: %w", err)
 	}
 
-	return feed, nil
+	if !runsBot {
+		return bot.Entity{}, bot.Deny("Only the people who run this bot can use that channel: it belongs to the bot's own account.")
+	}
+
+	return feed.Entity, nil
 }
 
 // Reply writes in the chat the request came from.
