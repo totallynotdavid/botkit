@@ -109,43 +109,43 @@ The runtime owns one lifetime context. A caller cancellation stops the run. A
 session end stops it and returns a [`SessionEndedError`](../messaging/event.go),
 which `internal/cli` turns into exit status 78.
 
-`bot.Transport` is the boundary to the messaging service. `whatsapp` implements
-it over whatsmeow, `discord` over disgo, and `internal/bot/fake` in memory. Lint
-rules in [`.golangci.toml`](../.golangci.toml) stop other packages from
-importing either library.
+`messaging.Transport` is the boundary to the messaging service. `whatsapp`
+implements it over whatsmeow, `discord` over disgo, and `internal/bot/fake` in
+memory. Lint rules in [`.golangci.toml`](../.golangci.toml) stop other packages
+from importing either library.
 
 A transport whose groups are communities the bot can manage also implements
 [`messaging.Community`](../messaging/community.go): it finds members, removes
 them, and says whether a member may do an action. What only some services have
-is an interface of its own. Discord implements `bot.Roles`, `bot.Channels`,
-`bot.TimeOuts`, and `bot.Calls`. A command that needs one asks for it and
-answers that the community has none when it is missing, so a module runs
-everywhere and never asks which service it is on.
+is an interface of its own. Discord implements `messaging.Roles`,
+`messaging.Channels`, `messaging.TimeOuts`, and `messaging.Calls`. A command
+that needs one asks for it and answers that the community has none when it is
+missing, so a module runs everywhere and never asks which service it is on.
 
 A WhatsApp channel has no members the bot can manage, so it is a place to post
 and never a `messaging.Community`. The transport itself implements
-`bot.Broadcasts`, which finds a channel from its link. The hub asks each
+`messaging.Broadcasts`, which finds a channel from its link. The hub asks each
 platform, so a Discord server can use one too. The transport says whether the
 channel belongs to the bot's account alone, and `module.Request` then lets only
 an owner of the bot use it. Each time the transport sends there, it checks that
 the operator listed the channel or the bot made it, and that the account still
 administers it, because a scheduled post outlives both.
 
-A community that can get new chats implements `bot.ChatMaker`, as both platforms
-do. A transport that can start a community or a channel of its own implements
-`bot.Founder`, as WhatsApp does. WhatsApp may not let the bot add the person who
-asked. [`whatsapp`](../whatsapp/store.go) then remembers a promise and makes
-them an admin when they enter.
+A community that can get new chats implements `messaging.ChatMaker`, as both
+platforms do. A transport that can start a community or a channel of its own
+implements `messaging.Founder`, as WhatsApp does. WhatsApp may not let the bot
+add the person who asked. [`whatsapp`](../whatsapp/store.go) then remembers a
+promise and makes them an admin when they enter.
 
 Both interfaces delete any place the account may delete. The
 [`places`](../features/places/store.go) module is what limits `!delete`: it
 records each place it makes in `places_made`, and looks only there.
 
-`bot.Channels` finds and lists the chats of a community, and `bot.Invites` gets
-a link to one. `bot.ChatLinker` moves a chat that exists into a community or out
-of it, which only WhatsApp can do. WhatsApp can refuse one group without an
-error that reaches the bot, so the transport reads the group back after each
-move.
+`messaging.Channels` finds and lists the chats of a community, and
+`messaging.Invites` gets a link to one. `messaging.ChatLinker` moves a chat that
+exists into a community or out of it, which only WhatsApp can do. WhatsApp can
+refuse one group without an error that reaches the bot, so the transport reads
+the group back after each move.
 
 A message names its chat and its community. On Discord these are the channel and
 the server. WhatsApp sends only the group, so `whatsapp` keeps
@@ -155,46 +155,51 @@ connection, after joining a group, and after a link changes. While WhatsApp has
 not answered, the community is empty, and a command in that group is refused
 instead of filing data under the wrong community.
 
-An app reaches the community through `bot.Chat`. An app that implements
-`bot.JoinHandler` hears about new members. Work that outlasts its message, such
-as a call, runs in `Chat.Go`: it frees the handler slot, and the runtime ends it
-on shutdown.
+An app reaches the community through `messaging.Chat`. An app that implements
+`messaging.JoinHandler` hears about new members. Work that outlasts its message,
+such as a call, runs in `Chat.Go`: it frees the handler slot, and the runtime
+ends it on shutdown.
 
-`bot.Calls` gives a module what each person in a call said, one sentence at a
-time, as an Ogg file. The transport reports whoever is in the call first, and
-keeps nothing a person said before the module returned from that report. So a
-module can tell people before it hears them, and one that cannot tell them
+`messaging.Calls` gives a module what each person in a call said, one sentence
+at a time, as an Ogg file. The transport reports whoever is in the call first,
+and keeps nothing a person said before the module returned from that report. So
+a module can tell people before it hears them, and one that cannot tell them
 returns an error and hears nothing. Discord encrypts calls end to end (DAVE).
 `discord` uses [dave-go](https://github.com/thomas-vilte/dave-go) for it,
 because Discord's own library would need cgo.
 
-A `bot.Address` names a user or a chat. It ends with its service, as in
+A `messaging.Address` names a user or a chat. It ends with its service, as in
 `80351110224678912@discord`. Only the platform that made it reads the rest. The
 transport also says how an ended session is fixed, since the answer differs by
 service.
 
 A bot on several platforms gets one transport, the
 [`hub`](../internal/bot/hub/hub.go). It sends through the platform that owns the
-recipient's address, so the app never asks where a message came from. A platform
-whose session ends is left out until the next start, and the others go on. The
-session of the bot ends when the last one does. Any other failure to connect
-stops the bot, and the service manager starts it again.
+recipient's address, so the app never asks where a message came from. What only
+some platforms can do, such as replying to a slash command or managing a
+community, stays on their own transports. The hub is a
+[`messaging.Joined`](../messaging/client.go): `messaging.ServiceFor` gets the
+owner's transport from it, and `messaging.ReplyText`, `messaging.CommunityAt`,
+and the other helpers look for the ability there. A platform whose session ends
+is left out until the next start, and the others go on. The session of the bot
+ends when the last one does. Any other failure to connect stops the bot, and the
+service manager starts it again.
 
 An app writes its commands once, as text. An app that implements
 [`messaging.CommandLister`](../messaging/menu.go) also describes them, and a
-transport that implements `bot.CommandMenu` shows them in the service's own
-menu. Discord shows slash commands and WhatsApp has no menu. The transport turns
-a picked command into the message the user would have typed, so permissions,
-rate limits, and the command itself do not know the difference. `bot.Replier`
-lets the transport answer such a message in its own place. `Chat.Send` and
-`Chat.React` use it.
+transport that implements `messaging.CommandMenu` shows them in the service's
+own menu. Discord shows slash commands and WhatsApp has no menu. The transport
+turns a picked command into the message the user would have typed, so
+permissions, rate limits, and the command itself do not know the difference.
+`messaging.Replier` lets the transport answer such a message in its own place.
+`Chat.Send` and `Chat.React` use it.
 
 Every `messaging.Community` names the chat for its announcements, so a module
 asks for it instead of knowing what WhatsApp and Discord call it. News goes out
 through [`messaging.Publish`](../messaging/publish.go). A transport that
-implements `bot.Publisher` also passes it to the chat's followers, as Discord
-does for an announcement channel. Replies and log entries use `SendText`,
-because what is published leaves the community.
+implements `messaging.Publisher` also passes it to the chat's followers, as
+Discord does for an announcement channel. Replies and log entries use
+`SendText`, because what is published leaves the community.
 
 ## Authentication and commands
 
@@ -207,9 +212,9 @@ The flow bot defines no rank and does not call `internal/auth` to decide.
 
 A bot made of modules asks `internal/auth` only whether a user is an owner, for
 what would belong to the bot's own account. Its router lets everyone run a
-command, and each command asks `bot.Community.Authorize` about the action and
-its target. `discord` answers from the server's permissions and role order, and
-`whatsapp` from the group's admins, so the community's own settings stay the
+command, and each command asks `messaging.Community.Authorize` about the action
+and its target. `discord` answers from the server's permissions and role order,
+and `whatsapp` from the group's admins, so the community's own settings stay the
 only list of moderators.
 
 ## Modules
@@ -249,10 +254,10 @@ side, and no website has to sign anyone in. Its commands are `InDirect`: the
 router refuses them in a group, where others would read the code.
 
 [`connect`](../features/connect/connect.go) keeps which communities announce in
-each other. It also works on addresses alone. `bot.Chat.CommunityOf` and
-`bot.Chat.Publish` reach a community on any platform of the hub. They check no
-permission there, so a module asks first that both communities agreed. A
-connection is a pair and never a set: in a set, one member could admit a
+each other. It also works on addresses alone. `messaging.Chat.CommunityOf` and
+`messaging.Chat.Publish` reach a community on any platform of the hub. They
+check no permission there, so a module asks first that both communities agreed.
+A connection is a pair and never a set: in a set, one member could admit a
 community that the others never agreed to. It also keeps the feeds that get the
 announcements of a community. `connect.Network`, which `events` uses, leaves
 them out, because nobody can answer in a feed.
