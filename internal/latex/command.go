@@ -11,9 +11,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/totallynotdavid/botkit/internal/command"
 	"github.com/totallynotdavid/botkit/internal/typst"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 )
 
 const (
@@ -43,14 +43,14 @@ const (
 )
 
 var (
-	// ErrEmpty is returned by Run when there is nothing to render.
+	// ErrEmpty is returned by the command when there is nothing to render.
 	ErrEmpty = errors.New("no LaTeX given")
-	// ErrTooLong is returned by Run for input over Config.MaxLength.
+	// ErrTooLong is returned by the command for input over Config.MaxLength.
 	ErrTooLong = errors.New("LaTeX is too long")
-	// ErrTextEnvironment is returned by Run for input that uses a text
+	// ErrTextEnvironment is returned by the command for input that uses a text
 	// environment, such as document or itemize.
 	ErrTextEnvironment = errors.New("LaTeX uses a text environment")
-	// ErrInvalidConfig is returned by New for a Config that cannot work.
+	// ErrInvalidConfig is returned by Module for a Config that cannot work.
 	ErrInvalidConfig = errors.New("invalid latex config")
 )
 
@@ -74,18 +74,16 @@ func DefaultConfig() Config {
 	return Config{Typst: defaultTypst, MaxLength: defaultMaxLength, Limits: typst.DefaultLimits()}
 }
 
-// Command renders "!latex <code>" to an image.
-type Command struct {
+// renderer is the latex command: it renders "latex <code>" to an image.
+type renderer struct {
 	maxLength int
 	runner    *typst.Runner
 	cleanup   func() error
 }
 
-var _ command.Command = (*Command)(nil)
-
-// New extracts the vendored mitex and returns a Command that renders with
-// config.Typst. Close it to remove the extracted files.
-func New(config Config) (*Command, error) {
+// newRenderer extracts the vendored mitex and returns a renderer that renders
+// with config.Typst. Close it to remove the extracted files.
+func newRenderer(config Config) (*renderer, error) {
 	if config.MaxLength <= 0 {
 		return nil, fmt.Errorf("%w: max length %d", ErrInvalidConfig, config.MaxLength)
 	}
@@ -100,36 +98,38 @@ func New(config Config) (*Command, error) {
 		return nil, errors.Join(err, cleanup())
 	}
 
-	return &Command{maxLength: config.MaxLength, runner: runner, cleanup: cleanup}, nil
+	return &renderer{maxLength: config.MaxLength, runner: runner, cleanup: cleanup}, nil
 }
 
-// Close removes the files New extracted.
-func (c *Command) Close() error {
-	return c.cleanup()
+// close removes the files newRenderer extracted.
+func (r *renderer) close() error {
+	return r.cleanup()
 }
 
-func (c *Command) Name() string { return "latex" }
-
-func (c *Command) Info() command.Info {
-	return command.Info{
+func (r *renderer) command() module.Command {
+	return module.Command{
+		Name:        "latex",
 		Description: "Render LaTeX equations into images",
-		Usage:       "!latex <equation>",
+		Place:       module.InBoth,
+		Usage:       "latex <equation>",
 		Examples: []string{
-			`!latex x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`,
-			`!latex \int_{a}^{b} f(x)\,dx = F(b) - F(a)`,
+			`latex x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`,
+			`latex \int_{a}^{b} f(x)\,dx = F(b) - F(a)`,
 		},
+		Run: r.run,
 	}
 }
 
-// Run renders args and sends the image. Every failure is answered with a
-// short text and returned, so the router reacts ❌.
-func (c *Command) Run(ctx context.Context, _ messaging.Message, args string, chat *messaging.Chat) error {
+// run renders the arguments and sends the image. Every failure is answered with
+// a short text and returned, so the router reacts ❌.
+func (r *renderer) run(ctx context.Context, req module.Request) error {
+	args, chat := req.Args, req.Chat
 	if args == "" {
-		return refuse(ctx, chat, ErrEmpty, "Give me some LaTeX to render, for example `!latex \\frac{a}{b}`.")
+		return refuse(ctx, chat, ErrEmpty, "Give me some LaTeX to render, for example `"+req.Prefix+"latex \\frac{a}{b}`.")
 	}
 
-	if utf8.RuneCountInString(args) > c.maxLength {
-		return refuse(ctx, chat, ErrTooLong, fmt.Sprintf("That equation is longer than %d characters. Try a shorter one.", c.maxLength))
+	if utf8.RuneCountInString(args) > r.maxLength {
+		return refuse(ctx, chat, ErrTooLong, fmt.Sprintf("That equation is longer than %d characters. Try a shorter one.", r.maxLength))
 	}
 
 	if match := textEnvironment.FindStringSubmatch(args); match != nil {
@@ -137,7 +137,7 @@ func (c *Command) Run(ctx context.Context, _ messaging.Message, args string, cha
 			fmt.Sprintf("I only render equations. Send the math without `\\begin{%s}`.", match[1]))
 	}
 
-	png, err := c.runner.Render(ctx, document, map[string]string{inputFile: preamble + args})
+	png, err := r.runner.Render(ctx, document, map[string]string{inputFile: preamble + args})
 	if err != nil {
 		return explain(ctx, chat, err)
 	}

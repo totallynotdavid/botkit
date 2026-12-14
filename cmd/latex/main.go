@@ -11,17 +11,16 @@ package main
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"log/slog"
 
 	"github.com/totallynotdavid/botkit/discord"
 	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/cli"
-	"github.com/totallynotdavid/botkit/internal/command"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/latex"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 	"github.com/totallynotdavid/botkit/whatsapp"
 )
 
@@ -49,20 +48,19 @@ func botCommand() cli.Command {
 func configure(env *config.Env) cli.Build {
 	cfg := latex.ConfigFromEnv(env)
 
-	return func(ctx context.Context, database *sql.DB, users *auth.Service, _ *slog.Logger) (cli.Built, error) {
-		renderer, err := latex.New(cfg)
+	prefix := env.String(config.KeyPrefix, "!")
+
+	return func(ctx context.Context, database *sql.DB, users *auth.Service, log *slog.Logger) (cli.Built, error) {
+		owns := func(ctx context.Context, user messaging.Address) (bool, error) {
+			return users.IsOwner(ctx, string(user))
+		}
+		host := module.Host{Database: database, Log: log, Prefix: prefix, Owns: owns}
+
+		built, err := module.Build(ctx, host, latex.Module(cfg))
 		if err != nil {
-			return cli.Built{}, fmt.Errorf("set up latex: %w", err)
+			return cli.Built{}, fmt.Errorf("set up the latex bot: %w", err)
 		}
 
-		app, err := latex.NewApp(ctx, command.NewRouter("!", users, renderer), users, database)
-		if err != nil {
-			return cli.Built{}, fmt.Errorf("set up latex conversation: %w", errors.Join(err, renderer.Close()))
-		}
-
-		return cli.Built{
-			App:   app,
-			Close: renderer.Close,
-		}, nil
+		return cli.Built{App: built.App, Jobs: built.Jobs, Hooks: built.Hooks, Close: built.Close}, nil
 	}
 }
