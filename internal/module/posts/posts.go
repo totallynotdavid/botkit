@@ -123,12 +123,17 @@ func (p *posts) plan(ctx context.Context, req module.Request) error {
 		return err
 	}
 
-	return p.add(ctx, req, post{
+	planned := post{
 		community: req.Message.Community, channel: channel.Address, plan: plan, text: text, author: req.Message.User,
-	}, channel.Mention)
+	}
+	if channel.Address != req.Message.Chat {
+		planned.place = channel.Mention
+	}
+
+	return p.add(ctx, req, planned)
 }
 
-func (p *posts) add(ctx context.Context, req module.Request, planned post, channel string) error {
+func (p *posts) add(ctx context.Context, req module.Request, planned post) error {
 	existing, err := p.store.posts(ctx, planned.community)
 	if err != nil {
 		return err
@@ -151,7 +156,7 @@ func (p *posts) add(ctx context.Context, req module.Request, planned post, chann
 	}
 
 	return req.Reply(ctx, "Post %d goes to %s. Next: %s (%s).",
-		number, channel, planned.next.In(zone).Format(nextLayout), zone)
+		number, planned.placeFrom(req.Message.Chat), planned.next.In(zone).Format(nextLayout), zone)
 }
 
 func (p *posts) list(ctx context.Context, req module.Request) error {
@@ -178,8 +183,8 @@ func (p *posts) list(ctx context.Context, req module.Request) error {
 
 	for i := range planned {
 		entry := &planned[i]
-		fmt.Fprintf(&list, "\n%d. %s, next %s: %s",
-			entry.id, entry.plan, entry.next.In(zone).Format(nextLayout), module.Preview(entry.text))
+		fmt.Fprintf(&list, "\n%d. %s to %s, next %s: %s", entry.id, entry.plan, entry.placeFrom(req.Message.Chat),
+			entry.next.In(zone).Format(nextLayout), module.Preview(entry.text))
 	}
 
 	return req.Reply(ctx, "Scheduled posts (%s):%s", zone, list.String())

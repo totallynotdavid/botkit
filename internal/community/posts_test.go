@@ -198,6 +198,51 @@ func TestAPostThatFailedIsTriedAgainUntilItIsTooLate(t *testing.T) {
 	}
 }
 
+func TestTheListSaysWhereEachPostGoes(t *testing.T) {
+	t.Parallel()
+
+	chat := openGroup(t)
+	chat.set(t, "!post daily 09:00 here Standup")
+	chat.set(t, "!post daily 10:00 announcements Game night")
+	chat.set(t, "!post daily 11:00 "+fake.NewsLink+" Release")
+
+	chat.wantIn(t, fake.General, fake.Community, "!posts",
+		"1. daily 09:00 to this chat,", "2. daily 10:00 to #announcements,",
+		"3. daily 11:00 to the channel "+string(fake.News)+",")
+	chat.wantIn(t, fake.Announcements, fake.Community, "!posts",
+		"1. daily 09:00 to another chat,", "2. daily 10:00 to this chat,")
+}
+
+func TestPostsOfTheFirstReleaseAreKept(t *testing.T) {
+	t.Parallel()
+
+	database := newDatabase(t)
+
+	// The table of v0.0.1, with a post due an hour after planned.
+	_, err := database.ExecContext(t.Context(), `
+		CREATE TABLE posts (
+		    id INTEGER PRIMARY KEY AUTOINCREMENT,
+		    community TEXT NOT NULL,
+		    channel TEXT NOT NULL,
+		    schedule TEXT NOT NULL,
+		    text TEXT NOT NULL,
+		    author TEXT NOT NULL,
+		    next_at INTEGER NOT NULL
+		);
+		INSERT INTO posts (community, channel, schedule, text, author, next_at)
+		VALUES (?, ?, 'daily 14:00', 'Game night', ?, ?)`,
+		fake.Community, fake.Announcements, fake.Owner, planned().Add(time.Hour).Unix())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server := fake.NewServer()
+	chat := runOn(t, database, server, server, nil, nil)
+
+	chat.wantIn(t, fake.General, fake.Community, "!posts", "1. daily 14:00 to another chat,")
+	chat.sends(t, planned().Add(time.Hour), 1)
+}
+
 func TestPostsFollowANewTimezone(t *testing.T) {
 	t.Parallel()
 

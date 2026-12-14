@@ -2,6 +2,7 @@ package community_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"path/filepath"
@@ -68,10 +69,32 @@ func run(
 ) *room {
 	t.Helper()
 
+	return runOn(t, newDatabase(t), server, transport, limiter, hears)
+}
+
+func newDatabase(t *testing.T) *sql.DB {
+	t.Helper()
+
 	database, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "community.db"), sqlite.WithoutSync())
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	t.Cleanup(func() {
+		closeErr := database.Close()
+		if closeErr != nil {
+			t.Errorf("close database: %v", closeErr)
+		}
+	})
+
+	return database
+}
+
+func runOn(
+	t *testing.T, database *sql.DB, server *fake.Server, transport bot.Transport, limiter *ratelimit.Limiter,
+	hears *speech.Client,
+) *room {
+	t.Helper()
 
 	log := slog.New(slog.DiscardHandler)
 
@@ -94,11 +117,6 @@ func run(
 		runErr := <-stopped
 		if !errors.Is(runErr, context.Canceled) {
 			t.Errorf("Run() = %v, want context canceled", runErr)
-		}
-
-		closeErr := database.Close()
-		if closeErr != nil {
-			t.Errorf("close database: %v", closeErr)
 		}
 	})
 

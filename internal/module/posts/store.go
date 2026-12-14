@@ -11,12 +11,14 @@ import (
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 )
 
-// Times are Unix seconds.
+// Times are Unix seconds. A place is empty for a post to the chat it was planned
+// in.
 const schema = `
 CREATE TABLE IF NOT EXISTS posts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     community TEXT NOT NULL,
     channel TEXT NOT NULL,
+    place TEXT NOT NULL DEFAULT '',
     schedule TEXT NOT NULL,
     text TEXT NOT NULL,
     author TEXT NOT NULL,
@@ -36,10 +38,24 @@ type post struct {
 	id        int64
 	community bot.Address
 	channel   bot.Address
-	plan      schedule
-	text      string
-	author    bot.Address
-	next      time.Time
+	// place is how a person reads channel.
+	place  string
+	plan   schedule
+	text   string
+	author bot.Address
+	next   time.Time
+}
+
+// placeFrom names where the post goes for a person in chat.
+func (p *post) placeFrom(chat bot.Address) string {
+	switch {
+	case p.channel == chat:
+		return "this chat"
+	case p.place == "":
+		return "another chat"
+	default:
+		return p.place
+	}
 }
 
 // store keeps the posts and the clock they follow. The job and the commands use
@@ -52,6 +68,12 @@ func newStore(ctx context.Context, database *sql.DB) (*store, error) {
 	_, err := database.ExecContext(ctx, schema)
 	if err != nil {
 		return nil, fmt.Errorf("create posts tables: %w", err)
+	}
+
+	// Databases of v0.0.1 have the table without it.
+	err = sqlite.AddColumn(ctx, database, "posts", "place", "TEXT NOT NULL DEFAULT ''")
+	if err != nil {
+		return nil, fmt.Errorf("update posts table: %w", err)
 	}
 
 	return &store{db: database}, nil
@@ -123,9 +145,10 @@ func (s *store) setZone(ctx context.Context, community bot.Address, zone *time.L
 
 func (s *store) add(ctx context.Context, planned post) (int64, error) {
 	result, err := s.db.ExecContext(ctx, `
-		INSERT INTO posts (community, channel, schedule, text, author, next_at)
-		VALUES (?, ?, ?, ?, ?, ?)`,
-		planned.community, planned.channel, planned.plan.String(), planned.text, planned.author, planned.next.Unix())
+		INSERT INTO posts (community, channel, place, schedule, text, author, next_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		planned.community, planned.channel, planned.place, planned.plan.String(), planned.text, planned.author,
+		planned.next.Unix())
 	if err != nil {
 		return 0, fmt.Errorf("save post: %w", err)
 	}
@@ -148,7 +171,7 @@ func (s *store) remove(ctx context.Context, community bot.Address, id int64) (bo
 	return removed, nil
 }
 
-const selectPosts = `SELECT id, community, channel, schedule, text, author, next_at FROM posts `
+const selectPosts = `SELECT id, community, channel, place, schedule, text, author, next_at FROM posts `
 
 func (s *store) posts(ctx context.Context, community bot.Address) ([]post, error) {
 	return s.query(ctx, selectPosts+`WHERE community = ? ORDER BY id`, community)
@@ -174,7 +197,8 @@ func (s *store) query(ctx context.Context, query string, arg any) (found []post,
 			next    int64
 		)
 
-		err = rows.Scan(&planned.id, &planned.community, &planned.channel, &plan, &planned.text, &planned.author, &next)
+		err = rows.Scan(&planned.id, &planned.community, &planned.channel, &planned.place, &plan, &planned.text,
+			&planned.author, &next)
 		if err != nil {
 			return nil, fmt.Errorf("read post: %w", err)
 		}
