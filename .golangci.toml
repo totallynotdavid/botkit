@@ -51,9 +51,10 @@ version = "2"
         { pkg = "github.com/thomas-vilte/dave-go", desc = "only internal/discord encrypts Discord calls" }
       ]
 
-    # These two create an error, as errors.New does. There is nothing to wrap.
+    # Refuse and Deny create an error, as errors.New does. Table and a
+    # subcommand's Run return errors that already say what failed.
     [linters.settings.wrapcheck]
-      extra-ignore-sigs = ["botkit/messaging.Refuse(", "botkit/messaging.Deny("]
+      extra-ignore-sigs = ["botkit/messaging.Refuse(", "botkit/messaging.Deny(", "botkit/messaging.Operator).Table(", "field Run func(ctx context.Context, op"]
       # Errors of this package already say what failed.
       ignore-package-globs = ["github.com/totallynotdavid/botkit/internal/module"]
 

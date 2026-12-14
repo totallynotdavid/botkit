@@ -7,7 +7,6 @@
 package community
 
 import (
-	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/discord"
 	"github.com/totallynotdavid/botkit/internal/module"
 	"github.com/totallynotdavid/botkit/internal/module/connect"
@@ -22,13 +21,14 @@ import (
 	"github.com/totallynotdavid/botkit/internal/module/transcribe"
 	"github.com/totallynotdavid/botkit/internal/module/welcome"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Bot describes the bot.
 func Bot() module.Bot {
 	return module.Bot{
 		Name:      "community",
-		Platforms: []cli.Platform{discord.Platform(), whatsapp.Platform()},
+		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform()},
 		Modules: []module.New{
 			roles.New, moderation.New, welcome.New, posts.New, places.New, connect.New, events.New,
 			transcribe.New, stickers.New, say.New, identity.New,

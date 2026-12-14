@@ -18,6 +18,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/latex"
 	"github.com/totallynotdavid/botkit/internal/team"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -51,7 +52,7 @@ type Bot struct {
 func Bots() []Bot {
 	latexBot := cli.Command{
 		Name:      "latex",
-		Platforms: []cli.Platform{whatsapp.Platform(), discord.Platform()},
+		Platforms: []messaging.Platform{whatsapp.Platform(), discord.Platform()},
 		Configure: func(env *config.Env) cli.Build {
 			latex.ConfigFromEnv(env)
 
@@ -61,7 +62,7 @@ func Bots() []Bot {
 
 	flowBot := cli.Command{
 		Name:      "flow",
-		Platforms: []cli.Platform{whatsapp.Platform(), discord.Platform()},
+		Platforms: []messaging.Platform{whatsapp.Platform(), discord.Platform()},
 		RateLimit: flow.DefaultRateLimit(),
 		Configure: func(env *config.Env) cli.Build {
 			flow.ConfigFromEnv(env)

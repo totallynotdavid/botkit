@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/flow"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // hintWidth is the most runes of a user's last message that the list shows.
@@ -15,15 +15,15 @@ const hintWidth = 40
 
 // handoffSubcommand lists the users the flow handed to a person, and clears a
 // user once the person has taken over.
-func handoffSubcommand() cli.Subcommand {
-	return cli.Subcommand{
+func handoffSubcommand() messaging.Subcommand {
+	return messaging.Subcommand{
 		Name:  "handoff",
 		Usage: "list | clear <user>",
 		Run:   runHandoff,
 	}
 }
 
-func runHandoff(ctx context.Context, operator cli.Operator, args []string) error {
+func runHandoff(ctx context.Context, operator messaging.Operator, args []string) error {
 	store, err := flow.NewStore(ctx, operator.Database)
 	if err != nil {
 		return fmt.Errorf("set up flow store: %w", err)
@@ -35,11 +35,11 @@ func runHandoff(ctx context.Context, operator cli.Operator, args []string) error
 	case len(args) == 2 && args[0] == "clear":
 		return clearHandoff(ctx, store, operator, args[1])
 	default:
-		return fmt.Errorf("%w: want list or clear <user>", cli.ErrUsage)
+		return fmt.Errorf("%w: want list or clear <user>", messaging.ErrUsage)
 	}
 }
 
-func listHandoffs(ctx context.Context, store *flow.Store, operator cli.Operator) error {
+func listHandoffs(ctx context.Context, store *flow.Store, operator messaging.Operator) error {
 	handoffs, err := store.Handoffs(ctx)
 	if err != nil {
 		return fmt.Errorf("list hand-offs: %w", err)
@@ -61,7 +61,7 @@ func listHandoffs(ctx context.Context, store *flow.Store, operator cli.Operator)
 	return nil
 }
 
-func clearHandoff(ctx context.Context, store *flow.Store, operator cli.Operator, operand string) error {
+func clearHandoff(ctx context.Context, store *flow.Store, operator messaging.Operator, operand string) error {
 	user, err := operator.ParseUser(operand)
 	if err != nil {
 		return err //nolint:wrapcheck // it already says what is wrong with the operand.

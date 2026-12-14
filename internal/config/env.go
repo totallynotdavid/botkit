@@ -187,6 +187,12 @@ func (e *Env) Level(key string, def slog.Level) slog.Level {
 	return level
 }
 
+// Reject records a bad setting that a reader outside this package found. The
+// error names its key.
+func (e *Env) Reject(err error) {
+	e.errs = append(e.errs, err)
+}
+
 func (e *Env) value(key string) (string, bool) {
 	raw, ok := e.lookup(key)
 	raw = strings.TrimSpace(raw)

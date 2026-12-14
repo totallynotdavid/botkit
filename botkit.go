@@ -44,7 +44,7 @@ type (
 	// Bot describes a bot: its Name, its Platforms and its Modules.
 	Bot = module.Bot
 	// Platform is a messaging service a bot can run on.
-	Platform = cli.Platform
+	Platform = messaging.Platform
 	// New sets a module up when the bot starts.
 	New = module.New
 	// Host is what New receives: the database, the log and the command prefix.

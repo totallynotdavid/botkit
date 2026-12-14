@@ -45,7 +45,7 @@ type Command struct {
 	Name string
 	// Platforms are the messaging services the bot can run on, at least one. The
 	// operator picks among them with BOTKIT_PLATFORMS; the first is the default.
-	Platforms []Platform
+	Platforms []messaging.Platform
 	// Community makes the bot manage the communities it is in, so it reads every
 	// group message, and the offline REPL plays in a made-up community.
 	Community bool
@@ -64,7 +64,7 @@ type Command struct {
 	RateLimit config.RateLimit
 	// Subcommands are the bot's own tasks for the operator, beside run and the
 	// platforms'.
-	Subcommands []Subcommand
+	Subcommands []messaging.Subcommand
 	// Store changes how every subcommand opens the store. Nil for a bot that
 	// runs; tests set sqlite.WithoutSync.
 	Store []sqlite.Option
@@ -96,7 +96,7 @@ type Built struct {
 type settings struct {
 	shared config.Shared
 	// platforms are all the bot lists, and links the ones it runs on.
-	platforms platforms
+	platforms messaging.Platforms
 	links     []link
 	store     []sqlite.Option
 	ranks     []auth.Rank
@@ -126,12 +126,12 @@ func read(cmd Command, env *config.Env) settings {
 		defaults.RateLimit = cmd.RateLimit
 	}
 
-	all := platforms(cmd.Platforms)
+	all := messaging.Platforms(cmd.Platforms)
 
 	cfg := settings{
-		shared:    env.Shared(defaults, all.parseUser, all.parseChat),
+		shared:    env.Shared(defaults, all.ParseUser, all.ParseChat),
 		platforms: all,
-		links:     all.links(env),
+		links:     links(all, env),
 		store:     cmd.Store,
 		ranks:     cmd.Ranks,
 		community: cmd.Community,
@@ -185,7 +185,7 @@ func Execute(ctx context.Context, cmd Command, args []string, out io.Writer) int
 
 	all := subcommands(cmd)
 
-	index := slices.IndexFunc(all, func(sub Subcommand) bool { return sub.Name == name })
+	index := slices.IndexFunc(all, func(sub messaging.Subcommand) bool { return sub.Name == name })
 	if index < 0 {
 		names := []string{runName}
 		for _, sub := range all {

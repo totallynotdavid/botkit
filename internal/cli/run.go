@@ -18,7 +18,7 @@ import (
 // Run is the run subcommand with the environment and the logger supplied. It
 // returns what the bot returned, for ExitStatus. The bot talks through what open
 // returns, or through its own platforms when open is nil.
-func Run(ctx context.Context, cmd Command, env *config.Env, log *slog.Logger, open OpenClient) error {
+func Run(ctx context.Context, cmd Command, env *config.Env, log *slog.Logger, open messaging.OpenClient) error {
 	cfg, err := readSettings(cmd, env)
 	if err != nil {
 		return err
@@ -33,7 +33,7 @@ func Run(ctx context.Context, cmd Command, env *config.Env, log *slog.Logger, op
 
 // run builds the bot from cfg and runs it until ctx is done or the bot's
 // session ends.
-func run(ctx context.Context, cfg settings, log *slog.Logger, open OpenClient) (err error) {
+func run(ctx context.Context, cfg settings, log *slog.Logger, open messaging.OpenClient) (err error) {
 	setup, err := prepare(ctx, cfg, log)
 	if err != nil {
 		return err

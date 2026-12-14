@@ -26,7 +26,7 @@ type Bot struct {
 	Name string
 	// Platforms are the services the bot can run on, at least one. The operator
 	// picks among them with BOTKIT_PLATFORMS; the first is the default.
-	Platforms []cli.Platform
+	Platforms []messaging.Platform
 	// Modules are its features. Help lists their commands in this order.
 	Modules []New
 	// HTTP lets other programs reach the modules' hooks, once the operator sets

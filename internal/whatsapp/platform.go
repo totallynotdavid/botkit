@@ -8,9 +8,8 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 
-	"github.com/totallynotdavid/botkit/internal/cli"
-	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/messaging"
 )
 
@@ -19,20 +18,23 @@ const replUser messaging.Address = "51900000001@s.whatsapp.net"
 
 // Platform connects a bot to WhatsApp as a linked device, and adds the pair
 // subcommand that links it.
-func Platform() cli.Platform {
-	return cli.Platform{
+func Platform() messaging.Platform {
+	return messaging.Platform{
 		Name:        "WhatsApp",
 		ParseUser:   ParseUser,
 		ParseGroup:  ParseGroup,
 		Owns:        owns,
 		REPLUser:    replUser,
 		Configure:   configure,
-		Subcommands: []cli.Subcommand{pairSubcommand()},
+		Subcommands: []messaging.Subcommand{pairSubcommand()},
 	}
 }
 
-func configure(env *config.Env) cli.OpenClient {
-	channels := config.List(env, KeyChannels, nil, parseChannel)
+func configure(setting func(key, def string) string) (messaging.OpenClient, error) {
+	channels, err := parseChannels(setting(KeyChannels, ""))
+	if err != nil {
+		return nil, err
+	}
 
 	return func(ctx context.Context, database *sql.DB, log *slog.Logger) (messaging.Transport, error) {
 		client, err := Open(ctx, database, log)
@@ -43,11 +45,33 @@ func configure(env *config.Env) cli.OpenClient {
 		client.channels = channels
 
 		return client, nil
-	}
+	}, nil
 }
 
-func pairSubcommand() cli.Subcommand {
-	return cli.Subcommand{
+// parseChannels reads the invite codes of a comma-separated list of channel
+// links.
+func parseChannels(raw string) ([]string, error) {
+	var channels []string
+
+	for entry := range strings.SplitSeq(raw, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+
+		channel, err := parseChannel(entry)
+		if err != nil {
+			return nil, fmt.Errorf("%s=%q: %w", KeyChannels, raw, err)
+		}
+
+		channels = append(channels, channel)
+	}
+
+	return channels, nil
+}
+
+func pairSubcommand() messaging.Subcommand {
+	return messaging.Subcommand{
 		Name:  "pair",
 		Usage: "[--phone +<digits>]",
 		Check: func(args []string) error {
@@ -56,7 +80,7 @@ func pairSubcommand() cli.Subcommand {
 			return err
 		},
 		CreatesStore: true,
-		Run: func(ctx context.Context, operator cli.Operator, args []string) error {
+		Run: func(ctx context.Context, operator messaging.Operator, args []string) error {
 			phone, err := pairPhone(args)
 			if err != nil {
 				return err
@@ -76,15 +100,15 @@ func pairPhone(args []string) (string, error) {
 
 	err := flags.Parse(args)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", cli.ErrUsage, err)
+		return "", fmt.Errorf("%w: %w", messaging.ErrUsage, err)
 	}
 
 	if flags.NArg() > 0 {
-		return "", fmt.Errorf("%w: unexpected argument %q", cli.ErrUsage, flags.Arg(0))
+		return "", fmt.Errorf("%w: unexpected argument %q", messaging.ErrUsage, flags.Arg(0))
 	}
 
 	if *phone != "" && !phonePattern.MatchString(*phone) {
-		return "", fmt.Errorf("%w: %w: %q", cli.ErrUsage, ErrInvalidPhone, *phone)
+		return "", fmt.Errorf("%w: %w: %q", messaging.ErrUsage, ErrInvalidPhone, *phone)
 	}
 
 	return *phone, nil

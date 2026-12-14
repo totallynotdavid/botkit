@@ -35,9 +35,9 @@ func main() {
 func botCommand() cli.Command {
 	return cli.Command{
 		Name:        "flow",
-		Platforms:   []cli.Platform{whatsapp.Platform(), discord.Platform()},
+		Platforms:   []messaging.Platform{whatsapp.Platform(), discord.Platform()},
 		RateLimit:   flow.DefaultRateLimit(),
-		Subcommands: []cli.Subcommand{handoffSubcommand()},
+		Subcommands: []messaging.Subcommand{handoffSubcommand()},
 		Configure:   configure,
 	}
 }

@@ -4,7 +4,6 @@
 package team
 
 import (
-	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/discord"
 	"github.com/totallynotdavid/botkit/internal/module"
 	"github.com/totallynotdavid/botkit/internal/module/identity"
@@ -12,13 +11,14 @@ import (
 	"github.com/totallynotdavid/botkit/internal/module/tasks"
 	"github.com/totallynotdavid/botkit/internal/module/transcribe"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Bot describes the bot.
 func Bot() module.Bot {
 	return module.Bot{
 		Name:      "team",
-		Platforms: []cli.Platform{discord.Platform(), whatsapp.Platform()},
+		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform()},
 		Modules:   []module.New{tasks.New, posts.New, transcribe.New, identity.New},
 		HTTP:      true,
 	}

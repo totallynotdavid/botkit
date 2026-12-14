@@ -10,8 +10,6 @@ import (
 
 	"github.com/disgoorg/snowflake/v2"
 
-	"github.com/totallynotdavid/botkit/internal/cli"
-	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/messaging"
 )
 
@@ -26,19 +24,19 @@ const replUser messaging.Address = "100000000000000001" + addressSuffix
 
 // Platform connects a bot to Discord as a bot user. Its groups are the channels
 // of the servers the bot is in.
-func Platform() cli.Platform {
-	return cli.Platform{
+func Platform() messaging.Platform {
+	return messaging.Platform{
 		Name:       "Discord",
 		ParseUser:  parseAddress,
 		ParseGroup: parseAddress,
 		Owns:       func(addr messaging.Address) bool { return strings.HasSuffix(string(addr), addressSuffix) },
 		REPLUser:   replUser,
-		Configure: func(env *config.Env) cli.OpenClient {
-			token := env.String(KeyToken, "")
+		Configure: func(setting func(key, def string) string) (messaging.OpenClient, error) {
+			token := setting(KeyToken, "")
 
 			return func(_ context.Context, _ *sql.DB, log *slog.Logger) (messaging.Transport, error) {
 				return New(token, log), nil
-			}
+			}, nil
 		},
 	}
 }
