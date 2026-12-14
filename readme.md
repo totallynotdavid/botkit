@@ -8,8 +8,8 @@ binary and keeps its data in one SQLite file.
 func main() {
 	botkit.Main(botkit.Bot{
 		Name:      "kudos",
-		Platforms: []botkit.Platform{discord.Platform(), whatsapp.Platform()},
-		Modules:   []botkit.New{newKudos, features.Welcome, features.Identity},
+		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform()},
+		Modules:   []module.New{newKudos, welcome.New, identity.New},
 	})
 }
 ```

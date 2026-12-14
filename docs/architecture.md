@@ -17,49 +17,50 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 
 ## Packages
 
-| Package                                                     | Owns                                                                                                                                                             |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`cmd/envfile`](../cmd/envfile/main.go)                     | Generating `.env.example` from the settings the bots read.                                                                                                       |
-| [`cmd/new`](../cmd/new/main.go)                             | Writing the files of a new bot from its templates.                                                                                                               |
-| [`botkittest`](../botkittest/botkittest.go)                 | Running a bot in a made-up community, for the tests of its author.                                                                                               |
-| [`botkit`](../botkit.go), `discord`, `whatsapp`, `features` | The public API, for bots written outside this repository.                                                                                                        |
-| [`cmd/community`](../cmd/community/main.go)                 | Starting the community bot.                                                                                                                                      |
-| [`cmd/team`](../cmd/team/main.go)                           | Starting the team bot.                                                                                                                                           |
-| [`cmd/latex`](../cmd/latex/main.go)                         | The latex bot's ranks, its `!` command router, and group support.                                                                                                |
-| [`cmd/flow`](../cmd/flow/main.go)                           | The flow bot's flow loading, store, and actions. It accepts direct messages only.                                                                                |
-| [`internal/cli`](../internal/cli)                           | The subcommands `run`, `pair`, `user`, `group`, and `--repl`, the assembly of a bot, and the exit status. A bot adds its own subcommands, as `handoff` for flow. |
-| [`internal/config`](../internal/config)                     | Typed environment settings. It collects every malformed value before anything is opened.                                                                         |
-| [`internal/envfile`](../internal/envfile)                   | `.env.example`, generated from the settings the bots read.                                                                                                       |
-| [`messaging`](../messaging)                                 | The public contract: addresses, events, `Chat`, `Transport`, what a community can do, and what a platform and a subcommand are.                                  |
-| [`internal/bot`](../internal/bot)                           | The runtime: filtering, handler goroutines, shutdown.                                                                                                            |
-| [`internal/bot/fake`](../internal/bot/fake)                 | An in-memory `Transport` and a made-up community for the REPL and the tests.                                                                                     |
-| [`internal/bot/hub`](../internal/bot/hub)                   | Joining the transports of several platforms into one.                                                                                                            |
-| [`whatsapp`](../whatsapp)                                   | The WhatsApp platform, and the only package that imports whatsmeow: connection, pairing, addresses, event translation, and group admins.                         |
-| [`discord`](../discord)                                     | The Discord platform, and the only package that imports disgo: the gateway session, addresses, event translation, permissions, and role order.                   |
-| [`internal/community`](../internal/community)               | The community bot's platforms and modules.                                                                                                                       |
-| [`internal/team`](../internal/team)                         | The team bot's platforms and modules.                                                                                                                            |
-| [`internal/module`](../internal/module)                     | Building a bot from modules, the commands that work inside a community, and the settings of each community. Each module is a package under it.                   |
-| [`internal/speech`](../internal/speech)                     | The clients of the transcription and speech synthesis servers.                                                                                                   |
-| [`internal/media`](../internal/media)                       | Converting images, GIFs, video and audio via `ffmpeg` and `ffprobe` for stickers and voice notes.                                                                |
-| [`internal/ogg`](../internal/ogg)                           | Putting the Opus packets of a call into an Ogg file.                                                                                                             |
-| [`internal/sqlite`](../internal/sqlite)                     | Opening the shared database with foreign keys, WAL mode, and a busy timeout, or only if it exists.                                                               |
-| [`internal/ratelimit`](../internal/ratelimit)               | The per-user sliding-window limiter.                                                                                                                             |
-| [`internal/auth`](../internal/auth)                         | Users, ranks, registered groups, and the authorization decision.                                                                                                 |
-| [`internal/command`](../internal/command)                   | Routing `!name args` to commands, the permission check, reactions, and `help`.                                                                                   |
-| [`internal/latex`](../internal/latex)                       | The `latex` command, its limits, the embedded Mitex package, and the welcome.                                                                                    |
-| [`internal/typst`](../internal/typst)                       | Running the `typst` binary under resource limits in a private directory.                                                                                         |
-| [`internal/flow`](../internal/flow)                         | User state, conversation history, actions, templates, and replies.                                                                                               |
-| [`internal/flow/fsm`](../internal/flow/fsm)                 | Parsing and validating a flow, and choosing the next node.                                                                                                       |
-| [`internal/flow/names`](../internal/flow/names)             | Picking a first name from typed text or a profile name.                                                                                                          |
+| Package                                         | Owns                                                                                                                                                             |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`cmd/envfile`](../cmd/envfile/main.go)         | Generating `.env.example` from the settings the bots read.                                                                                                       |
+| [`cmd/new`](../cmd/new/main.go)                 | Writing the files of a new bot from its templates.                                                                                                               |
+| [`botkittest`](../botkittest/botkittest.go)     | Running a bot in a made-up community, for the tests of its author.                                                                                               |
+| [`botkit`](../botkit.go)                        | `Bot` and `Main`, which start a bot made of modules.                                                                                                             |
+| [`module`](../module)                           | What a feature is written with: building a bot from modules, the commands that work inside a community, and the settings of each community.                      |
+| [`features`](../features)                       | The ready modules, one package each.                                                                                                                             |
+| [`cmd/community`](../cmd/community/main.go)     | Starting the community bot.                                                                                                                                      |
+| [`cmd/team`](../cmd/team/main.go)               | Starting the team bot.                                                                                                                                           |
+| [`cmd/latex`](../cmd/latex/main.go)             | The latex bot's ranks, its `!` command router, and group support.                                                                                                |
+| [`cmd/flow`](../cmd/flow/main.go)               | The flow bot's flow loading, store, and actions. It accepts direct messages only.                                                                                |
+| [`internal/cli`](../internal/cli)               | The subcommands `run`, `pair`, `user`, `group`, and `--repl`, the assembly of a bot, and the exit status. A bot adds its own subcommands, as `handoff` for flow. |
+| [`internal/config`](../internal/config)         | Typed environment settings. It collects every malformed value before anything is opened.                                                                         |
+| [`internal/envfile`](../internal/envfile)       | `.env.example`, generated from the settings the bots read.                                                                                                       |
+| [`messaging`](../messaging)                     | The public contract: addresses, events, `Chat`, `Transport`, what a community can do, and what a platform and a subcommand are.                                  |
+| [`internal/bot`](../internal/bot)               | The runtime: filtering, handler goroutines, shutdown.                                                                                                            |
+| [`internal/bot/fake`](../internal/bot/fake)     | An in-memory `Transport` and a made-up community for the REPL and the tests.                                                                                     |
+| [`internal/bot/hub`](../internal/bot/hub)       | Joining the transports of several platforms into one.                                                                                                            |
+| [`whatsapp`](../whatsapp)                       | The WhatsApp platform, and the only package that imports whatsmeow: connection, pairing, addresses, event translation, and group admins.                         |
+| [`discord`](../discord)                         | The Discord platform, and the only package that imports disgo: the gateway session, addresses, event translation, permissions, and role order.                   |
+| [`internal/community`](../internal/community)   | The community bot's platforms and modules.                                                                                                                       |
+| [`internal/team`](../internal/team)             | The team bot's platforms and modules.                                                                                                                            |
+| [`internal/speech`](../internal/speech)         | The clients of the transcription and speech synthesis servers.                                                                                                   |
+| [`internal/media`](../internal/media)           | Converting images, GIFs, video and audio via `ffmpeg` and `ffprobe` for stickers and voice notes.                                                                |
+| [`internal/ogg`](../internal/ogg)               | Putting the Opus packets of a call into an Ogg file.                                                                                                             |
+| [`internal/sqlite`](../internal/sqlite)         | Opening the shared database with foreign keys, WAL mode, and a busy timeout, or only if it exists.                                                               |
+| [`internal/ratelimit`](../internal/ratelimit)   | The per-user sliding-window limiter.                                                                                                                             |
+| [`internal/auth`](../internal/auth)             | Users, ranks, registered groups, and the authorization decision.                                                                                                 |
+| [`internal/command`](../internal/command)       | Routing `!name args` to commands, the permission check, reactions, and `help`.                                                                                   |
+| [`internal/latex`](../internal/latex)           | The `latex` command, its limits, the embedded Mitex package, and the welcome.                                                                                    |
+| [`internal/typst`](../internal/typst)           | Running the `typst` binary under resource limits in a private directory.                                                                                         |
+| [`internal/flow`](../internal/flow)             | User state, conversation history, actions, templates, and replies.                                                                                               |
+| [`internal/flow/fsm`](../internal/flow/fsm)     | Parsing and validating a flow, and choosing the next node.                                                                                                       |
+| [`internal/flow/names`](../internal/flow/names) | Picking a first name from typed text or a profile name.                                                                                                          |
 
 ## Public API
 
-A bot outside this repository imports the root package, `discord`, `whatsapp`,
-and `features`. They hold no logic: their names are aliases of the types under
-`internal`, and their functions forward to them. Adding a name there is a
-promise to keep it, so add one when a bot needs it. Everything else stays
-internal and can change. The community bot and the team bot are described with
-the same [`module.Bot`](../internal/module/bot.go) that an outside bot uses.
+A bot outside this repository imports the root package, `module`, `messaging`,
+`discord`, `whatsapp`, and the packages under `features`. Their exported
+signatures name no internal type. Adding a name there is a promise to keep it,
+so add one when a bot needs it. Everything else stays internal and can change.
+The community bot and the team bot are each a `botkit.Bot`, as an outside bot
+is.
 
 `botkittest` is public too. It starts the bot through `cli.Run`, as the binary
 does, over the in-memory transport. The templates of `cmd/new` are code that
@@ -137,8 +138,8 @@ asked. [`whatsapp`](../whatsapp/store.go) then remembers a promise and makes
 them an admin when they enter.
 
 Both interfaces delete any place the account may delete. The
-[`places`](../internal/module/places/store.go) module is what limits `!delete`:
-it records each place it makes in `places_made`, and looks only there.
+[`places`](../features/places/store.go) module is what limits `!delete`: it
+records each place it makes in `places_made`, and looks only there.
 
 `bot.Channels` finds and lists the chats of a community, and `bot.Invites` gets
 a link to one. `bot.ChatLinker` moves a chat that exists into a community or out
@@ -213,13 +214,13 @@ only list of moderators.
 
 ## Modules
 
-A [`module.Module`](../internal/module/module.go) is one feature of a bot: its
-commands, what it does when a member joins, its jobs, and its hooks.
-`module.Build` makes a bot of a list of them, so a new bot picks the features it
-needs and adds its own. `internal/community` is such a list: `roles`,
-`moderation`, `welcome`, `posts`, `places`, `connect`, `events`, `transcribe`,
-`stickers`, `say`, and `identity`. `internal/team` is another: `tasks`, `posts`,
-`transcribe`, and `identity`.
+A [`module.Module`](../module/module.go) is one feature of a bot: its commands,
+what it does when a member joins, its jobs, and its hooks. `module.Build` makes
+a bot of a list of them, so a new bot picks the features it needs and adds its
+own. `internal/community` is such a list: `roles`, `moderation`, `welcome`,
+`posts`, `places`, `connect`, `events`, `transcribe`, `stickers`, `say`, and
+`identity`. `internal/team` is another: `tasks`, `posts`, `transcribe`, and
+`identity`.
 
 A module creates its own tables and reads no other module's. It asks the other
 package instead, as `tasks` asks `identity.People` which accounts are one
@@ -229,45 +230,45 @@ several communities. When a member joins, every module runs, even when another
 fails.
 
 The community of a WhatsApp group changes when an admin links or unlinks it.
-[`module_places`](../internal/module/places.go) remembers the last community of
-each chat. Before a command or a join runs, a chat found in another community
-has its settings moved there, and each module moves its own tables in `OnMove`,
-all in one transaction. When the bot deletes a place,
-[`Request.Forget`](../internal/module/command.go) drops the settings that name
-it and each module drops its own rows in `OnDelete`.
+[`module_places`](../module/places.go) remembers the last community of each
+chat. Before a command or a join runs, a chat found in another community has its
+settings moved there, and each module moves its own tables in `OnMove`, all in
+one transaction. When the bot deletes a place,
+[`Request.Forget`](../module/command.go) drops the settings that name it and
+each module drops its own rows in `OnDelete`.
 
-The `scheduled-posts` job of [`posts`](../internal/module/posts/posts.go) runs
-every minute. A post is moved to its next time before it is sent, so a crash
-loses one and never repeats it. A failed send moves it back, and the next run
-tries again for up to 15 minutes.
+The `scheduled-posts` job of [`posts`](../features/posts/posts.go) runs every
+minute. A post is moved to its next time before it is sent, so a crash loses one
+and never repeats it. A failed send moves it back, and the next run tries again
+for up to 15 minutes.
 
-[`identity`](../internal/module/identity/identity.go) keeps which accounts
-belong to one person. It works on addresses, which name their service, so it
-knows no platform. Both accounts write to the bot, so each service vouches for
-its own side, and no website has to sign anyone in. Its commands are `InDirect`:
-the router refuses them in a group, where others would read the code.
+[`identity`](../features/identity/identity.go) keeps which accounts belong to
+one person. It works on addresses, which name their service, so it knows no
+platform. Both accounts write to the bot, so each service vouches for its own
+side, and no website has to sign anyone in. Its commands are `InDirect`: the
+router refuses them in a group, where others would read the code.
 
-[`connect`](../internal/module/connect/connect.go) keeps which communities
-announce in each other. It also works on addresses alone. `bot.Chat.CommunityOf`
-and `bot.Chat.Publish` reach a community on any platform of the hub. They check
-no permission there, so a module asks first that both communities agreed. A
+[`connect`](../features/connect/connect.go) keeps which communities announce in
+each other. It also works on addresses alone. `bot.Chat.CommunityOf` and
+`bot.Chat.Publish` reach a community on any platform of the hub. They check no
+permission there, so a module asks first that both communities agreed. A
 connection is a pair and never a set: in a set, one member could admit a
 community that the others never agreed to. It also keeps the feeds that get the
 announcements of a community. `connect.Network`, which `events` uses, leaves
 them out, because nobody can answer in a feed.
 
-[`events`](../internal/module/events/events.go) joins three other modules. It
-asks `connect.Network` who hears of an event, `identity.People` which answers
-are one person's, and `posts.Clock` for the timezone. It asks each time and
-copies nothing, so a connection or a link that ends stops counting at once. An
-event keeps the timezone it was announced in. An answer keeps the chat it was
-written in, which is where the `event-reminders` job writes. The job marks an
-answer as reminded before it sends, for the same reason as a post.
+[`events`](../features/events/events.go) joins three other modules. It asks
+`connect.Network` who hears of an event, `identity.People` which answers are one
+person's, and `posts.Clock` for the timezone. It asks each time and copies
+nothing, so a connection or a link that ends stops counting at once. An event
+keeps the timezone it was announced in. An answer keeps the chat it was written
+in, which is where the `event-reminders` job writes. The job marks an answer as
+reminded before it sends, for the same reason as a post.
 
-[`tasks`](../internal/module/tasks/tasks.go) saves a task before it announces
-it, since the announcement shows the number. A program's task that cannot be
-announced is removed again, so the program can retry without leaving a task that
-nobody heard of.
+[`tasks`](../features/tasks/tasks.go) saves a task before it announces it, since
+the announcement shows the number. A program's task that cannot be announced is
+removed again, so the program can retry without leaving a task that nobody heard
+of.
 
 ## Flow app
 
@@ -343,7 +344,8 @@ whatsapp  session tables used by whatsmeow, whatsapp_channels,
 internal/auth      users, ranks, registered_groups
 internal/flow      user_state, conversation_history, voucher files in FLOW_VOUCHER_DIR
 internal/latex     latex_user_state
-internal/module    module_settings, and the tables of each module under it:
+module             module_settings, module_places
+features           the tables of each module:
                    offered_roles, warnings, moderation_log, posts, post_zones,
                    linked_accounts, link_codes, tasks, task_channels
 ```
@@ -354,16 +356,16 @@ A second process writes to that database while the bot runs: the operator
 commands `user` and `group` (latex bot) and `handoff` (flow bot). Each owns one
 transition, and the package that owns the table still defines it:
 
-| Command              | Process           | Writes                                       | Owner             |
-| -------------------- | ----------------- | -------------------------------------------- | ----------------- |
-| `user add`           | the command       | A `users` row, active.                       | `internal/auth`   |
-| `user remove`        | the command       | `users.active = 0`.                          | `internal/auth`   |
-| `group add`          | the command       | A `registered_groups` row, active.           | `internal/auth`   |
-| `group remove`       | the command       | `registered_groups.active = 0`.              | `internal/auth`   |
-| `handoff clear`      | the command       | `user_state.requires_human_agent = 0`.       | `internal/flow`   |
-| Owner seeding        | the bot, at start | Missing owner rows in `users`.               | `internal/auth`   |
-| Chat commands, posts | the bot           | `module_settings` and the modules' tables.   | `internal/module` |
-| Turns, follow-up     | the bot           | The rest of `user_state`, both history rows. | `internal/flow`   |
+| Command              | Process           | Writes                                       | Owner                |
+| -------------------- | ----------------- | -------------------------------------------- | -------------------- |
+| `user add`           | the command       | A `users` row, active.                       | `internal/auth`      |
+| `user remove`        | the command       | `users.active = 0`.                          | `internal/auth`      |
+| `group add`          | the command       | A `registered_groups` row, active.           | `internal/auth`      |
+| `group remove`       | the command       | `registered_groups.active = 0`.              | `internal/auth`      |
+| `handoff clear`      | the command       | `user_state.requires_human_agent = 0`.       | `internal/flow`      |
+| Owner seeding        | the bot, at start | Missing owner rows in `users`.               | `internal/auth`      |
+| Chat commands, posts | the bot           | `module_settings` and the modules' tables.   | `module`, `features` |
+| Turns, follow-up     | the bot           | The rest of `user_state`, both history rows. | `internal/flow`      |
 
 The commands open an existing database only. A missing file is an error that
 names the path, and the command creates nothing, so a command run from another

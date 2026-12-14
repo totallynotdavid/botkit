@@ -20,8 +20,8 @@ Its `main.go` describes the bot:
 func newBot() botkit.Bot {
 	return botkit.Bot{
 		Name:      "greeter",
-		Platforms: []botkit.Platform{discord.Platform(), whatsapp.Platform()},
-		Modules:   []botkit.New{hello, features.Welcome},
+		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform()},
+		Modules:   []module.New{hello, welcome.New},
 	}
 }
 ```
@@ -49,27 +49,31 @@ other settings are in [configuration](configuration.md#shared-by-the-bots).
 
 ## Ready modules
 
-| Module                | Gives the bot                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------------------------- |
-| `features.Connect`    | One announcement for connected communities, on one platform or two, and for WhatsApp channels.          |
-| `features.Events`     | Events, who goes to them, and a reminder. Needs `features.Posts`, for its `!timezone`.                  |
-| `features.Identity`   | Linked accounts: one person, several platforms.                                                         |
-| `features.Moderation` | Warnings, timeouts, kicks, and a log of them.                                                           |
-| `features.Places`     | Groups, channels, and WhatsApp communities, made and deleted from the chat.                             |
-| `features.Posts`      | Daily and weekly posts.                                                                                 |
-| `features.Roles`      | Roles that members pick, and one for whoever joins.                                                     |
-| `features.Tasks`      | Tasks for members, from the chat or over HTTP. Set `HTTP` in the bot.                                   |
-| `features.Transcribe` | Voice messages and Discord calls as text, on request. Needs a [server](configuration.md#transcription). |
-| `features.Welcome`    | A greeting for whoever joins.                                                                           |
+Each is a package under [`features`](../features).
+
+| Module           | Gives the bot                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------- |
+| `connect.New`    | One announcement for connected communities, on one platform or two, and for WhatsApp channels.          |
+| `events.New`     | Events, who goes to them, and a reminder. Needs `posts.New`, for its `!timezone`.                       |
+| `identity.New`   | Linked accounts: one person, several platforms.                                                         |
+| `moderation.New` | Warnings, timeouts, kicks, and a log of them.                                                           |
+| `places.New`     | Groups, channels, and WhatsApp communities, made and deleted from the chat.                             |
+| `posts.New`      | Daily and weekly posts.                                                                                 |
+| `roles.New`      | Roles that members pick, and one for whoever joins.                                                     |
+| `say.New`        | Text as voice notes. Needs a [server](configuration.md#text-to-speech).                                 |
+| `stickers.New`   | Stickers from images, GIFs, and short videos. Needs `ffmpeg`.                                           |
+| `tasks.New`      | Tasks for members, from the chat or over HTTP. Set `HTTP` in the bot.                                   |
+| `transcribe.New` | Voice messages and Discord calls as text, on request. Needs a [server](configuration.md#transcription). |
+| `welcome.New`    | A greeting for whoever joins.                                                                           |
 
 [The community bot](community-bot.md) and [the team bot](team-bot.md) are lists
 of these, and describe their commands.
 
 ## A module
 
-A `botkit.New` function runs once when the bot starts. It gets a `botkit.Host`
+A `module.New` function runs once when the bot starts. It gets a `module.Host`
 with the database, the log, and the command prefix, and returns a
-`botkit.Module`. Every field of it is optional:
+`module.Module`. Every field of it is optional:
 
 | Field      | Runs                                                                         |
 | ---------- | ---------------------------------------------------------------------------- |
@@ -83,7 +87,7 @@ with the database, the log, and the command prefix, and returns a
 A module keeps its data in tables that it creates in `host.Database`, which is
 SQLite. The modules share the database, so start the names of your tables with
 the name of your module. For a value that each community changes from the chat,
-`botkit.OpenSettings` needs no table.
+`module.OpenSettings` needs no table.
 
 A table that names a community needs `OnMove`. It gets the chat, the community
 it left, and the one it is in now, and changes the rows in the transaction it is
@@ -98,14 +102,14 @@ thanks in its own table.
 
 ## A command
 
-`Place` says where the command works. The default is `botkit.InCommunity`: a
+`Place` says where the command works. The default is `module.InCommunity`: a
 channel of a Discord server, or a WhatsApp group, whether or not the group is
-part of a WhatsApp community. `botkit.InDirect` is a direct message, and
-`botkit.InBoth` is either.
+part of a WhatsApp community. `module.InDirect` is a direct message, and
+`module.InBoth` is either.
 
-`Run` gets a `botkit.Request`:
+`Run` gets a `module.Request`:
 
-- `Args` is the text after the name. `botkit.CutWord` takes its first word.
+- `Args` is the text after the name. `module.CutWord` takes its first word.
 - `Reply` answers in the chat.
 - `Member`, `Role`, and `Channel` turn what the user typed into the real one.
 - `Feed` is `Channel` for a command that only posts news. It also takes the link
@@ -118,11 +122,11 @@ part of a WhatsApp community. `botkit.InDirect` is a direct message, and
 - `Incomplete` is the error to return when `Args` lacks something.
 
 What `Run` returns is what the user sees. `nil` is a ✅ reaction.
-`botkit.Refuse("You cannot thank yourself.")` shows that text and a ❌. Any
+`messaging.Refuse("You cannot thank yourself.")` shows that text and a ❌. Any
 other error is logged, and the user learns only that the command failed.
 
 `Does` lists what the bot itself does to the community in the command, such as
-`botkit.KickMember`. The bot asks each Discord server for
+`messaging.KickMember`. The bot asks each Discord server for
 [those permissions](discord.md#invite-the-bot-to-a-server). `Run` still calls
 `Authorize` for the user who wrote the command.
 
@@ -167,11 +171,12 @@ Discord has roles and timeouts. WhatsApp has neither, so there `req.Roles`
 returns an error that tells the user so.
 
 `req.ChatMaker` makes a chat in the community: a channel on Discord, a group in
-a WhatsApp community. Set `Announcements` in its `botkit.ChatSpec` for one that
-members only read. `req.Founder` makes a WhatsApp community or channel, which
-belongs to the bot's account. Check `host.IsOwner` before you use it. A job has
-no request: it gets the first from `botkit.CommunityAt`. Both also delete, and
-neither checks who made the place, so keep a list of those your bot made.
+a WhatsApp community. Set `Announcements` in its `messaging.ChatSpec` for one
+that members only read. `req.Founder` makes a WhatsApp community or channel,
+which belongs to the bot's account. Check `host.IsOwner` before you use it. A
+job has no request: it gets the first from `messaging.CommunityAt`. Both also
+delete, and neither checks who made the place, so keep a list of those your bot
+made.
 
 `req.Channels` lists the chats of a community, and `req.Invites` gets a link to
 the community or to one of them. `req.ChatLinker` moves a WhatsApp group into a
@@ -180,22 +185,22 @@ community or out of it. Discord refuses that last one.
 `req.Channel` understands `here` and `announcements` on both platforms
 ([where that is](community-bot.md#commands)), so a module that posts news works
 in a Discord server, a WhatsApp community, and a single group. Send news with
-`botkit.Publish`, which also reaches the servers that follow a Discord
+`messaging.Publish`, which also reaches the servers that follow a Discord
 announcement channel.
 
-A `botkit.Address` names a person, a chat, or a community, and ends with its
+A `messaging.Address` names a person, a chat, or a community, and ends with its
 platform, as in `80351110224678912@discord`. Store it as it is. Use
 `req.Message.User` for the author and `req.Message.Community` for the community.
 
 ## One person, several accounts
 
-Somebody on Discord may also be in your WhatsApp group. With `features.Identity`
-in the bot, they prove it by sending the bot a code from one account that the
-other one asked for ([linked accounts](community-bot.md#linked-accounts)). Your
-module asks who is who:
+Somebody on Discord may also be in your WhatsApp group. With `identity.New` in
+the bot, they prove it by sending the bot a code from one account that the other
+one asked for ([linked accounts](community-bot.md#linked-accounts)). Your module
+asks who is who:
 
 ```go
-people, err := botkit.OpenPeople(ctx, host) // in the New function
+people, err := identity.OpenPeople(ctx, host) // in the New function
 
 accounts, err := people.Accounts(ctx, req.Message.User) // in Run
 ```
