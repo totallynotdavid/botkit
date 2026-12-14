@@ -161,6 +161,13 @@ func (r Request) TimeOuts() (bot.TimeOuts, error) {
 	return capability[bot.TimeOuts](r, "I can't time out members here.")
 }
 
+// Calls returns the community's calls, or refuses where the bot cannot join one.
+//
+//nolint:ireturn // the capability is an interface each transport implements.
+func (r Request) Calls() (bot.Calls, error) {
+	return capability[bot.Calls](r, "I can't join calls here.")
+}
+
 // Role finds the role the user named.
 func (r Request) Role(ctx context.Context, ref string) (bot.Entity, error) {
 	roles, err := r.Roles()

@@ -18,6 +18,8 @@ const (
 	General       bot.Address = "general"
 	Announcements bot.Address = "announcements"
 	ModLog        bot.Address = "mod-log"
+	// Lounge is where members call each other.
+	Lounge bot.Address = "lounge"
 
 	// Owner may do everything. Ana and Luis are ordinary members.
 	Owner bot.Address = "owner"
@@ -34,6 +36,7 @@ var (
 	_ bot.Roles     = (*Server)(nil)
 	_ bot.Channels  = (*Server)(nil)
 	_ bot.TimeOuts  = (*Server)(nil)
+	_ bot.Calls     = (*Server)(nil)
 
 	_ bot.Community = (*Group)(nil)
 )
@@ -52,6 +55,8 @@ type Server struct {
 
 	mu      sync.Mutex
 	members map[bot.Address]Member
+	// call is what happens in the call in Lounge, or nil while there is none.
+	call <-chan bot.CallEvent
 }
 
 func NewServer() *Server {
@@ -104,6 +109,40 @@ func (s *Server) Join(name string) {
 	s.Emit(bot.MemberJoined{
 		Community: Community, Lobby: General, User: user, Name: name, Mention: mention("@", user),
 	})
+}
+
+// Call puts everyone in a call where events happen. Closing events ends it.
+func (s *Server) Call(events <-chan bot.CallEvent) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.call = events
+}
+
+func (s *Server) Listen(ctx context.Context, _, _ bot.Address, handle func(bot.CallEvent) error) error {
+	s.mu.Lock()
+	events := s.call
+	s.mu.Unlock()
+
+	if events == nil {
+		return bot.Refuse("Join a call first, then ask me again.")
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case event, more := <-events:
+			if !more {
+				return nil
+			}
+
+			err := handle(event)
+			if err != nil {
+				return err
+			}
+		}
+	}
 }
 
 // Members returns the community's members by address.

@@ -38,8 +38,8 @@ func CommunityAt(transport Transport, community Address) (Community, error) {
 // WhatsApp group. The app reaches it with Chat.Community.
 //
 // Every such service has these operations. What only some have is an interface
-// of its own, which the app finds with a type assertion: Roles, Channels and
-// TimeOuts.
+// of its own, which the app finds with a type assertion: Roles, Channels,
+// TimeOuts and Calls.
 //
 // An error for the user to read, such as an unknown role or a missing
 // permission, is a *RefusalError.
@@ -73,6 +73,40 @@ type TimeOuts interface {
 	// a timeout.
 	TimeOut(ctx context.Context, community, member Address, until time.Time, reason string) error
 }
+
+// Calls is a Community whose members talk in calls.
+type Calls interface {
+	// Listen joins the call user is in and gives handle what happens there, one
+	// event at a time. The first is a CallJoined with everyone in the call. Those
+	// who come later get one of their own, and only what people say after handle
+	// returned from theirs is heard, so handle can tell them first.
+	//
+	// Listen leaves the call and returns when ctx is done, when the last person
+	// left, or when the service took the bot out, with a nil error. It returns
+	// the error of handle, which must not block on anything slower than a message.
+	Listen(ctx context.Context, community, user Address, handle func(CallEvent) error) error
+}
+
+// CallEvent is a CallJoined or a CallSpoken.
+type CallEvent interface{ callEvent() }
+
+// CallJoined says who is in the call now that was not before.
+type CallJoined struct {
+	// Call is the call's own chat, which those in the call can read.
+	Call   Entity
+	People []Entity
+}
+
+// CallSpoken is what one person said until they paused.
+type CallSpoken struct {
+	Speaker Entity
+	Audio   []byte
+	// MIME is the type of Audio.
+	MIME string
+}
+
+func (CallJoined) callEvent() {}
+func (CallSpoken) callEvent() {}
 
 // CommunityHost is an optional capability of a Transport that joins several
 // services. Each community is managed by the service it lives on.

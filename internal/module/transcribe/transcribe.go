@@ -1,5 +1,5 @@
-// Package transcribe is the module that writes down voice messages. It reads one
-// only when a person asks for it.
+// Package transcribe is the module that writes down voice messages and calls. It
+// hears one only when a person asks for it, and stores neither sound nor text.
 package transcribe
 
 import (
@@ -28,21 +28,22 @@ type transcribe struct {
 // commands, so nobody is offered one that cannot work.
 func New(ctx context.Context, host module.Host) (module.Module, error) {
 	if host.Speech == nil {
-		host.Log.InfoContext(ctx, "voice messages are not transcribed: no server is set",
+		host.Log.InfoContext(ctx, "nothing is transcribed: no server is set",
 			slog.String("setting", config.KeyTranscribeURL))
 
 		return module.Module{}, nil
 	}
 
 	feature := &transcribe{speech: host.Speech}
+	live := &calls{transcribe: feature, log: host.Log, prefix: host.Prefix, open: map[bot.Address]*call{}}
 
-	return module.Module{Commands: []module.Command{{
+	return module.Module{Commands: append([]module.Command{{
 		Name:        "transcribe",
 		Description: "Write down a voice message you reply to",
 		Place:       module.InBoth,
 		Usage:       "transcribe",
 		Run:         feature.run,
-	}}}, nil
+	}}, live.commands()...)}, nil
 }
 
 func (t *transcribe) run(ctx context.Context, req module.Request) error {

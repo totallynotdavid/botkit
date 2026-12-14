@@ -42,7 +42,7 @@ func openHearing(t *testing.T, status int, answer string) *room {
 			request.URL.Path, request.Header.Get("Authorization"), request.FormValue("model"),
 			header.Filename, string(audio),
 		}
-		want := [...]string{"/v1/audio/transcriptions", "Bearer secret", "whisper-1", "audio.ogg", said}
+		want := [...]string{"/v1/audio/transcriptions", "Bearer secret", model, "audio.ogg", said}
 
 		if got != want {
 			t.Errorf("the server got %q, want %q", got, want)
@@ -60,7 +60,7 @@ func openHearing(t *testing.T, status int, answer string) *room {
 	server := fake.NewServer()
 
 	return run(t, server, server, nil, speech.New(config.Speech{
-		URL: service.URL + "/v1/", Key: "secret", Model: "whisper-1",
+		URL: service.URL + "/v1/", Key: "secret", Model: model,
 	}))
 }
 
@@ -99,18 +99,13 @@ func TestAVoiceMessageIsWrittenDownOnRequest(t *testing.T) {
 				t.Errorf("reaction %q, want %q", got.reaction, test.reaction)
 			}
 
-			var (
-				text     string
-				textSb91 strings.Builder
-			)
+			var text strings.Builder
 			for _, reply := range got.replies {
-				textSb91.WriteString(reply.Text)
+				text.WriteString(reply.Text)
 			}
 
-			text += textSb91.String()
-
-			if !strings.Contains(text, test.want) || strings.Contains(text, "BLANK") {
-				t.Errorf("replied %q, want %q in it", text, test.want)
+			if !strings.Contains(text.String(), test.want) || strings.Contains(text.String(), "BLANK") {
+				t.Errorf("replied %q, want %q in it", text.String(), test.want)
 			}
 		})
 	}
