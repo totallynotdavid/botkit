@@ -63,7 +63,9 @@ diff --unified=3 .env.example "$tmp"
 [tasks.test]
 description = "Run all tests"
 # The race detector needs cgo. zig is the C compiler, so a clean host needs no gcc.
-env = { CGO_ENABLED = "1", CC = "zig cc" }
+# By default zig builds for the CPU it runs on, and the build cache of CI moves
+# between runners with different ones.
+env = { CGO_ENABLED = "1", CC = "zig cc -mcpu=baseline" }
 run = "go test -race ./..."
 
 [tasks."test:discord"]
