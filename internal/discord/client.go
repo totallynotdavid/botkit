@@ -54,6 +54,7 @@ var (
 	_ bot.Roles       = (*Client)(nil)
 	_ bot.Channels    = (*Client)(nil)
 	_ bot.TimeOuts    = (*Client)(nil)
+	_ bot.Calls       = (*Client)(nil)
 	_ bot.CommandMenu = (*Client)(nil)
 	_ bot.Replier     = (*Client)(nil)
 )

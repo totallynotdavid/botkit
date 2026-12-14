@@ -27,6 +27,7 @@ Commands start with `!`, or with `BOTKIT_PREFIX`. On Discord, they are also
 | `!post`, `!posts`, `!unpost` | a channel        | [Scheduled posts](community-bot.md#commands).                   |
 | `!timezone`                  | a channel        | The clock the posts follow.                                     |
 | `!transcribe`                | both             | Writes down a [voice message](community-bot.md#voice-messages). |
+| `!listen`, `!hangup`         | a channel        | Writes down a [call](community-bot.md#calls), or stops.         |
 | `!link`, `!accounts`         | a direct message | [Linked accounts](community-bot.md#linked-accounts).            |
 | `!unlink`                    | a direct message | Unlinks an account.                                             |
 

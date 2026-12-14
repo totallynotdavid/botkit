@@ -21,16 +21,20 @@ On the OAuth2 page, under URL Generator, choose the scopes `bot` and
 `applications.commands` and the permissions the bot needs. Open the URL and pick
 a server where you have Manage Server.
 
-| Permission           | Bot       | Needed for                          |
-| -------------------- | --------- | ----------------------------------- |
-| View Channels        | any       | Everything.                         |
-| Send Messages        | any       | Everything.                         |
-| Add Reactions        | any       | The ✅ or ❌ on each command.       |
-| Read Message History | any       | The same reactions.                 |
-| Attach Files         | latex     | The rendered image.                 |
-| Manage Roles         | community | `!join`, `!leave`, and `!autorole`. |
-| Timeout Members      | community | `!timeout`.                         |
-| Kick Members         | community | `!kick`.                            |
+| Permission           | Bot             | Needed for                          |
+| -------------------- | --------------- | ----------------------------------- |
+| View Channels        | any             | Everything.                         |
+| Send Messages        | any             | Everything.                         |
+| Add Reactions        | any             | The ✅ or ❌ on each command.       |
+| Read Message History | any             | The same reactions.                 |
+| Attach Files         | latex           | The rendered image.                 |
+| Manage Roles         | community       | `!join`, `!leave`, and `!autorole`. |
+| Timeout Members      | community       | `!timeout`.                         |
+| Kick Members         | community       | `!kick`.                            |
+| Connect              | community, team | `!listen`.                          |
+
+`!listen` needs View Channels, Send Messages, and Connect in the voice channel
+itself. Speak is not needed: the bot joins muted.
 
 The flow bot answers direct messages only, so it needs none of them. Discord
 delivers a direct message to a bot from someone who shares a server with it.

@@ -49,15 +49,15 @@ other settings are in [configuration](configuration.md#shared-by-the-bots).
 
 ## Ready modules
 
-| Module                | Gives the bot                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------- |
-| `features.Identity`   | Linked accounts: one person, several platforms.                                                   |
-| `features.Moderation` | Warnings, timeouts, kicks, and a log of them.                                                     |
-| `features.Posts`      | Daily and weekly posts.                                                                           |
-| `features.Roles`      | Roles that members pick, and one for whoever joins.                                               |
-| `features.Tasks`      | Tasks for members, from the chat or over HTTP. Set `HTTP` in the bot.                             |
-| `features.Transcribe` | Voice messages as text, on request. Needs a [server](configuration.md#transcribe-voice-messages). |
-| `features.Welcome`    | A greeting for whoever joins.                                                                     |
+| Module                | Gives the bot                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------- |
+| `features.Identity`   | Linked accounts: one person, several platforms.                                                         |
+| `features.Moderation` | Warnings, timeouts, kicks, and a log of them.                                                           |
+| `features.Posts`      | Daily and weekly posts.                                                                                 |
+| `features.Roles`      | Roles that members pick, and one for whoever joins.                                                     |
+| `features.Tasks`      | Tasks for members, from the chat or over HTTP. Set `HTTP` in the bot.                                   |
+| `features.Transcribe` | Voice messages and Discord calls as text, on request. Needs a [server](configuration.md#transcription). |
+| `features.Welcome`    | A greeting for whoever joins.                                                                           |
 
 [The community bot](community-bot.md) and [the team bot](team-bot.md) are lists
 of these, and describe their commands.

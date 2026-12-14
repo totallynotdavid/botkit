@@ -39,6 +39,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`internal/team`](../internal/team)                         | The team bot's platforms and modules.                                                                                                                            |
 | [`internal/module`](../internal/module)                     | Building a bot from modules, the commands that work inside a community, and the settings of each community. Each module is a package under it.                   |
 | [`internal/speech`](../internal/speech)                     | The client of the transcription server.                                                                                                                          |
+| [`internal/ogg`](../internal/ogg)                           | Putting the Opus packets of a call into an Ogg file.                                                                                                             |
 | [`internal/sqlite`](../internal/sqlite)                     | Opening the shared database with foreign keys, WAL mode, and a busy timeout, or only if it exists.                                                               |
 | [`internal/ratelimit`](../internal/ratelimit)               | The per-user sliding-window limiter.                                                                                                                             |
 | [`internal/auth`](../internal/auth)                         | Users, ranks, registered groups, and the authorization decision.                                                                                                 |
@@ -113,13 +114,23 @@ library.
 A transport whose groups are communities the bot can manage also implements
 [`bot.Community`](../internal/bot/community.go): it finds members, removes them,
 and says whether a member may do an action. What only some services have is an
-interface of its own: `bot.Roles`, `bot.Channels`, and `bot.TimeOuts`. Discord
-implements all three and WhatsApp none. A command that needs one asks for it and
-answers that the community has none when it is missing, so a module runs
-everywhere and never asks which service it is on.
+interface of its own: `bot.Roles`, `bot.Channels`, `bot.TimeOuts`, and
+`bot.Calls`. Discord implements all four and WhatsApp none. A command that needs
+one asks for it and answers that the community has none when it is missing, so a
+module runs everywhere and never asks which service it is on.
 
 An app reaches the community through `bot.Chat`. An app that implements
-`bot.JoinHandler` hears about new members.
+`bot.JoinHandler` hears about new members. Work that outlasts its message, such
+as a call, runs in `Chat.Go`: it frees the handler slot, and the runtime ends it
+on shutdown.
+
+`bot.Calls` gives a module what each person in a call said, one sentence at a
+time, as an Ogg file. The transport reports whoever is in the call first, and
+keeps nothing a person said before the module returned from that report. So a
+module can tell people before it hears them, and one that cannot tell them
+returns an error and hears nothing. Discord encrypts calls end to end (DAVE).
+`internal/discord` uses [dave-go](https://github.com/thomas-vilte/dave-go) for
+it, because Discord's own library would need cgo.
 
 A `bot.Address` names a user or a chat. It ends with its service, as in
 `80351110224678912@discord`. Only the platform that made it reads the rest. The

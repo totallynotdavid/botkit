@@ -16,7 +16,9 @@ import (
 	api "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/gateway"
+	"github.com/disgoorg/disgo/voice"
 	"github.com/gorilla/websocket"
+	dave "github.com/thomas-vilte/dave-go/session"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
 )
@@ -53,6 +55,7 @@ func (c *Client) open(ctx context.Context, handle func(bot.Event)) (*session, er
 				gateway.IntentGuilds,
 				gateway.IntentGuildMembers,
 				gateway.IntentGuildMessages,
+				gateway.IntentGuildVoiceStates,
 				gateway.IntentDirectMessages,
 				gateway.IntentMessageContent,
 			),
@@ -61,7 +64,14 @@ func (c *Client) open(ctx context.Context, handle func(bot.Event)) (*session, er
 		disgobot.WithGatewayCloseHandler(started.onClose),
 		// Members are read from the API when a permission depends on them, so a
 		// role taken away a moment ago counts.
-		disgobot.WithCacheConfigOpts(cache.WithCaches(cache.FlagGuilds, cache.FlagRoles, cache.FlagChannels)),
+		disgobot.WithCacheConfigOpts(cache.WithCaches(
+			cache.FlagGuilds, cache.FlagRoles, cache.FlagChannels, cache.FlagVoiceStates,
+		)),
+		// Discord lets nobody into a call without its end-to-end encryption.
+		disgobot.WithVoiceManagerConfigOpts(
+			voice.WithDaveSessionCreateFunc(dave.CreateFunc()),
+			voice.WithDaveSessionLogger(c.log),
+		),
 		disgobot.WithEventListenerFunc(func(*events.Ready) { started.onReady() }),
 		disgobot.WithEventListenerFunc(func(*events.Resumed) { started.onReady() }),
 		disgobot.WithEventListenerFunc(started.onMessage),

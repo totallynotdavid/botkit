@@ -109,7 +109,7 @@ var docs = []doc{
 		"Discord server or channel, or a user for the direct chat with them. It ignores messages and new members " +
 		"anywhere else. Empty means everywhere. Set it before pairing an account that has chats of its own."},
 	{config.KeyPrefix, "Text that starts a command of the community and team bots."},
-	{config.KeyTranscribeURL, "Server that turns voice messages into text, such as http://127.0.0.1:8080/v1. It " +
+	{config.KeyTranscribeURL, "Server that turns speech into text, such as http://127.0.0.1:8080/v1. It " +
 		"speaks the OpenAI transcription API. Empty turns transcription off. With a hosted server, the audio " +
 		"people ask about leaves this machine."},
 	{config.KeyTranscribeKey, "API key of a hosted transcription server. A local one needs none."},

@@ -2,9 +2,9 @@
 
 The community bot helps run a Discord server or a WhatsApp group. It greets new
 members, lets members pick roles, helps moderators, posts on a schedule, writes
-down voice messages, and links the accounts one person has on both platforms.
-Each community, meaning one server or one group, configures it from the chat.
-Its settings apply to that community only.
+down voice messages and calls, and links the accounts one person has on both
+platforms. Each community, meaning one server or one group, configures it from
+the chat. Its settings apply to that community only.
 
 It runs on Discord unless `BOTKIT_PLATFORMS` says otherwise. First
 [create its Discord user](discord.md), or [pair it](pairing.md) with a WhatsApp
@@ -50,6 +50,7 @@ written in.
 | `!posts`, `!unpost <number>`                           | Lists or removes scheduled posts.                     |
 | `!timezone`, `!timezone <Area/City>`                   | Shows or sets the clock the posts follow.             |
 | `!transcribe`, in reply to a voice message             | Writes down what it says.                             |
+| `!listen`, `!hangup`                                   | Writes down the call you are in, or stops.            |
 | `!link`, `!link <code>`, `!link confirm`               | Links two of your accounts.                           |
 | `!accounts`                                            | Lists the accounts you linked.                        |
 | `!unlink`, `!unlink <number>`                          | Unlinks this account, or another from the list.       |
@@ -62,9 +63,9 @@ Until `!welcome channel` names one, greetings go to the WhatsApp group, or to
 the Discord server's system messages channel. A server without that channel gets
 no greeting.
 
-WhatsApp groups have no roles, channels, or timeouts. There the bot refuses
-`!roles`, `!join`, `!leave`, `!autorole`, and `!timeout`, and `here` is the only
-chat a command can name.
+WhatsApp groups have no roles, channels, or timeouts, and the bot cannot join
+their calls. There it refuses `!roles`, `!join`, `!leave`, `!autorole`,
+`!timeout`, and `!listen`, and `here` is the only chat a command can name.
 
 ## Who may do what
 
@@ -109,8 +110,28 @@ answers with the text. Anyone who can read the message can ask. The bot fetches
 a recording only when somebody asks for that one, and takes up to 25 MB.
 
 The command exists only when the bot has a
-[transcription server](configuration.md#transcribe-voice-messages). On Discord,
-type it: a slash command does not say which message it answers.
+[transcription server](configuration.md#transcription). On Discord, type it: a
+slash command does not say which message it answers.
+
+## Calls
+
+On Discord, join a voice channel and write `!listen`. The bot joins your call
+and writes what each person says, under their name, in the chat of that voice
+channel. Anyone who can read that chat can read the text.
+
+The bot hears nobody in secret. It mentions each person in that chat before it
+keeps a word of theirs, and does the same for whoever joins later. If it cannot
+write there, it leaves. It ignores other bots.
+
+Anyone who was in the call can stop it with `!hangup`, and so can a member with
+Manage Server. The bot also leaves when the last person does, or when somebody
+moves or disconnects it. It is in one call per server at a time.
+
+Each sentence goes to the same
+[transcription server](configuration.md#transcription) as a voice message, and
+without one these commands do not exist. If the server falls far behind or keeps
+failing, the bot says so and leaves. The bot needs
+[three permissions](discord.md#invite-the-bot-to-a-server) in the voice channel.
 
 ## Linked accounts
 

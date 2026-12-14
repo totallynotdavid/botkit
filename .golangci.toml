@@ -47,7 +47,8 @@ version = "2"
     [linters.settings.depguard.rules.disgo]
       files = ["**/internal/**", "!**/internal/discord/*.go"]
       deny = [
-        { pkg = "github.com/disgoorg", desc = "only internal/discord talks to Discord; use the bot package types" }
+        { pkg = "github.com/disgoorg", desc = "only internal/discord talks to Discord; use the bot package types" },
+        { pkg = "github.com/thomas-vilte/dave-go", desc = "only internal/discord encrypts Discord calls" }
       ]
 
     # These two create an error, as errors.New does. There is nothing to wrap.
