@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 	"github.com/totallynotdavid/botkit/whatsapp"
 )
 
@@ -51,25 +51,30 @@ func (s *spy) Handle(_ context.Context, msg messaging.Message, _ *messaging.Chat
 
 // spyCommand is a command whose bot is app. closed is set when the bot is
 // closed.
-func spyCommand(app messaging.App, groups bool, closed *atomic.Bool) cli.Command {
+func spyCommand(app messaging.App, closed *atomic.Bool) cli.Command {
 	return cli.Command{
 		Name:      "spy",
 		Platforms: []messaging.Platform{whatsapp.Platform()},
 		Store:     []sqlite.Option{sqlite.WithoutSync()},
-		Groups:    groups,
-		Configure: func(*config.Env) cli.Build {
-			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
-				return cli.Built{
-					App: app,
-					Close: func() error {
-						closed.Store(true)
+		Configure: serving(module.Module{
+			OnMessage: app.Handle,
+			Close: func() error {
+				closed.Store(true)
 
-						return nil
-					},
-				}, nil
-			}
-		},
+				return nil
+			},
+		}),
 	}
+}
+
+// serving is the setup of a bot of one module.
+func serving(part module.Module) func(*config.Env) cli.Setup {
+	return setUpBy(func(context.Context, module.Host) (module.Module, error) { return part, nil })
+}
+
+// setUpBy is the setup of a bot whose only module is what create returns.
+func setUpBy(create module.New) func(*config.Env) cli.Setup {
+	return func(*config.Env) cli.Setup { return cli.Setup{Modules: []module.New{create}} }
 }
 
 func env(t *testing.T, vars map[string]string) *config.Env {
@@ -142,7 +147,7 @@ func handledBy(t *testing.T, app *spy) messaging.Address {
 }
 
 func idle() cli.Command {
-	return spyCommand(newSpy(), false, new(atomic.Bool))
+	return spyCommand(newSpy(), new(atomic.Bool))
 }
 
 func TestExitStatus(t *testing.T) {
@@ -220,7 +225,7 @@ func TestRunSignalExits0AndClosesTheBot(t *testing.T) {
 
 	var closed atomic.Bool
 
-	done := startedOn(ctx, t, spyCommand(newSpy(), false, &closed), fake.New(), map[string]string{})
+	done := startedOn(ctx, t, spyCommand(newSpy(), &closed), fake.New(), map[string]string{})
 
 	stop()
 
@@ -242,7 +247,7 @@ func TestRunWhatsappFailureExits1AndClosesTheBot(t *testing.T) {
 
 	var closed atomic.Bool
 
-	err := stopped(t, started(ctx, spyCommand(newSpy(), false, &closed), env(t, map[string]string{}), open))
+	err := stopped(t, started(ctx, spyCommand(newSpy(), &closed), env(t, map[string]string{}), open))
 	if !errors.Is(err, errOpen) {
 		t.Fatalf("Run() error = %v, want %v", err, errOpen)
 	}
@@ -280,11 +285,9 @@ func TestRunBuildFailureExits1(t *testing.T) {
 		Name:      "spy",
 		Platforms: []messaging.Platform{whatsapp.Platform()},
 		Store:     []sqlite.Option{sqlite.WithoutSync()},
-		Configure: func(*config.Env) cli.Build {
-			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
-				return cli.Built{}, errBuild
-			}
-		},
+		Configure: setUpBy(func(context.Context, module.Host) (module.Module, error) {
+			return module.Module{}, errBuild
+		}),
 	}
 
 	err := stopped(t, started(ctx, cmd, env(t, map[string]string{}), using(fake.New())))
@@ -326,13 +329,12 @@ func TestRunBadSettingsFailBeforeAnythingOpens(t *testing.T) {
 	}
 }
 
-// handledFrom runs a bot that takes groups or not, with allow as its
-// BOTKIT_ALLOW_ONLY, delivers send, and returns the senders of the want
+// handledFrom runs a bot with allow as its BOTKIT_ALLOW_ONLY, delivers send, and returns the senders of the want
 // messages its app handled, sorted. It fails when the app handles more.
 //
 // A refused message is refused as it arrives and stopping waits for running
 // handlers, so a message that should not be handled has been by then.
-func handledFrom(t *testing.T, groups bool, allow string, send []messaging.Message, want int) []messaging.Address {
+func handledFrom(t *testing.T, allow string, send []messaging.Message, want int) []messaging.Address {
 	t.Helper()
 
 	ctx, stop := context.WithCancel(t.Context())
@@ -340,7 +342,7 @@ func handledFrom(t *testing.T, groups bool, allow string, send []messaging.Messa
 
 	app := newSpy()
 	client := fake.New()
-	done := startedOn(ctx, t, spyCommand(app, groups, new(atomic.Bool)), client,
+	done := startedOn(ctx, t, spyCommand(app, new(atomic.Bool)), client,
 		map[string]string{config.KeyAllowOnly: allow})
 
 	for i := range send {
@@ -368,14 +370,13 @@ func handledFrom(t *testing.T, groups bool, allow string, send []messaging.Messa
 	return got
 }
 
-func TestRunAnswersOnlyWhoIsAllowedAndWhereTheBotSays(t *testing.T) {
+func TestRunAnswersOnlyWhoIsAllowed(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
-		groups bool
-		allow  string
-		send   []messaging.Message
-		want   []messaging.Address
+		allow string
+		send  []messaging.Message
+		want  []messaging.Address
 	}{
 		"everyone when the list is empty": {
 			send: []messaging.Message{{Sender: alice}, {Sender: bob}},
@@ -386,14 +387,9 @@ func TestRunAnswersOnlyWhoIsAllowedAndWhereTheBotSays(t *testing.T) {
 			send:  []messaging.Message{{Sender: alice}, {Sender: bob}},
 			want:  []messaging.Address{bob},
 		},
-		"groups when the bot takes them": {
-			groups: true,
-			send:   []messaging.Message{{Sender: alice, Chat: group, Group: true}, {Sender: bob}},
-			want:   []messaging.Address{alice, bob},
-		},
-		"no groups when the bot does not": {
+		"groups as well as direct chats": {
 			send: []messaging.Message{{Sender: alice, Chat: group, Group: true}, {Sender: bob}},
-			want: []messaging.Address{bob},
+			want: []messaging.Address{alice, bob},
 		},
 	}
 
@@ -401,7 +397,7 @@ func TestRunAnswersOnlyWhoIsAllowedAndWhereTheBotSays(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			got := handledFrom(t, test.groups, test.allow, test.send, len(test.want))
+			got := handledFrom(t, test.allow, test.send, len(test.want))
 			if !slices.Equal(got, test.want) {
 				t.Errorf("handled messages from %v, want %v", got, test.want)
 			}

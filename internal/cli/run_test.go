@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
@@ -51,15 +50,16 @@ func runEnvironment(t *testing.T, vars map[string]string) *config.Env {
 }
 
 func runCommand(app messaging.App) cli.Command {
+	var part module.Module
+	if app != nil {
+		part.OnMessage = app.Handle
+	}
+
 	return cli.Command{
 		Name:      runTestName,
 		Platforms: []messaging.Platform{whatsapp.Platform()},
 		Store:     []sqlite.Option{sqlite.WithoutSync()},
-		Configure: func(*config.Env) cli.Build {
-			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
-				return cli.Built{App: app}, nil
-			}
-		},
+		Configure: serving(part),
 	}
 }
 
@@ -91,13 +91,11 @@ func TestRunClosesBuiltAppBeforeDatabase(t *testing.T) {
 		Name:      runTestName,
 		Platforms: []messaging.Platform{whatsapp.Platform()},
 		Store:     []sqlite.Option{sqlite.WithoutSync()},
-		Configure: func(*config.Env) cli.Build {
-			return func(_ context.Context, db *sql.DB, _ *auth.Service, _ *slog.Logger) (cli.Built, error) {
-				database = db
+		Configure: setUpBy(func(_ context.Context, host module.Host) (module.Module, error) {
+			database = host.Database
 
-				return cli.Built{App: app, Close: closeApp}, nil
-			}
-		},
+			return module.Module{OnMessage: app.Handle, Close: closeApp}, nil
+		}),
 	}
 
 	ctx, stop := context.WithCancel(t.Context())
@@ -164,19 +162,14 @@ func TestRunRepeatsJobsAndStopsThemBeforeTheAppCloses(t *testing.T) {
 	}
 
 	cmd := runCommand(nil)
-	cmd.Configure = func(*config.Env) cli.Build {
-		return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
-			return cli.Built{
-				App:  runApp(func(context.Context, messaging.Message, *messaging.Chat) error { return nil }),
-				Jobs: []module.Job{job},
-				Close: func() error {
-					closed.Store(true)
+	cmd.Configure = serving(module.Module{
+		Jobs: []module.Job{job},
+		Close: func() error {
+			closed.Store(true)
 
-					return nil
-				},
-			}, nil
-		}
-	}
+			return nil
+		},
+	})
 
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
@@ -222,11 +215,9 @@ func TestRunPrepareErrors(t *testing.T) {
 			cmd: cli.Command{
 				Name:      runTestName,
 				Platforms: []messaging.Platform{whatsapp.Platform()},
-				Configure: func(*config.Env) cli.Build {
-					return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
-						return cli.Built{}, errRunBuild
-					}
-				},
+				Configure: setUpBy(func(context.Context, module.Host) (module.Module, error) {
+					return module.Module{}, errRunBuild
+				}),
 			},
 			want: errRunBuild,
 		},
@@ -235,11 +226,7 @@ func TestRunPrepareErrors(t *testing.T) {
 				Name:      runTestName,
 				Platforms: []messaging.Platform{whatsapp.Platform()},
 				RateLimit: config.RateLimit{Period: time.Second},
-				Configure: func(*config.Env) cli.Build {
-					return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
-						return cli.Built{App: runApp(func(context.Context, messaging.Message, *messaging.Chat) error { return nil })}, nil
-					}
-				},
+				Configure: serving(module.Module{}),
 			},
 		},
 	}

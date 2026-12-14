@@ -85,7 +85,7 @@ func TestRunEnforcesTheCommandsRateLimit(t *testing.T) {
 	defer stop()
 
 	app := newSpy()
-	cmd := spyCommand(app, false, new(atomic.Bool))
+	cmd := spyCommand(app, new(atomic.Bool))
 	cmd.RateLimit = config.RateLimit{Requests: requests, Period: time.Hour, Cooldown: time.Hour}
 
 	client := fake.New()

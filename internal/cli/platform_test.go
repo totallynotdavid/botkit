@@ -2,20 +2,19 @@ package cli_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
-	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 	"github.com/totallynotdavid/botkit/whatsapp"
 )
 
@@ -107,7 +106,6 @@ func TestABotWorksOnlyInTheChatsTheOperatorLists(t *testing.T) {
 
 	phone, guild := fake.New(), fake.New()
 	cmd := greeter(phone, guild)
-	cmd.Groups = true
 	done := started(ctx, cmd, runEnvironment(t, map[string]string{
 		config.KeyPlatforms: "whatsapp, discord",
 		config.KeyChats:     string(group) + ", 81384788765712384, " + string(alice),
@@ -194,22 +192,23 @@ func TestRunRefusesAPlatformTheBotDoesNotHave(t *testing.T) {
 
 // An owner's address says which platform it is on, so one list holds the
 // owners of all of them.
-func TestOwnersOfEveryPlatformAreRegistered(t *testing.T) {
+func TestOwnersOfEveryPlatformRunTheBot(t *testing.T) {
 	t.Parallel()
 
-	ranks := make(map[string]string)
+	owns := make(map[messaging.Address]bool)
 	cmd := greeter(fake.New(), fake.New())
-	cmd.Ranks = []auth.Rank{{Name: "member", Level: 1, Commands: []string{"help"}}}
-	cmd.Configure = func(*config.Env) cli.Build {
-		return func(ctx context.Context, _ *sql.DB, service *auth.Service, _ *slog.Logger) (cli.Built, error) {
-			users, err := service.ListUsers(ctx)
-			for _, user := range users {
-				ranks[user.ID] = user.Rank
+	cmd.Configure = setUpBy(func(ctx context.Context, host module.Host) (module.Module, error) {
+		for _, user := range []messaging.Address{alice, bob, dora} {
+			owner, err := host.IsOwner(ctx, user)
+			if err != nil {
+				return module.Module{}, err
 			}
 
-			return cli.Built{}, errors.Join(errRunBuild, err)
+			owns[user] = owner
 		}
-	}
+
+		return module.Module{}, errRunBuild
+	})
 
 	err := stopped(t, started(t.Context(), cmd,
 		runEnvironment(t, map[string]string{config.KeyOwners: string(alice) + "," + string(dora)}), nil))
@@ -217,7 +216,8 @@ func TestOwnersOfEveryPlatformAreRegistered(t *testing.T) {
 		t.Fatalf("Run() = %v, want %v", err, errRunBuild)
 	}
 
-	if len(ranks) != 2 || ranks[string(alice)] != "owner" || ranks[string(dora)] != "owner" {
-		t.Errorf("registered %v, want alice and dora as owners", ranks)
+	want := map[messaging.Address]bool{alice: true, bob: false, dora: true}
+	if !maps.Equal(owns, want) {
+		t.Errorf("owners = %v, want %v", owns, want)
 	}
 }

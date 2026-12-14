@@ -13,7 +13,7 @@ func TestEveryCommandIsListedWithWhatItTakes(t *testing.T) {
 
 	got := map[string][]messaging.Param{}
 
-	for _, spec := range command.NewRouter("!", newService(t), echo{}, broken{}).ListCommands() {
+	for _, spec := range command.NewRouter("!", echo{}, broken{}).ListCommands() {
 		if spec.Typed != "!"+spec.Name {
 			t.Errorf("%s is typed %q, want the router's prefix", spec.Name, spec.Typed)
 		}

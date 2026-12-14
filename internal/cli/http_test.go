@@ -2,7 +2,6 @@ package cli_test
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
@@ -30,14 +28,10 @@ const (
 func hookBot(hooks ...module.Hook) cli.Command {
 	cmd := runCommand(nil)
 	cmd.HTTP = true
-	cmd.Configure = func(*config.Env) cli.Build {
-		return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
-			return cli.Built{
-				App:   runApp(func(context.Context, messaging.Message, *messaging.Chat) error { return nil }),
-				Hooks: hooks,
-			}, nil
-		}
-	}
+	cmd.Configure = serving(module.Module{
+		OnMessage: func(context.Context, messaging.Message, *messaging.Chat) error { return nil },
+		Hooks:     hooks,
+	})
 
 	return cmd
 }

@@ -3,7 +3,6 @@ package cli_test
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -11,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 	"github.com/totallynotdavid/botkit/whatsapp"
 )
 
@@ -30,11 +29,7 @@ func replCommand(app messaging.App) cli.Command {
 		Name:      "testbot",
 		Platforms: []messaging.Platform{whatsapp.Platform()},
 		Store:     []sqlite.Option{sqlite.WithoutSync()},
-		Configure: func(*config.Env) cli.Build {
-			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
-				return cli.Built{App: app}, nil
-			}
-		},
+		Configure: serving(module.Module{OnMessage: app.Handle}),
 	}
 }
 

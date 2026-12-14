@@ -78,7 +78,7 @@ func NewRouter(prefix string, cmds ...Command) *Router {
 // Wants implements messaging.Selective. It takes the messages that name a
 // command of the router.
 func (r *Router) Wants(msg messaging.Message) bool {
-	name, _, _ := r.parse(msg.Text)
+	name, _ := r.parse(msg.Text)
 	_, found := r.commands[name]
 
 	return found
@@ -108,7 +108,7 @@ func (r *Router) ListCommands() []messaging.CommandSpec {
 
 // Handle implements messaging.App. It ignores a message the router does not want.
 func (r *Router) Handle(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
-	name, args, _ := r.parse(msg.Text)
+	name, args := r.parse(msg.Text)
 
 	cmd, found := r.commands[name]
 	if !found {
@@ -151,21 +151,22 @@ func (r *Router) add(cmd Command) {
 	r.commands[cmd.Name()] = cmd
 }
 
-// parse splits "!name args" into its name and arguments.
-func (r *Router) parse(text string) (name, args string, ok bool) {
+// parse splits "!name args" into its name and arguments. Text that names no
+// command gives an empty name.
+func (r *Router) parse(text string) (name, args string) {
 	body, hasPrefix := strings.CutPrefix(strings.TrimSpace(text), r.prefix)
 	body = strings.TrimSpace(body)
 
 	if !hasPrefix || body == "" {
-		return "", "", false
+		return "", ""
 	}
 
 	end := strings.IndexFunc(body, unicode.IsSpace)
 	if end < 0 {
-		return body, "", true
+		return body, ""
 	}
 
-	return body[:end], strings.TrimSpace(body[end:]), true
+	return body[:end], strings.TrimSpace(body[end:])
 }
 
 func (r *Router) reply(ctx context.Context, chat *messaging.Chat, reaction, text string) error {

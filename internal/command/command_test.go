@@ -2,29 +2,23 @@ package command_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/command"
-	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
-	owner  messaging.Address = "51900000001@s.whatsapp.net"
 	member messaging.Address = "51900000002@s.whatsapp.net"
-	guest  messaging.Address = "51900000003@s.whatsapp.net"
 
 	wait = 5 * time.Second
 
@@ -61,6 +55,21 @@ func (broken) Run(context.Context, messaging.Message, string, *messaging.Chat) e
 	return errBroken
 }
 
+type refusing struct{}
+
+func (refusing) Name() string { return "refuse" }
+func (refusing) Info() command.Info {
+	return command.Info{Description: "Always refuses", Usage: "!refuse"}
+}
+
+func (refusing) Run(_ context.Context, _ messaging.Message, args string, _ *messaging.Chat) error {
+	if args == "denied" {
+		return messaging.Deny("Not you.")
+	}
+
+	return messaging.Refuse("Not like that.")
+}
+
 // handled collects the outcome of every message the router finished or did not
 // want.
 type handled struct {
@@ -92,56 +101,13 @@ func (h *handled) Record(_ context.Context, name string, attrs ...slog.Attr) {
 	h.done <- struct{}{}
 }
 
-// newService returns an auth service over a temporary database with one owner
-// and one member registered.
-func newService(t *testing.T) *auth.Service {
-	t.Helper()
-
-	service, _ := newServiceAndDatabase(t)
-
-	return service
-}
-
-func newServiceAndDatabase(t *testing.T) (*auth.Service, *sql.DB) {
-	t.Helper()
-
-	database, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "auth.db"), sqlite.WithoutSync())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() {
-		closeErr := database.Close()
-		if closeErr != nil {
-			t.Errorf("close database: %v", closeErr)
-		}
-	})
-
-	service, err := auth.New(t.Context(), database, auth.Rank{Name: "member", Level: 100, Commands: []string{"help", "echo", "broken"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	_, err = service.SeedOwners(t.Context(), []string{string(owner)})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = service.RegisterUser(t.Context(), string(member), "member", "test")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return service, database
-}
-
-// runBot runs the router over service behind a bot on a fake client until the
+// runBot runs a router behind a bot on a fake client until the
 // test ends.
-func runBot(t *testing.T, service *auth.Service, inFlight int, recorder bot.Recorder) *fake.Client {
+func runBot(t *testing.T, inFlight int, recorder bot.Recorder) *fake.Client {
 	t.Helper()
 
 	client := fake.New()
-	router := command.NewRouter("!", service, echo{}, broken{})
+	router := command.NewRouter("!", echo{}, broken{}, refusing{})
 	runtime := bot.New(client, router, slog.New(slog.DiscardHandler), bot.Options{Recorder: recorder, MaxInFlight: inFlight, Groups: true})
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -172,35 +138,17 @@ func runBot(t *testing.T, service *auth.Service, inFlight int, recorder bot.Reco
 	return client
 }
 
-// chat delivers one message per text from sender to the router and returns the
+// chat delivers one message per text from member to the router and returns the
 // client and each message's outcome once the router has finished with all of
 // them.
-func chat(t *testing.T, sender messaging.Address, texts ...string) (*fake.Client, []error) {
-	t.Helper()
-
-	return chatOver(t, newService(t), sender, texts...)
-}
-
-// chatOver is chat with the router checking permissions in service.
-func chatOver(t *testing.T, service *auth.Service, sender messaging.Address, texts ...string) (*fake.Client, []error) {
-	t.Helper()
-
-	return deliver(t, service, messaging.Message{Sender: sender}, texts...)
-}
-
-// deliver is chatOver for a message shaped like template, which may be in a
-// group.
-func deliver(t *testing.T, service *auth.Service, template messaging.Message, texts ...string) (*fake.Client, []error) {
+func chat(t *testing.T, texts ...string) (*fake.Client, []error) {
 	t.Helper()
 
 	results := &handled{done: make(chan struct{}, len(texts))}
-	client := runBot(t, service, len(texts), results)
+	client := runBot(t, len(texts), results)
 
 	for _, text := range texts {
-		msg := template
-		msg.Text = text
-
-		client.Deliver(msg)
+		client.Deliver(messaging.Message{Sender: member, Text: text})
 	}
 
 	for range texts {
@@ -238,7 +186,7 @@ func emojis(reactions []fake.Reaction) []string {
 func TestRunsAllowedCommandWithArgs(t *testing.T) {
 	t.Parallel()
 
-	client, outcomes := chat(t, member, "!echo  hello\nworld  ")
+	client, outcomes := chat(t, "!echo  hello\nworld  ")
 
 	if outcomes[0] != nil {
 		t.Fatalf("handler failed: %v", outcomes[0])
@@ -253,200 +201,10 @@ func TestRunsAllowedCommandWithArgs(t *testing.T) {
 	}
 }
 
-func TestRankWithoutTheCommandIsDenied(t *testing.T) {
-	t.Parallel()
-
-	client, outcomes := chat(t, member, "!admin now")
-
-	if outcomes[0] != nil {
-		t.Fatalf("handler failed: %v", outcomes[0])
-	}
-
-	if got := emojis(client.Reactions()); !slices.Equal(got, []string{"🚫"}) {
-		t.Errorf("reactions = %v, want 🚫", got)
-	}
-
-	if got := texts(client.Sent()); len(got) != 1 || !strings.Contains(got[0], "`!admin`") {
-		t.Errorf("sent %q, want a notice naming the command", got)
-	}
-}
-
-func TestUnregisteredUserIsDeniedEveryCommand(t *testing.T) {
-	t.Parallel()
-
-	client, _ := chat(t, guest, echoHi, "!nothing")
-
-	if got := emojis(client.Reactions()); !slices.Equal(got, []string{"🚫", "🚫"}) {
-		t.Errorf("reactions = %v, want only 🚫", got)
-	}
-
-	for _, sent := range client.Sent() {
-		if sent.Text == "hi" {
-			t.Error("an unregistered user ran a command")
-		}
-	}
-}
-
-const (
-	registeredGroup   messaging.Address = "120363000000000001@g.us"
-	unregisteredGroup messaging.Address = "120363000000000002@g.us"
-)
-
-// denied asserts that the router refused with 🚫 and one notice containing
-// wantText, and ran nothing.
-func denied(t *testing.T, client *fake.Client, wantText string) {
-	t.Helper()
-
-	if got := emojis(client.Reactions()); !slices.Equal(got, []string{"🚫"}) {
-		t.Errorf("reactions = %v, want 🚫", got)
-	}
-
-	sent := texts(client.Sent())
-	if len(sent) != 1 || !strings.Contains(sent[0], wantText) {
-		t.Errorf("sent %q, want one notice containing %q", sent, wantText)
-	}
-}
-
-func TestDenialsNameTheReason(t *testing.T) {
-	t.Parallel()
-
-	service := newService(t)
-
-	err := service.RegisterGroup(t.Context(), string(registeredGroup), string(owner))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	cases := []struct {
-		name     string
-		message  messaging.Message
-		text     string
-		wantText string
-	}{
-		{
-			"unregistered user in a direct chat",
-			messaging.Message{Sender: guest},
-			echoHi,
-			"You must be a registered user to use commands. Please",
-		},
-		{
-			"unregistered user in a registered group",
-			messaging.Message{Sender: guest, Group: true, Chat: registeredGroup},
-			echoHi,
-			"registered user to use commands in this group",
-		},
-		{
-			"rank without the command",
-			messaging.Message{Sender: member},
-			"!admin now",
-			"The command `!admin` is not available for your rank.",
-		},
-		{
-			"rank without the command in a registered group",
-			messaging.Message{Sender: member, Group: true, Chat: registeredGroup},
-			"!admin now",
-			"The command `!admin` is not available for your rank.",
-		},
-		{
-			"unregistered group",
-			messaging.Message{Sender: member, Group: true, Chat: unregisteredGroup},
-			echoHi,
-			"This group is not registered for bot usage.",
-		},
-	}
-
-	for _, scenario := range cases {
-		t.Run(scenario.name, func(t *testing.T) {
-			t.Parallel()
-
-			client, outcomes := deliver(t, service, scenario.message, scenario.text)
-
-			if outcomes[0] != nil {
-				t.Fatalf("handler failed: %v", outcomes[0])
-			}
-
-			denied(t, client, scenario.wantText)
-		})
-	}
-}
-
-func TestRegisteredGroupAllowsAPermittedUser(t *testing.T) {
-	t.Parallel()
-
-	service := newService(t)
-
-	err := service.RegisterGroup(t.Context(), string(registeredGroup), string(owner))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	client, outcomes := deliver(t, service, messaging.Message{Sender: member, Group: true, Chat: registeredGroup}, echoHi)
-
-	if outcomes[0] != nil {
-		t.Fatalf("handler failed: %v", outcomes[0])
-	}
-
-	if got := texts(client.Sent()); !slices.Equal(got, []string{"hi"}) {
-		t.Errorf("sent %q, want the reply in the group", got)
-	}
-
-	if sent := client.Sent(); len(sent) == 1 && sent[0].To != registeredGroup {
-		t.Errorf("reply went to %q, want the group", sent[0].To)
-	}
-
-	if got := emojis(client.Reactions()); !slices.Equal(got, []string{"✅"}) {
-		t.Errorf("reactions = %v, want ✅", got)
-	}
-}
-
-func TestDirectChatNeedsNoGroupRegistration(t *testing.T) {
-	t.Parallel()
-
-	service := newService(t)
-
-	client, _ := deliver(t, service, messaging.Message{Sender: member, Chat: member}, echoHi)
-
-	if got := texts(client.Sent()); !slices.Equal(got, []string{"hi"}) {
-		t.Errorf("sent %q, want the command to run", got)
-	}
-}
-
-func TestGroupMessageWithoutAGroupIsRefused(t *testing.T) {
-	t.Parallel()
-
-	client, outcomes := deliver(t, newService(t), messaging.Message{Sender: member, Group: true}, echoHi)
-
-	if !errors.Is(outcomes[0], command.ErrGroupWithoutID) {
-		t.Errorf("handler outcome = %v, want ErrGroupWithoutID", outcomes[0])
-	}
-
-	if len(client.Sent()) != 0 {
-		t.Errorf("sent %q, want nothing", texts(client.Sent()))
-	}
-}
-
-func TestUnknownCommandFromAllowedUserFails(t *testing.T) {
-	t.Parallel()
-
-	client, outcomes := chat(t, owner, "!nothing")
-
-	if outcomes[0] != nil {
-		t.Fatalf("handler failed: %v", outcomes[0])
-	}
-
-	if got := emojis(client.Reactions()); !slices.Equal(got, []string{"❌"}) {
-		t.Errorf("reactions = %v, want ❌", got)
-	}
-
-	if got := texts(client.Sent()); len(got) != 1 || !strings.Contains(got[0], "`!nothing` not found") {
-		t.Errorf("sent %q, want a not-found notice", got)
-	}
-}
-
 func TestFailingCommandReactsAndReportsTheError(t *testing.T) {
 	t.Parallel()
 
-	client, outcomes := chat(t, member, "!broken")
+	client, outcomes := chat(t, "!broken")
 
 	if !errors.Is(outcomes[0], errBroken) {
 		t.Errorf("handler outcome = %v, want the command's error", outcomes[0])
@@ -457,27 +215,39 @@ func TestFailingCommandReactsAndReportsTheError(t *testing.T) {
 	}
 }
 
-func TestPermissionErrorIsReported(t *testing.T) {
+func TestRefusalsReactAndAnswer(t *testing.T) {
 	t.Parallel()
 
-	service, database := newServiceAndDatabase(t)
-
-	err := database.Close()
-	if err != nil {
-		t.Fatal(err)
+	cases := []struct{ name, text, reaction, notice string }{
+		{"a request that cannot be done", "!refuse", "❌", "Not like that."},
+		{"a request without the permission", "!refuse denied", "🚫", "Not you."},
 	}
 
-	_, outcomes := chatOver(t, service, member, echoHi)
+	for _, scenario := range cases {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
 
-	if outcomes[0] == nil || !strings.Contains(outcomes[0].Error(), "check permission") {
-		t.Errorf("handler outcome = %v, want the permission check's error", outcomes[0])
+			client, outcomes := chat(t, scenario.text)
+
+			if outcomes[0] != nil {
+				t.Fatalf("handler failed: %v", outcomes[0])
+			}
+
+			if got := emojis(client.Reactions()); !slices.Equal(got, []string{scenario.reaction}) {
+				t.Errorf("reactions = %v, want %s", got, scenario.reaction)
+			}
+
+			if got := texts(client.Sent()); !slices.Equal(got, []string{scenario.notice}) {
+				t.Errorf("sent %q, want %q", got, scenario.notice)
+			}
+		})
 	}
 }
 
-func TestNameThatCannotBeACommandIsUnknown(t *testing.T) {
+func TestUnknownCommandsAreIgnored(t *testing.T) {
 	t.Parallel()
 
-	client, outcomes := chat(t, member, "!héllo", "!!", "!"+strings.Repeat("a", 51))
+	client, outcomes := chat(t, "!nothing", "!héllo", "!!")
 
 	for _, outcome := range outcomes {
 		if outcome != nil {
@@ -485,25 +255,15 @@ func TestNameThatCannotBeACommandIsUnknown(t *testing.T) {
 		}
 	}
 
-	if got := emojis(client.Reactions()); !slices.Equal(got, []string{"❌", "❌", "❌"}) {
-		t.Errorf("reactions = %v, want ❌ for each", got)
-	}
-
-	for _, sent := range texts(client.Sent()) {
-		if !strings.Contains(sent, "not found") {
-			t.Errorf("sent %q, want a not-found notice", sent)
-		}
-	}
-
-	if len(client.Sent()) != 3 {
-		t.Errorf("sent %d notices, want 3", len(client.Sent()))
+	if len(client.Reactions()) != 0 || len(client.Sent()) != 0 {
+		t.Errorf("router replied: reactions %v, sent %v", client.Reactions(), client.Sent())
 	}
 }
 
 func TestMessagesWithoutThePrefixAreIgnored(t *testing.T) {
 	t.Parallel()
 
-	client, outcomes := chat(t, member, "hello", "echo hi", "!", "  ! ")
+	client, outcomes := chat(t, "hello", "echo hi", "!", "  ! ")
 
 	for _, outcome := range outcomes {
 		if outcome != nil {
@@ -519,11 +279,12 @@ func TestMessagesWithoutThePrefixAreIgnored(t *testing.T) {
 func TestHelpListsCommandsInOrderWithoutItself(t *testing.T) {
 	t.Parallel()
 
-	client, _ := chat(t, member, "!help")
+	client, _ := chat(t, "!help")
 
 	want := "Available commands:\n\n" +
 		"• `!echo` - Repeat the text\n" +
 		"• `!broken` - Always fails\n" +
+		"• `!refuse` - Always refuses\n" +
 		"\nUse `!help <command>` for detailed usage."
 	if got := texts(client.Sent()); !slices.Equal(got, []string{want}) {
 		t.Errorf("help sent %q, want %q", got, want)
@@ -533,7 +294,7 @@ func TestHelpListsCommandsInOrderWithoutItself(t *testing.T) {
 func TestHelpDescribesOneCommand(t *testing.T) {
 	t.Parallel()
 
-	client, _ := chat(t, member, "!help echo extra", "!help help", "!help nope")
+	client, _ := chat(t, "!help echo extra", "!help help", "!help nope")
 
 	sent := texts(client.Sent())
 	slices.Sort(sent)
@@ -558,7 +319,7 @@ func TestHelpDescribesOneCommand(t *testing.T) {
 func TestHelpNamesTheCommandUpToTheFirstWhitespace(t *testing.T) {
 	t.Parallel()
 
-	client, _ := chat(t, member, "!help echo\nextra", "!help echo\textra")
+	client, _ := chat(t, "!help echo\nextra", "!help echo\textra")
 
 	for _, sent := range texts(client.Sent()) {
 		if !strings.HasPrefix(sent, "`!echo`: ") {
@@ -580,7 +341,7 @@ func TestNewRouterPanicsOnDuplicateNames(t *testing.T) {
 		}
 	}()
 
-	command.NewRouter("!", nil, echo{}, echo{})
+	command.NewRouter("!", echo{}, echo{})
 }
 
 func TestCommandNamedHelpIsRejected(t *testing.T) {
@@ -592,7 +353,7 @@ func TestCommandNamedHelpIsRejected(t *testing.T) {
 		}
 	}()
 
-	command.NewRouter("!", nil, helpImpostor{})
+	command.NewRouter("!", helpImpostor{})
 }
 
 type helpImpostor struct{ broken }
