@@ -30,7 +30,8 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`internal/cli`](../internal/cli)                           | The subcommands `run`, `pair`, `user`, `group`, and `--repl`, the assembly of a bot, and the exit status. A bot adds its own subcommands, as `handoff` for flow. |
 | [`internal/config`](../internal/config)                     | Typed environment settings. It collects every malformed value before anything is opened.                                                                         |
 | [`internal/envfile`](../internal/envfile)                   | `.env.example`, generated from the settings the bots read.                                                                                                       |
-| [`internal/bot`](../internal/bot)                           | The runtime: events, filtering, handler goroutines, the `Transport` interface.                                                                                   |
+| [`messaging`](../messaging)                                 | The public contract: addresses, events, `Chat`, `Transport` and what a community can do.                                                                         |
+| [`internal/bot`](../internal/bot)                           | The runtime: filtering, handler goroutines, shutdown.                                                                                                            |
 | [`internal/bot/fake`](../internal/bot/fake)                 | An in-memory `Transport` and a made-up community for the REPL and the tests.                                                                                     |
 | [`internal/bot/hub`](../internal/bot/hub)                   | Joining the transports of several platforms into one.                                                                                                            |
 | [`internal/whatsapp`](../internal/whatsapp)                 | The WhatsApp platform, and the only package that imports whatsmeow: connection, pairing, addresses, event translation, and group admins.                         |
@@ -94,17 +95,17 @@ progress get 5 seconds to finish.
 
 ## Runtime boundary
 
-`internal/bot` receives events from a `Transport` and hands accepted messages to
-the `App` on handler goroutines. It drops own, group, non-allowed, rate-limited,
-and over-capacity messages before the app sees them. It answers a refused
-message from a separate pool of four, so refusal replies cannot take a handler
-slot from real work. `refusals` bounds concurrent refusal replies only. It does
-not bound aggregate outbound traffic, which can grow with the flood rate.
+`internal/bot` receives events from a `messaging.Transport` and hands accepted
+messages to the `App` on handler goroutines. It drops own, group, non-allowed,
+rate-limited, and over-capacity messages before the app sees them. It answers a
+refused message from a separate pool of four, so refusal replies cannot take a
+handler slot from real work. `refusals` bounds concurrent refusal replies only.
+It does not bound aggregate outbound traffic, which can grow with the flood
+rate.
 
 The runtime owns one lifetime context. A caller cancellation stops the run. A
-session end stops it and returns a
-[`SessionEndedError`](../internal/bot/event.go), which `internal/cli` turns into
-exit status 78.
+session end stops it and returns a [`SessionEndedError`](../messaging/event.go),
+which `internal/cli` turns into exit status 78.
 
 `bot.Transport` is the boundary to the messaging service. `internal/whatsapp`
 implements it over whatsmeow, `internal/discord` over disgo, and
@@ -113,21 +114,21 @@ implements it over whatsmeow, `internal/discord` over disgo, and
 library.
 
 A transport whose groups are communities the bot can manage also implements
-[`bot.Community`](../internal/bot/community.go): it finds members, removes them,
-and says whether a member may do an action. What only some services have is an
-interface of its own. Discord implements `bot.Roles`, `bot.Channels`,
+[`messaging.Community`](../messaging/community.go): it finds members, removes
+them, and says whether a member may do an action. What only some services have
+is an interface of its own. Discord implements `bot.Roles`, `bot.Channels`,
 `bot.TimeOuts`, and `bot.Calls`. A command that needs one asks for it and
 answers that the community has none when it is missing, so a module runs
 everywhere and never asks which service it is on.
 
 A WhatsApp channel has no members the bot can manage, so it is a place to post
-and never a `bot.Community`. The transport itself implements `bot.Broadcasts`,
-which finds a channel from its link. The hub asks each platform, so a Discord
-server can use one too. The transport says whether the channel belongs to the
-bot's account alone, and `module.Request` then lets only an owner of the bot use
-it. Each time the transport sends there, it checks that the operator listed the
-channel or the bot made it, and that the account still administers it, because a
-scheduled post outlives both.
+and never a `messaging.Community`. The transport itself implements
+`bot.Broadcasts`, which finds a channel from its link. The hub asks each
+platform, so a Discord server can use one too. The transport says whether the
+channel belongs to the bot's account alone, and `module.Request` then lets only
+an owner of the bot use it. Each time the transport sends there, it checks that
+the operator listed the channel or the bot made it, and that the account still
+administers it, because a scheduled post outlives both.
 
 A community that can get new chats implements `bot.ChatMaker`, as both platforms
 do. A transport that can start a community or a channel of its own implements
@@ -179,7 +180,7 @@ session of the bot ends when the last one does. Any other failure to connect
 stops the bot, and the service manager starts it again.
 
 An app writes its commands once, as text. An app that implements
-[`bot.CommandLister`](../internal/bot/menu.go) also describes them, and a
+[`messaging.CommandLister`](../messaging/menu.go) also describes them, and a
 transport that implements `bot.CommandMenu` shows them in the service's own
 menu. Discord shows slash commands and WhatsApp has no menu. The transport turns
 a picked command into the message the user would have typed, so permissions,
@@ -187,12 +188,12 @@ rate limits, and the command itself do not know the difference. `bot.Replier`
 lets the transport answer such a message in its own place. `Chat.Send` and
 `Chat.React` use it.
 
-Every `bot.Community` names the chat for its announcements, so a module asks for
-it instead of knowing what WhatsApp and Discord call it. News goes out through
-[`bot.Publish`](../internal/bot/publish.go). A transport that implements
-`bot.Publisher` also passes it to the chat's followers, as Discord does for an
-announcement channel. Replies and log entries use `SendText`, because what is
-published leaves the community.
+Every `messaging.Community` names the chat for its announcements, so a module
+asks for it instead of knowing what WhatsApp and Discord call it. News goes out
+through [`messaging.Publish`](../messaging/publish.go). A transport that
+implements `bot.Publisher` also passes it to the chat's followers, as Discord
+does for an announcement channel. Replies and log entries use `SendText`,
+because what is published leaves the community.
 
 ## Authentication and commands
 
