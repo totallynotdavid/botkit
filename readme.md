@@ -111,8 +111,11 @@ BOTKIT_PLATFORMS=whatsapp,discord mise exec -- bin/botkit-flow run
 
 - One process serves WhatsApp and Discord, with one database and one list of
   owners.
-- Community: greetings, warnings, kicks, and a moderation log. Discord's
-  permissions, or the admins of the WhatsApp group, decide who can use them.
+- Community: greetings, warnings, kicks with warn-first and daily cap guardrails
+  (`!modguard`), and moderation logs. Discord's permissions, or the admins of
+  the WhatsApp group, decide who can use them.
+- Community: WebP stickers from images, GIFs, or short videos (`!sticker`), and
+  voice notes from text (`!say`) through an OpenAI-compatible speech server.
 - Community: daily and weekly posts on the community's clock.
 - Community and team: voice messages and Discord calls written down on request,
   by a whisper.cpp server of yours or a hosted one. The bot tells everyone in a
