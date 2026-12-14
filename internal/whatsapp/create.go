@@ -39,7 +39,7 @@ func (c *Client) CreateChat(
 		request.Participants = []types.JID{person}
 	}
 
-	group, err := c.createGroup(ctx, request)
+	group, err := c.created(c.groups.CreateGroup(ctx, request))
 	if err != nil {
 		return bot.NewPlace{}, err
 	}
@@ -48,16 +48,14 @@ func (c *Client) CreateChat(
 }
 
 // CreateCommunity starts a WhatsApp community, which comes with its
-// announcement group.
+// announcement group and a group called General.
 func (c *Client) CreateCommunity(ctx context.Context, founder bot.Address, name string) (bot.NewPlace, error) {
 	person, err := parseJID(founder)
 	if err != nil {
 		return bot.NewPlace{}, err
 	}
 
-	community, err := c.createGroup(ctx, whatsmeow.ReqCreateGroup{
-		Name: name, GroupParent: types.GroupParent{IsParent: true},
-	})
+	community, err := c.created(c.groups.CreateCommunity(ctx, name))
 	if err != nil {
 		return bot.NewPlace{}, err
 	}
@@ -89,9 +87,8 @@ func (c *Client) CreateBroadcast(ctx context.Context, name string) (bot.NewPlace
 	}, nil
 }
 
-func (c *Client) createGroup(ctx context.Context, request whatsmeow.ReqCreateGroup) (*types.GroupInfo, error) {
-	group, err := c.groups.CreateGroup(ctx, request)
-
+// created takes WhatsApp's answer to a request for a group or a community.
+func (c *Client) created(group *types.GroupInfo, err error) (*types.GroupInfo, error) {
 	switch {
 	case errors.Is(err, whatsmeow.ErrIQNotAcceptable):
 		return nil, bot.Refuse("WhatsApp doesn't take that name. Try a shorter one.")

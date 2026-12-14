@@ -17,6 +17,9 @@ type groups interface {
 	// GetLinkedGroupsParticipants returns the members of every group of community.
 	GetLinkedGroupsParticipants(ctx context.Context, community types.JID) ([]types.JID, error)
 	CreateGroup(ctx context.Context, request whatsmeow.ReqCreateGroup) (*types.GroupInfo, error)
+	// CreateCommunity also makes the community's announcement group and its
+	// General group.
+	CreateCommunity(ctx context.Context, name string) (*types.GroupInfo, error)
 	// GetGroupInviteLink returns the link that lets people in, a new one if reset.
 	GetGroupInviteLink(ctx context.Context, group types.JID, reset bool) (string, error)
 	LinkGroup(ctx context.Context, community, group types.JID) error
@@ -29,8 +32,42 @@ type groups interface {
 	RemoveFromCommunity(ctx context.Context, community, member types.JID) (int, error)
 }
 
-// server adds to whatsmeow what it has no method for.
+// server adds to whatsmeow what it has no working method for.
 type server struct{ *whatsmeow.Client }
+
+// CreateCommunity exists because whatsmeow's CreateGroup also sends the settings
+// of a plain group, and WhatsApp refuses those for a community:
+// https://github.com/tulir/whatsmeow/issues/1378
+func (s server) CreateCommunity(ctx context.Context, name string) (*types.GroupInfo, error) {
+	const group = "group"
+
+	//nolint:staticcheck // CreateGroup cannot leave those settings out.
+	internals := s.DangerousInternals()
+
+	answer, err := internals.SendGroupIQ(ctx, "set", types.GroupServerJID, waBinary.Node{
+		Tag:   "create",
+		Attrs: waBinary.Attrs{"subject": name},
+		Content: []waBinary.Node{
+			{Tag: "parent", Attrs: waBinary.Attrs{"default_membership_approval_mode": "request_required"}},
+			{Tag: "create_general_chat"},
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create community: %w", err)
+	}
+
+	created, ok := answer.GetOptionalChildByTag(group)
+	if !ok {
+		return nil, &whatsmeow.ElementMissingError{Tag: group, In: "response to community creation"}
+	}
+
+	community, err := internals.ParseGroupNode(&created)
+	if err != nil {
+		return nil, fmt.Errorf("read the new community: %w", err)
+	}
+
+	return community, nil
+}
 
 func (s server) RemoveFromCommunity(ctx context.Context, community, member types.JID) (int, error) {
 	const remove = "remove"

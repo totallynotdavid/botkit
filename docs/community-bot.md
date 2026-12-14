@@ -137,11 +137,11 @@ a new WhatsApp community or channel, because those belong to the bot's account.
 
 `!create` makes places from the chat:
 
-| Place     | On Discord                          | On WhatsApp                                    |
-| --------- | ----------------------------------- | ---------------------------------------------- |
-| Group     | A text channel in the server        | A group in the community the command came from |
-| Channel   | The same                            | A channel that anyone can follow from its link |
-| Community | Refused. A bot cannot make a server | A community with its announcement group        |
+| Place     | On Discord                          | On WhatsApp                                        |
+| --------- | ----------------------------------- | -------------------------------------------------- |
+| Group     | A text channel in the server        | A group in the community the command came from     |
+| Channel   | The same                            | A channel that anyone can follow from its link     |
+| Community | Refused. A bot cannot make a server | A community with announcements and a General group |
 
 On WhatsApp, the bot answers with an invite link. It also adds whoever asked and
 makes them an admin. If their privacy settings do not let the bot add them, they

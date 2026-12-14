@@ -138,22 +138,30 @@ func (g *groupServer) CreateGroup(
 
 	group := &types.GroupInfo{
 		JID: jid(newGroupJID), GroupName: types.GroupName{Name: request.Name},
-		GroupParent: request.GroupParent, GroupLinkedParent: request.GroupLinkedParent,
+		GroupLinkedParent: request.GroupLinkedParent,
 	}
 	for _, person := range request.Participants {
 		group.Participants = append(group.Participants, g.added(person))
 	}
 
 	g.joined = append(g.joined, group)
-	if request.IsParent {
-		g.joined = append(g.joined, &types.GroupInfo{
-			JID:               jid(newNewsChat),
-			GroupLinkedParent: types.GroupLinkedParent{LinkedParentJID: group.JID},
-			GroupIsDefaultSub: types.GroupIsDefaultSub{IsDefaultSubGroup: true},
-		})
-	}
 
 	return group, nil
+}
+
+func (g *groupServer) CreateCommunity(_ context.Context, name string) (*types.GroupInfo, error) {
+	community := &types.GroupInfo{
+		JID: jid(newGroupJID), GroupName: types.GroupName{Name: name},
+		GroupParent: types.GroupParent{IsParent: true},
+	}
+
+	g.joined = append(g.joined, community, &types.GroupInfo{
+		JID:               jid(newNewsChat),
+		GroupLinkedParent: types.GroupLinkedParent{LinkedParentJID: community.JID},
+		GroupIsDefaultSub: types.GroupIsDefaultSub{IsDefaultSubGroup: true},
+	})
+
+	return community, nil
 }
 
 func (g *groupServer) GetGroupInviteLink(context.Context, types.JID, bool) (string, error) {
