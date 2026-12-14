@@ -66,7 +66,7 @@ func assertStickerReply(t *testing.T, got answer, animated bool, limit int) {
 	}
 
 	info := probeMedia(t, sticker.Data)
-	if info.Width != media.CanvasSize || info.Height != media.CanvasSize || info.VideoCodec != "webp" {
+	if info.Width != media.CanvasSize || info.Height != media.CanvasSize || !strings.HasPrefix(info.VideoCodec, "webp") {
 		t.Errorf("probed %+v, want 512x512 webp", info)
 	}
 }

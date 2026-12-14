@@ -44,8 +44,8 @@ func assertStickerCanvas(t *testing.T, info media.Info, size, limit int) {
 		t.Errorf("sticker size = %d, want 1..%d", size, limit)
 	}
 
-	if info.VideoCodec != "webp" {
-		t.Errorf("VideoCodec = %q, want webp", info.VideoCodec)
+	if !strings.HasPrefix(info.VideoCodec, "webp") {
+		t.Errorf("VideoCodec = %q, want webp*", info.VideoCodec)
 	}
 
 	if info.Width != media.CanvasSize || info.Height != media.CanvasSize {

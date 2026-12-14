@@ -306,7 +306,6 @@ func (c *Converter) encodeStaticSticker(ctx context.Context, dir, inPath, outPat
 			"-q:v", strconv.Itoa(quality),
 			"-preset", "picture",
 			"-an",
-			"-vsync", "0",
 			"-frames:v", "1",
 			outPath,
 		}
@@ -353,7 +352,6 @@ func (c *Converter) encodeAnimatedSticker(ctx context.Context, dir, inPath, outP
 			"-loop", "0",
 			"-preset", "default",
 			"-an",
-			"-vsync", "0",
 			outPath,
 		}
 
