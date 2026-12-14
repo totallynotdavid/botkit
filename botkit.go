@@ -96,6 +96,14 @@ type (
 	// TimeOuts is a Community that can keep a member from writing, as on
 	// Discord.
 	TimeOuts = bot.TimeOuts
+	// ChatMaker is a Community that can get new chats: a group in a WhatsApp
+	// community or a channel in a Discord server.
+	ChatMaker = bot.ChatMaker
+	// Founder is a Transport that starts communities and channels of its own, as
+	// on WhatsApp.
+	Founder = bot.Founder
+	// NewPlace is what a ChatMaker or a Founder made.
+	NewPlace = bot.NewPlace
 	// RefusalError is an error whose text the user reads.
 	RefusalError = bot.RefusalError
 )
@@ -135,6 +143,7 @@ const (
 	WarnMember      = bot.WarnMember
 	TimeOutMember   = bot.TimeOutMember
 	KickMember      = bot.KickMember
+	AddChat         = bot.AddChat
 )
 
 // Main runs the command line of b and exits. The exit status is 0 after SIGINT

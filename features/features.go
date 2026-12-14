@@ -7,6 +7,7 @@ import (
 	"github.com/totallynotdavid/botkit"
 	"github.com/totallynotdavid/botkit/internal/module/identity"
 	"github.com/totallynotdavid/botkit/internal/module/moderation"
+	"github.com/totallynotdavid/botkit/internal/module/places"
 	"github.com/totallynotdavid/botkit/internal/module/posts"
 	"github.com/totallynotdavid/botkit/internal/module/roles"
 	"github.com/totallynotdavid/botkit/internal/module/tasks"
@@ -23,6 +24,11 @@ func Identity(ctx context.Context, host botkit.Host) (botkit.Module, error) {
 // Moderation warns, times out and kicks members, and keeps a log of it.
 func Moderation(ctx context.Context, host botkit.Host) (botkit.Module, error) {
 	return moderation.New(ctx, host)
+}
+
+// Places makes groups, channels and communities from the chat.
+func Places(ctx context.Context, host botkit.Host) (botkit.Module, error) {
+	return places.New(ctx, host)
 }
 
 // Posts writes in a chat on a schedule.

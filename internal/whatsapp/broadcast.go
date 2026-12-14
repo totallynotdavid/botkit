@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
@@ -26,8 +27,11 @@ var errImageInChannel = errors.New("images in a WhatsApp channel are not support
 // channel's invite code, which whatsmeow calls a newsletter's.
 var channelLink = regexp.MustCompile(`^(?:https?://)?(?:www\.)?whatsapp\.com/channel/([0-9A-Za-z]+)/?(?:\?.*)?$`)
 
-// newsletters is the part of WhatsApp that reads channels.
+// newsletters is the part of WhatsApp that makes and reads channels.
 type newsletters interface {
+	CreateNewsletter(
+		ctx context.Context, params whatsmeow.CreateNewsletterParams,
+	) (*types.NewsletterMetadata, error)
 	GetNewsletterInfo(ctx context.Context, channel types.JID) (*types.NewsletterMetadata, error)
 	GetNewsletterInfoWithInvite(ctx context.Context, invite string) (*types.NewsletterMetadata, error)
 }
@@ -52,8 +56,9 @@ func (c *Client) FindBroadcast(ctx context.Context, ref string) (bot.Entity, err
 	}
 
 	// Asked before WhatsApp is, so nobody makes the bot look up other channels.
-	if !slices.Contains(c.channels, invite) {
-		return bot.Entity{}, errUnlistedChannel()
+	err = c.mayPostIn(ctx, invite)
+	if err != nil {
+		return bot.Entity{}, err
 	}
 
 	info, err := c.newsletters.GetNewsletterInfoWithInvite(ctx, invite)
@@ -72,16 +77,17 @@ func (c *Client) FindBroadcast(ctx context.Context, ref string) (bot.Entity, err
 	return bot.Entity{Address: bot.Address(info.ID.String()), Name: name, Mention: "the channel " + name}, nil
 }
 
-// checkChannel refuses a channel the operator did not list, or one that the
-// bot's account does not administer.
+// checkChannel refuses a channel the bot may not post in, or one that its
+// account does not administer.
 func (c *Client) checkChannel(ctx context.Context, channel types.JID) error {
 	info, err := c.newsletters.GetNewsletterInfo(ctx, channel)
 	if err != nil {
 		return fmt.Errorf("read channel %s: %w", channel, err)
 	}
 
-	if !slices.Contains(c.channels, info.ThreadMeta.InviteCode) {
-		return errUnlistedChannel()
+	err = c.mayPostIn(ctx, info.ThreadMeta.InviteCode)
+	if err != nil {
+		return err
 	}
 
 	if info.ViewerMeta == nil ||
@@ -92,6 +98,21 @@ func (c *Client) checkChannel(ctx context.Context, channel types.JID) error {
 	return nil
 }
 
-func errUnlistedChannel() error {
-	return bot.Deny("I may not post in that channel. Whoever runs me can allow it with `%s`.", KeyChannels)
+// mayPostIn refuses a channel that the operator did not list and the bot did not
+// make.
+func (c *Client) mayPostIn(ctx context.Context, invite string) error {
+	if slices.Contains(c.channels, invite) {
+		return nil
+	}
+
+	own, err := c.made.hasChannel(ctx, invite)
+	if err != nil {
+		return err
+	}
+
+	if !own {
+		return bot.Deny("I may not post in that channel. Whoever runs me can allow it with `%s`.", KeyChannels)
+	}
+
+	return nil
 }

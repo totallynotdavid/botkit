@@ -121,8 +121,15 @@ answers that the community has none when it is missing, so a module runs
 everywhere and never asks which service it is on.
 
 A WhatsApp channel has no members the bot can manage, so it is a place to post
-and never a `bot.Community`. The transport checks the operator's list and the
-account's role each time it sends there, because a scheduled post outlives both.
+and never a `bot.Community`. Each time the transport sends there, it checks that
+the operator listed the channel or the bot made it, and that the account still
+administers it, because a scheduled post outlives both.
+
+A community that can get new chats implements `bot.ChatMaker`, as both platforms
+do. A transport that can start a community or a channel of its own implements
+`bot.Founder`, as WhatsApp does. WhatsApp may not let the bot add the person who
+asked. [`internal/whatsapp`](../internal/whatsapp/store.go) then remembers a
+promise and makes them an admin when they enter.
 
 A message names its chat and its community. On Discord these are the channel and
 the server. WhatsApp sends only the group, so `internal/whatsapp` keeps
@@ -182,11 +189,12 @@ decision into a reply or runs the command.
 
 The flow bot defines no rank and does not call `internal/auth` to decide.
 
-A bot made of modules does not use `internal/auth` either. Its router lets
-everyone run a command, and each command asks `bot.Community.Authorize` about
-the action and its target. `internal/discord` answers from the server's
-permissions and role order, and `internal/whatsapp` from the group's admins, so
-the community's own settings stay the only list of moderators.
+A bot made of modules asks `internal/auth` only whether a user is an owner, for
+what would belong to the bot's own account. Its router lets everyone run a
+command, and each command asks `bot.Community.Authorize` about the action and
+its target. `internal/discord` answers from the server's permissions and role
+order, and `internal/whatsapp` from the group's admins, so the community's own
+settings stay the only list of moderators.
 
 ## Modules
 
@@ -194,8 +202,8 @@ A [`module.Module`](../internal/module/module.go) is one feature of a bot: its
 commands, what it does when a member joins, its jobs, and its hooks.
 `module.Build` makes a bot of a list of them, so a new bot picks the features it
 needs and adds its own. `internal/community` is such a list: `roles`,
-`moderation`, `welcome`, `posts`, `transcribe`, and `identity`. `internal/team`
-is another: `tasks`, `posts`, `transcribe`, and `identity`.
+`moderation`, `welcome`, `posts`, `places`, `transcribe`, and `identity`.
+`internal/team` is another: `tasks`, `posts`, `transcribe`, and `identity`.
 
 A module creates its own tables and reads no other module's. It asks the other
 package instead, as `tasks` asks `identity.People` which accounts are one
@@ -295,7 +303,8 @@ table.
 ## Data ownership
 
 ```text
-internal/whatsapp  session tables used by whatsmeow
+internal/whatsapp  session tables used by whatsmeow, whatsapp_channels,
+                   whatsapp_promises
 internal/auth      users, ranks, registered_groups
 internal/flow      user_state, conversation_history, voucher files in FLOW_VOUCHER_DIR
 internal/latex     latex_user_state

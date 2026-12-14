@@ -98,7 +98,10 @@ func runOn(
 
 	log := slog.New(slog.DiscardHandler)
 
-	host := module.Host{Database: database, Log: log, Prefix: "!", Speech: hears}
+	host := module.Host{
+		Database: database, Log: log, Prefix: "!", Speech: hears,
+		Owns: func(_ context.Context, user bot.Address) (bool, error) { return user == fake.Owner, nil },
+	}
 
 	built, err := module.Build(t.Context(), host, community.Bot().Modules...)
 	if err != nil {

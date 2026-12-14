@@ -47,6 +47,12 @@ func (s channelServer) GetNewsletterInfoWithInvite(
 	return s.metadata(), nil
 }
 
+func (s channelServer) CreateNewsletter(
+	context.Context, whatsmeow.CreateNewsletterParams,
+) (*types.NewsletterMetadata, error) {
+	return s.metadata(), nil
+}
+
 func (s channelServer) metadata() *types.NewsletterMetadata {
 	return &types.NewsletterMetadata{
 		ID: jid(newsJID),

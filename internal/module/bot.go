@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
+	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/speech"
@@ -49,8 +50,11 @@ func (b Bot) configure(env *config.Env) cli.Build {
 	prefix := env.String(config.KeyPrefix, defaultPrefix)
 	transcriber := speech.New(env.Speech())
 
-	return func(ctx context.Context, database *sql.DB, _ *auth.Service, log *slog.Logger) (cli.Built, error) {
-		host := Host{Database: database, Log: log, Prefix: prefix, Speech: transcriber}
+	return func(ctx context.Context, database *sql.DB, users *auth.Service, log *slog.Logger) (cli.Built, error) {
+		host := Host{
+			Database: database, Log: log, Prefix: prefix, Speech: transcriber,
+			Owns: func(ctx context.Context, user bot.Address) (bool, error) { return users.IsOwner(ctx, string(user)) },
+		}
 
 		built, err := Build(ctx, host, b.Modules...)
 		if err != nil {

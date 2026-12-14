@@ -53,6 +53,7 @@ other settings are in [configuration](configuration.md#shared-by-the-bots).
 | --------------------- | ------------------------------------------------------------------------------------------------------- |
 | `features.Identity`   | Linked accounts: one person, several platforms.                                                         |
 | `features.Moderation` | Warnings, timeouts, kicks, and a log of them.                                                           |
+| `features.Places`     | New groups, channels, and WhatsApp communities, made from the chat.                                     |
 | `features.Posts`      | Daily and weekly posts.                                                                                 |
 | `features.Roles`      | Roles that members pick, and one for whoever joins.                                                     |
 | `features.Tasks`      | Tasks for members, from the chat or over HTTP. Set `HTTP` in the bot.                                   |
@@ -151,6 +152,11 @@ if err != nil {
 
 Discord has roles and timeouts. WhatsApp has neither, so there `req.Roles`
 returns an error that tells the user so.
+
+`req.ChatMaker` makes a chat in the community: a channel on Discord, a group in
+a WhatsApp community. `req.Founder` makes a WhatsApp community or channel, which
+belongs to the bot's account. Check `host.IsOwner` before you use it. A job has
+no request: it gets the first from `botkit.CommunityAt`.
 
 `req.Channel` understands `here` and `announcements` on both platforms
 ([where that is](community-bot.md#commands)), so a module that posts news works

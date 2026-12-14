@@ -17,10 +17,10 @@ account, use the [REPL](repl.md#a-made-up-server).
 Commands start with `!`, or with `BOTKIT_PREFIX`. They work in a group, or in
 any channel the bot can read. The commands for
 [linked accounts](#linked-accounts) work only in a direct message, `!transcribe`
-works in both places, and the others never work in a direct message.
-`!help <command>` shows the usage and examples. The bot reacts ✅ to a command
-that worked and ❌ to one that did not, and ignores a command it does not know,
-since another bot may own it.
+and `!create` work in both places, and the others never work in a direct
+message. `!help <command>` shows the usage and examples. The bot reacts ✅ to a
+command that worked and ❌ to one that did not, and ignores a command it does
+not know, since another bot may own it.
 
 On Discord, the same commands are also
 [slash commands](discord.md#slash-commands), such as `/warn`.
@@ -39,7 +39,9 @@ written in. `announcements` is where the community tells its members news:
 - In a WhatsApp group without a community, the group itself.
 
 On WhatsApp, `!post` also takes the invite link of a WhatsApp channel, such as
-`https://whatsapp.com/channel/0029Va...`. The operator lists the links first, in
+`https://whatsapp.com/channel/0029Va...`. The bot must have
+[made the channel](#new-groups-channels-and-communities), or the operator must
+list its link in
 [`BOTKIT_WHATSAPP_CHANNELS`](configuration.md#post-to-whatsapp-channels).
 
 | Command                                       | Does                                                  |
@@ -62,6 +64,9 @@ On WhatsApp, `!post` also takes the invite link of a WhatsApp channel, such as
 | `!post weekly <day> <hh:mm> <channel> <text>` | Posts a text every week.                              |
 | `!posts`, `!unpost <number>`                  | Lists or removes scheduled posts.                     |
 | `!timezone`, `!timezone <Area/City>`          | Shows or sets the clock the posts follow.             |
+| `!create group <name>`                        | Makes a group, or a channel on Discord.               |
+| `!create channel <name>`                      | Makes a channel.                                      |
+| `!create community <name>`                    | Makes a WhatsApp community.                           |
 | `!transcribe`, in reply to a voice message    | Writes down what it says.                             |
 | `!listen`, `!hangup`                          | Writes down the call you are in, or stops.            |
 | `!link`, `!link <code>`, `!link confirm`      | Links two of your accounts.                           |
@@ -91,7 +96,7 @@ The bot keeps no list of moderators. The community's own settings decide.
 On WhatsApp, the admins of the group may use every command. In a group of a
 WhatsApp community, they are the admins of the community, and an admin of that
 group alone is a plain member. The bot's account must be an admin too before it
-can kick. Nobody can warn or kick an admin.
+can kick or make a group. Nobody can warn or kick an admin.
 
 On Discord, the bot asks for the permission that Discord's own interface asks
 for.
@@ -104,12 +109,36 @@ for.
 | `!warn`, `!unwarn`, `!warnings` of another member  | Timeout Members                | —               |
 | `!timeout`                                         | Timeout Members                | Timeout Members |
 | `!kick`                                            | Kick Members                   | Kick Members    |
+| `!create group`, `!create channel`                 | Manage Channels                | Manage Channels |
 
 Rank counts too. A moderator can act only on a member whose top role is below
 their own, and can offer only a role below their own. The server's owner is
 above every role. Discord allows no timeout for an administrator.
 
-`BOTKIT_OWNERS` gives nobody extra power in a community.
+`BOTKIT_OWNERS` gives nobody extra power in a community. It says who may ask for
+a new WhatsApp community or channel, because those belong to the bot's account.
+
+## New groups, channels, and communities
+
+`!create` makes places from the chat:
+
+| Place     | On Discord                          | On WhatsApp                                    |
+| --------- | ----------------------------------- | ---------------------------------------------- |
+| Group     | A text channel in the server        | A group in the community the command came from |
+| Channel   | The same                            | A channel that anyone can follow from its link |
+| Community | Refused. A bot cannot make a server | A community with its announcement group        |
+
+On WhatsApp, the bot answers with an invite link. It also adds whoever asked and
+makes them an admin. If their privacy settings do not let the bot add them, they
+enter with the link, and the bot makes them an admin then. Nobody but the bot's
+account is an admin of a new channel. Add others in WhatsApp.
+
+Only the users in `BOTKIT_OWNERS` can ask for a WhatsApp community or channel,
+in a direct message too. A group that is in no community cannot get more groups.
+
+WhatsApp asks an account to accept its terms for channels before the first one.
+The bot does not accept them for you. If the first `!create channel` fails, make
+one channel in the app with the bot's account.
 
 ## WhatsApp communities
 
@@ -197,5 +226,7 @@ WhatsApp group until its admins say otherwise.
 The settings, the roles to pick, the warnings with their reasons, the scheduled
 posts, and the linked accounts live in the SQLite file. A linked account is its
 address and its name or phone number. `!unlink` deletes it. The file also says
-which community each chat belongs to. The bot stores no other messages, no
-recordings, and no transcripts. A warning stays after the member leaves.
+which community each chat belongs to, which WhatsApp channels the bot made, and
+who becomes an admin of a new group when they enter it. The bot stores no other
+messages, no recordings, and no transcripts. A warning stays after the member
+leaves.

@@ -22,28 +22,35 @@ status 1.
 
 ## Shared by the bots
 
-| Variable                     | Default                                         | Meaning                                                                                                       |
-| ---------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `BOTKIT_PLATFORMS`           | community and team `discord`, others `whatsapp` | Comma-separated platforms the bot runs on at once, such as `whatsapp,discord`.                                |
-| `DISCORD_TOKEN`              | none                                            | Token of the bot's Discord application ([Discord](discord.md)). A bot does not start on Discord without it.   |
-| `BOTKIT_STORE_PATH`          | `botkit.db`                                     | SQLite file holding the bot's session, users, ranks, and state.                                               |
-| `BOTKIT_LOG_LEVEL`           | `info`                                          | Level of the logs on stderr.                                                                                  |
-| `BOTKIT_OWNERS`              | none                                            | Users registered as owners on every start. Without one, nobody can run a latex command until a user is added. |
-| `BOTKIT_RATE_LIMIT_REQUESTS` | latex `5`, others `20`                          | Messages each user may send per period, at least 1.                                                           |
-| `BOTKIT_RATE_LIMIT_PERIOD`   | `1m`                                            | How long a message counts against the limit, at least 1ms.                                                    |
-| `BOTKIT_RATE_LIMIT_COOLDOWN` | latex `5m`, others `1m`                         | Least time between two notices to a user who stays over the limit.                                            |
-| `BOTKIT_MAX_IN_FLIGHT`       | `10`                                            | Messages handled at once, at least 1. Beyond it the bot reacts ⚠️ and sends a busy notice.                    |
-| `BOTKIT_OWN_MESSAGES`        | `false`                                         | Answer messages sent from the bot's own account.                                                              |
-| `BOTKIT_ALLOW_ONLY`          | none                                            | Users the bot answers. Everyone else is ignored. Empty answers everyone.                                      |
-| `BOTKIT_CHATS`               | none                                            | Places the bot works in ([below](#limit-the-bot-to-some-chats)). Empty means everywhere.                      |
-| `BOTKIT_WHATSAPP_CHANNELS`   | none                                            | WhatsApp channels the bot may post to ([below](#post-to-whatsapp-channels)). Empty means none.                |
-| `BOTKIT_PREFIX`              | `!`                                             | Text that starts a command of the community bot, the team bot, and any bot [you write](writing-a-bot.md).     |
-| `BOTKIT_TRANSCRIBE_URL`      | none                                            | Server that turns speech into text ([below](#transcription)). Empty turns it off.                             |
-| `BOTKIT_TRANSCRIBE_KEY`      | none                                            | API key of that server. A local one needs none.                                                               |
-| `BOTKIT_TRANSCRIBE_MODEL`    | `whisper-1`                                     | Model that server runs. whisper.cpp ignores it.                                                               |
+| Variable                     | Default                                         | Meaning                                                                                                     |
+| ---------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `BOTKIT_PLATFORMS`           | community and team `discord`, others `whatsapp` | Comma-separated platforms the bot runs on at once, such as `whatsapp,discord`.                              |
+| `DISCORD_TOKEN`              | none                                            | Token of the bot's Discord application ([Discord](discord.md)). A bot does not start on Discord without it. |
+| `BOTKIT_STORE_PATH`          | `botkit.db`                                     | SQLite file holding the bot's session, users, ranks, and state.                                             |
+| `BOTKIT_LOG_LEVEL`           | `info`                                          | Level of the logs on stderr.                                                                                |
+| `BOTKIT_OWNERS`              | none                                            | Users registered as owners on every start ([below](#owners)).                                               |
+| `BOTKIT_RATE_LIMIT_REQUESTS` | latex `5`, others `20`                          | Messages each user may send per period, at least 1.                                                         |
+| `BOTKIT_RATE_LIMIT_PERIOD`   | `1m`                                            | How long a message counts against the limit, at least 1ms.                                                  |
+| `BOTKIT_RATE_LIMIT_COOLDOWN` | latex `5m`, others `1m`                         | Least time between two notices to a user who stays over the limit.                                          |
+| `BOTKIT_MAX_IN_FLIGHT`       | `10`                                            | Messages handled at once, at least 1. Beyond it the bot reacts ⚠️ and sends a busy notice.                  |
+| `BOTKIT_OWN_MESSAGES`        | `false`                                         | Answer messages sent from the bot's own account.                                                            |
+| `BOTKIT_ALLOW_ONLY`          | none                                            | Users the bot answers. Everyone else is ignored. Empty answers everyone.                                    |
+| `BOTKIT_CHATS`               | none                                            | Places the bot works in ([below](#limit-the-bot-to-some-chats)). Empty means everywhere.                    |
+| `BOTKIT_WHATSAPP_CHANNELS`   | none                                            | WhatsApp channels the bot may post to ([below](#post-to-whatsapp-channels)). Those it made need no entry.   |
+| `BOTKIT_PREFIX`              | `!`                                             | Text that starts a command of the community bot, the team bot, and any bot [you write](writing-a-bot.md).   |
+| `BOTKIT_TRANSCRIBE_URL`      | none                                            | Server that turns speech into text ([below](#transcription)). Empty turns it off.                           |
+| `BOTKIT_TRANSCRIBE_KEY`      | none                                            | API key of that server. A local one needs none.                                                             |
+| `BOTKIT_TRANSCRIBE_MODEL`    | `whisper-1`                                     | Model that server runs. whisper.cpp ignores it.                                                             |
 
 A user over the rate limit gets a ⚠️ reaction, and a text notice at most once
 per cooldown.
+
+### Owners
+
+`BOTKIT_OWNERS` names the people who run the bot. Without one, nobody can run a
+latex command until a user is added. In the community bot, only they can ask for
+a
+[new WhatsApp community or channel](community-bot.md#new-groups-channels-and-communities).
 
 ### Limit the bot to some chats
 
@@ -58,7 +65,8 @@ has chats of its own. Each entry is one of these:
 
 The bot greets new members only in a community on the list: a server, a WhatsApp
 community, or a group that is in none. A listed channel does not cover the
-members who join its server, and neither does one group of a community.
+members who join its server, and neither does one group of a community. A
+community that the bot makes is ignored until you list it.
 
 To find the address of a chat, send a message there while the bot runs with
 `BOTKIT_LOG_LEVEL=debug`. The `message_dropped` line has it as `chat`, and its
@@ -71,10 +79,11 @@ only in a listed group or in the direct chat with a listed user.
 
 `BOTKIT_WHATSAPP_CHANNELS` is a comma-separated list of channel invite links,
 such as `https://whatsapp.com/channel/0029Va...`. The bot's WhatsApp account
-must be an owner or an admin of each channel.
+must be an owner or an admin of each channel. A channel that the bot made itself
+needs no entry.
 
 Anyone who may schedule posts in a community the bot serves can then send one to
-a listed channel with `!post`. A channel belongs to no community, so list only
+such a channel with `!post`. A channel belongs to no community, so list only
 those that all these people may write to. After you remove a link and restart
 the bot, the posts for that channel are no longer sent.
 

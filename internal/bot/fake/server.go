@@ -43,9 +43,12 @@ var (
 	_ bot.Channels  = (*Server)(nil)
 	_ bot.TimeOuts  = (*Server)(nil)
 	_ bot.Calls     = (*Server)(nil)
+	_ bot.ChatMaker = (*Server)(nil)
 
 	_ bot.Community  = (*Group)(nil)
 	_ bot.Broadcasts = (*Group)(nil)
+	_ bot.ChatMaker  = (*Group)(nil)
+	_ bot.Founder    = (*Group)(nil)
 )
 
 // Member is a member of a Server's community.
@@ -64,12 +67,17 @@ type Server struct {
 	members map[bot.Address]Member
 	// call is what happens in the call in Lounge, or nil while there is none.
 	call <-chan bot.CallEvent
+	// made holds the places the bot created, by link.
+	made map[string]bot.Address
+	// private is set while nobody can be added to a group.
+	private bool
 }
 
 func NewServer() *Server {
 	return &Server{
 		Client:  New(),
 		members: map[bot.Address]Member{Owner: {}, Ana: {}, Luis: {}},
+		made:    make(map[string]bot.Address),
 	}
 }
 
@@ -102,7 +110,26 @@ func (g *Group) FindAnnouncements(ctx context.Context, community bot.Address) (b
 	return g.server.FindAnnouncements(ctx, community)
 }
 
+func (g *Group) CreateChat(_ context.Context, _, _ bot.Address, name string) (bot.NewPlace, error) {
+	return g.server.create("", name), nil
+}
+
+func (g *Group) CreateCommunity(_ context.Context, _ bot.Address, name string) (bot.NewPlace, error) {
+	return g.server.create("", name), nil
+}
+
+func (g *Group) CreateBroadcast(_ context.Context, name string) (bot.NewPlace, error) {
+	place := g.server.create("the channel ", name)
+	place.Pending = false
+
+	return place, nil
+}
+
 func (g *Group) FindBroadcast(_ context.Context, link string) (bot.Entity, error) {
+	if place, made := g.server.Made()[link]; made {
+		return entity("the channel ", place), nil
+	}
+
 	if link != NewsLink {
 		return bot.Entity{}, bot.Deny("I may not post in that channel.")
 	}
@@ -164,6 +191,29 @@ func (s *Server) Listen(ctx context.Context, _, _ bot.Address, handle func(bot.C
 	}
 }
 
+// CreateChat makes a channel, which everyone in the server sees without a link.
+func (s *Server) CreateChat(_ context.Context, _, _ bot.Address, name string) (bot.NewPlace, error) {
+	place := s.create("#", name)
+
+	return bot.NewPlace{Entity: place.Entity}, nil
+}
+
+// KeepPrivate makes everyone's privacy settings refuse to be added to a group.
+func (s *Server) KeepPrivate() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.private = true
+}
+
+// Made returns the places the bot created, by link.
+func (s *Server) Made() map[string]bot.Address {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return maps.Clone(s.made)
+}
+
 // Members returns the community's members by address.
 func (s *Server) Members() map[bot.Address]Member {
 	s.mu.Lock()
@@ -192,9 +242,11 @@ func (*Server) FindRole(_ context.Context, _ bot.Address, ref string) (bot.Entit
 	return entity("@", role), nil
 }
 
-func (*Server) FindChannel(_ context.Context, _ bot.Address, ref string) (bot.Entity, error) {
+func (s *Server) FindChannel(_ context.Context, _ bot.Address, ref string) (bot.Entity, error) {
 	channel := bot.Address(strings.TrimPrefix(ref, "#"))
-	if !slices.Contains([]bot.Address{General, Announcements, ModLog}, channel) {
+
+	made := slices.Collect(maps.Values(s.Made()))
+	if !slices.Contains(append(made, General, Announcements, ModLog), channel) {
 		return bot.Entity{}, bot.Refuse("I can't find the channel %s here.", ref)
 	}
 
@@ -242,6 +294,17 @@ func (s *Server) Kick(_ context.Context, _, member bot.Address, _ string) error 
 	delete(s.members, member)
 
 	return nil
+}
+
+func (s *Server) create(sigil, name string) bot.NewPlace {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	address := bot.Address(strings.ReplaceAll(strings.ToLower(name), " ", "-"))
+	link := "https://example.com/join/" + string(address)
+	s.made[link] = address
+
+	return bot.NewPlace{Entity: entity(sigil, address), Link: link, Pending: s.private}
 }
 
 func (s *Server) update(user bot.Address, change func(*Member)) error {

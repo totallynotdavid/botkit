@@ -52,6 +52,10 @@ func (p *places) follow(evt any) {
 		return
 	}
 
+	p.outdate()
+}
+
+func (p *places) outdate() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 

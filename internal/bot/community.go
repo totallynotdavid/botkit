@@ -39,7 +39,7 @@ func CommunityAt(transport Transport, community Address) (Community, error) {
 //
 // Every such service has these operations. What only some have is an interface
 // of its own, which the app finds with a type assertion: Roles, Channels,
-// Broadcasts, TimeOuts and Calls.
+// Broadcasts, ChatMaker, Founder, TimeOuts and Calls.
 //
 // An error for the user to read, such as an unknown role or a missing
 // permission, is a *RefusalError.
@@ -49,7 +49,7 @@ type Community interface {
 	FindMember(ctx context.Context, community Address, ref string) (Entity, error)
 	// Authorize refuses action unless the service's own permissions let both
 	// actor and the bot do it to target, which is the member or role that action
-	// names and "" for ManageCommunity.
+	// names and "" for ManageCommunity and AddChat.
 	Authorize(ctx context.Context, community, actor Address, action Action, target Address) error
 	Kick(ctx context.Context, community, member Address, reason string) error
 	// FindAnnouncements returns the chat where community tells its members news,
@@ -78,6 +78,34 @@ type Broadcasts interface {
 	// FindBroadcast finds a feed by its link. It refuses one the bot may not post
 	// in.
 	FindBroadcast(ctx context.Context, link string) (Entity, error)
+}
+
+// ChatMaker is a Community that can have new chats made in it.
+type ChatMaker interface {
+	// CreateChat makes a chat that every member can enter. creator becomes its
+	// admin on a service where a chat has admins of its own.
+	CreateChat(ctx context.Context, community, creator Address, name string) (NewPlace, error)
+}
+
+// Founder is a Community on a service where the bot's own account can start
+// communities and broadcasts, such as WhatsApp. They belong to that account, so
+// the app decides who may ask for one: the service has no permission for it.
+type Founder interface {
+	// CreateCommunity starts a community with founder as an admin.
+	CreateCommunity(ctx context.Context, founder Address, name string) (NewPlace, error)
+	// CreateBroadcast starts a feed the bot may post in.
+	CreateBroadcast(ctx context.Context, name string) (NewPlace, error)
+}
+
+// NewPlace is a community, a chat or a broadcast the bot just made.
+type NewPlace struct {
+	Entity
+
+	// Link lets a person in. It is empty when nobody needs one.
+	Link string
+	// Pending is set when the service did not make the person who asked an admin,
+	// for example because their privacy settings keep the bot from adding them.
+	Pending bool
 }
 
 // TimeOuts is a Community that can keep one member from writing.
@@ -149,6 +177,8 @@ const (
 	WarnMember
 	TimeOutMember
 	KickMember
+	// AddChat is making a new chat in the community.
+	AddChat
 )
 
 // RefusalError says no to a user in words written for them. Command answers with the

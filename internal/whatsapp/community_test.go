@@ -31,9 +31,11 @@ type groupServer struct {
 	linked []types.JID
 	// joined are the groups the account is in.
 	joined []*types.GroupInfo
-	// refusal is the error code a removal comes back with.
+	// refusal is the error code a removal or an addition comes back with.
 	refusal int
-	err     error
+	// promoted lists each group and the member made its admin.
+	promoted []string
+	err      error
 	// linkedErr is the error for linked alone, and linkedReads counts how often
 	// it was asked for.
 	linkedErr   error
@@ -82,8 +84,18 @@ func (g *groupServer) RemoveFromCommunity(_ context.Context, _, member types.JID
 }
 
 func (g *groupServer) UpdateGroupParticipants(
-	_ context.Context, _ types.JID, members []types.JID, change whatsmeow.ParticipantChange,
+	_ context.Context, group types.JID, members []types.JID, change whatsmeow.ParticipantChange,
 ) ([]types.GroupParticipant, error) {
+	if change == whatsmeow.ParticipantChangeAdd {
+		return []types.GroupParticipant{g.added(members[0])}, nil
+	}
+
+	if change == whatsmeow.ParticipantChangePromote {
+		g.promoted = append(g.promoted, group.String()+" "+members[0].String())
+
+		return []types.GroupParticipant{{JID: members[0]}}, nil
+	}
+
 	if change != whatsmeow.ParticipantChangeRemove {
 		return nil, whatsmeow.ErrIQBadRequest
 	}
@@ -95,6 +107,43 @@ func (g *groupServer) UpdateGroupParticipants(
 	}
 
 	return []types.GroupParticipant{{JID: members[0], Error: g.refusal}}, nil
+}
+
+func (g *groupServer) CreateGroup(
+	_ context.Context, request whatsmeow.ReqCreateGroup,
+) (*types.GroupInfo, error) {
+	const longest = 25
+	if len(request.Name) > longest {
+		return nil, whatsmeow.ErrIQNotAcceptable
+	}
+
+	group := &types.GroupInfo{
+		JID: jid(newGroupJID), GroupName: types.GroupName{Name: request.Name},
+		GroupParent: request.GroupParent, GroupLinkedParent: request.GroupLinkedParent,
+	}
+	for _, person := range request.Participants {
+		group.Participants = append(group.Participants, g.added(person))
+	}
+
+	g.joined = append(g.joined, group)
+	if request.IsParent {
+		g.joined = append(g.joined, &types.GroupInfo{
+			JID:               jid(newNewsChat),
+			GroupLinkedParent: types.GroupLinkedParent{LinkedParentJID: group.JID},
+			GroupIsDefaultSub: types.GroupIsDefaultSub{IsDefaultSubGroup: true},
+		})
+	}
+
+	return group, nil
+}
+
+func (g *groupServer) GetGroupInviteLink(context.Context, types.JID, bool) (string, error) {
+	return inviteLink, nil
+}
+
+// added is the answer to adding Alice, whom WhatsApp addresses by LID.
+func (g *groupServer) added(phone types.JID) types.GroupParticipant {
+	return types.GroupParticipant{JID: jid(aliceLID), LID: jid(aliceLID), PhoneNumber: phone, Error: g.refusal}
 }
 
 func inGroup(t *testing.T, server *groupServer) *whatsapp.Client {

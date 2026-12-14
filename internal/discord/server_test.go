@@ -25,6 +25,10 @@ const (
 	guildID = "100"
 	lobbyID = "200"
 	botID   = "900"
+	// newChannelID is the channel the server makes on request.
+	newChannelID = "777"
+	// refusedName is the channel name the server takes for invalid.
+	refusedName = "???"
 	// validToken starts with the bot's ID in base64, as Discord's tokens do.
 	validToken = "OTAw.made.up" //nolint:gosec // it opens nothing.
 )
@@ -124,6 +128,18 @@ func (s *service) change(writer http.ResponseWriter, request *http.Request) {
 
 	if s.holdsBack && strings.HasSuffix(request.URL.Path, "/crosspost") {
 		answer(writer, http.StatusForbidden, object{"code": 50013, "message": "Missing Permissions"})
+
+		return
+	}
+
+	if request.URL.Path == "/guilds/"+guildID+"/channels" {
+		if strings.Contains(string(body), refusedName) {
+			answer(writer, http.StatusBadRequest, object{"code": 50035, "message": "Invalid Form Body"})
+
+			return
+		}
+
+		answer(writer, http.StatusCreated, channel(newChannelID, api.ChannelTypeGuildText, "book-club"))
 
 		return
 	}

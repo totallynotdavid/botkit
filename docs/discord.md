@@ -31,6 +31,7 @@ a server where you have Manage Server.
 | Manage Roles         | community       | `!join`, `!leave`, and `!autorole`. |
 | Timeout Members      | community       | `!timeout`.                         |
 | Kick Members         | community       | `!kick`.                            |
+| Manage Channels      | community       | `!create`.                          |
 | Connect              | community, team | `!listen`.                          |
 
 `!listen` needs View Channels, Send Messages, and Connect in the voice channel

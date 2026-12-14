@@ -16,6 +16,9 @@ type groups interface {
 	GetGroupInfo(ctx context.Context, group types.JID) (*types.GroupInfo, error)
 	// GetLinkedGroupsParticipants returns the members of every group of community.
 	GetLinkedGroupsParticipants(ctx context.Context, community types.JID) ([]types.JID, error)
+	CreateGroup(ctx context.Context, request whatsmeow.ReqCreateGroup) (*types.GroupInfo, error)
+	// GetGroupInviteLink returns the link that lets people in, a new one if reset.
+	GetGroupInviteLink(ctx context.Context, group types.JID, reset bool) (string, error)
 	UpdateGroupParticipants(
 		ctx context.Context, group types.JID, members []types.JID, change whatsmeow.ParticipantChange,
 	) ([]types.GroupParticipant, error)

@@ -39,6 +39,7 @@ type Client struct {
 	newsletters newsletters
 	// channels holds the invite codes of the channels the bot may post in.
 	channels []string
+	made     made
 	// lids is the store's LID-to-phone map. A device only references it once
 	// paired, so the client keeps its own handle.
 	lids store.LIDStore
@@ -71,6 +72,11 @@ func Open(ctx context.Context, database *sql.DB, log *slog.Logger) (*Client, err
 		return nil, fmt.Errorf("load whatsapp device: %w", err)
 	}
 
+	created, err := openMade(ctx, database)
+	if err != nil {
+		return nil, err
+	}
+
 	nameDevice()
 
 	client := whatsmeow.NewClient(device, waLogger{log: log, module: "Client"})
@@ -80,6 +86,7 @@ func Open(ctx context.Context, database *sql.DB, log *slog.Logger) (*Client, err
 		dial:        client.ConnectContext,
 		groups:      server{client},
 		newsletters: client,
+		made:        created,
 		lids:        container.LIDMap,
 		log:         log,
 	}, nil
@@ -253,6 +260,8 @@ func (c *Client) receiver(ctx context.Context, handle func(bot.Event)) func(any)
 		c.roster.follow(raw)
 
 		if change, isGroup := raw.(*events.GroupInfo); isGroup {
+			c.keepPromises(ctx, change)
+
 			for _, joined := range c.joins(ctx, change) {
 				handle(joined)
 			}

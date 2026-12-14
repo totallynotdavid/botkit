@@ -63,11 +63,14 @@ func (c *Client) Authorize(
 	switch action {
 	case bot.ManageCommunity:
 		return nil
+	case bot.AddChat:
+		return c.takesGroups(info)
 	case bot.WarnMember:
 		return c.ordinary(ctx, info, target)
 	case bot.KickMember:
-		if !c.adminOf(info) {
-			return bot.Deny("I need to be an admin of this %s to do that.", kind(info))
+		err = c.needsAdmin(info)
+		if err != nil {
+			return err
 		}
 
 		return c.ordinary(ctx, info, target)
@@ -76,6 +79,24 @@ func (c *Client) Authorize(
 	default:
 		return bot.Deny("I don't know how to allow that.")
 	}
+}
+
+// takesGroups refuses a group in no community, which cannot hold others.
+func (c *Client) takesGroups(info *types.GroupInfo) error {
+	if !info.IsParent {
+		return bot.Refuse("This group is in no community. Only a community can have more groups.")
+	}
+
+	return c.needsAdmin(info)
+}
+
+// needsAdmin refuses what WhatsApp lets only an admin's account do.
+func (c *Client) needsAdmin(info *types.GroupInfo) error {
+	if !c.adminOf(info) {
+		return bot.Deny("I need to be an admin of this %s to do that.", kind(info))
+	}
+
+	return nil
 }
 
 // ordinary refuses a target who is an admin or no longer a member.
@@ -167,9 +188,14 @@ func (c *Client) remove(ctx context.Context, info *types.GroupInfo, member types
 		return code, nil
 	}
 
-	changed, err := c.groups.UpdateGroupParticipants(
-		ctx, info.JID, []types.JID{member}, whatsmeow.ParticipantChangeRemove,
-	)
+	return c.change(ctx, info.JID, member, whatsmeow.ParticipantChangeRemove)
+}
+
+// change returns the error code WhatsApp gave for member, or 0.
+func (c *Client) change(
+	ctx context.Context, group, member types.JID, change whatsmeow.ParticipantChange,
+) (int, error) {
+	changed, err := c.groups.UpdateGroupParticipants(ctx, group, []types.JID{member}, change)
 	if err != nil {
 		return 0, fmt.Errorf("group: %w", err)
 	}

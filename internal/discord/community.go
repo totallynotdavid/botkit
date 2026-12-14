@@ -187,7 +187,7 @@ func (g guild) writable(ctx context.Context, channel api.GuildChannel) (bot.Enti
 		return bot.Entity{}, err
 	}
 
-	return bot.Entity{Address: address(channel.ID()), Name: channel.Name(), Mention: channel.Mention()}, nil
+	return entity(channel), nil
 }
 
 // only returns the one thing called ref. Discord lets several share a name.

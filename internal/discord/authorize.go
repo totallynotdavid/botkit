@@ -34,6 +34,8 @@ func ruleOf(action bot.Action) (rule, bool) {
 		return rule{permission: api.PermissionModerateMembers, name: "Timeout Members", byBot: true}, true
 	case bot.KickMember:
 		return rule{permission: api.PermissionKickMembers, name: "Kick Members", byBot: true}, true
+	case bot.AddChat:
+		return rule{permission: api.PermissionManageChannels, name: "Manage Channels", byBot: true}, true
 	default:
 		return rule{}, false
 	}
@@ -113,7 +115,7 @@ func (g guild) mayTarget(
 		return g.mayGrant(actor, self, target)
 	case bot.WarnMember, bot.TimeOutMember, bot.KickMember:
 		return g.mayModerate(ctx, actor, self, action, target)
-	case bot.ManageCommunity:
+	case bot.ManageCommunity, bot.AddChat:
 	}
 
 	return nil

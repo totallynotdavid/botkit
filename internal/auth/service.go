@@ -181,6 +181,20 @@ func (s *Service) GetUser(ctx context.Context, userID string) (*User, error) {
 	return s.repo.GetUser(ctx, userID)
 }
 
+// IsOwner reports whether userID is an active user with the owner rank.
+func (s *Service) IsOwner(ctx context.Context, userID string) (bool, error) {
+	user, err := s.repo.GetUser(ctx, userID)
+	if errors.Is(err, ErrUserNotFound) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	return user.Rank == ownerRank, nil
+}
+
 func (s *Service) GetRank(ctx context.Context, rankName string) (*Rank, error) {
 	err := ValidateRankName(rankName)
 	if err != nil {

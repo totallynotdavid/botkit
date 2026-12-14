@@ -95,7 +95,8 @@ var docs = []doc{
 	{config.KeyLogLevel, "debug, info, warn or error."},
 	{config.KeyOwners, "Comma-separated users registered as owners on every start, for example " +
 		"51999999999@s.whatsapp.net on WhatsApp or 80351110224678912@discord on Discord. Without one, nobody " +
-		"can run a command of a bot with ranks until its user subcommand adds someone."},
+		"can run a command of a bot with ranks until its user subcommand adds someone. In the community bot, " +
+		"only they can have it make a WhatsApp community or channel."},
 	{config.KeyRateLimitRequests, "Requests each user may send per period. Over the limit the bot reacts " +
 		"with a warning and sends one notice per cooldown."},
 	{config.KeyRateLimitPeriod, "How long a request counts against the limit, as a Go duration."},
@@ -110,7 +111,7 @@ var docs = []doc{
 		"anywhere else. Empty means everywhere. Set it before pairing an account that has chats of its own."},
 	{whatsapp.KeyChannels, "Comma-separated links of the WhatsApp channels the bot may post in, such as " +
 		"https://whatsapp.com/channel/0029Va0000000000000000. The bot's account must be an admin of each. Any admin " +
-		"of a community the bot serves can then schedule posts there. Empty allows none."},
+		"of a community the bot serves can then schedule posts there. Channels the bot made need no entry."},
 	{config.KeyPrefix, "Text that starts a command of the community and team bots."},
 	{config.KeyTranscribeURL, "Server that turns speech into text, such as http://127.0.0.1:8080/v1. It " +
 		"speaks the OpenAI transcription API. Empty turns transcription off. With a hosted server, the audio " +

@@ -25,6 +25,18 @@ type Host struct {
 	// Speech turns audio into text. It is nil while the operator sets no server
 	// for it.
 	Speech *speech.Client
+	// Owns reports whether user is one of the people who run the bot, whom the
+	// operator names in BOTKIT_OWNERS. It is nil in a bot that has none.
+	Owns func(ctx context.Context, user bot.Address) (bool, error)
+}
+
+// IsOwner reports whether user is one of the people who run the bot.
+func (h Host) IsOwner(ctx context.Context, user bot.Address) (bool, error) {
+	if h.Owns == nil {
+		return false, nil
+	}
+
+	return h.Owns(ctx, user)
 }
 
 // Module is one feature of a bot. Every field is optional.

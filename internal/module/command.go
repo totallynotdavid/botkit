@@ -175,6 +175,29 @@ func (r Request) Calls() (bot.Calls, error) {
 	return capability[bot.Calls](r, "I can't join calls here.")
 }
 
+// ChatMaker returns the community as one that takes new chats, or refuses where
+// the bot cannot make one.
+//
+//nolint:ireturn // the capability is an interface each transport implements.
+func (r Request) ChatMaker() (bot.ChatMaker, error) {
+	return capability[bot.ChatMaker](r, "I can't make a chat here.")
+}
+
+// Founder returns the service of the request if the bot's own account can start
+// communities there. It also works in a direct chat.
+//
+//nolint:ireturn // the capability is an interface each transport implements.
+func (r Request) Founder() (bot.Founder, bool) {
+	service, err := r.Chat.Service()
+	if err != nil {
+		return nil, false
+	}
+
+	founder, founds := service.(bot.Founder)
+
+	return founder, founds
+}
+
 // Role finds the role the user named.
 func (r Request) Role(ctx context.Context, ref string) (bot.Entity, error) {
 	roles, err := r.Roles()

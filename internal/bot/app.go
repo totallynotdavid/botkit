@@ -96,6 +96,19 @@ func (c *Chat) Community() (Community, error) {
 	return CommunityAt(c.client, c.msg.Community)
 }
 
+// Service returns what the service the event came from can do outside any one
+// community, such as a Founder. It also works in a direct chat.
+//
+//nolint:ireturn // the capability is an interface each transport implements.
+func (c *Chat) Service() (Community, error) {
+	err := c.check()
+	if err != nil {
+		return nil, err
+	}
+
+	return CommunityAt(c.client, c.msg.Chat)
+}
+
 // SendImage answers the message with img.
 func (c *Chat) SendImage(ctx context.Context, img Image) error {
 	err := c.check()
