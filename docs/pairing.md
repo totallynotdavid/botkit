@@ -20,8 +20,11 @@ Use `bin/botkit-latex` for the latex bot.
 
 On the phone, open WhatsApp, choose Settings, then Linked devices. For the QR
 code, choose Link a device and scan it. For the pairing code, choose Link with
-phone number and enter the printed code. The command prints `Paired as <jid>.`
-and exits with status 0.
+phone number and enter the printed code.
+
+Once the phone accepts, WhatsApp expects the new device to log in, and removes a
+device that does not. So `pair` stays connected until the login, then prints
+`Paired as <jid>.` and exits with status 0.
 
 The phone lists the bot as Chrome on Mac OS. WhatsApp stores that name when the
 device is linked, so a bot paired under another name keeps it until you unlink
@@ -35,6 +38,7 @@ it and pair again.
 - `--phone` is not `+` followed by 7 to 15 digits.
 - the store already holds a device.
 - the code expires unused, or WhatsApp ends the pairing.
+- the new device does not log in within a minute, or WhatsApp refuses it.
 
 `run` does not pair. With no device in its store it exits with status 78, or
 runs without WhatsApp when the bot has

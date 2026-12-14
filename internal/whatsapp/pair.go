@@ -9,11 +9,13 @@ import (
 	"os"
 	"regexp"
 	"sync"
+	"time"
 
 	"github.com/mdp/qrterminal/v3"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waCompanionReg"
 	"go.mau.fi/whatsmeow/store"
+	"go.mau.fi/whatsmeow/types/events"
 	"golang.org/x/term"
 )
 
@@ -26,6 +28,10 @@ const (
 	// pairDisplayName is the same name for a pairing code, which WhatsApp
 	// validates as "Browser (OS)".
 	pairDisplayName = "Chrome (" + deviceOS + ")"
+
+	// loginTimeout is how long a new device has to log in after the phone
+	// accepted it.
+	loginTimeout = time.Minute
 )
 
 // nameDevice replaces whatsmeow's own name in the registration. whatsmeow keeps
@@ -69,7 +75,7 @@ type PairOptions struct {
 }
 
 // Pair links a new device to a WhatsApp account and stores its keys in
-// database. It returns once the phone confirms, or with an error.
+// database. It returns once the new device has logged in, or with an error.
 //
 // It refuses before opening the store or any connection when In or Out is not
 // a terminal, or Phone is malformed, and before connecting when the store
@@ -96,6 +102,9 @@ func Pair(ctx context.Context, database *sql.DB, log *slog.Logger, opts PairOpti
 }
 
 func (c *Client) pair(ctx context.Context, opts PairOptions) error {
+	login, unwatch := c.watchLogin()
+	defer unwatch()
+
 	// The channel must exist before Connect: it listens for the events the
 	// dial produces.
 	items, err := c.wa.GetQRChannel(ctx)
@@ -122,14 +131,62 @@ func (c *Client) pair(ctx context.Context, opts PairOptions) error {
 			}
 
 			done, err := c.onPairItem(ctx, item, opts, &codeShown)
-			if done || err != nil {
+			if err != nil {
 				return err
+			}
+
+			if done {
+				return c.finishLogin(ctx, login, opts.Out)
 			}
 		}
 	}
 }
 
-// onPairItem reports whether the pairing is over, and how it failed if it did.
+// watchLogin reports how the first login of a new device ends, until the caller
+// calls unwatch.
+//
+// WhatsApp closes the socket once the phone accepts the device, and expects it
+// to connect again and log in. It removes a device that does not, so pair stays
+// connected until this reports.
+func (c *Client) watchLogin() (login <-chan any, unwatch func()) {
+	reported := make(chan any, 1)
+	handler := c.wa.AddEventHandler(func(evt any) {
+		switch evt.(type) {
+		case *events.Connected, *events.LoggedOut, *events.ConnectFailure, *events.TemporaryBan:
+			select {
+			case reported <- evt:
+			default:
+			}
+		}
+	})
+
+	return reported, func() { c.wa.RemoveEventHandler(handler) }
+}
+
+// finishLogin waits for the device the phone accepted to log in.
+func (c *Client) finishLogin(ctx context.Context, login <-chan any, out *os.File) error {
+	err := printLine(out, "The phone accepted. Logging in.")
+	if err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, loginTimeout)
+	defer cancel()
+
+	select {
+	case <-ctx.Done():
+		return fmt.Errorf("%w: the new device did not log in: %w", ErrPairFailed, context.Cause(ctx))
+	case evt := <-login:
+		if _, ok := evt.(*events.Connected); !ok {
+			return fmt.Errorf("%w: WhatsApp refused the new device: %T", ErrPairFailed, evt)
+		}
+
+		return printLine(out, "Paired as "+string(c.OwnAddress())+".")
+	}
+}
+
+// onPairItem reports whether the phone accepted the device, and how the pairing
+// failed if it did.
 func (c *Client) onPairItem(ctx context.Context, item whatsmeow.QRChannelItem, opts PairOptions, codeShown *bool) (bool, error) {
 	switch item.Event {
 	case whatsmeow.QRChannelEventCode:
@@ -149,7 +206,7 @@ func (c *Client) onPairItem(ctx context.Context, item whatsmeow.QRChannelItem, o
 
 		return false, c.showPairingCode(ctx, opts)
 	case whatsmeow.QRChannelSuccess.Event:
-		return true, printLine(opts.Out, "Paired as "+string(c.OwnAddress())+".")
+		return true, nil
 	case whatsmeow.QRChannelTimeout.Event:
 		return true, ErrPairTimeout
 	case whatsmeow.QRChannelEventError:

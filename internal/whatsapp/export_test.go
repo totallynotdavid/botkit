@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waWa6"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 	waLog "go.mau.fi/whatsmeow/util/log"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
@@ -26,6 +28,19 @@ func NewLogger(log *slog.Logger, module string) waLog.Logger {
 func (c *Client) PairOffline(own types.JID, dial func(context.Context) error) {
 	c.wa.Store.ID = &own
 	c.dial = dial
+}
+
+// PairAccepted runs the pairing of an unpaired c whose phone accepts it as own
+// at once, without a socket.
+func (c *Client) PairAccepted(ctx context.Context, own types.JID, out *os.File) error {
+	c.dial = func(context.Context) error {
+		c.wa.Store.ID = &own
+		c.Dispatch(&events.PairSuccess{ID: own})
+
+		return nil
+	}
+
+	return c.pair(ctx, PairOptions{Out: out})
 }
 
 // UseGroups makes c read and change groups through server, which answers as
