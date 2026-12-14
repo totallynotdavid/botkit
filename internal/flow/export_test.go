@@ -4,15 +4,17 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 func Render(text string, data map[string]string) string { return render(text, data) }
 
 // Load reads a state without a turn, so tests can look at what a turn stored.
-func (s *Store) Load(ctx context.Context, user bot.Address) (*State, error) { return s.load(ctx, user) }
+func (s *Store) Load(ctx context.Context, user messaging.Address) (*State, error) {
+	return s.load(ctx, user)
+}
 
-func (s *Store) History(ctx context.Context, user bot.Address) (history []StoredMessage, err error) {
+func (s *Store) History(ctx context.Context, user messaging.Address) (history []StoredMessage, err error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT timestamp, direction, message_content, node_id FROM conversation_history WHERE user_id = ? ORDER BY id`, user)
 	if err != nil {

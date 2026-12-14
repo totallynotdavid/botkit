@@ -9,6 +9,7 @@ import (
 
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // ended is what a handler saw once its context was cancelled.
@@ -18,23 +19,23 @@ type ended struct {
 	imageErr error
 }
 
-func idle(context.Context, bot.Message, *bot.Chat) error { return nil }
+func idle(context.Context, messaging.Message, *messaging.Chat) error { return nil }
 
 func TestEndSessionStopsRunWithSessionEndedError(t *testing.T) {
 	t.Parallel()
 
 	env := start(t, appFunc(idle), bot.Options{})
 
-	env.client.EndSession(bot.LoggedOut, "401")
+	env.client.EndSession(messaging.LoggedOut, "401")
 
 	err := env.result(t)
 
-	var got *bot.SessionEndedError
+	var got *messaging.SessionEndedError
 	if !errors.As(err, &got) {
 		t.Fatalf("Run() = %v, want *SessionEndedError", err)
 	}
 
-	if got.Reason != bot.LoggedOut || got.Detail != "401" {
+	if got.Reason != messaging.LoggedOut || got.Detail != "401" {
 		t.Errorf("Run() ended with %+v, want logged_out 401", got)
 	}
 
@@ -48,7 +49,7 @@ func TestSessionEndLogsReasonDetailAndRemedy(t *testing.T) {
 
 	env := start(t, appFunc(idle), bot.Options{})
 
-	env.client.EndSession(bot.Replaced, "detail-x")
+	env.client.EndSession(messaging.Replaced, "detail-x")
 	env.wait(t)
 
 	records := env.logs.at(slog.LevelError)
@@ -67,8 +68,8 @@ func TestSessionEndedRecordedOnce(t *testing.T) {
 
 	env := start(t, appFunc(idle), bot.Options{})
 
-	env.client.EndSession(bot.Replaced, "")
-	env.client.EndSession(bot.LoggedOut, "second")
+	env.client.EndSession(messaging.Replaced, "")
+	env.client.EndSession(messaging.LoggedOut, "second")
 	env.wait(t)
 
 	events := env.rec.named("session_ended")
@@ -93,7 +94,7 @@ func TestSessionEndReleasesBlockedHandlersWithCause(t *testing.T) {
 	started := make(chan struct{}, handlers)
 	seen := make(chan ended, handlers)
 
-	app := appFunc(func(ctx context.Context, _ bot.Message, chat *bot.Chat) error {
+	app := appFunc(func(ctx context.Context, _ messaging.Message, chat *messaging.Chat) error {
 		started <- struct{}{}
 
 		<-ctx.Done()
@@ -101,7 +102,7 @@ func TestSessionEndReleasesBlockedHandlersWithCause(t *testing.T) {
 		seen <- ended{
 			cause:    context.Cause(ctx),
 			sendErr:  chat.Send(context.WithoutCancel(ctx), "late"),
-			imageErr: chat.SendImage(context.WithoutCancel(ctx), bot.Image{}),
+			imageErr: chat.SendImage(context.WithoutCancel(ctx), messaging.Image{}),
 		}
 
 		return context.Cause(ctx)
@@ -109,7 +110,7 @@ func TestSessionEndReleasesBlockedHandlersWithCause(t *testing.T) {
 
 	env := start(t, app, bot.Options{})
 
-	for _, from := range []bot.Address{alice, bob, "51900000003@s.whatsapp.net"} {
+	for _, from := range []messaging.Address{alice, bob, "51900000003@s.whatsapp.net"} {
 		env.client.Deliver(direct(from, "!wait"))
 	}
 
@@ -117,7 +118,7 @@ func TestSessionEndReleasesBlockedHandlersWithCause(t *testing.T) {
 		<-started
 	}
 
-	env.client.EndSession(bot.LoggedOut, "")
+	env.client.EndSession(messaging.LoggedOut, "")
 
 	want := env.result(t)
 
@@ -145,7 +146,7 @@ func TestMessageAfterSessionEndNeverReachesApp(t *testing.T) {
 	started := make(chan struct{}, 2)
 	delivered := make(chan string, 2)
 
-	app := appFunc(func(_ context.Context, msg bot.Message, _ *bot.Chat) error {
+	app := appFunc(func(_ context.Context, msg messaging.Message, _ *messaging.Chat) error {
 		delivered <- msg.Text
 
 		started <- struct{}{}
@@ -160,7 +161,7 @@ func TestMessageAfterSessionEndNeverReachesApp(t *testing.T) {
 	env.client.Deliver(direct(alice, "before"))
 	<-started
 
-	env.client.EndSession(bot.LoggedOut, "")
+	env.client.EndSession(messaging.LoggedOut, "")
 	env.client.Deliver(direct(bob, "after"))
 
 	if reasons := env.rec.reasons(); len(reasons) != 1 || reasons[0] != "session_ended" {
@@ -181,7 +182,7 @@ func TestRunWaitsOnlyForTheGracePeriod(t *testing.T) {
 	release := make(chan struct{})
 	started := make(chan struct{})
 
-	app := appFunc(func(context.Context, bot.Message, *bot.Chat) error {
+	app := appFunc(func(context.Context, messaging.Message, *messaging.Chat) error {
 		close(started)
 		<-release
 
@@ -194,12 +195,12 @@ func TestRunWaitsOnlyForTheGracePeriod(t *testing.T) {
 	env.bot.SetGrace(20 * time.Millisecond)
 	env.client.Deliver(direct(alice, "!stuck"))
 	<-started
-	env.client.EndSession(bot.LoggedOut, "")
+	env.client.EndSession(messaging.LoggedOut, "")
 
 	err := env.result(t)
 
-	end, isEnd := errors.AsType[*bot.SessionEndedError](err)
-	if !isEnd || end.Reason != bot.LoggedOut {
+	end, isEnd := errors.AsType[*messaging.SessionEndedError](err)
+	if !isEnd || end.Reason != messaging.LoggedOut {
 		t.Fatalf("Run() = %v, want *SessionEndedError with reason logged_out", err)
 	}
 
@@ -216,7 +217,7 @@ func TestUnpairedRunReturnsNotPairedUnchanged(t *testing.T) {
 	sink := &logs{}
 
 	called := false
-	app := appFunc(func(context.Context, bot.Message, *bot.Chat) error {
+	app := appFunc(func(context.Context, messaging.Message, *messaging.Chat) error {
 		called = true
 
 		return nil
@@ -224,8 +225,8 @@ func TestUnpairedRunReturnsNotPairedUnchanged(t *testing.T) {
 
 	err := bot.New(client, app, slog.New(sink), bot.Options{Recorder: rec}).Run(t.Context())
 
-	var got *bot.SessionEndedError
-	if !errors.As(err, &got) || got.Reason != bot.NotPaired {
+	var got *messaging.SessionEndedError
+	if !errors.As(err, &got) || got.Reason != messaging.NotPaired {
 		t.Fatalf("Run() = %#v, want the client's *SessionEndedError with reason not_paired", err)
 	}
 
@@ -305,12 +306,12 @@ func TestSessionEndDuringABlockedConnectStopsRun(t *testing.T) {
 	rec, sink := &recorder{}, &logs{}
 	client, result := runStalled(t, t.Context(), rec, sink)
 
-	client.EndSession(bot.LoggedOut, "401")
+	client.EndSession(messaging.LoggedOut, "401")
 
 	select {
 	case err := <-result:
-		end, ok := errors.AsType[*bot.SessionEndedError](err)
-		if !ok || end.Reason != bot.LoggedOut || end.Detail != "401" {
+		end, ok := errors.AsType[*messaging.SessionEndedError](err)
+		if !ok || end.Reason != messaging.LoggedOut || end.Detail != "401" {
 			t.Fatalf("Run() = %v, want the *SessionEndedError logged_out 401", err)
 		}
 	case <-time.After(wait):
@@ -334,13 +335,13 @@ func TestSessionEndAndCancelDuringABlockedConnectReturnTheSessionEnd(t *testing.
 	ctx, cancel := context.WithCancel(t.Context())
 	client, result := runStalled(t, ctx, rec, sink)
 
-	client.EndSession(bot.Replaced, "")
+	client.EndSession(messaging.Replaced, "")
 	cancel()
 
 	select {
 	case err := <-result:
-		end, ok := errors.AsType[*bot.SessionEndedError](err)
-		if !ok || end.Reason != bot.Replaced {
+		end, ok := errors.AsType[*messaging.SessionEndedError](err)
+		if !ok || end.Reason != messaging.Replaced {
 			t.Fatalf("Run() = %v, want the *SessionEndedError replaced", err)
 		}
 	case <-time.After(wait):
@@ -359,7 +360,7 @@ func TestSessionEndWinsOverACancelledContext(t *testing.T) {
 	// either at random, so one pass proves little.
 	for attempt := range 50 {
 		client := fake.New()
-		client.EmitOnConnect(bot.SessionEnded{Reason: bot.LoggedOut, Detail: "401", Remedy: fake.Remedy})
+		client.EmitOnConnect(messaging.SessionEnded{Reason: messaging.LoggedOut, Detail: "401", Remedy: fake.Remedy})
 
 		rec, sink := &recorder{}, &logs{}
 		ctx, cancel := context.WithCancel(t.Context())
@@ -367,8 +368,8 @@ func TestSessionEndWinsOverACancelledContext(t *testing.T) {
 
 		err := bot.New(client, appFunc(nil), slog.New(sink), bot.Options{Recorder: rec}).Run(ctx)
 
-		end, ok := errors.AsType[*bot.SessionEndedError](err)
-		if !ok || end.Reason != bot.LoggedOut {
+		end, ok := errors.AsType[*messaging.SessionEndedError](err)
+		if !ok || end.Reason != messaging.LoggedOut {
 			t.Fatalf("attempt %d: Run() = %v, want the *SessionEndedError that was pending", attempt, err)
 		}
 
@@ -389,7 +390,7 @@ func TestCancelledContextStopsRunAndHandlers(t *testing.T) {
 	started := make(chan struct{})
 	cause := make(chan error, 1)
 
-	app := appFunc(func(ctx context.Context, _ bot.Message, _ *bot.Chat) error {
+	app := appFunc(func(ctx context.Context, _ messaging.Message, _ *messaging.Chat) error {
 		close(started)
 		<-ctx.Done()
 
@@ -432,14 +433,14 @@ func TestDisconnectedIsLoggedAndRunGoesOn(t *testing.T) {
 	t.Parallel()
 
 	handled := make(chan struct{})
-	env := start(t, appFunc(func(context.Context, bot.Message, *bot.Chat) error {
+	env := start(t, appFunc(func(context.Context, messaging.Message, *messaging.Chat) error {
 		close(handled)
 
 		return nil
 	}), bot.Options{})
 
-	env.client.Emit(bot.Disconnected{})
-	env.client.Emit(bot.Connected{})
+	env.client.Emit(messaging.Disconnected{})
+	env.client.Emit(messaging.Connected{})
 	env.client.Deliver(direct(alice, "!hi"))
 	<-handled
 

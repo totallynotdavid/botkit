@@ -9,8 +9,8 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -30,7 +30,7 @@ func newNeighbors() *groupServer {
 	return server
 }
 
-func places(t *testing.T, client *whatsapp.Client) []bot.Address {
+func places(t *testing.T, client *whatsapp.Client) []messaging.Address {
 	t.Helper()
 
 	chats, err := client.ListChannels(t.Context(), communityJID)
@@ -38,7 +38,7 @@ func places(t *testing.T, client *whatsapp.Client) []bot.Address {
 		t.Fatal(err)
 	}
 
-	found := make([]bot.Address, 0, len(chats))
+	found := make([]messaging.Address, 0, len(chats))
 	for _, chat := range chats {
 		found = append(found, chat.Address)
 	}
@@ -81,7 +81,7 @@ func TestPlacesKeepOneOrder(t *testing.T) {
 	server.joined[3].LinkedParentJID = jid(communityJID)
 	client := inGroup(t, server)
 
-	want := []bot.Address{announcementsChat, groupChat, looseGroup}
+	want := []messaging.Address{announcementsChat, groupChat, looseGroup}
 
 	for range server.joined {
 		if got := places(t, client); !slices.Equal(got, want) {
@@ -158,8 +158,8 @@ func TestACommunityKeepsItsAnnouncementGroup(t *testing.T) {
 func TestOnlyACommunityTakesGroups(t *testing.T) {
 	t.Parallel()
 
-	ask := func(server *groupServer, community, actor bot.Address) error {
-		return inGroup(t, server).Authorize(t.Context(), community, actor, bot.ArrangeChats, "")
+	ask := func(server *groupServer, community, actor messaging.Address) error {
+		return inGroup(t, server).Authorize(t.Context(), community, actor, messaging.ArrangeChats, "")
 	}
 
 	refusal(t, ask(newGroup(), groupChat, adminPhone), "in no community")
@@ -192,7 +192,7 @@ func TestAnInviteIsTheLinkOfTheGroup(t *testing.T) {
 func refusal(t *testing.T, err error, text string) {
 	t.Helper()
 
-	said, ok := errors.AsType[*bot.RefusalError](err)
+	said, ok := errors.AsType[*messaging.RefusalError](err)
 	if !ok || !strings.Contains(said.Text, text) {
 		t.Errorf("error = %v, want a refusal with %q", err, text)
 	}

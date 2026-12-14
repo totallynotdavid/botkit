@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/flow"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -117,7 +117,7 @@ func TestNewUserWithoutUsableProfileNameIsCalledAmigx(t *testing.T) {
 			t.Parallel()
 
 			env := start(t)
-			env.client.Deliver(bot.Message{Sender: userAna, Text: onboardingHello, PushName: profile})
+			env.client.Deliver(messaging.Message{Sender: userAna, Text: onboardingHello, PushName: profile})
 
 			err := env.result(t)
 			if err != nil {

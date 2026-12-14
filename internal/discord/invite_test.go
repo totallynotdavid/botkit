@@ -8,7 +8,7 @@ import (
 
 	api "github.com/disgoorg/disgo/discord"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 func TestAnInviteToTheServerLandsWhereMembersAreGreeted(t *testing.T) {
@@ -40,7 +40,7 @@ func TestInvitingTakesThePermission(t *testing.T) {
 	client, _ := serve(t).connect(t)
 
 	ask := func(actor, target string) error {
-		return client.Authorize(t.Context(), at(guildID), at(actor), bot.InvitePeople, at(target))
+		return client.Authorize(t.Context(), at(guildID), at(actor), messaging.InvitePeople, at(target))
 	}
 
 	refusal(t, ask(plain, lobbyID), "You need the Create Invite")

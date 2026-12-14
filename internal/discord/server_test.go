@@ -16,8 +16,8 @@ import (
 	api "github.com/disgoorg/disgo/discord"
 	"github.com/gorilla/websocket"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/discord"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // The made-up Discord has one server. Its everyone role has the server's ID.
@@ -344,20 +344,20 @@ func serve(t *testing.T) *service {
 }
 
 // client returns a client of the made-up Discord and the events it emits.
-func (s *service) client(token string) (client *discord.Client, handle func(bot.Event), events <-chan bot.Event) {
+func (s *service) client(token string) (client *discord.Client, handle func(messaging.Event), events <-chan messaging.Event) {
 	client = discord.New(token, slog.New(slog.DiscardHandler))
 	client.UseServer(s.url)
 
-	received := make(chan bot.Event, 16)
+	received := make(chan messaging.Event, 16)
 
-	return client, func(event bot.Event) { received <- event }, received
+	return client, func(event messaging.Event) { received <- event }, received
 }
 
 // connect returns a client that offers commands and knows the server, and the
 // events that follow.
 func (s *service) connect(
-	t *testing.T, commands ...bot.CommandSpec,
-) (client *discord.Client, received <-chan bot.Event) {
+	t *testing.T, commands ...messaging.CommandSpec,
+) (client *discord.Client, received <-chan messaging.Event) {
 	t.Helper()
 
 	client, handle, received := s.client(validToken)
@@ -369,17 +369,17 @@ func (s *service) connect(
 	}
 
 	t.Cleanup(client.Disconnect)
-	await[bot.Connected](t, received)
+	await[messaging.Connected](t, received)
 
 	// The events come in order, so after this one the server is known.
 	s.dispatch("MESSAGE_CREATE", message("1", "are you there?"))
-	await[bot.MessageReceived](t, received)
+	await[messaging.MessageReceived](t, received)
 
 	return client, received
 }
 
 // await returns the next event, which must be an E.
-func await[E bot.Event](t *testing.T, received <-chan bot.Event) E { //nolint:ireturn // E is the event's own type.
+func await[E messaging.Event](t *testing.T, received <-chan messaging.Event) E { //nolint:ireturn // E is the event's own type.
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)

@@ -20,10 +20,11 @@ import (
 	"github.com/totallynotdavid/botkit/internal/latex"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/internal/typst"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
-	member bot.Address = "51900000002@s.whatsapp.net"
+	member messaging.Address = "51900000002@s.whatsapp.net"
 
 	// wait bounds one message: a render, plus the runner's kill delay.
 	wait = 30 * time.Second
@@ -155,7 +156,7 @@ func render(t *testing.T, config latex.Config, code string) result {
 
 	start := time.Now()
 
-	client.Deliver(bot.Message{Sender: member, Text: "!latex " + code})
+	client.Deliver(messaging.Message{Sender: member, Text: "!latex " + code})
 
 	select {
 	case <-results.done:

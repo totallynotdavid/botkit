@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/discord"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 func TestWhatMembersWriteIsReceived(t *testing.T) {
@@ -32,12 +32,12 @@ func TestWhatMembersWriteIsReceived(t *testing.T) {
 	service.dispatch("MESSAGE_CREATE", with("", nil))
 	service.dispatch("MESSAGE_CREATE", message("10", "hello"))
 
-	want := bot.Message{
+	want := messaging.Message{
 		ID: "10", Chat: at(lobbyID), Sender: at(plain), User: at(plain), PushName: "Anita", Text: "hello", Group: true,
 		Account: "user3 on Discord", Community: at(guildID), Time: time.Date(2026, time.March, 2, 12, 0, 0, 0, time.UTC),
 	}
 
-	got := await[bot.MessageReceived](t, received).Message
+	got := await[messaging.MessageReceived](t, received).Message
 	if !got.Time.Equal(want.Time) {
 		t.Errorf("time = %s, want %s", got.Time, want.Time)
 	}
@@ -65,12 +65,12 @@ func TestAReplyCarriesTheVoiceMessageItAnswers(t *testing.T) {
 	reply["referenced_message"] = voice
 	service.dispatch("MESSAGE_CREATE", reply)
 
-	got := await[bot.MessageReceived](t, received).Message
+	got := await[messaging.MessageReceived](t, received).Message
 	if got.Media != nil {
 		t.Errorf("media = %+v, want none of its own", got.Media)
 	}
 
-	if got.Quoted == nil || got.Quoted.Kind != bot.MediaAudio || got.Quoted.MIME != "audio/ogg" {
+	if got.Quoted == nil || got.Quoted.Kind != messaging.MediaAudio || got.Quoted.MIME != "audio/ogg" {
 		t.Errorf("quoted = %+v, want the voice message", got.Quoted)
 	}
 }
@@ -85,8 +85,8 @@ func TestPeopleWhoJoinAreReportedAndBotsAreNot(t *testing.T) {
 		service.dispatch("GUILD_MEMBER_ADD", object{"guild_id": guildID, "user": user, "roles": []string{}})
 	}
 
-	want := bot.MemberJoined{Community: at(guildID), Lobby: at(lobbyID), User: at("9"), Name: "rosa", Mention: "<@9>"}
-	if got := await[bot.MemberJoined](t, received); got != want {
+	want := messaging.MemberJoined{Community: at(guildID), Lobby: at(lobbyID), User: at("9"), Name: "rosa", Mention: "<@9>"}
+	if got := await[messaging.MemberJoined](t, received); got != want {
 		t.Errorf("joined = %+v, want %+v", got, want)
 	}
 }
@@ -98,8 +98,8 @@ func TestADroppedConnectionIsReportedAndComesBack(t *testing.T) {
 	_, received := service.connect(t)
 
 	service.drop()
-	await[bot.Disconnected](t, received)
-	await[bot.Connected](t, received)
+	await[messaging.Disconnected](t, received)
+	await[messaging.Connected](t, received)
 }
 
 func TestLongTextIsSentInPartsThatPingOnlyUsers(t *testing.T) {
@@ -147,7 +147,7 @@ func TestANewReactionReplacesTheOneBefore(t *testing.T) {
 
 	service := serve(t)
 	client, _ := service.connect(t)
-	msg := bot.Message{ID: "10", Chat: at(lobbyID)}
+	msg := messaging.Message{ID: "10", Chat: at(lobbyID)}
 
 	for _, emoji := range []string{"⏳", "✅"} {
 		err := client.React(t.Context(), msg, emoji)
@@ -181,14 +181,14 @@ func TestASessionDiscordRefusesEndsWithItsRemedy(t *testing.T) {
 	tests := map[string]struct {
 		token   string
 		rejects int
-		reason  bot.SessionEndReason
+		reason  messaging.SessionEndReason
 		remedy  string
 	}{
-		"no token":        {"", 0, bot.NotPaired, discord.KeyToken},
-		"malformed token": {"nonsense", 0, bot.LoggedOut, discord.KeyToken},
-		"revoked token":   {validToken, 4004, bot.LoggedOut, discord.KeyToken},
-		"intents are off": {validToken, 4014, bot.Refused, "Message Content"},
-		"old API version": {validToken, 4012, bot.Outdated, "update botkit"},
+		"no token":        {"", 0, messaging.NotPaired, discord.KeyToken},
+		"malformed token": {"nonsense", 0, messaging.LoggedOut, discord.KeyToken},
+		"revoked token":   {validToken, 4004, messaging.LoggedOut, discord.KeyToken},
+		"intents are off": {validToken, 4014, messaging.Refused, "Message Content"},
+		"old API version": {validToken, 4012, messaging.Outdated, "update botkit"},
 	}
 
 	for name, test := range tests {
@@ -201,7 +201,7 @@ func TestASessionDiscordRefusesEndsWithItsRemedy(t *testing.T) {
 
 			err := client.Connect(t.Context(), handle)
 
-			ended, ok := errors.AsType[*bot.SessionEndedError](err)
+			ended, ok := errors.AsType[*messaging.SessionEndedError](err)
 			if !ok || ended.Reason != test.reason || !strings.Contains(ended.Remedy, test.remedy) {
 				t.Errorf("Connect() = %#v, want it to end as %s with %q", err, test.reason, test.remedy)
 			}
@@ -219,12 +219,12 @@ func TestStickersAudioAndSelfAddress(t *testing.T) {
 		t.Error("SelfAddress() = empty when connected, want bot address")
 	}
 
-	err := client.SendSticker(t.Context(), at(lobbyID), bot.Sticker{Data: []byte("webp")})
+	err := client.SendSticker(t.Context(), at(lobbyID), messaging.Sticker{Data: []byte("webp")})
 	if err != nil {
 		t.Fatalf("SendSticker() error = %v", err)
 	}
 
-	err = client.SendAudio(t.Context(), at(lobbyID), bot.Audio{
+	err = client.SendAudio(t.Context(), at(lobbyID), messaging.Audio{
 		Data: []byte("ogg"), MIME: "audio/ogg; codecs=opus", VoiceNote: true, Seconds: 2,
 	})
 	if err != nil {

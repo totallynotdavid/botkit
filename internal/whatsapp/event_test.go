@@ -11,8 +11,8 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -47,8 +47,8 @@ func incoming(chat, sender types.JID, msg *waE2E.Message) *events.Message {
 func text(body string) *waE2E.Message { return &waE2E.Message{Conversation: new(body)} }
 
 // direct is a text message Alice sent to the bot, edited by change.
-func direct(change func(*bot.Message)) bot.Message {
-	msg := bot.Message{
+func direct(change func(*messaging.Message)) messaging.Message {
+	msg := messaging.Message{
 		ID: "MSG1", Chat: alicePhone, Sender: alicePhone, User: alicePhone, PushName: "Alice", Time: sentAt(),
 		Account: "+51900000001 on WhatsApp",
 	}
@@ -85,17 +85,17 @@ func TestTranslateMessages(t *testing.T) {
 	tests := []struct {
 		name string
 		evt  *events.Message
-		want bot.Message
+		want messaging.Message
 	}{
 		{
 			"conversation",
 			incoming(alice, alice, text("!latex x^2")),
-			direct(func(msg *bot.Message) { msg.Text = "!latex x^2" }),
+			direct(func(msg *messaging.Message) { msg.Text = "!latex x^2" }),
 		},
 		{
 			"extended text",
 			incoming(alice, alice, &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: new("quoted reply")}}),
-			direct(func(msg *bot.Message) { msg.Text = "quoted reply" }),
+			direct(func(msg *messaging.Message) { msg.Text = "quoted reply" }),
 		},
 		{
 			"reply to audio",
@@ -103,9 +103,9 @@ func TestTranslateMessages(t *testing.T) {
 				Text:        new("!transcribe"),
 				ContextInfo: &waE2E.ContextInfo{QuotedMessage: &waE2E.Message{AudioMessage: audio}},
 			}}),
-			direct(func(msg *bot.Message) {
+			direct(func(msg *messaging.Message) {
 				msg.Text = "!transcribe"
-				msg.Quoted = &bot.Media{Kind: bot.MediaAudio, MIME: "audio/ogg", Raw: audio}
+				msg.Quoted = &messaging.Media{Kind: messaging.MediaAudio, MIME: "audio/ogg", Raw: audio}
 			}),
 		},
 		{
@@ -124,36 +124,38 @@ func TestTranslateMessages(t *testing.T) {
 					}},
 				},
 			}),
-			direct(func(msg *bot.Message) {
+			direct(func(msg *messaging.Message) {
 				msg.Text = "!sticker"
-				msg.Quoted = &bot.Media{Kind: bot.MediaVideo, MIME: "video/mp4", Raw: gif}
+				msg.Quoted = &messaging.Media{Kind: messaging.MediaVideo, MIME: "video/mp4", Raw: gif}
 			}),
 		},
 		{
 			"image with caption",
 			incoming(alice, alice, &waE2E.Message{ImageMessage: image}),
-			direct(func(msg *bot.Message) {
+			direct(func(msg *messaging.Message) {
 				msg.Text = "look"
-				msg.Media = &bot.Media{Kind: bot.MediaImage, MIME: "image/jpeg", Raw: image}
+				msg.Media = &messaging.Media{Kind: messaging.MediaImage, MIME: "image/jpeg", Raw: image}
 			}),
 		},
 		{
 			"audio without text",
 			incoming(alice, alice, &waE2E.Message{AudioMessage: audio}),
-			direct(func(msg *bot.Message) { msg.Media = &bot.Media{Kind: bot.MediaAudio, MIME: "audio/ogg", Raw: audio} }),
+			direct(func(msg *messaging.Message) {
+				msg.Media = &messaging.Media{Kind: messaging.MediaAudio, MIME: "audio/ogg", Raw: audio}
+			}),
 		},
 		{
 			"document with caption",
 			incoming(alice, alice, &waE2E.Message{DocumentMessage: doc}),
-			direct(func(msg *bot.Message) {
+			direct(func(msg *messaging.Message) {
 				msg.Text = "voucher"
-				msg.Media = &bot.Media{Kind: bot.MediaDocument, MIME: "application/pdf", Raw: doc}
+				msg.Media = &messaging.Media{Kind: messaging.MediaDocument, MIME: "application/pdf", Raw: doc}
 			}),
 		},
 		{
 			"group message from a device",
 			incoming(jid(groupChat), aliceDevice, text("hola")),
-			direct(func(msg *bot.Message) {
+			direct(func(msg *messaging.Message) {
 				msg.Chat = groupChat
 				msg.Group = true
 				msg.Text = "hola"
@@ -162,7 +164,7 @@ func TestTranslateMessages(t *testing.T) {
 		{
 			"LID sender with phone number",
 			fromLIDWithPhone,
-			direct(func(msg *bot.Message) {
+			direct(func(msg *messaging.Message) {
 				msg.Sender = aliceLID
 				msg.Text = "hi"
 			}),
@@ -170,7 +172,7 @@ func TestTranslateMessages(t *testing.T) {
 		{
 			"own message to a LID chat",
 			toLIDWithPhone,
-			direct(func(msg *bot.Message) {
+			direct(func(msg *messaging.Message) {
 				msg.Sender = "200000000000009@lid"
 				msg.User = ownPhone
 				msg.Account = "+51900000000 on WhatsApp"
@@ -181,7 +183,7 @@ func TestTranslateMessages(t *testing.T) {
 		{
 			"LID sender without phone number",
 			incoming(lid, lid, text("hi")),
-			direct(func(msg *bot.Message) {
+			direct(func(msg *messaging.Message) {
 				msg.Chat = aliceLID
 				msg.Sender = aliceLID
 				msg.User = aliceLID
@@ -192,7 +194,7 @@ func TestTranslateMessages(t *testing.T) {
 		{
 			"own message",
 			fromMe,
-			direct(func(msg *bot.Message) {
+			direct(func(msg *messaging.Message) {
 				msg.FromMe = true
 				msg.Text = "!help"
 			}),
@@ -208,7 +210,7 @@ func TestTranslateMessages(t *testing.T) {
 				t.Fatal("message dropped")
 			}
 
-			want := bot.MessageReceived{Message: testCase.want}
+			want := messaging.MessageReceived{Message: testCase.want}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("Translate() =\n%+v\nwant\n%+v", got, want)
 			}
@@ -248,9 +250,9 @@ func TestTranslateDropsMessagesWithoutContent(t *testing.T) {
 func TestTranslateConnectionEvents(t *testing.T) {
 	t.Parallel()
 
-	for evt, want := range map[any]bot.Event{
-		&events.Connected{}:    bot.Connected{},
-		&events.Disconnected{}: bot.Disconnected{},
+	for evt, want := range map[any]messaging.Event{
+		&events.Connected{}:    messaging.Connected{},
+		&events.Disconnected{}: messaging.Disconnected{},
 	} {
 		got, ok := whatsapp.Translate(evt)
 		if !ok || got != want {
@@ -265,45 +267,45 @@ func TestTranslateSessionEnds(t *testing.T) {
 	tests := []struct {
 		name      string
 		evt       any
-		reason    bot.SessionEndReason
+		reason    messaging.SessionEndReason
 		detailHas string
 	}{
 		{
 			name:      "logged out on connect",
 			evt:       &events.LoggedOut{OnConnect: true, Reason: events.ConnectFailureLoggedOut},
-			reason:    bot.LoggedOut,
+			reason:    messaging.LoggedOut,
 			detailHas: "401",
 		},
 		{
 			name:      "device removed while connected",
 			evt:       &events.LoggedOut{OnConnect: false, Reason: events.ConnectFailureLoggedOut},
-			reason:    bot.LoggedOut,
+			reason:    messaging.LoggedOut,
 			detailHas: "401",
 		},
 		{
 			name:      "main device gone",
 			evt:       &events.LoggedOut{OnConnect: true, Reason: events.ConnectFailureMainDeviceGone},
-			reason:    bot.LoggedOut,
+			reason:    messaging.LoggedOut,
 			detailHas: "403",
 		},
-		{name: "replaced", evt: &events.StreamReplaced{}, reason: bot.Replaced},
+		{name: "replaced", evt: &events.StreamReplaced{}, reason: messaging.Replaced},
 		{
 			name:      "temporary ban",
 			evt:       &events.TemporaryBan{Code: events.TempBanSentToTooManyPeople, Expire: 2 * time.Hour},
-			reason:    bot.Banned,
+			reason:    messaging.Banned,
 			detailHas: "2h0m0s",
 		},
-		{name: "outdated", evt: &events.ClientOutdated{}, reason: bot.Outdated},
+		{name: "outdated", evt: &events.ClientOutdated{}, reason: messaging.Outdated},
 		{
 			name:      "unknown connect failure",
 			evt:       &events.ConnectFailure{Reason: events.ConnectFailureReason(499), Message: "nope"},
-			reason:    bot.Refused,
+			reason:    messaging.Refused,
 			detailHas: "499",
 		},
 		{
 			name:      "token refresh failed",
 			evt:       &events.CATRefreshError{Error: context.DeadlineExceeded},
-			reason:    bot.Refused,
+			reason:    messaging.Refused,
 			detailHas: "CAT refresh failed",
 		},
 	}
@@ -314,7 +316,7 @@ func TestTranslateSessionEnds(t *testing.T) {
 
 			got, _ := whatsapp.Translate(testCase.evt)
 
-			ended, ok := got.(bot.SessionEnded)
+			ended, ok := got.(messaging.SessionEnded)
 			if !ok {
 				t.Fatalf("Translate() = %#v, want a SessionEnded", got)
 			}

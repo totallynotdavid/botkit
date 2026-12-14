@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	communitycmd "github.com/totallynotdavid/botkit/cmd/community"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 func environment(t *testing.T, vars map[string]string) *config.Env {
@@ -33,7 +33,7 @@ func TestTheBotIsSetUpFromChatWithTheConfiguredPrefix(t *testing.T) {
 
 	server := fake.NewServer()
 	env := environment(t, map[string]string{config.KeyPrefix: "?"})
-	open := func(context.Context, *sql.DB, *slog.Logger) (bot.Transport, error) { return server, nil }
+	open := func(context.Context, *sql.DB, *slog.Logger) (messaging.Transport, error) { return server, nil }
 	ctx, stop := context.WithCancel(t.Context())
 	stopped := make(chan error, 1)
 
@@ -80,8 +80,8 @@ func TestWithoutATokenTheOperatorIsToldWhatToSet(t *testing.T) {
 
 	err := cli.Run(t.Context(), cmd, env, slog.New(slog.DiscardHandler), nil)
 
-	ended, ok := errors.AsType[*bot.SessionEndedError](err)
-	if !ok || ended.Reason != bot.NotPaired || !strings.Contains(ended.Remedy, "DISCORD_TOKEN") {
+	ended, ok := errors.AsType[*messaging.SessionEndedError](err)
+	if !ok || ended.Reason != messaging.NotPaired || !strings.Contains(ended.Remedy, "DISCORD_TOKEN") {
 		t.Errorf("Run() error = %v, want the session to end asking for DISCORD_TOKEN", err)
 	}
 }

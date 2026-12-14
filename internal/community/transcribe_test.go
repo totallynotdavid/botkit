@@ -7,17 +7,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/speech"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const said = "what ana said"
 
 // recording is a voice message a member sent.
-func recording() *bot.Media {
-	return &bot.Media{Kind: bot.MediaAudio, MIME: "audio/ogg; codecs=opus", Raw: []byte(said)}
+func recording() *messaging.Media {
+	return &messaging.Media{Kind: messaging.MediaAudio, MIME: "audio/ogg; codecs=opus", Raw: []byte(said)}
 }
 
 // openHearing is open with a transcription server that gives answer to the
@@ -65,10 +65,10 @@ func openHearing(t *testing.T, status int, answer string) *room {
 }
 
 // replies has ana write text in reply to a message with media.
-func (r *room) replies(t *testing.T, text string, media *bot.Media) answer {
+func (r *room) replies(t *testing.T, text string, media *messaging.Media) answer {
 	t.Helper()
 
-	return r.delivers(t, bot.Message{
+	return r.delivers(t, messaging.Message{
 		Chat: fake.General, Sender: fake.Ana, Group: true, Community: fake.Community, Text: text, Quoted: media,
 	})
 }
@@ -116,9 +116,9 @@ func TestOnlyAudioIsTranscribed(t *testing.T) {
 
 	chat := openHearing(t, http.StatusOK, `{"text":"never asked for"}`)
 
-	for name, media := range map[string]*bot.Media{
+	for name, media := range map[string]*messaging.Media{
 		"no reply":           nil,
-		"a reply to a photo": {Kind: bot.MediaImage, MIME: "image/png", Raw: []byte("pixels")},
+		"a reply to a photo": {Kind: messaging.MediaImage, MIME: "image/png", Raw: []byte("pixels")},
 	} {
 		got := chat.replies(t, "!transcribe", media)
 		if got.reaction != failed || len(got.replies) != 1 || !strings.Contains(got.replies[0].Text, "Reply to a voice message") {

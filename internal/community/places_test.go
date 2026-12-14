@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const aServer = "a server"
@@ -28,7 +28,7 @@ func TestOnlyAPlaceForAnnouncementsIsReadOnly(t *testing.T) {
 			chat.says(t, fake.Owner, "!create "+kind+" My "+kind)
 		}
 
-		if got := chat.ReadOnly(); !slices.Equal(got, []bot.Address{"my-announcements"}) {
+		if got := chat.ReadOnly(); !slices.Equal(got, []messaging.Address{"my-announcements"}) {
 			t.Errorf("%s has %v as read-only, want the place for announcements", name, got)
 		}
 	}
@@ -106,7 +106,7 @@ func TestADirectChatMakesACommunityButNoGroup(t *testing.T) {
 
 	chat := openGroup(t)
 	direct := func(text string) answer {
-		return chat.delivers(t, bot.Message{Chat: fake.Owner, Sender: fake.Owner, Text: text})
+		return chat.delivers(t, messaging.Message{Chat: fake.Owner, Sender: fake.Owner, Text: text})
 	}
 
 	if got := direct("!create community Chess"); got.reaction != done {
@@ -156,7 +156,7 @@ func TestPlacesSaysWhyItChangedNothing(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		chat   *room
-		from   bot.Address
+		from   messaging.Address
 		text   string
 		reason string
 	}{

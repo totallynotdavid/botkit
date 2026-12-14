@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
-const alice bot.Address = "51900000001@s.whatsapp.net"
+const alice messaging.Address = "51900000001@s.whatsapp.net"
 
 // errRejected stands in for a send the service refused.
 var errRejected = errors.New("rejected")
@@ -22,10 +22,10 @@ func TestUnpairedConnectFails(t *testing.T) {
 
 	client := fake.NewUnpaired()
 
-	err := client.Connect(t.Context(), func(bot.Event) {})
+	err := client.Connect(t.Context(), func(messaging.Event) {})
 
-	var ended *bot.SessionEndedError
-	if !errors.As(err, &ended) || ended.Reason != bot.NotPaired {
+	var ended *messaging.SessionEndedError
+	if !errors.As(err, &ended) || ended.Reason != messaging.NotPaired {
 		t.Fatalf("Connect() error = %v, want reason not_paired", err)
 	}
 
@@ -39,23 +39,23 @@ func TestEventsReachHandlerOnlyWhileConnected(t *testing.T) {
 
 	client := fake.New()
 
-	var got []bot.Event
+	var got []messaging.Event
 
-	client.Deliver(bot.Message{Sender: alice, Text: "before connect"})
+	client.Deliver(messaging.Message{Sender: alice, Text: "before connect"})
 
-	err := client.Connect(t.Context(), func(evt bot.Event) { got = append(got, evt) })
+	err := client.Connect(t.Context(), func(evt messaging.Event) { got = append(got, evt) })
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	msg := client.Deliver(bot.Message{Sender: alice, Text: "!help"})
-	client.EndSession(bot.LoggedOut, "401")
+	msg := client.Deliver(messaging.Message{Sender: alice, Text: "!help"})
+	client.EndSession(messaging.LoggedOut, "401")
 	client.Disconnect()
-	client.Deliver(bot.Message{Sender: alice, Text: "after disconnect"})
+	client.Deliver(messaging.Message{Sender: alice, Text: "after disconnect"})
 
-	want := []bot.Event{
-		bot.MessageReceived{Message: msg},
-		bot.SessionEnded{Reason: bot.LoggedOut, Detail: "401", Remedy: fake.Remedy},
+	want := []messaging.Event{
+		messaging.MessageReceived{Message: msg},
+		messaging.SessionEnded{Reason: messaging.LoggedOut, Detail: "401", Remedy: fake.Remedy},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("handler got %#v\nwant %#v", got, want)
@@ -73,25 +73,25 @@ func TestSecondConnectIsRefusedUntilDisconnect(t *testing.T) {
 
 	var first, second int
 
-	err := client.Connect(t.Context(), func(bot.Event) { first++ })
+	err := client.Connect(t.Context(), func(messaging.Event) { first++ })
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = client.Connect(t.Context(), func(bot.Event) { second++ })
-	if !errors.Is(err, bot.ErrAlreadyConnected) {
+	err = client.Connect(t.Context(), func(messaging.Event) { second++ })
+	if !errors.Is(err, messaging.ErrAlreadyConnected) {
 		t.Fatalf("second Connect() error = %v, want ErrAlreadyConnected", err)
 	}
 
-	client.Deliver(bot.Message{Sender: alice, Text: "one"})
+	client.Deliver(messaging.Message{Sender: alice, Text: "one"})
 	client.Disconnect()
 
-	err = client.Connect(t.Context(), func(bot.Event) { second++ })
+	err = client.Connect(t.Context(), func(messaging.Event) { second++ })
 	if err != nil {
 		t.Fatalf("Connect() after Disconnect: %v", err)
 	}
 
-	client.Deliver(bot.Message{Sender: alice, Text: "two"})
+	client.Deliver(messaging.Message{Sender: alice, Text: "two"})
 
 	if first != 1 || second != 1 {
 		t.Errorf("first handler got %d events, second got %d; want 1 each", first, second)
@@ -104,7 +104,7 @@ func TestDeliverKeepsGroupChat(t *testing.T) {
 	client := fake.New()
 	connect(t, client)
 
-	msg := client.Deliver(bot.Message{Chat: "120363000000000001@g.us", Sender: alice, Group: true, Text: "hi"})
+	msg := client.Deliver(messaging.Message{Chat: "120363000000000001@g.us", Sender: alice, Group: true, Text: "hi"})
 	if msg.Chat != "120363000000000001@g.us" {
 		t.Errorf("Chat = %q, want the group", msg.Chat)
 	}
@@ -116,8 +116,8 @@ func TestSendsAreRecorded(t *testing.T) {
 	client := fake.New()
 	connect(t, client)
 
-	msg := client.Deliver(bot.Message{Sender: alice, Text: "!latex x"})
-	img := bot.Image{Data: []byte("png"), MIME: "image/png"}
+	msg := client.Deliver(messaging.Message{Sender: alice, Text: "!latex x"})
+	img := messaging.Image{Data: []byte("png"), MIME: "image/png"}
 
 	for _, err := range []error{
 		client.React(t.Context(), msg, "✅"),
@@ -182,8 +182,8 @@ func TestSendFailures(t *testing.T) {
 
 			for _, err := range []error{
 				client.SendText(t.Context(), alice, "x"),
-				client.SendImage(t.Context(), alice, bot.Image{}),
-				client.React(t.Context(), bot.Message{Chat: alice, ID: "1"}, "❌"),
+				client.SendImage(t.Context(), alice, messaging.Image{}),
+				client.React(t.Context(), messaging.Message{Chat: alice, ID: "1"}, "❌"),
 			} {
 				if !errors.Is(err, testCase.want) {
 					t.Errorf("error = %v, want %v", err, testCase.want)
@@ -216,12 +216,12 @@ func TestDownload(t *testing.T) {
 
 	client := fake.New()
 
-	got, err := client.Download(t.Context(), &bot.Media{Kind: bot.MediaImage, Raw: []byte("jpeg")})
+	got, err := client.Download(t.Context(), &messaging.Media{Kind: messaging.MediaImage, Raw: []byte("jpeg")})
 	if err != nil || string(got) != "jpeg" {
 		t.Errorf("Download() = %q, %v; want the Raw bytes", got, err)
 	}
 
-	_, err = client.Download(t.Context(), &bot.Media{Kind: bot.MediaImage, Raw: "not bytes"})
+	_, err = client.Download(t.Context(), &messaging.Media{Kind: messaging.MediaImage, Raw: "not bytes"})
 	if !errors.Is(err, fake.ErrForeignMedia) {
 		t.Errorf("Download() error = %v, want ErrForeignMedia", err)
 	}
@@ -239,8 +239,8 @@ func TestHandlerMaySendConcurrently(t *testing.T) {
 		errs  = make(chan error, deliveries)
 	)
 
-	err := client.Connect(t.Context(), func(evt bot.Event) {
-		received, ok := evt.(bot.MessageReceived)
+	err := client.Connect(t.Context(), func(evt messaging.Event) {
+		received, ok := evt.(messaging.MessageReceived)
 		if !ok {
 			return
 		}
@@ -252,7 +252,7 @@ func TestHandlerMaySendConcurrently(t *testing.T) {
 	}
 
 	for range deliveries {
-		client.Deliver(bot.Message{Sender: alice, Text: "x"})
+		client.Deliver(messaging.Message{Sender: alice, Text: "x"})
 	}
 
 	sends.Wait()
@@ -309,7 +309,7 @@ func TestStallConnectBlocksUntilContextIsDone(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	result := make(chan error, 1)
 
-	go func() { result <- client.Connect(ctx, func(bot.Event) {}) }()
+	go func() { result <- client.Connect(ctx, func(messaging.Event) {}) }()
 
 	select {
 	case err := <-result:
@@ -335,20 +335,20 @@ func TestStalledConnectStillDeliversEvents(t *testing.T) {
 	client := fake.New()
 	client.StallConnect()
 
-	got := make(chan bot.Event, 1)
+	got := make(chan messaging.Event, 1)
 	ctx, cancel := context.WithCancel(t.Context())
 	result := make(chan error, 1)
 
-	go func() { result <- client.Connect(ctx, func(evt bot.Event) { got <- evt }) }()
+	go func() { result <- client.Connect(ctx, func(evt messaging.Event) { got <- evt }) }()
 
 	err := client.WaitDialing(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	client.EndSession(bot.LoggedOut, "401")
+	client.EndSession(messaging.LoggedOut, "401")
 
-	want := bot.SessionEnded{Reason: bot.LoggedOut, Detail: "401", Remedy: fake.Remedy}
+	want := messaging.SessionEnded{Reason: messaging.LoggedOut, Detail: "401", Remedy: fake.Remedy}
 	if evt := <-got; evt != want {
 		t.Errorf("handler got %#v while dialing, want %#v", evt, want)
 	}
@@ -360,7 +360,7 @@ func TestStalledConnectStillDeliversEvents(t *testing.T) {
 		t.Errorf("Connect() = %v, want context canceled", err)
 	}
 
-	client.EndSession(bot.Replaced, "")
+	client.EndSession(messaging.Replaced, "")
 
 	if len(got) != 0 {
 		t.Error("an event reached the handler after the dial failed")
@@ -371,16 +371,16 @@ func TestEmitOnConnectReachesHandlerBeforeConnectReturns(t *testing.T) {
 	t.Parallel()
 
 	client := fake.New()
-	client.EmitOnConnect(bot.Connected{}, bot.SessionEnded{Reason: bot.LoggedOut})
+	client.EmitOnConnect(messaging.Connected{}, messaging.SessionEnded{Reason: messaging.LoggedOut})
 
-	var got []bot.Event
+	var got []messaging.Event
 
-	err := client.Connect(t.Context(), func(evt bot.Event) { got = append(got, evt) })
+	err := client.Connect(t.Context(), func(evt messaging.Event) { got = append(got, evt) })
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	want := []bot.Event{bot.Connected{}, bot.SessionEnded{Reason: bot.LoggedOut}}
+	want := []messaging.Event{messaging.Connected{}, messaging.SessionEnded{Reason: messaging.LoggedOut}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Connect emitted %v, want %v", got, want)
 	}
@@ -389,7 +389,7 @@ func TestEmitOnConnectReachesHandlerBeforeConnectReturns(t *testing.T) {
 func connect(t *testing.T, client *fake.Client) {
 	t.Helper()
 
-	err := client.Connect(t.Context(), func(bot.Event) {})
+	err := client.Connect(t.Context(), func(messaging.Event) {})
 	if err != nil {
 		t.Fatal(err)
 	}

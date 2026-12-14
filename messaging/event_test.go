@@ -1,33 +1,33 @@
-package bot_test
+package messaging_test
 
 import (
 	"errors"
 	"fmt"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 func TestSessionEndedError(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		err  *bot.SessionEndedError
+		err  *messaging.SessionEndedError
 		want string
 	}{
-		{&bot.SessionEndedError{Reason: bot.NotPaired}, "session ended: not_paired"},
+		{&messaging.SessionEndedError{Reason: messaging.NotPaired}, "session ended: not_paired"},
 		{
-			&bot.SessionEndedError{Reason: bot.LoggedOut, Detail: "401: logged out from another device"},
+			&messaging.SessionEndedError{Reason: messaging.LoggedOut, Detail: "401: logged out from another device"},
 			"session ended: logged_out (401: logged out from another device)",
 		},
-		{&bot.SessionEndedError{Reason: bot.Replaced}, "session ended: replaced"},
-		{&bot.SessionEndedError{Reason: bot.Banned, Detail: "expires in 2h"}, "session ended: banned (expires in 2h)"},
-		{&bot.SessionEndedError{Reason: bot.Outdated}, "session ended: outdated"},
+		{&messaging.SessionEndedError{Reason: messaging.Replaced}, "session ended: replaced"},
+		{&messaging.SessionEndedError{Reason: messaging.Banned, Detail: "expires in 2h"}, "session ended: banned (expires in 2h)"},
+		{&messaging.SessionEndedError{Reason: messaging.Outdated}, "session ended: outdated"},
 		{
-			&bot.SessionEndedError{Reason: bot.Refused, Detail: "CAT refresh failed"},
+			&messaging.SessionEndedError{Reason: messaging.Refused, Detail: "CAT refresh failed"},
 			"session ended: refused (CAT refresh failed)",
 		},
-		{&bot.SessionEndedError{Reason: 0}, "session ended: SessionEndReason(0)"},
+		{&messaging.SessionEndedError{Reason: 0}, "session ended: SessionEndReason(0)"},
 	}
 
 	for _, testCase := range tests {
@@ -35,7 +35,7 @@ func TestSessionEndedError(t *testing.T) {
 			t.Errorf("Error() = %q, want %q", got, testCase.want)
 		}
 
-		var ended *bot.SessionEndedError
+		var ended *messaging.SessionEndedError
 		if !errors.As(fmt.Errorf("run: %w", testCase.err), &ended) || ended.Reason != testCase.err.Reason {
 			t.Errorf("errors.As lost the reason through wrapping for %v", testCase.err)
 		}

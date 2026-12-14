@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // planned is 08:00 on a Monday in Lima, which is five hours behind UTC.
@@ -136,7 +136,7 @@ func TestALinkTheBotMayNotPostToIsRefused(t *testing.T) {
 
 	tests := map[string]struct {
 		start  func(*testing.T) *room
-		from   bot.Address
+		from   messaging.Address
 		link   string
 		reason string
 	}{

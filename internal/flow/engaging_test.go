@@ -9,26 +9,26 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/flow"
 	"github.com/totallynotdavid/botkit/internal/flow/fsm"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 type selectiveFollowUpTransport struct {
-	bot.Transport
+	messaging.Transport
 
-	fail bot.Address
+	fail messaging.Address
 }
 
 type cancelAfterSendTransport struct {
-	bot.Transport
+	messaging.Transport
 
 	cancel context.CancelFunc
 }
 
 var errFollowUpUnavailable = errors.New("follow-up recipient unavailable")
 
-func (t selectiveFollowUpTransport) SendText(ctx context.Context, recipient bot.Address, text string) error {
+func (t selectiveFollowUpTransport) SendText(ctx context.Context, recipient messaging.Address, text string) error {
 	if recipient == t.fail {
 		return errFollowUpUnavailable
 	}
@@ -41,7 +41,7 @@ func (t selectiveFollowUpTransport) SendText(ctx context.Context, recipient bot.
 	return nil
 }
 
-func requireLastFollowUpNull(t *testing.T, env *rig, user bot.Address, wantNull bool) {
+func requireLastFollowUpNull(t *testing.T, env *rig, user messaging.Address, wantNull bool) {
 	t.Helper()
 
 	var isNull bool
@@ -56,7 +56,7 @@ func requireLastFollowUpNull(t *testing.T, env *rig, user bot.Address, wantNull 
 	}
 }
 
-func (t cancelAfterSendTransport) SendText(ctx context.Context, recipient bot.Address, text string) error {
+func (t cancelAfterSendTransport) SendText(ctx context.Context, recipient messaging.Address, text string) error {
 	err := t.Transport.SendText(ctx, recipient, text)
 	t.cancel()
 
@@ -175,7 +175,7 @@ func TestEngagingFailedMediaActionCanBeRetried(t *testing.T) {
 	}
 
 	beforeReactions := len(env.client.Reactions())
-	err := env.sendMedia(t, bot.MediaImage, "not downloadable")
+	err := env.sendMedia(t, messaging.MediaImage, "not downloadable")
 	if err == nil || !strings.Contains(err.Error(), "download") {
 		t.Fatalf("failed media error = %v, want download failure", err)
 	}
@@ -231,7 +231,7 @@ func TestFollowUpReleasesOnlyFailedClaimsAndStoresSuccessfulHistory(t *testing.T
 	t.Parallel()
 
 	env := start(t, withFlow(engagingFlow(t)))
-	for _, user := range []bot.Address{userAna, userLuis} {
+	for _, user := range []messaging.Address{userAna, userLuis} {
 		err := env.store.Turn(t.Context(), user, func(state *flow.State) ([]flow.StoredMessage, error) {
 			state.CurrentNode = "WELCOME"
 			state.LastChoice = "MYSTERY"
@@ -381,7 +381,7 @@ func TestClaimFollowUpsReleasesEarlierClaimsWhenALaterClaimCannotLock(t *testing
 	t.Parallel()
 
 	env := start(t, withFlow(engagingFlow(t)))
-	for _, user := range []bot.Address{userAna, userLuis} {
+	for _, user := range []messaging.Address{userAna, userLuis} {
 		err := env.store.Turn(t.Context(), user, func(state *flow.State) ([]flow.StoredMessage, error) {
 			state.CurrentNode = "WELCOME"
 			state.FollowUpOptIn = true

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/media"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 func buildMediaFixture(t *testing.T, args ...string) []byte {
@@ -80,13 +80,13 @@ func TestStickerFromAttachedPNG(t *testing.T) {
 		"-frames:v", "1", "sample.png",
 	)
 
-	got := chat.delivers(t, bot.Message{
+	got := chat.delivers(t, messaging.Message{
 		Chat:      fake.General,
 		Sender:    fake.Ana,
 		Group:     true,
 		Community: fake.Community,
 		Text:      "!sticker",
-		Media:     &bot.Media{Kind: bot.MediaImage, MIME: "image/png", Raw: png},
+		Media:     &messaging.Media{Kind: messaging.MediaImage, MIME: "image/png", Raw: png},
 	})
 
 	assertStickerReply(t, got, false, media.MaxStaticBytes)
@@ -101,7 +101,7 @@ func TestStickerFromQuotedAnimatedGIF(t *testing.T) {
 		"sample.gif",
 	)
 
-	got := chat.replies(t, "!sticker", &bot.Media{Kind: bot.MediaImage, MIME: "image/gif", Raw: gif})
+	got := chat.replies(t, "!sticker", &messaging.Media{Kind: messaging.MediaImage, MIME: "image/gif", Raw: gif})
 	assertStickerReply(t, got, true, media.MaxAnimatedBytes)
 }
 
@@ -110,9 +110,9 @@ func TestStickerRefusesMissingOrUnsupportedMedia(t *testing.T) {
 
 	chat := openGroup(t)
 
-	for name, media := range map[string]*bot.Media{
+	for name, media := range map[string]*messaging.Media{
 		"no attachment": nil,
-		"pdf document":  {Kind: bot.MediaDocument, MIME: "application/pdf", Raw: []byte("%PDF-1.4")},
+		"pdf document":  {Kind: messaging.MediaDocument, MIME: "application/pdf", Raw: []byte("%PDF-1.4")},
 	} {
 		got := chat.replies(t, "!sticker", media)
 		if got.reaction != failed || len(got.replies) != 1 ||

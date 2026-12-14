@@ -3,18 +3,18 @@ package team_test
 import (
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 func TestTasksFollowAGroupIntoACommunity(t *testing.T) {
 	t.Parallel()
 
-	const group bot.Address = "group"
+	const group messaging.Address = "group"
 
 	chat := start(t)
-	from := func(community bot.Address, text string) answer {
-		return chat.tell(t, chat.Client, bot.Message{
+	from := func(community messaging.Address, text string) answer {
+		return chat.tell(t, chat.Client, messaging.Message{
 			Chat: group, Sender: fake.Owner, Group: true, Community: community, Text: text,
 		})
 	}

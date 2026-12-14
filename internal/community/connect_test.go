@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/bot/hub"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
-	club  bot.Address = "club@phone"
-	rival bot.Address = "rival@phone"
-	admin bot.Address = "admin"
+	club  messaging.Address = "club@phone"
+	rival messaging.Address = "rival@phone"
+	admin messaging.Address = "admin"
 
 	feedLinks  = "https://feeds.example.com/"
 	openFeed   = "open"
@@ -37,21 +37,21 @@ type town struct {
 	*fake.Server
 }
 
-func newsOf(community bot.Address) bot.Address { return "news-of-" + community }
+func newsOf(community messaging.Address) messaging.Address { return "news-of-" + community }
 
-func (town) FindAnnouncements(_ context.Context, community bot.Address) (bot.Entity, error) {
+func (town) FindAnnouncements(_ context.Context, community messaging.Address) (messaging.Entity, error) {
 	if community == rival {
-		return bot.Entity{}, bot.Deny("Only admins write announcements here.")
+		return messaging.Entity{}, messaging.Deny("Only admins write announcements here.")
 	}
 
-	return bot.Entity{Address: newsOf(community), Name: "news", Mention: "#news"}, nil
+	return messaging.Entity{Address: newsOf(community), Name: "news", Mention: "#news"}, nil
 }
 
 // FindMember finds whoever writes from a phone. The members of fake.Server are
 // those of a community on the other service.
-func (s town) FindMember(ctx context.Context, community bot.Address, ref string) (bot.Entity, error) {
+func (s town) FindMember(ctx context.Context, community messaging.Address, ref string) (messaging.Entity, error) {
 	if strings.HasSuffix(ref, "@phone") {
-		return bot.Entity{Address: bot.Address(ref), Name: ref, Mention: "@" + ref}, nil
+		return messaging.Entity{Address: messaging.Address(ref), Name: ref, Mention: "@" + ref}, nil
 	}
 
 	return s.Server.FindMember(ctx, community, ref) //nolint:wrapcheck // the user reads it.
@@ -59,7 +59,7 @@ func (s town) FindMember(ctx context.Context, community bot.Address, ref string)
 
 // Authorize also lets admin manage a community. The bot does not belong to admin.
 func (s town) Authorize(
-	ctx context.Context, community, actor bot.Address, action bot.Action, target bot.Address,
+	ctx context.Context, community, actor messaging.Address, action messaging.Action, target messaging.Address,
 ) error {
 	if actor == admin {
 		actor = fake.Owner
@@ -68,30 +68,30 @@ func (s town) Authorize(
 	return s.Server.Authorize(ctx, community, actor, action, target) //nolint:wrapcheck // the user reads it.
 }
 
-func feedAddress(name string) bot.Address { return newsOf(bot.Address(name + "@phone")) }
+func feedAddress(name string) messaging.Address { return newsOf(messaging.Address(name + "@phone")) }
 
 // townWithFeeds is a town whose service also has public feeds.
 type townWithFeeds struct {
 	town
 }
 
-func (townWithFeeds) FindBroadcast(_ context.Context, link string) (bot.Broadcast, error) {
+func (townWithFeeds) FindBroadcast(_ context.Context, link string) (messaging.Broadcast, error) {
 	name, found := strings.CutPrefix(link, feedLinks)
 	if !found {
-		return bot.Broadcast{}, bot.Refuse("That is not the link of a feed.")
+		return messaging.Broadcast{}, messaging.Refuse("That is not the link of a feed.")
 	}
 
-	return bot.Broadcast{
-		Entity: bot.Entity{Address: feedAddress(name), Name: name, Mention: "the channel " + name},
+	return messaging.Broadcast{
+		Entity: messaging.Entity{Address: feedAddress(name), Name: name, Mention: "the channel " + name},
 		Own:    name == ownFeed,
 	}, nil
 }
 
 // Publish fails for a feed that stopped letting the bot write after it was
 // connected.
-func (s townWithFeeds) Publish(ctx context.Context, recipient bot.Address, text string) error {
+func (s townWithFeeds) Publish(ctx context.Context, recipient messaging.Address, text string) error {
 	if recipient == feedAddress(closedFeed) {
-		return bot.Refuse("I am no longer an admin of that channel.")
+		return messaging.Refuse("I am no longer an admin of that channel.")
 	}
 
 	return s.SendText(ctx, recipient, text) //nolint:wrapcheck // the user reads it.
@@ -101,16 +101,16 @@ func (s townWithFeeds) Publish(ctx context.Context, recipient bot.Address, text 
 type towns struct {
 	*pair
 
-	transport bot.Transport
+	transport messaging.Transport
 }
 
 func openTowns(t *testing.T) *towns {
 	t.Helper()
 
 	server, phone := fake.NewServer(), fake.NewServer()
-	onPhone := func(addr bot.Address) bool { return strings.HasSuffix(string(addr), "@phone") }
+	onPhone := func(addr messaging.Address) bool { return strings.HasSuffix(string(addr), "@phone") }
 	joined := hub.New(slog.New(slog.DiscardHandler),
-		hub.Link{Name: "Server", Transport: town{server}, Owns: func(addr bot.Address) bool { return !onPhone(addr) }},
+		hub.Link{Name: "Server", Transport: town{server}, Owns: func(addr messaging.Address) bool { return !onPhone(addr) }},
 		hub.Link{Name: "Phone", Transport: townWithFeeds{town{phone}}, Owns: onPhone},
 	)
 
@@ -124,7 +124,7 @@ func openTowns(t *testing.T) *towns {
 	return &towns{pair: &pair{room: chat, phone: phone.Client}, transport: joined}
 }
 
-func (p *towns) client(community bot.Address) *fake.Client {
+func (p *towns) client(community messaging.Address) *fake.Client {
 	if strings.HasSuffix(string(community), "@phone") {
 		return p.phone
 	}
@@ -134,22 +134,22 @@ func (p *towns) client(community bot.Address) *fake.Client {
 
 // from returns the answer to text that from writes in community, which is a
 // group of its own.
-func (p *towns) from(t *testing.T, from, community bot.Address, text string) answer {
+func (p *towns) from(t *testing.T, from, community messaging.Address, text string) answer {
 	t.Helper()
 
-	return p.tell(t, p.client(community), bot.Message{
+	return p.tell(t, p.client(community), messaging.Message{
 		Sender: from, Chat: community, Community: community, Group: true, Text: text,
 	})
 }
 
-func (p *towns) owner(t *testing.T, community bot.Address, text string) answer {
+func (p *towns) owner(t *testing.T, community messaging.Address, text string) answer {
 	t.Helper()
 
 	return p.from(t, fake.Owner, community, text)
 }
 
 // asks returns the code that community gets.
-func (p *towns) asks(t *testing.T, community bot.Address) string {
+func (p *towns) asks(t *testing.T, community messaging.Address) string {
 	t.Helper()
 
 	return codeFrom(t, p.owner(t, community, getCode))
@@ -166,7 +166,7 @@ func codeFrom(t *testing.T, got answer) string {
 	return found[1]
 }
 
-func (p *towns) connect(t *testing.T, first, second bot.Address) {
+func (p *towns) connect(t *testing.T, first, second messaging.Address) {
 	t.Helper()
 
 	p.owner(t, second, "!connect "+p.asks(t, first))
@@ -175,12 +175,12 @@ func (p *towns) connect(t *testing.T, first, second bot.Address) {
 
 // announces returns where the announcement of community arrived, with its text,
 // and the bot's answer.
-func (p *towns) announces(t *testing.T, community bot.Address) (map[bot.Address]string, answer) {
+func (p *towns) announces(t *testing.T, community messaging.Address) (map[messaging.Address]string, answer) {
 	t.Helper()
 
 	onServer, onPhone := len(p.Sent()), len(p.phone.Sent())
 	got := p.owner(t, community, announcement)
-	arrived := map[bot.Address]string{}
+	arrived := map[messaging.Address]string{}
 
 	for _, sent := range append(p.Sent()[onServer:], p.phone.Sent()[onPhone:]...) {
 		if strings.HasPrefix(string(sent.To), "news-of-") {
@@ -191,7 +191,7 @@ func (p *towns) announces(t *testing.T, community bot.Address) (map[bot.Address]
 	return arrived, got
 }
 
-func (p *towns) wantNews(t *testing.T, community bot.Address, others ...bot.Address) {
+func (p *towns) wantNews(t *testing.T, community messaging.Address, others ...messaging.Address) {
 	t.Helper()
 
 	arrived, _ := p.announces(t, community)
@@ -291,7 +291,7 @@ func TestNothingIsConnectedWithoutAValidCode(t *testing.T) {
 		"an expired code": func(t *testing.T, chat *towns) answer {
 			t.Helper()
 
-			issued := codeFrom(t, chat.tell(t, chat.Client, bot.Message{
+			issued := codeFrom(t, chat.tell(t, chat.Client, messaging.Message{
 				Sender: fake.Owner, Chat: fake.Community, Community: fake.Community, Group: true,
 				Text: getCode, Time: time.Now().Add(-time.Hour),
 			}))
@@ -381,10 +381,10 @@ func TestAGroupThatJoinsACommunityLosesItsConnections(t *testing.T) {
 	chat := openTowns(t)
 	chat.connect(t, fake.Community, club)
 
-	const whole bot.Address = "whole@phone"
+	const whole messaging.Address = "whole@phone"
 
 	inWhole := func(text string) answer {
-		return chat.tell(t, chat.phone, bot.Message{
+		return chat.tell(t, chat.phone, messaging.Message{
 			Sender: fake.Owner, Chat: club, Community: whole, Group: true, Text: text,
 		})
 	}

@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
-	ana  bot.Address = "ana"
-	luis bot.Address = "luis"
+	ana  messaging.Address = "ana"
+	luis messaging.Address = "luis"
 )
 
 var (
@@ -24,21 +24,21 @@ var (
 )
 
 // parseUser stands in for a platform's parser: a user is any text without "@".
-func parseUser(raw string) (bot.Address, error) {
+func parseUser(raw string) (messaging.Address, error) {
 	if strings.Contains(raw, "@") {
 		return "", errNotAUser
 	}
 
-	return bot.Address(raw), nil
+	return messaging.Address(raw), nil
 }
 
 // parseChat stands in for a platform's parser: a chat starts with "#".
-func parseChat(raw string) (bot.Address, error) {
+func parseChat(raw string) (messaging.Address, error) {
 	if !strings.HasPrefix(raw, "#") {
 		return "", errNotAChat
 	}
 
-	return bot.Address(raw), nil
+	return messaging.Address(raw), nil
 }
 
 func TestSharedOverridesEachType(t *testing.T) {
@@ -62,9 +62,9 @@ func TestSharedOverridesEachType(t *testing.T) {
 	want := config.Shared{
 		Store:       "/var/lib/bot/state.db",
 		LogLevel:    slog.LevelDebug,
-		Owners:      []bot.Address{ana, luis},
-		AllowOnly:   []bot.Address{"rosa"},
-		Chats:       []bot.Address{"#test", "#lab"},
+		Owners:      []messaging.Address{ana, luis},
+		AllowOnly:   []messaging.Address{"rosa"},
+		Chats:       []messaging.Address{"#test", "#lab"},
 		RateLimit:   config.RateLimit{Requests: 20, Period: 30 * time.Second, Cooldown: 2 * time.Minute},
 		MaxInFlight: 3,
 		OwnMessages: true,
@@ -96,7 +96,7 @@ func TestSharedKeepsCallerDefaults(t *testing.T) {
 func TestSharedUserListsSkipBlankEntries(t *testing.T) {
 	t.Parallel()
 
-	for raw, want := range map[string][]bot.Address{
+	for raw, want := range map[string][]messaging.Address{
 		"":               nil,
 		" , ,":           nil,
 		" ana , luis ":   {ana, luis},

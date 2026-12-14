@@ -14,10 +14,10 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -32,7 +32,7 @@ func hookBot(hooks ...cli.Hook) cli.Command {
 	cmd.Configure = func(*config.Env) cli.Build {
 		return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
 			return cli.Built{
-				App:   runApp(func(context.Context, bot.Message, *bot.Chat) error { return nil }),
+				App:   runApp(func(context.Context, messaging.Message, *messaging.Chat) error { return nil }),
 				Hooks: hooks,
 			}, nil
 		}
@@ -108,14 +108,14 @@ func post(ctx context.Context, t *testing.T, url, authorization, body string) (s
 }
 
 // say is a hook that sends the body to alice.
-func say(request *http.Request, transport bot.Transport) (cli.Response, error) {
+func say(request *http.Request, transport messaging.Transport) (cli.Response, error) {
 	text, err := io.ReadAll(request.Body)
 	if err != nil {
-		return cli.Response{}, bot.Refuse("too much")
+		return cli.Response{}, messaging.Refuse("too much")
 	}
 
 	if len(text) == 0 {
-		return cli.Response{}, bot.Refuse("say what?")
+		return cli.Response{}, messaging.Refuse("say what?")
 	}
 
 	err = transport.SendText(request.Context(), alice, string(text))
@@ -196,7 +196,7 @@ func TestRunFinishesARequestBeforeItStops(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	slow := cli.Hook{
 		Pattern: "POST /slow",
-		Handle: func(*http.Request, bot.Transport) (cli.Response, error) {
+		Handle: func(*http.Request, messaging.Transport) (cli.Response, error) {
 			close(entered)
 			<-release
 

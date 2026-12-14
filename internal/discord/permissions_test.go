@@ -11,8 +11,8 @@ import (
 
 	api "github.com/disgoorg/disgo/discord"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/discord"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // everyday is what any bot that works in a server needs.
@@ -60,28 +60,28 @@ func TestTheBotAsksForThePermissionsOfItsCommands(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
-		offers []bot.CommandSpec
+		offers []messaging.CommandSpec
 		has    api.Permissions
 		asks   api.Permissions
 		// missing is what the bot says the server withholds, or nothing.
 		missing string
 	}{
 		"commands that act on the community": {
-			offers: []bot.CommandSpec{
-				{Name: "kick", Scope: bot.OnlyCommunity, Does: []bot.Action{bot.KickMember}},
-				{Name: "create", Scope: bot.OnlyCommunity, Does: []bot.Action{bot.ArrangeChats}},
-				{Name: "places", Scope: bot.OnlyCommunity, Does: []bot.Action{bot.ArrangeChats}},
+			offers: []messaging.CommandSpec{
+				{Name: "kick", Scope: messaging.OnlyCommunity, Does: []messaging.Action{messaging.KickMember}},
+				{Name: "create", Scope: messaging.OnlyCommunity, Does: []messaging.Action{messaging.ArrangeChats}},
+				{Name: "places", Scope: messaging.OnlyCommunity, Does: []messaging.Action{messaging.ArrangeChats}},
 			},
 			has:     everyday | api.PermissionKickMembers,
 			asks:    everyday | api.PermissionKickMembers | api.PermissionManageChannels,
 			missing: "Manage Channels",
 		},
 		"a command that only answers": {
-			offers: []bot.CommandSpec{{Name: "ping"}},
+			offers: []messaging.CommandSpec{{Name: "ping"}},
 			has:    api.PermissionViewChannel | api.PermissionSendMessages | api.PermissionAttachFiles,
 			asks:   everyday, missing: "Send Messages in Threads, Add Reactions, Read Message History",
 		},
-		"a bot for direct messages": {offers: []bot.CommandSpec{{Name: "start", Scope: bot.OnlyDirect}}},
+		"a bot for direct messages": {offers: []messaging.CommandSpec{{Name: "start", Scope: messaging.OnlyDirect}}},
 	}
 
 	for name, test := range tests {
@@ -96,7 +96,7 @@ func TestTheBotAsksForThePermissionsOfItsCommands(t *testing.T) {
 			client.UseServer(service.url)
 			client.OfferCommands(test.offers)
 
-			err := client.Connect(t.Context(), func(bot.Event) {})
+			err := client.Connect(t.Context(), func(messaging.Event) {})
 			if err != nil {
 				t.Fatal(err)
 			}

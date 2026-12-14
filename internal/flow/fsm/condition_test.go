@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/flow/fsm"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const stub = `{"message":{"content":"x"}}`
@@ -30,7 +30,7 @@ func TestConditions(t *testing.T) {
 		name  string
 		cond  string
 		text  string
-		media bot.MediaKind
+		media messaging.MediaKind
 		want  bool
 	}{
 		{"exact: one of several values", `{"type":"exact","value":["1","uno"]}`, "uno", "", true},
@@ -39,7 +39,7 @@ func TestConditions(t *testing.T) {
 		{"exact: not a substring", `{"type":"exact","value":["1"]}`, "10", "", false},
 		{"exact: not a prefix", `{"type":"exact","value":["uno"]}`, "uno mas", "", false},
 		{"exact: accents are significant", `{"type":"exact","value":["basico"]}`, "básico", "", false},
-		{"exact: a caption is compared like text", `{"type":"exact","value":["listo"]}`, "Listo", bot.MediaImage, true},
+		{"exact: a caption is compared like text", `{"type":"exact","value":["listo"]}`, "Listo", messaging.MediaImage, true},
 
 		{"keyword: word of a sentence", `{"type":"keyword","value":["help"]}`, "i need help please", "", true},
 		{"keyword: followed by punctuation", `{"type":"keyword","value":["help"]}`, "please, HELP!", "", true},
@@ -78,7 +78,7 @@ func TestConditions(t *testing.T) {
 		{"keyword: a one letter keyword", `{"type":"keyword","value":["1"]}`, "l", "", false},
 		{"keyword: letters are counted, not bytes, in a short word", `{"type":"keyword","value":["ñoña"]}`, "ñoño", "", false},
 		{"keyword: letters are counted, not bytes, in a two letter word", `{"type":"keyword","value":["ñóx"]}`, "ñó", "", false},
-		{"keyword: a caption is searched", `{"type":"keyword","value":["ayuda"]}`, "necesito ayuda", bot.MediaImage, true},
+		{"keyword: a caption is searched", `{"type":"keyword","value":["ayuda"]}`, "necesito ayuda", messaging.MediaImage, true},
 
 		{"regex: matches inside the text", `{"type":"regex","regex":"\\d{3}"}`, "code 123 ok", "", true},
 		{"regex: the pattern's case is ignored", `{"type":"regex","regex":"ABC"}`, "xabcx", "", true},
@@ -86,20 +86,20 @@ func TestConditions(t *testing.T) {
 		{"regex: no match", `{"type":"regex","regex":"^\\d+$"}`, "12a", "", false},
 		{"regex: an alternation", `{"type":"regex","regex":"ord(en|er)"}`, "mi orden llegó", "", true},
 		{"regex: the text is lowercased before matching", `{"type":"regex","regex":"^Hola$"}`, "HOLA", "", true},
-		{"regex: a caption is matched", `{"type":"regex","regex":"^\\d+$"}`, "42", bot.MediaImage, true},
+		{"regex: a caption is matched", `{"type":"regex","regex":"^\\d+$"}`, "42", messaging.MediaImage, true},
 		{"regex: the value list is ignored", `{"type":"regex","regex":"chau","value":["hola"]}`, "hola", "", false},
 
 		{"any_text: text", `{"type":"any_text"}`, "hello", "", true},
 		{"any_text: blank text", `{"type":"any_text"}`, "  ", "", false},
-		{"any_text: a caption is not text", `{"type":"any_text"}`, "hello", bot.MediaImage, false},
+		{"any_text: a caption is not text", `{"type":"any_text"}`, "hello", messaging.MediaImage, false},
 
-		{"media: an image", `{"type":"media"}`, "", bot.MediaImage, true},
-		{"media: a sticker", `{"type":"media"}`, "", bot.MediaSticker, true},
+		{"media: an image", `{"type":"media"}`, "", messaging.MediaImage, true},
+		{"media: a sticker", `{"type":"media"}`, "", messaging.MediaSticker, true},
 		{"media: text", `{"type":"media"}`, "hello", "", false},
 
-		{"media_type: the kind", `{"type":"media_type","value":["image"]}`, "", bot.MediaImage, true},
-		{"media_type: one of several", `{"type":"media_type","value":["image","video"]}`, "", bot.MediaVideo, true},
-		{"media_type: another kind", `{"type":"media_type","value":["image"]}`, "", bot.MediaVideo, false},
+		{"media_type: the kind", `{"type":"media_type","value":["image"]}`, "", messaging.MediaImage, true},
+		{"media_type: one of several", `{"type":"media_type","value":["image","video"]}`, "", messaging.MediaVideo, true},
+		{"media_type: another kind", `{"type":"media_type","value":["image"]}`, "", messaging.MediaVideo, false},
 		{"media_type: text", `{"type":"media_type","value":["image"]}`, "image", "", false},
 	}
 
@@ -143,10 +143,10 @@ func TestRoutingOrder(t *testing.T) {
 		text("a global transition beats a local one", "A", "caption both", "GLOBAL", "global_action"),
 		text("a global applies when the node has no match", "A", "global", "GLOBAL", "global_action"),
 		text("media conditions never match text", "A", "image", "A", fsm.ActionFallbackResponse),
-		file("media is tried before an earlier caption transition", "A", bot.MediaImage, "caption", "IMAGE", ""),
-		file("a caption transition still applies to other media", "A", bot.MediaAudio, "caption", "TEXT", ""),
-		file("the global transition wins for a media caption", "A", bot.MediaAudio, "both", "GLOBAL", "global_action"),
-		file("the media condition takes any file", "M", bot.MediaSticker, "", "ANY", ""),
+		file("media is tried before an earlier caption transition", "A", messaging.MediaImage, "caption", "IMAGE", ""),
+		file("a caption transition still applies to other media", "A", messaging.MediaAudio, "caption", "TEXT", ""),
+		file("the global transition wins for a media caption", "A", messaging.MediaAudio, "both", "GLOBAL", "global_action"),
+		file("the media condition takes any file", "M", messaging.MediaSticker, "", "ANY", ""),
 	}
 
 	runRoutes(t, flow, tests)

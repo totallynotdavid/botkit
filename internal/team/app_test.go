@@ -20,6 +20,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/module"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/internal/team"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -31,7 +32,7 @@ const (
 	finish   = "!done"
 	open     = "!tasks"
 	nothing  = "nothing to do"
-	anaPhone = bot.Address("51900000001@phone")
+	anaPhone = messaging.Address("51900000001@phone")
 
 	invoice = `{"channel": "general", "to": "ana", "text": "Send the invoice"}`
 )
@@ -65,10 +66,10 @@ func start(t *testing.T) *office {
 	t.Helper()
 
 	server, phone := fake.NewServer(), fake.New()
-	onPhone := func(addr bot.Address) bool { return strings.HasSuffix(string(addr), "@phone") }
+	onPhone := func(addr messaging.Address) bool { return strings.HasSuffix(string(addr), "@phone") }
 	log := slog.New(slog.DiscardHandler)
 	transport := &tracked{work: server.Client, Hub: hub.New(log,
-		hub.Link{Name: "Server", Transport: server, Owns: func(addr bot.Address) bool { return !onPhone(addr) }},
+		hub.Link{Name: "Server", Transport: server, Owns: func(addr messaging.Address) bool { return !onPhone(addr) }},
 		hub.Link{Name: "Phone", Transport: phone, Owns: onPhone},
 	)}
 
@@ -124,10 +125,10 @@ type answer struct {
 }
 
 // says writes in #general.
-func (o *office) says(t *testing.T, from bot.Address, text string) answer {
+func (o *office) says(t *testing.T, from messaging.Address, text string) answer {
 	t.Helper()
 
-	return o.tell(t, o.Client, bot.Message{
+	return o.tell(t, o.Client, messaging.Message{
 		Chat: fake.General, Sender: from, Group: true, Community: fake.Community, Text: text,
 	})
 }
@@ -136,10 +137,10 @@ func (o *office) says(t *testing.T, from bot.Address, text string) answer {
 func (o *office) phones(t *testing.T, text string) answer {
 	t.Helper()
 
-	return o.tell(t, o.phone, bot.Message{Sender: anaPhone, Account: "Ana's phone", Text: text})
+	return o.tell(t, o.phone, messaging.Message{Sender: anaPhone, Account: "Ana's phone", Text: text})
 }
 
-func (o *office) tell(t *testing.T, client *fake.Client, msg bot.Message) answer {
+func (o *office) tell(t *testing.T, client *fake.Client, msg messaging.Message) answer {
 	t.Helper()
 
 	before := len(client.Sent())
@@ -359,7 +360,7 @@ func TestAPersonFinishesATaskFromTheirOtherAccount(t *testing.T) {
 		t.Fatal("!link gave no code")
 	}
 
-	private := bot.Message{Sender: fake.Ana, Chat: "direct-with-ana", Account: "ana on Server"}
+	private := messaging.Message{Sender: fake.Ana, Chat: "direct-with-ana", Account: "ana on Server"}
 	for _, text := range []string{"!link " + issued[1], "!link confirm"} {
 		private.Text = text
 		chat.tell(t, chat.Client, private)

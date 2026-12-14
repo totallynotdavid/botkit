@@ -13,12 +13,13 @@ import (
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/ratelimit"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 var errBoom = errors.New("boom")
 
 func count(n *atomic.Int32) appFunc {
-	return func(context.Context, bot.Message, *bot.Chat) error {
+	return func(context.Context, messaging.Message, *messaging.Chat) error {
 		n.Add(1)
 
 		return nil
@@ -30,32 +31,32 @@ func TestFiltersDropWhatTheOptionsExclude(t *testing.T) {
 
 	const unlisted = "chat"
 
-	inGroup := bot.Options{Groups: true, Chats: []bot.Address{group}}
-	withAlice := bot.Options{Groups: true, OwnMessages: true, Chats: []bot.Address{alice}}
+	inGroup := bot.Options{Groups: true, Chats: []messaging.Address{group}}
+	withAlice := bot.Options{Groups: true, OwnMessages: true, Chats: []messaging.Address{alice}}
 
 	cases := []struct {
 		name   string
 		opts   bot.Options
-		msg    bot.Message
+		msg    messaging.Message
 		reason string // "" when the app must get the message
 	}{
-		{"own message by default", bot.Options{}, bot.Message{Sender: fake.OwnAddress, FromMe: true}, "from_me"},
-		{"own message when enabled", bot.Options{OwnMessages: true}, bot.Message{Sender: fake.OwnAddress, FromMe: true}, ""},
-		{"group by default", bot.Options{}, bot.Message{Sender: alice, Chat: group, Group: true}, "group"},
-		{"group when enabled", bot.Options{Groups: true}, bot.Message{Sender: alice, Chat: group, Group: true}, ""},
-		{"sender outside allow list", bot.Options{AllowOnly: []bot.Address{bob}}, bot.Message{Sender: alice}, "not_allowed"},
-		{"sender on allow list", bot.Options{AllowOnly: []bot.Address{bob}}, bot.Message{Sender: bob}, ""},
-		{"anyone when the allow list is empty", bot.Options{}, bot.Message{Sender: alice}, ""},
-		{"listed group", inGroup, bot.Message{Sender: alice, Chat: group, Group: true}, ""},
-		{"group off the chat list", inGroup, bot.Message{Sender: alice, Chat: "other@g.us", Group: true}, unlisted},
-		{"direct chat off the chat list", inGroup, bot.Message{Sender: alice}, unlisted},
-		{"channel of a listed community", inGroup, bot.Message{Sender: alice, Chat: "channel", Group: true, Community: group}, ""},
-		{"direct chat with a listed user", withAlice, bot.Message{Sender: alice, Chat: "1@lid"}, ""},
-		{"listed user in an unlisted group", withAlice, bot.Message{Sender: alice, Chat: group, Group: true}, unlisted},
-		{"own message to a listed user", withAlice, bot.Message{Sender: fake.OwnAddress, Chat: alice, FromMe: true}, ""},
+		{"own message by default", bot.Options{}, messaging.Message{Sender: fake.OwnAddress, FromMe: true}, "from_me"},
+		{"own message when enabled", bot.Options{OwnMessages: true}, messaging.Message{Sender: fake.OwnAddress, FromMe: true}, ""},
+		{"group by default", bot.Options{}, messaging.Message{Sender: alice, Chat: group, Group: true}, "group"},
+		{"group when enabled", bot.Options{Groups: true}, messaging.Message{Sender: alice, Chat: group, Group: true}, ""},
+		{"sender outside allow list", bot.Options{AllowOnly: []messaging.Address{bob}}, messaging.Message{Sender: alice}, "not_allowed"},
+		{"sender on allow list", bot.Options{AllowOnly: []messaging.Address{bob}}, messaging.Message{Sender: bob}, ""},
+		{"anyone when the allow list is empty", bot.Options{}, messaging.Message{Sender: alice}, ""},
+		{"listed group", inGroup, messaging.Message{Sender: alice, Chat: group, Group: true}, ""},
+		{"group off the chat list", inGroup, messaging.Message{Sender: alice, Chat: "other@g.us", Group: true}, unlisted},
+		{"direct chat off the chat list", inGroup, messaging.Message{Sender: alice}, unlisted},
+		{"channel of a listed community", inGroup, messaging.Message{Sender: alice, Chat: "channel", Group: true, Community: group}, ""},
+		{"direct chat with a listed user", withAlice, messaging.Message{Sender: alice, Chat: "1@lid"}, ""},
+		{"listed user in an unlisted group", withAlice, messaging.Message{Sender: alice, Chat: group, Group: true}, unlisted},
+		{"own message to a listed user", withAlice, messaging.Message{Sender: fake.OwnAddress, Chat: alice, FromMe: true}, ""},
 		// Someone who lists their own number must not have the bot answer in
 		// every direct chat they write in.
-		{"own message to an unlisted user", withAlice, bot.Message{Sender: alice, Chat: bob, FromMe: true}, unlisted},
+		{"own message to an unlisted user", withAlice, messaging.Message{Sender: alice, Chat: bob, FromMe: true}, unlisted},
 	}
 
 	for _, scenario := range cases {
@@ -109,7 +110,7 @@ func (r *rig) expectDropped(t *testing.T, reason string, handled *atomic.Int32) 
 // host greets whoever joins.
 type host struct{ appFunc }
 
-func (host) HandleJoin(ctx context.Context, join bot.MemberJoined, chat *bot.Chat) error {
+func (host) HandleJoin(ctx context.Context, join messaging.MemberJoined, chat *messaging.Chat) error {
 	err := chat.Send(ctx, "welcome "+join.Name)
 	if err != nil {
 		return fmt.Errorf("greet: %w", err)
@@ -121,12 +122,12 @@ func (host) HandleJoin(ctx context.Context, join bot.MemberJoined, chat *bot.Cha
 func TestJoinsOutsideTheChatListAreNotGreeted(t *testing.T) {
 	t.Parallel()
 
-	const other bot.Address = "other@g.us"
+	const other messaging.Address = "other@g.us"
 
-	env := start(t, host{count(new(atomic.Int32))}, bot.Options{Groups: true, Chats: []bot.Address{group}})
+	env := start(t, host{count(new(atomic.Int32))}, bot.Options{Groups: true, Chats: []messaging.Address{group}})
 
-	env.client.Emit(bot.MemberJoined{Community: other, Lobby: other, User: alice, Name: "alice"})
-	env.client.Emit(bot.MemberJoined{Community: group, Lobby: group, User: bob, Name: "bob"})
+	env.client.Emit(messaging.MemberJoined{Community: other, Lobby: other, User: alice, Name: "alice"})
+	env.client.Emit(messaging.MemberJoined{Community: group, Lobby: group, User: bob, Name: "bob"})
 
 	// Stopping waits for the greetings that are running.
 	eventually(t, "a greeting", func() bool { return len(env.client.Sent()) > 0 })
@@ -144,11 +145,11 @@ func TestFiltersApplyInOrder(t *testing.T) {
 
 	var handled atomic.Int32
 
-	env := start(t, count(&handled), bot.Options{AllowOnly: []bot.Address{bob}})
+	env := start(t, count(&handled), bot.Options{AllowOnly: []messaging.Address{bob}})
 
 	// Own, in a group and off the allow list: the first step names the drop.
-	env.client.Deliver(bot.Message{Sender: alice, Chat: group, Group: true, FromMe: true})
-	env.client.Deliver(bot.Message{Sender: alice, Chat: group, Group: true})
+	env.client.Deliver(messaging.Message{Sender: alice, Chat: group, Group: true, FromMe: true})
+	env.client.Deliver(messaging.Message{Sender: alice, Chat: group, Group: true})
 
 	if reasons := env.rec.reasons(); !slices.Equal(reasons, []string{"from_me", "group"}) {
 		t.Errorf("dropped for %v, want [from_me group]", reasons)
@@ -241,7 +242,7 @@ func TestMaxInFlightHolds(t *testing.T) {
 
 	release := make(chan struct{})
 
-	app := appFunc(func(ctx context.Context, _ bot.Message, _ *bot.Chat) error {
+	app := appFunc(func(ctx context.Context, _ messaging.Message, _ *messaging.Chat) error {
 		load.enter()
 		defer load.exit()
 
@@ -258,7 +259,7 @@ func TestMaxInFlightHolds(t *testing.T) {
 	env := start(t, app, bot.Options{MaxInFlight: limit})
 
 	for i := range messages {
-		env.client.Deliver(direct(bot.Address(fmt.Sprintf("519000010%02d@s.whatsapp.net", i)), "!work"))
+		env.client.Deliver(direct(messaging.Address(fmt.Sprintf("519000010%02d@s.whatsapp.net", i)), "!work"))
 	}
 
 	eventually(t, "the slots to fill", func() bool { return load.running.Load() == limit })
@@ -287,13 +288,13 @@ func TestMaxInFlightHolds(t *testing.T) {
 // blockedReact is a Transport whose React holds until release is closed, and
 // which counts how many Reacts are held at once.
 type blockedReact struct {
-	bot.Transport
+	messaging.Transport
 
 	release chan struct{}
 	load    gauge
 }
 
-func (c *blockedReact) React(ctx context.Context, msg bot.Message, emoji string) error {
+func (c *blockedReact) React(ctx context.Context, msg messaging.Message, emoji string) error {
 	c.load.enter()
 	defer c.load.exit()
 
@@ -322,21 +323,23 @@ func TestRefusalRepliesAreBounded(t *testing.T) {
 		// handled is how many messages reach the app, so how many are not refused.
 		handled int
 		// sender is who sends message i.
-		sender func(i int) bot.Address
+		sender func(i int) messaging.Address
 	}{
 		{
 			name:    "busy",
 			opts:    bot.Options{MaxInFlight: limit},
 			reason:  reasonBusy,
 			handled: limit,
-			sender:  func(i int) bot.Address { return bot.Address(fmt.Sprintf("519000010%02d@s.whatsapp.net", i)) },
+			sender: func(i int) messaging.Address {
+				return messaging.Address(fmt.Sprintf("519000010%02d@s.whatsapp.net", i))
+			},
 		},
 		{
 			name:    "rate limited",
 			opts:    bot.Options{Limiter: hourlyLimiter(t, 1)},
 			reason:  reasonRateLimited,
 			handled: 1,
-			sender:  func(int) bot.Address { return alice },
+			sender:  func(int) messaging.Address { return alice },
 		},
 	}
 
@@ -345,7 +348,7 @@ func TestRefusalRepliesAreBounded(t *testing.T) {
 			t.Parallel()
 
 			release := make(chan struct{})
-			app := appFunc(func(context.Context, bot.Message, *bot.Chat) error {
+			app := appFunc(func(context.Context, messaging.Message, *messaging.Chat) error {
 				<-release
 
 				return nil
@@ -353,7 +356,7 @@ func TestRefusalRepliesAreBounded(t *testing.T) {
 
 			var held *blockedReact
 
-			env := startWrapped(t, app, scenario.opts, func(client *fake.Client) bot.Transport {
+			env := startWrapped(t, app, scenario.opts, func(client *fake.Client) messaging.Transport {
 				held = &blockedReact{Transport: client, release: release}
 
 				return held
@@ -404,7 +407,7 @@ func hourlyLimiter(t *testing.T, requests int) *ratelimit.Limiter {
 func TestHandlerOutcomeIsRecorded(t *testing.T) {
 	t.Parallel()
 
-	app := appFunc(func(_ context.Context, m bot.Message, _ *bot.Chat) error {
+	app := appFunc(func(_ context.Context, m messaging.Message, _ *messaging.Chat) error {
 		switch m.Text {
 		case "!fail":
 			return errBoom
@@ -456,7 +459,7 @@ func (r *recorder) failures(t *testing.T) map[string]int {
 
 // replyAll answers with a download, a reaction, a text and an image, and stops
 // at the first failure.
-func replyAll(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
+func replyAll(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
 	data, err := chat.Download(ctx, msg.Media)
 	if err != nil {
 		return fmt.Errorf("download: %w", err)
@@ -465,7 +468,9 @@ func replyAll(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
 	steps := []func() error{
 		func() error { return chat.React(ctx, "✅") },
 		func() error { return chat.Send(ctx, "got "+string(data)) },
-		func() error { return chat.SendImage(ctx, bot.Image{Data: data, MIME: "image/png", Caption: "echo"}) },
+		func() error {
+			return chat.SendImage(ctx, messaging.Image{Data: data, MIME: "image/png", Caption: "echo"})
+		},
 	}
 
 	for _, step := range steps {
@@ -483,12 +488,12 @@ func TestChatRepliesToTheMessageChat(t *testing.T) {
 
 	env := start(t, appFunc(replyAll), bot.Options{Groups: true})
 
-	msg := env.client.Deliver(bot.Message{
+	msg := env.client.Deliver(messaging.Message{
 		Sender: alice,
 		Chat:   group,
 		Group:  true,
 		Text:   "!echo",
-		Media:  &bot.Media{Kind: bot.MediaImage, Raw: []byte("pixels")},
+		Media:  &messaging.Media{Kind: messaging.MediaImage, Raw: []byte("pixels")},
 	})
 
 	eventually(t, "the handler to finish", func() bool { return len(env.rec.named("message_handled")) == 1 })

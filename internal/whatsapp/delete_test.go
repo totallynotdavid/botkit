@@ -9,7 +9,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // withMadeGroup has the group that the bot made in the community.
@@ -55,7 +55,7 @@ func TestAGroupThatCannotBeEmptiedStays(t *testing.T) {
 
 	err := inGroup(t, server).DeleteChat(t.Context(), communityJID, newGroupJID)
 
-	if _, refused := errors.AsType[*bot.RefusalError](err); !refused {
+	if _, refused := errors.AsType[*messaging.RefusalError](err); !refused {
 		t.Errorf("DeleteChat() = %v, want a refusal", err)
 	}
 
@@ -83,7 +83,7 @@ func TestDeletingWhatIsGoneSucceeds(t *testing.T) {
 	})
 
 	// The second try finds nothing left to close.
-	for try, want := range [][]bot.Address{{newNewsChat, generalChat}, nil} {
+	for try, want := range [][]messaging.Address{{newNewsChat, generalChat}, nil} {
 		closed, err := client.DeleteCommunity(t.Context(), newGroupJID)
 		if err != nil || !slices.Equal(closed, want) || server.joinedAt(jid(newGroupJID)) >= 0 {
 			t.Errorf("DeleteCommunity() number %d = %v, %v; want %v and the community gone", try+1, closed, err, want)
@@ -124,7 +124,7 @@ func TestADeletedChannelTakesNoMorePosts(t *testing.T) {
 	}
 
 	_, err = client.FindBroadcast(t.Context(), newsLink)
-	if _, refused := errors.AsType[*bot.RefusalError](err); !refused {
+	if _, refused := errors.AsType[*messaging.RefusalError](err); !refused {
 		t.Errorf("FindBroadcast() = %v, want a refusal", err)
 	}
 }

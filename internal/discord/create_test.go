@@ -8,7 +8,7 @@ import (
 
 	api "github.com/disgoorg/disgo/discord"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 func TestAMadeChannelIsReadyToWriteIn(t *testing.T) {
@@ -17,7 +17,7 @@ func TestAMadeChannelIsReadyToWriteIn(t *testing.T) {
 	server := serve(t)
 	client, _ := server.connect(t)
 
-	made, err := client.CreateChat(t.Context(), at(guildID), at(mod), bot.ChatSpec{Name: "book-club"})
+	made, err := client.CreateChat(t.Context(), at(guildID), at(mod), messaging.ChatSpec{Name: "book-club"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestMembersOnlyReadAChannelForAnnouncements(t *testing.T) {
 	server := serve(t)
 	client, _ := server.connect(t)
 
-	_, err := client.CreateChat(t.Context(), at(guildID), at(mod), bot.ChatSpec{Name: "news", Announcements: true})
+	_, err := client.CreateChat(t.Context(), at(guildID), at(mod), messaging.ChatSpec{Name: "news", Announcements: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestANameDiscordRefusesIsAnswered(t *testing.T) {
 
 	client, _ := serve(t).connect(t)
 
-	_, err := client.CreateChat(t.Context(), at(guildID), at(mod), bot.ChatSpec{Name: refusedName})
+	_, err := client.CreateChat(t.Context(), at(guildID), at(mod), messaging.ChatSpec{Name: refusedName})
 	refusal(t, err, "doesn't take that name")
 }
 
@@ -89,7 +89,7 @@ func TestMakingAChannelTakesThePermission(t *testing.T) {
 	client, _ := serve(t).connect(t)
 
 	ask := func(actor string) error {
-		return client.Authorize(t.Context(), at(guildID), at(actor), bot.ArrangeChats, "")
+		return client.Authorize(t.Context(), at(guildID), at(actor), messaging.ArrangeChats, "")
 	}
 
 	refusal(t, ask(plain), "You need the Manage Channels")

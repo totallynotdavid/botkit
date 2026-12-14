@@ -15,11 +15,12 @@ import (
 	"github.com/totallynotdavid/botkit/internal/command"
 	"github.com/totallynotdavid/botkit/internal/latex"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
-type welcomeRouter func(context.Context, bot.Message, *bot.Chat) error
+type welcomeRouter func(context.Context, messaging.Message, *messaging.Chat) error
 
-func (f welcomeRouter) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
+func (f welcomeRouter) Handle(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
 	return f(ctx, msg, chat)
 }
 
@@ -54,7 +55,7 @@ func startApp(t *testing.T, database *sql.DB, perms command.Permissions) (*fake.
 
 	client := fake.New()
 
-	router := welcomeRouter(func(ctx context.Context, _ bot.Message, chat *bot.Chat) error {
+	router := welcomeRouter(func(ctx context.Context, _ messaging.Message, chat *messaging.Chat) error {
 		return chat.Send(ctx, "command handled")
 	})
 
@@ -121,11 +122,11 @@ func TestAppGuidesAUserThroughAnOfflineConversation(t *testing.T) {
 		return auth.Allowed, nil
 	})
 	client, stop, done := startApp(t, database, allow)
-	user := bot.Address("51900000001@s.whatsapp.net")
+	user := messaging.Address("51900000001@s.whatsapp.net")
 
-	client.Deliver(bot.Message{Sender: lidAlice, User: user, Text: "hola"})
+	client.Deliver(messaging.Message{Sender: lidAlice, User: user, Text: "hola"})
 	waitForTurn(t, client, 0, 0)
-	client.Deliver(bot.Message{Sender: lidAlice, User: user, Text: "!latex x"})
+	client.Deliver(messaging.Message{Sender: lidAlice, User: user, Text: "!latex x"})
 	waitForTurn(t, client, 1, 1)
 
 	sent := client.Sent()
@@ -142,7 +143,7 @@ func TestAppGuidesAUserThroughAnOfflineConversation(t *testing.T) {
 	stopRuntime(t, done)
 
 	client, stop, done = startApp(t, database, allow)
-	client.Deliver(bot.Message{Sender: "lid:alice", User: user, Text: "hello"})
+	client.Deliver(messaging.Message{Sender: "lid:alice", User: user, Text: "hello"})
 	waitForTurn(t, client, 0, 0)
 
 	if got := client.Sent()[0].Text; got != "Welcome back! ✨ Use `!latex <equation>` to render math, or `!help` to see the menu." {
@@ -165,7 +166,7 @@ func TestAppDoesNotWelcomeUnauthorizedGroups(t *testing.T) {
 		return auth.Allowed, nil
 	})
 	client, stop, done := startApp(t, database, perms)
-	client.Deliver(bot.Message{
+	client.Deliver(messaging.Message{
 		Sender: "51900000001@s.whatsapp.net",
 		User:   "51900000001@s.whatsapp.net",
 		Chat:   "120363000000000000@g.us",

@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/bot/hub"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
-	phone     bot.Address = "51999999999@s.whatsapp.net"
-	elsewhere bot.Address = "1@elsewhere"
+	phone     messaging.Address = "51999999999@s.whatsapp.net"
+	elsewhere messaging.Address = "1@elsewhere"
 )
 
 // rig is a hub over a phone account and a server, and the events it reported.
@@ -24,12 +24,12 @@ type rig struct {
 
 	phone  *fake.Client
 	server *fake.Server
-	events []bot.Event
+	events []messaging.Event
 }
 
 func join(phoneAccount *fake.Client, server *fake.Server) *rig {
-	onPhone := func(addr bot.Address) bool { return strings.HasSuffix(string(addr), "@s.whatsapp.net") }
-	onServer := func(addr bot.Address) bool { return !strings.Contains(string(addr), "@") }
+	onPhone := func(addr messaging.Address) bool { return strings.HasSuffix(string(addr), "@s.whatsapp.net") }
+	onServer := func(addr messaging.Address) bool { return !strings.Contains(string(addr), "@") }
 
 	return &rig{
 		Hub: hub.New(slog.New(slog.DiscardHandler),
@@ -41,7 +41,7 @@ func join(phoneAccount *fake.Client, server *fake.Server) *rig {
 	}
 }
 
-func (r *rig) record(evt bot.Event) { r.events = append(r.events, evt) }
+func (r *rig) record(evt messaging.Event) { r.events = append(r.events, evt) }
 
 func connected(t *testing.T) *rig {
 	t.Helper()
@@ -60,11 +60,11 @@ func TestAnAnswerGoesToThePlatformThatAsked(t *testing.T) {
 	t.Parallel()
 
 	joined := connected(t)
-	joined.phone.Deliver(bot.Message{Sender: phone, Text: "from the phone"})
+	joined.phone.Deliver(messaging.Message{Sender: phone, Text: "from the phone"})
 	joined.server.Post(fake.Ana, fake.General, "from the server")
 
 	for _, evt := range joined.events {
-		msg, ok := evt.(bot.MessageReceived)
+		msg, ok := evt.(messaging.MessageReceived)
 		if !ok {
 			t.Fatalf("reported %T, want a message", evt)
 		}
@@ -104,42 +104,42 @@ func TestAnAnswerGoesToThePlatformThatAsked(t *testing.T) {
 type menu struct {
 	*fake.Client
 
-	offered []bot.CommandSpec
+	offered []messaging.CommandSpec
 	replies []string
 }
 
-func (m *menu) OfferCommands(specs []bot.CommandSpec) { m.offered = specs }
+func (m *menu) OfferCommands(specs []messaging.CommandSpec) { m.offered = specs }
 
-func (m *menu) ReplyText(_ context.Context, _ bot.Message, text string) error {
+func (m *menu) ReplyText(_ context.Context, _ messaging.Message, text string) error {
 	m.replies = append(m.replies, text)
 
 	return nil
 }
 
-func (*menu) ReplyImage(context.Context, bot.Message, bot.Image) error { return nil }
+func (*menu) ReplyImage(context.Context, messaging.Message, messaging.Image) error { return nil }
 
 func TestAPlatformWithAMenuWorksBesideOneWithout(t *testing.T) {
 	t.Parallel()
 
 	withMenu, plain := &menu{Client: fake.New()}, fake.New()
 	joined := hub.New(slog.New(slog.DiscardHandler),
-		hub.Link{Name: "Menu", Transport: withMenu, Owns: func(addr bot.Address) bool { return addr == elsewhere }},
-		hub.Link{Name: "Phone", Transport: plain, Owns: func(addr bot.Address) bool { return addr == phone }},
+		hub.Link{Name: "Menu", Transport: withMenu, Owns: func(addr messaging.Address) bool { return addr == elsewhere }},
+		hub.Link{Name: "Phone", Transport: plain, Owns: func(addr messaging.Address) bool { return addr == phone }},
 	)
 
-	joined.OfferCommands([]bot.CommandSpec{{Name: "help"}})
+	joined.OfferCommands([]messaging.CommandSpec{{Name: "help"}})
 
 	if len(withMenu.offered) != 1 {
 		t.Errorf("offered %v, want the one command", withMenu.offered)
 	}
 
-	err := joined.Connect(t.Context(), func(bot.Event) {})
+	err := joined.Connect(t.Context(), func(messaging.Event) {})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for _, chat := range []bot.Address{elsewhere, phone} {
-		err = joined.ReplyText(t.Context(), bot.Message{Chat: chat}, "to "+string(chat))
+	for _, chat := range []messaging.Address{elsewhere, phone} {
+		err = joined.ReplyText(t.Context(), messaging.Message{Chat: chat}, "to "+string(chat))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -161,7 +161,7 @@ type followed struct {
 	published []fake.Sent
 }
 
-func (f *followed) Publish(_ context.Context, to bot.Address, text string) error {
+func (f *followed) Publish(_ context.Context, to messaging.Address, text string) error {
 	f.published = append(f.published, fake.Sent{To: to, Text: text})
 
 	return nil
@@ -172,17 +172,17 @@ func TestNewsReachesFollowersWhereAPlatformHasThem(t *testing.T) {
 
 	withFollowers, plain := &followed{Client: fake.New()}, fake.New()
 	joined := hub.New(slog.New(slog.DiscardHandler),
-		hub.Link{Name: "Followed", Transport: withFollowers, Owns: func(addr bot.Address) bool { return addr == elsewhere }},
-		hub.Link{Name: "Plain", Transport: plain, Owns: func(addr bot.Address) bool { return addr == phone }},
+		hub.Link{Name: "Followed", Transport: withFollowers, Owns: func(addr messaging.Address) bool { return addr == elsewhere }},
+		hub.Link{Name: "Plain", Transport: plain, Owns: func(addr messaging.Address) bool { return addr == phone }},
 	)
 
-	err := joined.Connect(t.Context(), func(bot.Event) {})
+	err := joined.Connect(t.Context(), func(messaging.Event) {})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for _, chat := range []bot.Address{elsewhere, phone} {
-		err = bot.Publish(t.Context(), joined, chat, "news")
+	for _, chat := range []messaging.Address{elsewhere, phone} {
+		err = messaging.Publish(t.Context(), joined, chat, "news")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -201,11 +201,11 @@ func TestMediaIsDownloadedFromWhereItCame(t *testing.T) {
 	t.Parallel()
 
 	joined := connected(t)
-	media := &bot.Media{Kind: bot.MediaImage, Raw: []byte("a cat")}
-	answered := &bot.Media{Kind: bot.MediaAudio, Raw: []byte("a meow")}
-	joined.phone.Deliver(bot.Message{Sender: phone, Media: media, Quoted: answered})
+	media := &messaging.Media{Kind: messaging.MediaImage, Raw: []byte("a cat")}
+	answered := &messaging.Media{Kind: messaging.MediaAudio, Raw: []byte("a meow")}
+	joined.phone.Deliver(messaging.Message{Sender: phone, Media: media, Quoted: answered})
 
-	msg, ok := joined.events[0].(bot.MessageReceived)
+	msg, ok := joined.events[0].(messaging.MessageReceived)
 	if !ok {
 		t.Fatalf("reported %T, want a message", joined.events[0])
 	}
@@ -237,7 +237,7 @@ func TestACommunityIsManagedOnItsOwnPlatform(t *testing.T) {
 	}
 
 	// What only the server's platform can do must be reachable through the hub.
-	roles, ok := server.(bot.Roles)
+	roles, ok := server.(messaging.Roles)
 	if !ok {
 		t.Fatalf("CommunityOf(the server) is a %T without roles", server)
 	}
@@ -247,12 +247,12 @@ func TestACommunityIsManagedOnItsOwnPlatform(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if held := joined.server.Members()[fake.Ana].Roles; !slices.Equal(held, []bot.Address{fake.Gamers}) {
+	if held := joined.server.Members()[fake.Ana].Roles; !slices.Equal(held, []messaging.Address{fake.Gamers}) {
 		t.Errorf("Ana has roles %v, want %s", held, fake.Gamers)
 	}
 
 	_, err = joined.CommunityOf(phone)
-	if !errors.Is(err, bot.ErrNoCommunity) {
+	if !errors.Is(err, messaging.ErrNoCommunity) {
 		t.Errorf("CommunityOf(a phone) = %v, want ErrNoCommunity", err)
 	}
 }
@@ -261,16 +261,16 @@ func TestTheSessionEndsWithItsLastPlatform(t *testing.T) {
 	t.Parallel()
 
 	joined := connected(t)
-	joined.phone.EndSession(bot.LoggedOut, "401")
+	joined.phone.EndSession(messaging.LoggedOut, "401")
 
 	if len(joined.events) != 0 {
 		t.Fatalf("reported %v while the server is still connected", joined.events)
 	}
 
 	joined.server.Post(fake.Ana, fake.General, "still here")
-	joined.server.EndSession(bot.Replaced, "")
+	joined.server.EndSession(messaging.Replaced, "")
 
-	want := bot.SessionEnded{Reason: bot.Replaced, Remedy: fake.Remedy}
+	want := messaging.SessionEnded{Reason: messaging.Replaced, Remedy: fake.Remedy}
 	if len(joined.events) != 2 || joined.events[1] != want {
 		t.Errorf("reported %v, want a message and %v", joined.events, want)
 	}
@@ -280,13 +280,13 @@ func TestTheBotIsConnectedWhileOnePlatformIs(t *testing.T) {
 	t.Parallel()
 
 	joined := connected(t)
-	joined.phone.Emit(bot.Connected{})
-	joined.server.Emit(bot.Connected{})
-	joined.phone.Emit(bot.Disconnected{})
-	joined.server.Emit(bot.Disconnected{})
-	joined.phone.Emit(bot.Connected{})
+	joined.phone.Emit(messaging.Connected{})
+	joined.server.Emit(messaging.Connected{})
+	joined.phone.Emit(messaging.Disconnected{})
+	joined.server.Emit(messaging.Disconnected{})
+	joined.phone.Emit(messaging.Connected{})
 
-	want := []bot.Event{bot.Connected{}, bot.Disconnected{}, bot.Connected{}}
+	want := []messaging.Event{messaging.Connected{}, messaging.Disconnected{}, messaging.Connected{}}
 	if !slices.Equal(joined.events, want) {
 		t.Errorf("reported %v, want %v", joined.events, want)
 	}
@@ -303,7 +303,7 @@ func TestConnectGoesOnWithoutAnUnpairedPlatform(t *testing.T) {
 	}
 
 	err = joined.Connect(t.Context(), joined.record)
-	if !errors.Is(err, bot.ErrAlreadyConnected) {
+	if !errors.Is(err, messaging.ErrAlreadyConnected) {
 		t.Errorf("second Connect() = %v, want ErrAlreadyConnected", err)
 	}
 
@@ -319,8 +319,8 @@ func TestConnectFailsWhenNoPlatformHasASession(t *testing.T) {
 
 	joined := join(fake.NewUnpaired(), &fake.Server{Client: fake.NewUnpaired()})
 
-	end, ok := errors.AsType[*bot.SessionEndedError](joined.Connect(t.Context(), joined.record))
-	if !ok || end.Reason != bot.NotPaired {
+	end, ok := errors.AsType[*messaging.SessionEndedError](joined.Connect(t.Context(), joined.record))
+	if !ok || end.Reason != messaging.NotPaired {
 		t.Errorf("Connect() = %v, want NotPaired", end)
 	}
 }
@@ -331,13 +331,13 @@ func TestOneFailedConnectionDropsTheOthers(t *testing.T) {
 	joined := join(fake.New(), fake.NewServer())
 
 	// The server is in use, so the hub cannot connect it.
-	err := joined.server.Connect(t.Context(), func(bot.Event) {})
+	err := joined.server.Connect(t.Context(), func(messaging.Event) {})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	err = joined.Connect(t.Context(), joined.record)
-	if !errors.Is(err, bot.ErrAlreadyConnected) || !strings.Contains(err.Error(), "Server") {
+	if !errors.Is(err, messaging.ErrAlreadyConnected) || !strings.Contains(err.Error(), "Server") {
 		t.Errorf("Connect() = %v, want the Server to be already connected", err)
 	}
 

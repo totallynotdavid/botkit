@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -21,12 +21,12 @@ const (
 type auditRow struct {
 	action    string
 	outcome   string
-	member    bot.Address
-	moderator bot.Address
+	member    messaging.Address
+	moderator messaging.Address
 	reason    string
 }
 
-func readAuditRows(t *testing.T, database *sql.DB, community bot.Address) []auditRow {
+func readAuditRows(t *testing.T, database *sql.DB, community messaging.Address) []auditRow {
 	t.Helper()
 
 	rows, err := database.QueryContext(t.Context(), `
@@ -125,7 +125,7 @@ func TestDailyKickCapAndModguardSettings(t *testing.T) {
 	server := fake.NewServer()
 	chat := runWithSpeech(t, database, server, server, nil, nil, nil)
 
-	for _, user := range []bot.Address{"u1", "u2", "u3", "u4"} {
+	for _, user := range []messaging.Address{"u1", "u2", "u3", "u4"} {
 		chat.AddMember(user)
 	}
 
@@ -150,9 +150,9 @@ type peerModServer struct {
 	*fake.Server
 }
 
-func (*peerModServer) Authorize(_ context.Context, _, actor bot.Address, _ bot.Action, _ bot.Address) error {
+func (*peerModServer) Authorize(_ context.Context, _, actor messaging.Address, _ messaging.Action, _ messaging.Address) error {
 	if actor != fake.Owner && actor != fake.Ana {
-		return bot.Deny("You don't have permission to do that here.")
+		return messaging.Deny("You don't have permission to do that here.")
 	}
 
 	return nil

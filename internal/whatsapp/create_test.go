@@ -10,7 +10,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // newGroupJID is the group or community called newName that the server makes on
@@ -26,12 +26,12 @@ const (
 func TestWhoeverAsksForAPlaceIsItsAdmin(t *testing.T) {
 	t.Parallel()
 
-	for name, create := range map[string]func(bot.Founder, bot.ChatMaker) (bot.NewPlace, error){
-		"a community": func(founder bot.Founder, _ bot.ChatMaker) (bot.NewPlace, error) {
+	for name, create := range map[string]func(messaging.Founder, messaging.ChatMaker) (messaging.NewPlace, error){
+		"a community": func(founder messaging.Founder, _ messaging.ChatMaker) (messaging.NewPlace, error) {
 			return founder.CreateCommunity(t.Context(), alicePhone, newName)
 		},
-		"a group in a community": func(_ bot.Founder, maker bot.ChatMaker) (bot.NewPlace, error) {
-			return maker.CreateChat(t.Context(), communityJID, alicePhone, bot.ChatSpec{Name: newName})
+		"a group in a community": func(_ messaging.Founder, maker messaging.ChatMaker) (messaging.NewPlace, error) {
+			return maker.CreateChat(t.Context(), communityJID, alicePhone, messaging.ChatSpec{Name: newName})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -45,8 +45,8 @@ func TestWhoeverAsksForAPlaceIsItsAdmin(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			want := bot.NewPlace{
-				Entity: bot.Entity{Address: newGroupJID, Name: newName, Mention: newName}, Link: inviteLink,
+			want := messaging.NewPlace{
+				Entity: messaging.Entity{Address: newGroupJID, Name: newName, Mention: newName}, Link: inviteLink,
 			}
 			if made != want {
 				t.Errorf("made %+v, want %+v", made, want)
@@ -67,7 +67,7 @@ func TestOnlyAdminsWriteInAGroupForAnnouncements(t *testing.T) {
 
 	for _, announcements := range []bool{true, false} {
 		_, err := client.CreateChat(
-			t.Context(), communityJID, alicePhone, bot.ChatSpec{Name: "Club news", Announcements: announcements})
+			t.Context(), communityJID, alicePhone, messaging.ChatSpec{Name: "Club news", Announcements: announcements})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,9 +128,9 @@ func TestANameWhatsAppRefusesIsAnswered(t *testing.T) {
 	t.Parallel()
 
 	_, err := inGroup(t, newCommunity()).CreateChat(
-		t.Context(), communityJID, alicePhone, bot.ChatSpec{Name: strings.Repeat("long ", 10)})
+		t.Context(), communityJID, alicePhone, messaging.ChatSpec{Name: strings.Repeat("long ", 10)})
 
-	refusal, ok := errors.AsType[*bot.RefusalError](err)
+	refusal, ok := errors.AsType[*messaging.RefusalError](err)
 	if !ok || !strings.Contains(refusal.Text, "shorter") {
 		t.Errorf("CreateChat() = %v, want a refusal of the name", err)
 	}
@@ -144,8 +144,8 @@ func TestANewGroupTakesACommunityAndItsAdmins(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		server *groupServer
-		chat   bot.Address
-		actor  bot.Address
+		chat   messaging.Address
+		actor  messaging.Address
 		says   string
 	}{
 		"an admin":            {newCommunity(), communityJID, adminPhone, ""},
@@ -156,9 +156,9 @@ func TestANewGroupTakesACommunityAndItsAdmins(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			err := inGroup(t, test.server).Authorize(t.Context(), test.chat, test.actor, bot.ArrangeChats, "")
+			err := inGroup(t, test.server).Authorize(t.Context(), test.chat, test.actor, messaging.ArrangeChats, "")
 
-			refusal, refused := errors.AsType[*bot.RefusalError](err)
+			refusal, refused := errors.AsType[*messaging.RefusalError](err)
 			if refused != (test.says != "") || (refused && !strings.Contains(refusal.Text, test.says)) {
 				t.Errorf("Authorize() = %v, want %q", err, test.says)
 			}
@@ -183,7 +183,7 @@ func TestAChannelTheBotMadeNeedsNoSetting(t *testing.T) {
 
 	// The client is offline, so a post that is allowed fails later.
 	err = client.SendText(t.Context(), newsJID, "Hello")
-	if _, refused := errors.AsType[*bot.RefusalError](err); err == nil || refused {
+	if _, refused := errors.AsType[*messaging.RefusalError](err); err == nil || refused {
 		t.Errorf("SendText() = %v, want it allowed", err)
 	}
 }

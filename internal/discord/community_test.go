@@ -7,16 +7,16 @@ import (
 
 	api "github.com/disgoorg/disgo/discord"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // at is the address of a Discord ID. No ID has no address.
-func at(id string) bot.Address {
+func at(id string) messaging.Address {
 	if id == "" {
 		return ""
 	}
 
-	return bot.Address(id + "@discord")
+	return messaging.Address(id + "@discord")
 }
 
 // refusal checks that err says no with text. An empty text wants no error.
@@ -31,7 +31,7 @@ func refusal(t *testing.T, err error, text string) {
 		return
 	}
 
-	said, ok := errors.AsType[*bot.RefusalError](err)
+	said, ok := errors.AsType[*messaging.RefusalError](err)
 	if !ok || !strings.Contains(said.Text, text) {
 		t.Errorf("error = %v, want a refusal with %q", err, text)
 	}
@@ -44,30 +44,30 @@ func TestPermissionsAndRanksDecideWhoMayDoWhat(t *testing.T) {
 
 	tests := map[string]struct {
 		actor  string
-		action bot.Action
+		action messaging.Action
 		target string
 		says   string
 	}{
-		"a moderator configures":              {mod, bot.ManageCommunity, "", ""},
-		"the owner needs no role":             {owner, bot.ManageCommunity, "", ""},
-		"an administrator configures":         {chief, bot.ManageCommunity, "", ""},
-		"a member configures":                 {plain, bot.ManageCommunity, "", "Manage Server"},
-		"a moderator kicks a member":          {mod, bot.KickMember, plain, ""},
-		"a junior kicks a member":             {junior, bot.KickMember, plain, ""},
-		"a junior times a member out":         {junior, bot.TimeOutMember, plain, "Timeout Members"},
-		"a junior kicks a moderator":          {junior, bot.KickMember, mod, "not below yours"},
-		"a moderator kicks an equal":          {mod, bot.KickMember, mod, "not below yours"},
-		"a moderator kicks the owner":         {mod, bot.KickMember, owner, "not below yours"},
-		"the owner kicks above the bot":       {owner, bot.KickMember, mod, "not below mine"},
-		"the owner warns above the bot":       {owner, bot.WarnMember, mod, ""},
-		"an administrator cannot be silenced": {mod, bot.TimeOutMember, helper, "administrator"},
-		"someone who left":                    {mod, bot.KickMember, "77", "no longer here"},
-		"a role below":                        {mod, bot.GrantRole, roleGamers, ""},
-		"a role as high as theirs":            {mod, bot.GrantRole, roleMod, "not below yours"},
-		"a role as high as the bot's":         {owner, bot.GrantRole, roleBot, "not below mine"},
-		"a newer role level with the bot's":   {owner, bot.GrantRole, roleNewer, ""},
-		"a role of an integration":            {owner, bot.GrantRole, roleManaged, "doesn't let anyone"},
-		"the role everyone has":               {owner, bot.GrantRole, guildID, "doesn't let anyone"},
+		"a moderator configures":              {mod, messaging.ManageCommunity, "", ""},
+		"the owner needs no role":             {owner, messaging.ManageCommunity, "", ""},
+		"an administrator configures":         {chief, messaging.ManageCommunity, "", ""},
+		"a member configures":                 {plain, messaging.ManageCommunity, "", "Manage Server"},
+		"a moderator kicks a member":          {mod, messaging.KickMember, plain, ""},
+		"a junior kicks a member":             {junior, messaging.KickMember, plain, ""},
+		"a junior times a member out":         {junior, messaging.TimeOutMember, plain, "Timeout Members"},
+		"a junior kicks a moderator":          {junior, messaging.KickMember, mod, "not below yours"},
+		"a moderator kicks an equal":          {mod, messaging.KickMember, mod, "not below yours"},
+		"a moderator kicks the owner":         {mod, messaging.KickMember, owner, "not below yours"},
+		"the owner kicks above the bot":       {owner, messaging.KickMember, mod, "not below mine"},
+		"the owner warns above the bot":       {owner, messaging.WarnMember, mod, ""},
+		"an administrator cannot be silenced": {mod, messaging.TimeOutMember, helper, "administrator"},
+		"someone who left":                    {mod, messaging.KickMember, "77", "no longer here"},
+		"a role below":                        {mod, messaging.GrantRole, roleGamers, ""},
+		"a role as high as theirs":            {mod, messaging.GrantRole, roleMod, "not below yours"},
+		"a role as high as the bot's":         {owner, messaging.GrantRole, roleBot, "not below mine"},
+		"a newer role level with the bot's":   {owner, messaging.GrantRole, roleNewer, ""},
+		"a role of an integration":            {owner, messaging.GrantRole, roleManaged, "doesn't let anyone"},
+		"the role everyone has":               {owner, messaging.GrantRole, guildID, "doesn't let anyone"},
 	}
 
 	for name, test := range tests {
@@ -87,9 +87,9 @@ func TestTheBotNeedsThePermissionsItUses(t *testing.T) {
 	service.botPermissions = api.PermissionsNone
 	client, _ := service.connect(t)
 
-	refusal(t, client.Authorize(t.Context(), at(guildID), at(mod), bot.KickMember, at(plain)), "I need the Kick Members")
-	refusal(t, client.Authorize(t.Context(), at(guildID), at(mod), bot.KickMember, at(plain)), "guild_id="+guildID)
-	refusal(t, client.Authorize(t.Context(), at(guildID), at(mod), bot.WarnMember, at(plain)), "")
+	refusal(t, client.Authorize(t.Context(), at(guildID), at(mod), messaging.KickMember, at(plain)), "I need the Kick Members")
+	refusal(t, client.Authorize(t.Context(), at(guildID), at(mod), messaging.KickMember, at(plain)), "guild_id="+guildID)
+	refusal(t, client.Authorize(t.Context(), at(guildID), at(mod), messaging.WarnMember, at(plain)), "")
 }
 
 func TestThingsAreFoundByMentionIDOrName(t *testing.T) {
@@ -97,12 +97,12 @@ func TestThingsAreFoundByMentionIDOrName(t *testing.T) {
 
 	client, _ := serve(t).connect(t)
 
-	members := func(ref string) (bot.Entity, error) { return client.FindMember(t.Context(), at(guildID), ref) }
-	roles := func(ref string) (bot.Entity, error) { return client.FindRole(t.Context(), at(guildID), ref) }
-	channels := func(ref string) (bot.Entity, error) { return client.FindChannel(t.Context(), at(guildID), ref) }
+	members := func(ref string) (messaging.Entity, error) { return client.FindMember(t.Context(), at(guildID), ref) }
+	roles := func(ref string) (messaging.Entity, error) { return client.FindRole(t.Context(), at(guildID), ref) }
+	channels := func(ref string) (messaging.Entity, error) { return client.FindChannel(t.Context(), at(guildID), ref) }
 
 	tests := map[string]struct {
-		find func(ref string) (bot.Entity, error)
+		find func(ref string) (messaging.Entity, error)
 		ref  string
 		want string
 		says string

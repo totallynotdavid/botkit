@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 var errCallLost = errors.New("the call was lost")
@@ -17,7 +18,7 @@ func TestBackgroundWorkOutlastsTheAnswerAndTakesNoSlot(t *testing.T) {
 
 	finish := make(chan struct{})
 
-	env := start(t, appFunc(func(ctx context.Context, m bot.Message, chat *bot.Chat) error {
+	env := start(t, appFunc(func(ctx context.Context, m messaging.Message, chat *messaging.Chat) error {
 		if m.Text != "stay" {
 			return chat.Send(ctx, "answered")
 		}
@@ -44,7 +45,7 @@ func TestBackgroundWorkOutlastsTheAnswerAndTakesNoSlot(t *testing.T) {
 func TestStoppingWaitsForBackgroundWork(t *testing.T) {
 	t.Parallel()
 
-	env := start(t, appFunc(func(_ context.Context, _ bot.Message, chat *bot.Chat) error {
+	env := start(t, appFunc(func(_ context.Context, _ messaging.Message, chat *messaging.Chat) error {
 		return chat.Go("stay", func(ctx context.Context) error {
 			<-ctx.Done()
 
@@ -72,7 +73,7 @@ func TestFailedBackgroundWorkIsLoggedAndTheBotGoesOn(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			env := start(t, appFunc(func(ctx context.Context, m bot.Message, chat *bot.Chat) error {
+			env := start(t, appFunc(func(ctx context.Context, m messaging.Message, chat *messaging.Chat) error {
 				if m.Text != "stay" {
 					return chat.Send(ctx, "answered")
 				}

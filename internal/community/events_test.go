@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -26,16 +26,16 @@ var (
 // planned.
 func gameNight() time.Time { return time.Date(2026, time.March, 7, 0, 0, 0, 0, time.UTC) }
 
-func (p *towns) at(t *testing.T, when time.Time, from, community bot.Address, text string) answer {
+func (p *towns) at(t *testing.T, when time.Time, from, community messaging.Address, text string) answer {
 	t.Helper()
 
-	return p.tell(t, p.client(community), bot.Message{
+	return p.tell(t, p.client(community), messaging.Message{
 		Sender: from, Chat: community, Community: community, Group: true, Text: text, Time: when,
 	})
 }
 
 // plans makes an event in community and returns its number.
-func (p *towns) plans(t *testing.T, community bot.Address) string {
+func (p *towns) plans(t *testing.T, community messaging.Address) string {
 	t.Helper()
 
 	p.owner(t, community, "!timezone America/Lima")
@@ -50,7 +50,7 @@ func (p *towns) plans(t *testing.T, community bot.Address) string {
 	return found[1]
 }
 
-func (p *towns) answers(t *testing.T, from, community bot.Address, text string) {
+func (p *towns) answers(t *testing.T, from, community messaging.Address, text string) {
 	t.Helper()
 
 	got := p.at(t, planned(), from, community, text)
@@ -59,14 +59,14 @@ func (p *towns) answers(t *testing.T, from, community bot.Address, text string) 
 	}
 }
 
-func (p *towns) wantEvents(t *testing.T, community bot.Address, parts ...string) {
+func (p *towns) wantEvents(t *testing.T, community messaging.Address, parts ...string) {
 	t.Helper()
 
 	wantText(t, "events in "+string(community), p.at(t, planned(), fake.Ana, community, coming), parts...)
 }
 
 // reminds runs the bot's jobs at when and returns what each chat was sent.
-func (p *towns) reminds(t *testing.T, when time.Time) (map[bot.Address]string, error) {
+func (p *towns) reminds(t *testing.T, when time.Time) (map[messaging.Address]string, error) {
 	t.Helper()
 
 	onServer, onPhone := len(p.Sent()), len(p.phone.Sent())
@@ -76,7 +76,7 @@ func (p *towns) reminds(t *testing.T, when time.Time) (map[bot.Address]string, e
 		err = errors.Join(err, job.Run(t.Context(), p.transport, when))
 	}
 
-	told := map[bot.Address]string{}
+	told := map[messaging.Address]string{}
 	for _, sent := range append(p.Sent()[onServer:], p.phone.Sent()[onPhone:]...) {
 		told[sent.To] += sent.Text
 	}
@@ -86,7 +86,7 @@ func (p *towns) reminds(t *testing.T, when time.Time) (map[bot.Address]string, e
 
 // wantReminders checks that the jobs at when write to the chats of want only,
 // and that each text there has the given part.
-func (p *towns) wantReminders(t *testing.T, when time.Time, want map[bot.Address]string) {
+func (p *towns) wantReminders(t *testing.T, when time.Time, want map[messaging.Address]string) {
 	t.Helper()
 
 	told, err := p.reminds(t, when)
@@ -126,7 +126,7 @@ func TestAnEventGathersAnswersFromConnectedCommunitiesAndRemindsOnce(t *testing.
 	chat.wantEvents(t, club, "Game night, from community. 2 yes, 1 no")
 
 	chat.wantReminders(t, gameNight().Add(-61*time.Minute), nil)
-	chat.wantReminders(t, gameNight().Add(-time.Hour), map[bot.Address]string{
+	chat.wantReminders(t, gameNight().Add(-time.Hour), map[messaging.Address]string{
 		fake.Community: "starts in 60 minutes, on Fri 2026-03-06 19:00 (America/Lima).\n@" + string(fake.Ana),
 		club:           "@" + string(evePhone),
 	})
@@ -155,7 +155,7 @@ func TestAPersonWithLinkedAccountsCountsOnceWithTheirLastAnswer(t *testing.T) {
 	chat.wantEvents(t, fake.Community, "1 yes, 0 no")
 
 	chat.wantReminders(t, gameNight().Add(-time.Hour),
-		map[bot.Address]string{fake.Community: "@" + string(fake.Ana)})
+		map[messaging.Address]string{fake.Community: "@" + string(fake.Ana)})
 }
 
 func TestAReminderThatFailsIsSentAgainUntilTheEventIsUnderWay(t *testing.T) {
@@ -163,10 +163,10 @@ func TestAReminderThatFailsIsSentAgainUntilTheEventIsUnderWay(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		back time.Duration
-		want map[bot.Address]string
+		want map[messaging.Address]string
 	}{
-		"back before the start": {-time.Minute, map[bot.Address]string{fake.Community: "Game night starts in a minute."}},
-		"back just after it":    {10 * time.Minute, map[bot.Address]string{fake.Community: "Game night starts now."}},
+		"back before the start": {-time.Minute, map[messaging.Address]string{fake.Community: "Game night starts in a minute."}},
+		"back just after it":    {10 * time.Minute, map[messaging.Address]string{fake.Community: "Game night starts now."}},
 		"back too late":         {16 * time.Minute, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -209,7 +209,7 @@ func TestAnEventAtShortNoticeRemindsAtTheStart(t *testing.T) {
 
 	start := planned().Add(30 * time.Minute)
 	chat.wantReminders(t, start.Add(-time.Minute), nil)
-	chat.wantReminders(t, start, map[bot.Address]string{fake.Community: "Call starts now."})
+	chat.wantReminders(t, start, map[messaging.Address]string{fake.Community: "Call starts now."})
 }
 
 func TestOnlyTheCommunityThatPlannedAnEventCancelsIt(t *testing.T) {
@@ -328,7 +328,7 @@ func TestAGroupThatJoinsACommunityBringsItsEvents(t *testing.T) {
 	chat := openTowns(t)
 	chat.plans(t, club)
 
-	got := chat.tell(t, chat.phone, bot.Message{
+	got := chat.tell(t, chat.phone, messaging.Message{
 		Sender: evePhone, Chat: club, Community: "whole@phone", Group: true, Text: coming, Time: planned(),
 	})
 	wantText(t, "events in the community the group joined", got, "Game night")

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const newsID = "210"
@@ -59,25 +59,25 @@ func TestOnlyNewsReachesTheServersThatFollowAChannel(t *testing.T) {
 	long := strings.Repeat("a", 2001)
 
 	tests := map[string]struct {
-		send      func(client bot.Transport) error
+		send      func(client messaging.Transport) error
 		holdsBack bool
 		want      int
 	}{
-		"a published text": {func(client bot.Transport) error {
-			return bot.Publish(t.Context(), client, at(newsID), "Game night")
+		"a published text": {func(client messaging.Transport) error {
+			return messaging.Publish(t.Context(), client, at(newsID), "Game night")
 		}, false, 1},
-		"a published text in two messages": {func(client bot.Transport) error {
-			return bot.Publish(t.Context(), client, at(newsID), long)
+		"a published text in two messages": {func(client messaging.Transport) error {
+			return messaging.Publish(t.Context(), client, at(newsID), long)
 		}, false, 2},
-		"a reply": {func(client bot.Transport) error {
+		"a reply": {func(client messaging.Transport) error {
 			return client.SendText(t.Context(), at(newsID), "Done")
 		}, false, 0},
-		"a text published in a chat": {func(client bot.Transport) error {
-			return bot.Publish(t.Context(), client, at(lobbyID), "Game night")
+		"a text published in a chat": {func(client messaging.Transport) error {
+			return messaging.Publish(t.Context(), client, at(lobbyID), "Game night")
 		}, false, 0},
 		// The channel has the text, so an error would have it sent again.
-		"a text Discord holds back": {func(client bot.Transport) error {
-			return bot.Publish(t.Context(), client, at(newsID), long)
+		"a text Discord holds back": {func(client messaging.Transport) error {
+			return messaging.Publish(t.Context(), client, at(newsID), long)
 		}, true, 1},
 	}
 

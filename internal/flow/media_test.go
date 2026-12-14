@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/flow"
 	"github.com/totallynotdavid/botkit/internal/flow/fsm"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -28,14 +28,14 @@ func TestNodeTakesTheMediaItAsksFor(t *testing.T) {
 	tests := []struct {
 		name string
 		node string
-		kind bot.MediaKind
+		kind messaging.MediaKind
 	}{
-		{"the kind of media_type", "WANTS_VIDEO", bot.MediaVideo},
-		{"an audio for media", wantsAnyNode, bot.MediaAudio},
-		{"a sticker for media", wantsAnyNode, bot.MediaSticker},
-		{"a video for media", wantsAnyNode, bot.MediaVideo},
-		{"a document for media", wantsAnyNode, bot.MediaDocument},
-		{"an image for media", wantsAnyNode, bot.MediaImage},
+		{"the kind of media_type", "WANTS_VIDEO", messaging.MediaVideo},
+		{"an audio for media", wantsAnyNode, messaging.MediaAudio},
+		{"a sticker for media", wantsAnyNode, messaging.MediaSticker},
+		{"a video for media", wantsAnyNode, messaging.MediaVideo},
+		{"a document for media", wantsAnyNode, messaging.MediaDocument},
+		{"an image for media", wantsAnyNode, messaging.MediaImage},
 	}
 
 	for _, test := range tests {
@@ -89,7 +89,7 @@ func TestWrongMediaReplyNamesEveryKindTheNodeAsksFor(t *testing.T) {
 			env.seed(t, node)
 
 			// An image is the one kind of file that reaches a node that asks for others.
-			err := env.sendMedia(t, bot.MediaImage, []byte("data"))
+			err := env.sendMedia(t, messaging.MediaImage, []byte("data"))
 			if err != nil {
 				t.Fatalf("Handle() error = %v", err)
 			}
@@ -108,7 +108,7 @@ func TestWrongFileKeepsTheUserInTheGuidedStep(t *testing.T) {
 	env.seed(t, "WANTS_VIDEO")
 
 	for range 2 {
-		err := env.sendMedia(t, bot.MediaImage, []byte("data"))
+		err := env.sendMedia(t, messaging.MediaImage, []byte("data"))
 		if err != nil {
 			t.Fatalf("Handle() error = %v", err)
 		}
@@ -118,7 +118,7 @@ func TestWrongFileKeepsTheUserInTheGuidedStep(t *testing.T) {
 		requireEqual(t, "RequiresHumanAgent", state.RequiresHumanAgent, false)
 	}
 
-	err := env.sendMedia(t, bot.MediaImage, []byte("data"))
+	err := env.sendMedia(t, messaging.MediaImage, []byte("data"))
 	if err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
@@ -138,7 +138,7 @@ func TestUnsupportedMediaOnANodeTheFlowNoLongerHas(t *testing.T) {
 	env := start(t)
 	env.seed(t, "REMOVED_NODE")
 
-	err := env.sendMedia(t, bot.MediaSticker, []byte("data"))
+	err := env.sendMedia(t, messaging.MediaSticker, []byte("data"))
 	if err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}

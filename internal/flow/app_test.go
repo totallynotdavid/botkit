@@ -15,6 +15,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/flow"
 	"github.com/totallynotdavid/botkit/internal/flow/fsm"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -28,11 +29,11 @@ const (
 const appWaitLimit = 5 * time.Second
 
 type spy struct {
-	app  bot.App
+	app  messaging.App
 	done chan<- error
 }
 
-func (s spy) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
+func (s spy) Handle(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
 	err := s.app.Handle(ctx, msg, chat)
 	s.done <- err
 
@@ -145,7 +146,7 @@ func (r *rig) result(t *testing.T) error {
 	}
 }
 
-func (r *rig) send(t *testing.T, msg bot.Message) error {
+func (r *rig) send(t *testing.T, msg messaging.Message) error {
 	t.Helper()
 
 	msg.Sender = userAna
@@ -160,13 +161,13 @@ func (r *rig) send(t *testing.T, msg bot.Message) error {
 func (r *rig) say(t *testing.T, text string) error {
 	t.Helper()
 
-	return r.send(t, bot.Message{Text: text})
+	return r.send(t, messaging.Message{Text: text})
 }
 
-func (r *rig) sendMedia(t *testing.T, kind bot.MediaKind, raw any) error {
+func (r *rig) sendMedia(t *testing.T, kind messaging.MediaKind, raw any) error {
 	t.Helper()
 
-	return r.send(t, bot.Message{Media: &bot.Media{Kind: kind, MIME: "application/octet-stream", Raw: raw}})
+	return r.send(t, messaging.Message{Media: &messaging.Media{Kind: kind, MIME: "application/octet-stream", Raw: raw}})
 }
 
 func (r *rig) seed(t *testing.T, node string, changes ...func(*flow.State)) {
@@ -212,7 +213,7 @@ func (r *rig) state(t *testing.T) *flow.State {
 	return r.stateFor(t, userAna)
 }
 
-func (r *rig) stateFor(t *testing.T, user bot.Address) *flow.State {
+func (r *rig) stateFor(t *testing.T, user messaging.Address) *flow.State {
 	t.Helper()
 	state, err := r.store.Load(t.Context(), user)
 	if err != nil {
@@ -222,7 +223,7 @@ func (r *rig) stateFor(t *testing.T, user bot.Address) *flow.State {
 	return state
 }
 
-func (r *rig) historyFor(t *testing.T, user bot.Address) []flow.StoredMessage {
+func (r *rig) historyFor(t *testing.T, user messaging.Address) []flow.StoredMessage {
 	t.Helper()
 	history, err := r.store.History(t.Context(), user)
 	if err != nil {

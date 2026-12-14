@@ -12,11 +12,11 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	waLog "go.mau.fi/whatsmeow/util/log"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
-//nolint:ireturn // bot.Event is the sealed set translate maps into.
-func Translate(evt any) (bot.Event, bool) { return translate(evt) }
+//nolint:ireturn // messaging.Event is the sealed set translate maps into.
+func Translate(evt any) (messaging.Event, bool) { return translate(evt) }
 
 //nolint:ireturn // the tests drive the logger through whatsmeow's interface.
 func NewLogger(log *slog.Logger, module string) waLog.Logger {

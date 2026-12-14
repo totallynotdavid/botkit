@@ -13,21 +13,21 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 var errRunBuild = errors.New("cannot build the app")
 
 const runTestName = "run-test"
 
-type runApp func(context.Context, bot.Message, *bot.Chat) error
+type runApp func(context.Context, messaging.Message, *messaging.Chat) error
 
-func (f runApp) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
+func (f runApp) Handle(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
 	return f(ctx, msg, chat)
 }
 
@@ -49,7 +49,7 @@ func runEnvironment(t *testing.T, vars map[string]string) *config.Env {
 	})
 }
 
-func runCommand(app bot.App) cli.Command {
+func runCommand(app messaging.App) cli.Command {
 	return cli.Command{
 		Name:      runTestName,
 		Platforms: []cli.Platform{whatsapp.Platform()},
@@ -85,7 +85,7 @@ func TestRunClosesBuiltAppBeforeDatabase(t *testing.T) {
 		return nil
 	}
 
-	app := runApp(func(context.Context, bot.Message, *bot.Chat) error { return nil })
+	app := runApp(func(context.Context, messaging.Message, *messaging.Chat) error { return nil })
 	cmd := cli.Command{
 		Name:      runTestName,
 		Platforms: []cli.Platform{whatsapp.Platform()},
@@ -104,7 +104,7 @@ func TestRunClosesBuiltAppBeforeDatabase(t *testing.T) {
 	client := fake.New()
 
 	go func() {
-		done <- cli.Run(ctx, cmd, runEnvironment(t, map[string]string{}), slog.New(slog.DiscardHandler), func(context.Context, *sql.DB, *slog.Logger) (bot.Transport, error) {
+		done <- cli.Run(ctx, cmd, runEnvironment(t, map[string]string{}), slog.New(slog.DiscardHandler), func(context.Context, *sql.DB, *slog.Logger) (messaging.Transport, error) {
 			return client, nil
 		})
 	}()
@@ -147,7 +147,7 @@ func TestRunRepeatsJobsAndStopsThemBeforeTheAppCloses(t *testing.T) {
 	job := cli.Job{
 		Name:  "sweep",
 		Every: time.Millisecond,
-		Run: func(ctx context.Context, transport bot.Transport, _ time.Time) error {
+		Run: func(ctx context.Context, transport messaging.Transport, _ time.Time) error {
 			select {
 			case turns <- struct{}{}:
 				return transport.SendText(ctx, alice, "due")
@@ -166,7 +166,7 @@ func TestRunRepeatsJobsAndStopsThemBeforeTheAppCloses(t *testing.T) {
 	cmd.Configure = func(*config.Env) cli.Build {
 		return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
 			return cli.Built{
-				App:  runApp(func(context.Context, bot.Message, *bot.Chat) error { return nil }),
+				App:  runApp(func(context.Context, messaging.Message, *messaging.Chat) error { return nil }),
 				Jobs: []cli.Job{job},
 				Close: func() error {
 					closed.Store(true)
@@ -214,7 +214,7 @@ func TestRunPrepareErrors(t *testing.T) {
 		want error
 	}{
 		"store open": {
-			cmd:  runCommand(runApp(func(context.Context, bot.Message, *bot.Chat) error { return nil })),
+			cmd:  runCommand(runApp(func(context.Context, messaging.Message, *messaging.Chat) error { return nil })),
 			vars: map[string]string{config.KeyStore: filepath.Join(t.TempDir(), "missing", "run.db")},
 		},
 		"build": {
@@ -236,7 +236,7 @@ func TestRunPrepareErrors(t *testing.T) {
 				RateLimit: config.RateLimit{Period: time.Second},
 				Configure: func(*config.Env) cli.Build {
 					return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
-						return cli.Built{App: runApp(func(context.Context, bot.Message, *bot.Chat) error { return nil })}, nil
+						return cli.Built{App: runApp(func(context.Context, messaging.Message, *messaging.Chat) error { return nil })}, nil
 					}
 				},
 			},
@@ -276,7 +276,7 @@ func assertPrepareError(t *testing.T, name string, cmd cli.Command, vars map[str
 func runPrepareCase(t *testing.T, cmd cli.Command, vars map[string]string) error {
 	t.Helper()
 
-	err := cli.Run(t.Context(), cmd, runEnvironment(t, vars), slog.New(slog.DiscardHandler), func(context.Context, *sql.DB, *slog.Logger) (bot.Transport, error) {
+	err := cli.Run(t.Context(), cmd, runEnvironment(t, vars), slog.New(slog.DiscardHandler), func(context.Context, *sql.DB, *slog.Logger) (messaging.Transport, error) {
 		return fake.New(), nil
 	})
 	if err != nil {

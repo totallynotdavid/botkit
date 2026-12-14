@@ -12,20 +12,20 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
-type replApp func(context.Context, bot.Message, *bot.Chat) error
+type replApp func(context.Context, messaging.Message, *messaging.Chat) error
 
-func (f replApp) Handle(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
+func (f replApp) Handle(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
 	return f(ctx, msg, chat)
 }
 
-func replCommand(app bot.App) cli.Command {
+func replCommand(app messaging.App) cli.Command {
 	return cli.Command{
 		Name:      "testbot",
 		Platforms: []cli.Platform{whatsapp.Platform()},
@@ -50,13 +50,13 @@ func replEnvironment(t *testing.T) *config.Env {
 	})
 }
 
-func runREPLTest(t *testing.T, app bot.App, input string, out *bytes.Buffer) {
+func runREPLTest(t *testing.T, app messaging.App, input string, out *bytes.Buffer) {
 	t.Helper()
 
 	runREPLTestContext(t, t.Context(), app, input, out)
 }
 
-func runREPLTestContext(t *testing.T, ctx context.Context, app bot.App, input string, out *bytes.Buffer) {
+func runREPLTestContext(t *testing.T, ctx context.Context, app messaging.App, input string, out *bytes.Buffer) {
 	t.Helper()
 
 	err := cli.RunREPL(ctx, replCommand(app), replEnvironment(t), slog.New(slog.DiscardHandler), strings.NewReader(input), out)
@@ -70,7 +70,7 @@ func TestRunREPLDrivesAConversationWithoutWhatsApp(t *testing.T) {
 
 	var out bytes.Buffer
 
-	app := replApp(func(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
+	app := replApp(func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
 		return chat.Send(ctx, "Echo: "+msg.Text)
 	})
 	runREPLTest(t, app, "hello\n:quit\n", &out)
@@ -90,7 +90,7 @@ func TestRunREPLReportsSilentTurns(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	app := replApp(func(context.Context, bot.Message, *bot.Chat) error { return nil })
+	app := replApp(func(context.Context, messaging.Message, *messaging.Chat) error { return nil })
 	runREPLTestContext(t, ctx, app, "just chatting\n:quit\n", &out)
 
 	if !strings.Contains(out.String(), "bot> (no reply)") {
@@ -103,7 +103,7 @@ func TestRunREPLWaitsForQuiescentMultiReplyTurns(t *testing.T) {
 
 	var out bytes.Buffer
 
-	app := replApp(func(ctx context.Context, _ bot.Message, chat *bot.Chat) error {
+	app := replApp(func(ctx context.Context, _ messaging.Message, chat *messaging.Chat) error {
 		timer := time.NewTimer(3 * time.Second)
 		defer timer.Stop()
 

@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/discord"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -72,17 +72,17 @@ type liveServer struct {
 	token, guild, owner string
 	// chat is the channel of this run, and run ends the names of all its channels.
 	chat, run string
-	handle    chan func(bot.Event)
-	hears     func(bot.Event)
+	handle    chan func(messaging.Event)
+	hears     func(messaging.Event)
 	work      sync.WaitGroup
 }
 
 func (s *liveServer) BeginWork() { s.work.Add(1) }
 func (s *liveServer) EndWork()   { s.work.Done() }
 
-func (s *liveServer) Connect(ctx context.Context, handle func(bot.Event)) error {
-	return s.Client.Connect(ctx, func(event bot.Event) { //nolint:wrapcheck // The client already says what failed.
-		if _, connected := event.(bot.Connected); connected {
+func (s *liveServer) Connect(ctx context.Context, handle func(messaging.Event)) error {
+	return s.Client.Connect(ctx, func(event messaging.Event) { //nolint:wrapcheck // The client already says what failed.
+		if _, connected := event.(messaging.Connected); connected {
 			handle(event)
 
 			select {
@@ -102,7 +102,7 @@ func openLive(t *testing.T) *liveServer {
 		token:  token,
 		guild:  liveSetting(t, "DISCORD_TEST_SERVER"),
 		run:    "live-" + strconv.FormatInt(time.Now().UnixMilli(), 36),
-		handle: make(chan func(bot.Event), 1),
+		handle: make(chan func(messaging.Event), 1),
 	}
 
 	var guild struct {
@@ -124,7 +124,7 @@ func openLive(t *testing.T) *liveServer {
 	server.awaitGuild(t)
 
 	made, err := server.CreateChat(
-		t.Context(), liveAddress(server.guild), liveAddress(server.owner), bot.ChatSpec{Name: "commands-" + server.run},
+		t.Context(), liveAddress(server.guild), liveAddress(server.owner), messaging.ChatSpec{Name: "commands-" + server.run},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +146,7 @@ func liveSetting(t *testing.T, name string) string {
 	return value
 }
 
-func liveAddress(id string) bot.Address { return bot.Address(id + "@discord") }
+func liveAddress(id string) messaging.Address { return messaging.Address(id + "@discord") }
 
 // awaitGuild waits for Discord to send the server, which it does some time after
 // it accepts the connection.
@@ -246,7 +246,7 @@ func (s *liveServer) says(t *testing.T, text string) string {
 	}
 
 	owner := liveAddress(s.owner)
-	s.hears(bot.MessageReceived{Message: bot.Message{
+	s.hears(messaging.MessageReceived{Message: messaging.Message{
 		ID: posted.ID, Chat: liveAddress(s.chat), Sender: owner, User: owner, Group: true,
 		Community: liveAddress(s.guild), Text: text, Time: time.Now(),
 	}})

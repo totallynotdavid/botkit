@@ -14,17 +14,17 @@ import (
 	"time"
 
 	flowcmd "github.com/totallynotdavid/botkit/cmd/flow"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/flow"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
-	alice bot.Address = "51900000001@s.whatsapp.net"
-	bob   bot.Address = "51900000002@s.whatsapp.net"
-	group bot.Address = "120363000000000000@g.us"
+	alice messaging.Address = "51900000001@s.whatsapp.net"
+	bob   messaging.Address = "51900000002@s.whatsapp.net"
+	group messaging.Address = "120363000000000000@g.us"
 
 	// greeting is the stable opening shared by the built-in flow.
 	greeting = "¡Bienvenidx! Es un placer ayudarte a empezar."
@@ -47,12 +47,12 @@ func environment(t *testing.T, vars map[string]string) *config.Env {
 	})
 }
 
-func using(client bot.Transport) cli.OpenClient {
-	return func(context.Context, *sql.DB, *slog.Logger) (bot.Transport, error) { return client, nil }
+func using(client messaging.Transport) cli.OpenClient {
+	return func(context.Context, *sql.DB, *slog.Logger) (messaging.Transport, error) { return client, nil }
 }
 
 // run starts the bot and returns what Run returned once it stops.
-func run(ctx context.Context, env *config.Env, client bot.Transport) <-chan error {
+func run(ctx context.Context, env *config.Env, client messaging.Transport) <-chan error {
 	done := make(chan error, 1)
 
 	go func() { done <- flowcmd.Run(ctx, env, slog.New(slog.DiscardHandler), using(client)) }()
@@ -89,7 +89,7 @@ func waitFor(t *testing.T, condition func() bool) {
 // converse runs the bot with vars, delivers send, stops the bot once want
 // replies are out and returns every reply sent. Stopping waits for the handlers
 // still running, so a reply that should not exist has been sent by then.
-func converse(t *testing.T, vars map[string]string, send []bot.Message, want int) []fake.Sent {
+func converse(t *testing.T, vars map[string]string, send []messaging.Message, want int) []fake.Sent {
 	t.Helper()
 
 	ctx, stop := context.WithCancel(t.Context())
@@ -126,21 +126,21 @@ func TestRunAnswersDirectMessagesFromAllowedSenders(t *testing.T) {
 
 	tests := map[string]struct {
 		vars map[string]string
-		send []bot.Message
-		want []bot.Address
+		send []messaging.Message
+		want []messaging.Address
 	}{
 		"a new user gets the greeting": {
-			send: []bot.Message{{Sender: alice, Text: hello}},
-			want: []bot.Address{alice},
+			send: []messaging.Message{{Sender: alice, Text: hello}},
+			want: []messaging.Address{alice},
 		},
 		"a group message gets no reply": {
-			send: []bot.Message{{Sender: alice, Chat: group, Group: true, Text: hello}, {Sender: bob, Text: hello}},
-			want: []bot.Address{bob},
+			send: []messaging.Message{{Sender: alice, Chat: group, Group: true, Text: hello}, {Sender: bob, Text: hello}},
+			want: []messaging.Address{bob},
 		},
 		"a sender outside BOTKIT_ALLOW_ONLY gets no reply": {
 			vars: map[string]string{config.KeyAllowOnly: string(bob)},
-			send: []bot.Message{{Sender: alice, Text: hello}, {Sender: bob, Text: hello}},
-			want: []bot.Address{bob},
+			send: []messaging.Message{{Sender: alice, Text: hello}, {Sender: bob, Text: hello}},
+			want: []messaging.Address{bob},
 		},
 	}
 
@@ -151,7 +151,7 @@ func TestRunAnswersDirectMessagesFromAllowedSenders(t *testing.T) {
 			vars := map[string]string{}
 			maps.Copy(vars, test.vars)
 
-			got := make([]bot.Address, 0, len(test.want))
+			got := make([]messaging.Address, 0, len(test.want))
 
 			for _, reply := range converse(t, vars, test.send, len(test.want)) {
 				got = append(got, reply.To)
@@ -236,7 +236,7 @@ func answerOneAtATime(t *testing.T, client *fake.Client, count int) {
 	t.Helper()
 
 	for i := range count {
-		client.Deliver(bot.Message{Sender: alice, Text: "hola"})
+		client.Deliver(messaging.Message{Sender: alice, Text: "hola"})
 		waitFor(t, func() bool { return len(client.Sent()) == i+1 })
 	}
 }
@@ -272,7 +272,7 @@ func TestRunAllowsTwentyRequestsAMinuteAndTheKeyOverridesIt(t *testing.T) {
 
 			answerOneAtATime(t, client, test.allowed)
 
-			limited := client.Deliver(bot.Message{Sender: alice, Text: "hola"})
+			limited := client.Deliver(messaging.Message{Sender: alice, Text: "hola"})
 
 			waitFor(t, func() bool { return len(client.Sent()) == test.allowed+1 })
 			stop()

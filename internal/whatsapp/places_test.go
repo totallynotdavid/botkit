@@ -10,8 +10,8 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -44,7 +44,7 @@ func linkedGroup(group string, announcements bool) *types.GroupInfo {
 }
 
 // listen connects client and returns the events it reports.
-func listen(t *testing.T, client *whatsapp.Client) *[]bot.Event {
+func listen(t *testing.T, client *whatsapp.Client) *[]messaging.Event {
 	t.Helper()
 
 	// The phone number of a member who writes or joins comes from this map.
@@ -53,9 +53,9 @@ func listen(t *testing.T, client *whatsapp.Client) *[]bot.Event {
 		t.Fatal(err)
 	}
 
-	var got []bot.Event
+	var got []messaging.Event
 
-	err = client.Connect(t.Context(), func(evt bot.Event) { got = append(got, evt) })
+	err = client.Connect(t.Context(), func(evt messaging.Event) { got = append(got, evt) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,10 +70,10 @@ func TestAMessageCarriesTheCommunityOfItsGroup(t *testing.T) {
 	client := inGroup(t, server)
 	got := listen(t, client)
 
-	communityOf := func(chat string) bot.Address {
+	communityOf := func(chat string) messaging.Address {
 		client.Dispatch(incoming(jid(chat), jid(alicePhone), text("hi")))
 
-		received, ok := (*got)[len(*got)-1].(bot.MessageReceived)
+		received, ok := (*got)[len(*got)-1].(messaging.MessageReceived)
 		if !ok {
 			t.Fatalf("reported %+v, want a message", (*got)[len(*got)-1])
 		}
@@ -125,7 +125,7 @@ func TestAGroupIsInNoKnownCommunityUntilWhatsAppAnswers(t *testing.T) {
 
 	client.Dispatch(incoming(jid(groupChat), jid(alicePhone), text("hi")))
 
-	received, ok := (*got)[0].(bot.MessageReceived)
+	received, ok := (*got)[0].(messaging.MessageReceived)
 	if !ok || received.Message.Community != "" {
 		t.Errorf("reported %+v, want a message in no community", (*got)[0])
 	}
@@ -153,12 +153,12 @@ func TestACommunityIsModeratedAsOne(t *testing.T) {
 	}
 
 	// Alice may be an admin of her group, which makes her none of the community.
-	err = client.Authorize(t.Context(), communityJID, alicePhone, bot.KickMember, hiddenLID)
-	if _, ok := errors.AsType[*bot.RefusalError](err); !ok {
+	err = client.Authorize(t.Context(), communityJID, alicePhone, messaging.KickMember, hiddenLID)
+	if _, ok := errors.AsType[*messaging.RefusalError](err); !ok {
 		t.Errorf("Authorize() of a member = %v, want a refusal", err)
 	}
 
-	err = client.Authorize(t.Context(), communityJID, adminPhone, bot.KickMember, alicePhone)
+	err = client.Authorize(t.Context(), communityJID, adminPhone, messaging.KickMember, alicePhone)
 	if err != nil {
 		t.Errorf("Authorize() of an admin = %v", err)
 	}
@@ -178,8 +178,8 @@ func TestTheAnnouncementsOfAGroupAndOfACommunity(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		server    *groupServer
-		community bot.Address
-		want      bot.Address
+		community messaging.Address
+		want      messaging.Address
 	}{
 		"a community":           {newCommunity(), communityJID, announcementsChat},
 		"a group on its own":    {newGroup(), groupChat, groupChat},
@@ -193,7 +193,7 @@ func TestTheAnnouncementsOfAGroupAndOfACommunity(t *testing.T) {
 				t.Errorf("FindAnnouncements() = %+v, %v; want %q", found, err, test.want)
 			}
 
-			_, refused := errors.AsType[*bot.RefusalError](err)
+			_, refused := errors.AsType[*messaging.RefusalError](err)
 			if refused != (test.want == "") {
 				t.Errorf("FindAnnouncements() = %v, want a refusal only without a chat", err)
 			}
@@ -209,7 +209,7 @@ func TestTheBotMustBeAnAdminToAnnounceInACommunity(t *testing.T) {
 
 	_, err := inGroup(t, server).FindAnnouncements(t.Context(), communityJID)
 
-	refusal, ok := errors.AsType[*bot.RefusalError](err)
+	refusal, ok := errors.AsType[*messaging.RefusalError](err)
 	if !ok || !refusal.Denied {
 		t.Errorf("FindAnnouncements() = %v, want it denied", err)
 	}
@@ -246,7 +246,7 @@ func TestWhatsAppIsNotAskedForTheSameMembersTwice(t *testing.T) {
 
 	_, err := client.FindMember(t.Context(), communityJID, alicePhone)
 
-	refusal, ok := errors.AsType[*bot.RefusalError](err)
+	refusal, ok := errors.AsType[*messaging.RefusalError](err)
 	if !ok || !strings.Contains(refusal.Error(), "Try again") {
 		t.Errorf("FindMember() over WhatsApp's limit = %v, want a refusal that says to try again", err)
 	}
@@ -260,7 +260,7 @@ func TestWhatsAppIsNotAskedForTheSameMembersTwice(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		err = client.Authorize(t.Context(), communityJID, adminPhone, bot.KickMember, alicePhone)
+		err = client.Authorize(t.Context(), communityJID, adminPhone, messaging.KickMember, alicePhone)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -305,13 +305,13 @@ func TestPeopleWhoJoinACommunityAreReported(t *testing.T) {
 	// Alice enters one more group of the community she is in.
 	client.Dispatch(&events.GroupInfo{JID: jid(groupChat), Join: alice, JoinReason: "linked_group_join"})
 
-	joined := bot.MemberJoined{
+	joined := messaging.MemberJoined{
 		Community: communityJID, User: alicePhone, Name: "+51900000001", Mention: aliceMention,
 	}
 	throughGroup := joined
 	throughGroup.Lobby = groupChat
 
-	if want := []bot.Event{joined, joined, throughGroup}; !slices.Equal(*got, want) {
+	if want := []messaging.Event{joined, joined, throughGroup}; !slices.Equal(*got, want) {
 		t.Errorf("reported %+v, want %+v", *got, want)
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/ratelimit"
 	"github.com/totallynotdavid/botkit/internal/speech"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -65,7 +66,7 @@ func openGroup(t *testing.T) *room {
 // run starts the bot on transport, which is how it reaches server. A nil hears
 // is a bot without a transcription server.
 func run(
-	t *testing.T, server *fake.Server, transport bot.Transport, limiter *ratelimit.Limiter, hears *speech.Client,
+	t *testing.T, server *fake.Server, transport messaging.Transport, limiter *ratelimit.Limiter, hears *speech.Client,
 ) *room {
 	t.Helper()
 
@@ -91,7 +92,7 @@ func newDatabase(t *testing.T) *sql.DB {
 }
 
 func runOn(
-	t *testing.T, database *sql.DB, server *fake.Server, transport bot.Transport, limiter *ratelimit.Limiter,
+	t *testing.T, database *sql.DB, server *fake.Server, transport messaging.Transport, limiter *ratelimit.Limiter,
 	hears *speech.Client,
 ) *room {
 	t.Helper()
@@ -106,7 +107,7 @@ func runTTS(t *testing.T, server *fake.Server, tts *speech.TTSClient) *room {
 }
 
 func runWithSpeech(
-	t *testing.T, database *sql.DB, server *fake.Server, transport bot.Transport, limiter *ratelimit.Limiter,
+	t *testing.T, database *sql.DB, server *fake.Server, transport messaging.Transport, limiter *ratelimit.Limiter,
 	hears *speech.Client, tts *speech.TTSClient,
 ) *room {
 	t.Helper()
@@ -123,7 +124,7 @@ func runWithSpeech(
 
 // startBot runs the bot on transport until the test ends.
 func startBot(
-	t *testing.T, database *sql.DB, transport bot.Transport, limiter *ratelimit.Limiter, hears *speech.Client,
+	t *testing.T, database *sql.DB, transport messaging.Transport, limiter *ratelimit.Limiter, hears *speech.Client,
 ) []cli.Job {
 	t.Helper()
 
@@ -131,7 +132,7 @@ func startBot(
 }
 
 func startBotWithSpeech(
-	t *testing.T, database *sql.DB, transport bot.Transport, limiter *ratelimit.Limiter,
+	t *testing.T, database *sql.DB, transport messaging.Transport, limiter *ratelimit.Limiter,
 	hears *speech.Client, tts *speech.TTSClient,
 ) []cli.Job {
 	t.Helper()
@@ -140,7 +141,7 @@ func startBotWithSpeech(
 
 	host := module.Host{
 		Database: database, Log: log, Prefix: "!", Speech: hears, TTS: tts,
-		Owns: func(_ context.Context, user bot.Address) (bool, error) { return user == fake.Owner, nil },
+		Owns: func(_ context.Context, user messaging.Address) (bool, error) { return user == fake.Owner, nil },
 	}
 
 	built, err := module.Build(t.Context(), host, community.Bot().Modules...)
@@ -173,22 +174,22 @@ type answer struct {
 }
 
 // says posts text in #general and returns the answer once the bot is done.
-func (r *room) says(t *testing.T, from bot.Address, text string) answer {
+func (r *room) says(t *testing.T, from messaging.Address, text string) answer {
 	t.Helper()
 
 	return r.saysAt(t, from, text, time.Now())
 }
 
-func (r *room) saysAt(t *testing.T, from bot.Address, text string, when time.Time) answer {
+func (r *room) saysAt(t *testing.T, from messaging.Address, text string, when time.Time) answer {
 	t.Helper()
 
-	return r.delivers(t, bot.Message{
+	return r.delivers(t, messaging.Message{
 		Chat: fake.General, Sender: from, PushName: string(from), Group: true, Community: fake.Community,
 		Text: text, Time: when,
 	})
 }
 
-func (r *room) delivers(t *testing.T, msg bot.Message) answer {
+func (r *room) delivers(t *testing.T, msg messaging.Message) answer {
 	t.Helper()
 
 	before := len(r.Sent())
@@ -250,7 +251,7 @@ func TestANewMemberIsGreetedAndGetsTheAutomaticRole(t *testing.T) {
 		}
 	}
 
-	if roles := chat.Members()["rosa"].Roles; !slices.Equal(roles, []bot.Address{fake.Gamers}) {
+	if roles := chat.Members()["rosa"].Roles; !slices.Equal(roles, []messaging.Address{fake.Gamers}) {
 		t.Errorf("rosa has roles %v, want %v", roles, fake.Gamers)
 	}
 }
@@ -304,7 +305,7 @@ func TestMembersPickOnlyTheRolesOnOffer(t *testing.T) {
 		t.Errorf("join got %+v, want %s", got, done)
 	}
 
-	if roles := chat.Members()[fake.Ana].Roles; !slices.Equal(roles, []bot.Address{fake.Gamers}) {
+	if roles := chat.Members()[fake.Ana].Roles; !slices.Equal(roles, []messaging.Address{fake.Gamers}) {
 		t.Errorf("ana has roles %v, want %v", roles, fake.Gamers)
 	}
 
@@ -327,25 +328,25 @@ func TestModerationActsOnTheMemberAndIsLogged(t *testing.T) {
 	steps := []struct {
 		command string
 		log     string
-		check   func(members map[bot.Address]fake.Member) bool
+		check   func(members map[messaging.Address]fake.Member) bool
 	}{
 		{
 			command: "!warn @luis Keep it civil", log: "owner warned luis: Keep it civil",
-			check: func(members map[bot.Address]fake.Member) bool { return members[fake.Luis].Muted.IsZero() },
+			check: func(members map[messaging.Address]fake.Member) bool { return members[fake.Luis].Muted.IsZero() },
 		},
 		{
 			command: "!timeout @luis 2d Spam", log: "owner timed out luis for 2d: Spam",
-			check: func(members map[bot.Address]fake.Member) bool {
+			check: func(members map[messaging.Address]fake.Member) bool {
 				return members[fake.Luis].Muted.Equal(now.Add(48 * time.Hour))
 			},
 		},
 		{
 			command: "!timeout @luis off", log: "owner lifted the timeout of luis",
-			check: func(members map[bot.Address]fake.Member) bool { return members[fake.Luis].Muted.IsZero() },
+			check: func(members map[messaging.Address]fake.Member) bool { return members[fake.Luis].Muted.IsZero() },
 		},
 		{
 			command: "!kick @luis Enough", log: "owner kicked luis: Enough",
-			check: func(members map[bot.Address]fake.Member) bool {
+			check: func(members map[messaging.Address]fake.Member) bool {
 				_, here := members[fake.Luis]
 
 				return !here
@@ -424,7 +425,7 @@ func TestRequestsThatCannotBeDoneAreRefusedWithAReason(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
-		from     bot.Address
+		from     messaging.Address
 		command  string
 		reaction string
 		reply    string

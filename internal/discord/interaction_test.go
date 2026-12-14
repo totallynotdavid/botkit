@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -16,12 +16,12 @@ const (
 )
 
 // timeout declares an optional parameter before a required one.
-func timeout() bot.CommandSpec {
-	return bot.CommandSpec{
-		Name: "timeout", Description: "Stop a member from writing", Typed: "!timeout", Scope: bot.OnlyCommunity,
-		Params: []bot.Param{
+func timeout() messaging.CommandSpec {
+	return messaging.CommandSpec{
+		Name: "timeout", Description: "Stop a member from writing", Typed: "!timeout", Scope: messaging.OnlyCommunity,
+		Params: []messaging.Param{
 			{Name: "note", Description: "A note"},
-			{Name: "member", Description: "Who", Kind: bot.Member, Required: true},
+			{Name: "member", Description: "Who", Kind: messaging.Member, Required: true},
 			{Name: "length", Description: "How long", Required: true, Choices: []string{"10m", "2h"}},
 		},
 	}
@@ -99,7 +99,7 @@ func TestASlashCommandArrivesAsTheTypedMessage(t *testing.T) {
 		object{"name": "note", "type": 3, "value": "be nice"},
 	))
 
-	got := await[bot.MessageReceived](t, received).Message
+	got := await[messaging.MessageReceived](t, received).Message
 	if want := "!timeout be nice <@" + chief + "> 2h"; got.Text != want {
 		t.Errorf("text = %q, want %q", got.Text, want)
 	}
@@ -121,7 +121,7 @@ func TestASlashCommandIsAnsweredInItsOwnMessage(t *testing.T) {
 
 	service.dispatch("INTERACTION_CREATE", pick("50"))
 
-	msg := await[bot.MessageReceived](t, received).Message
+	msg := await[messaging.MessageReceived](t, received).Message
 
 	// The mark replaces "thinking", and the one after an answer must not.
 	for _, step := range []func() error{
@@ -158,7 +158,7 @@ func TestAnOrdinaryMessageIsAnsweredInTheChannel(t *testing.T) {
 	service := serve(t)
 	client, _ := service.connect(t)
 
-	err := client.ReplyText(t.Context(), bot.Message{ID: "10", Chat: at(lobbyID)}, "hi")
+	err := client.ReplyText(t.Context(), messaging.Message{ID: "10", Chat: at(lobbyID)}, "hi")
 	if err != nil {
 		t.Fatal(err)
 	}

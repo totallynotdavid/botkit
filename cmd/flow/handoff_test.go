@@ -11,10 +11,10 @@ import (
 	"testing"
 
 	flowcmd "github.com/totallynotdavid/botkit/cmd/flow"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // handoff runs the flow binary's handoff command against the store at path.
@@ -36,7 +36,7 @@ func TestHandoffListsAndClearsTheUsersWaitingForAPerson(t *testing.T) { //nolint
 	vars := map[string]string{}
 
 	// "ayuda" sends Alice to the node that hands her to a person. Bob only greets.
-	converse(t, vars, []bot.Message{{Sender: alice, Text: "ayuda"}, {Sender: bob, Text: "buenas"}}, 2)
+	converse(t, vars, []messaging.Message{{Sender: alice, Text: "ayuda"}, {Sender: bob, Text: "buenas"}}, 2)
 
 	path := vars[config.KeyStore]
 

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -111,13 +111,13 @@ func TestADeletedPlaceIsForgotten(t *testing.T) {
 	t.Run("the connections of a community", func(t *testing.T) {
 		t.Parallel()
 
-		const readers bot.Address = "readers"
+		const readers messaging.Address = "readers"
 
 		chat := openGroup(t)
 		chat.set(t, "!create community Readers")
 
 		inReaders := func(text string) answer {
-			return chat.delivers(t, bot.Message{
+			return chat.delivers(t, messaging.Message{
 				Chat: readers, Sender: fake.Owner, Group: true, Community: readers, Text: text, Time: time.Now(),
 			})
 		}
@@ -137,13 +137,13 @@ func TestADeletedPlaceIsForgotten(t *testing.T) {
 	t.Run("the posts to the announcements of a community", func(t *testing.T) {
 		t.Parallel()
 
-		const readers bot.Address = "readers"
+		const readers messaging.Address = "readers"
 
 		chat := openGroup(t)
 		chat.set(t, "!create community Readers")
 
 		inReaders := func(text string) answer {
-			return chat.delivers(t, bot.Message{
+			return chat.delivers(t, messaging.Message{
 				Chat: readers, Sender: fake.Owner, Group: true, Community: readers, Text: text, Time: time.Now(),
 			})
 		}
@@ -168,7 +168,7 @@ func TestOnlyWhoAskedConfirmsADeletionAndInTime(t *testing.T) {
 	chat.saysAt(t, fake.Owner, deleteChess, asked)
 
 	wantRefusal(t, chat.says(t, fake.Ana, deleteConfirm), noPermission)
-	wantRefusal(t, chat.delivers(t, bot.Message{
+	wantRefusal(t, chat.delivers(t, messaging.Message{
 		Chat: "book-club", Sender: fake.Owner, Group: true, Community: fake.Community, Text: deleteConfirm, Time: asked,
 	}), nothing)
 	wantRefusal(t, chat.saysAt(t, fake.Owner, deleteConfirm, asked.Add(6*time.Minute)), nothing)
@@ -188,12 +188,12 @@ func TestWhatIsNotDeleted(t *testing.T) {
 	wantRefusal(t, chat.says(t, fake.Owner, "!delete general"), "only delete places I made")
 	wantRefusal(t, chat.says(t, fake.Owner, "!delete"), "!help delete")
 	wantRefusal(t, chat.says(t, fake.Ana, deleteChess), noPermission)
-	wantRefusal(t, chat.delivers(t, bot.Message{
+	wantRefusal(t, chat.delivers(t, messaging.Message{
 		Chat: "chess", Sender: fake.Owner, Group: true, Community: fake.Community, Text: deleteChess,
 	}), "in another place")
 
-	direct := func(from bot.Address, text string) answer {
-		return chat.delivers(t, bot.Message{Chat: from, Sender: from, Text: text, Time: time.Now()})
+	direct := func(from messaging.Address, text string) answer {
+		return chat.delivers(t, messaging.Message{Chat: from, Sender: from, Text: text, Time: time.Now()})
 	}
 
 	wantRefusal(t, direct(fake.Ana, "!delete Readers"), "I made none")

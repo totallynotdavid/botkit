@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/discord"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // logBuffer is read while the connection still logs.
@@ -38,20 +38,20 @@ func TestTheDebugLogHoldsNoSecrets(t *testing.T) {
 
 	service := serve(t)
 	logged := &logBuffer{}
-	received := make(chan bot.Event, 16)
+	received := make(chan messaging.Event, 16)
 
 	client := discord.New(validToken, slog.New(slog.NewTextHandler(logged, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	client.UseServer(service.url)
 
-	err := client.Connect(t.Context(), func(event bot.Event) { received <- event })
+	err := client.Connect(t.Context(), func(event messaging.Event) { received <- event })
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	t.Cleanup(client.Disconnect)
-	await[bot.Connected](t, received)
+	await[messaging.Connected](t, received)
 	service.dispatch("MESSAGE_CREATE", message("1", written))
-	await[bot.MessageReceived](t, received)
+	await[messaging.MessageReceived](t, received)
 
 	for _, secret := range []string{validToken, written} {
 		if strings.Contains(logged.String(), secret) {

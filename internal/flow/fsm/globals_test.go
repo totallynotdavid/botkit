@@ -3,7 +3,7 @@ package fsm_test
 import (
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // This focused flow has one global list and a node that ignores it, so the
@@ -39,12 +39,12 @@ func TestGlobalsAndMedia(t *testing.T) {
 		text("a closed node skips the other globals", "CLOSED", "both", "CLOSED", fallback),
 		text("a closed node still takes the help global", "CLOSED", "help", "NEEDS_ASSISTANCE", "help_action"),
 		text("a closed node keeps its own transitions", "CLOSED", "local", "LOCAL", ""),
-		file("globals apply to captions", "OPEN", bot.MediaImage, "both", "GLOBAL", "first_global"),
-		file("a closed node ignores globals in captions", "CLOSED", bot.MediaImage, "both", "CLOSED", fallback),
-		file("the wrong kind of media", "WANTS_VIDEO", bot.MediaImage, "", "WANTS_VIDEO", wrongMedia),
-		file("a global in the caption beats the wrong media fallback", "WANTS_VIDEO", bot.MediaImage, "menu", "DONE", ""),
+		file("globals apply to captions", "OPEN", messaging.MediaImage, "both", "GLOBAL", "first_global"),
+		file("a closed node ignores globals in captions", "CLOSED", messaging.MediaImage, "both", "CLOSED", fallback),
+		file("the wrong kind of media", "WANTS_VIDEO", messaging.MediaImage, "", "WANTS_VIDEO", wrongMedia),
+		file("a global in the caption beats the wrong media fallback", "WANTS_VIDEO", messaging.MediaImage, "menu", "DONE", ""),
 		text("text is never the wrong media", "WANTS_VIDEO", "hello", "WANTS_VIDEO", fallback),
-		file("the media kind it asks for", "WANTS_VIDEO", bot.MediaVideo, "", "DONE", ""),
-		file("media in a node without media rules", "OPEN", bot.MediaImage, "", "OPEN", fallback),
+		file("the media kind it asks for", "WANTS_VIDEO", messaging.MediaVideo, "", "DONE", ""),
+		file("media in a node without media rules", "OPEN", messaging.MediaImage, "", "OPEN", fallback),
 	})
 }

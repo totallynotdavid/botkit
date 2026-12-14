@@ -10,12 +10,13 @@ import (
 
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
-	alice bot.Address = "51900000001@s.whatsapp.net"
-	bob   bot.Address = "51900000002@s.whatsapp.net"
-	group bot.Address = "120363000000000000@g.us"
+	alice messaging.Address = "51900000001@s.whatsapp.net"
+	bob   messaging.Address = "51900000002@s.whatsapp.net"
+	group messaging.Address = "120363000000000000@g.us"
 
 	wait = 5 * time.Second
 
@@ -24,9 +25,11 @@ const (
 	reasonRateLimited = "rate_limited"
 )
 
-type appFunc func(ctx context.Context, m bot.Message, c *bot.Chat) error
+type appFunc func(ctx context.Context, m messaging.Message, c *messaging.Chat) error
 
-func (f appFunc) Handle(ctx context.Context, m bot.Message, c *bot.Chat) error { return f(ctx, m, c) }
+func (f appFunc) Handle(ctx context.Context, m messaging.Message, c *messaging.Chat) error {
+	return f(ctx, m, c)
+}
 
 type event struct {
 	name  string
@@ -122,15 +125,15 @@ type rig struct {
 }
 
 // start runs a Bot with app until the test ends and waits for it to connect.
-func start(t *testing.T, app bot.App, opts bot.Options) *rig {
+func start(t *testing.T, app messaging.App, opts bot.Options) *rig {
 	t.Helper()
 
-	return startWrapped(t, app, opts, func(client *fake.Client) bot.Transport { return client })
+	return startWrapped(t, app, opts, func(client *fake.Client) messaging.Transport { return client })
 }
 
 // startWrapped is start with the Bot talking to wrap(client), so a test can
 // change how the connection behaves.
-func startWrapped(t *testing.T, app bot.App, opts bot.Options, wrap func(*fake.Client) bot.Transport) *rig {
+func startWrapped(t *testing.T, app messaging.App, opts bot.Options, wrap func(*fake.Client) messaging.Transport) *rig {
 	t.Helper()
 
 	env := &rig{client: fake.New(), rec: &recorder{}, logs: &logs{}, stopped: make(chan struct{})}
@@ -194,6 +197,6 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-func direct(from bot.Address, text string) bot.Message {
-	return bot.Message{Sender: from, Text: text}
+func direct(from messaging.Address, text string) messaging.Message {
+	return messaging.Message{Sender: from, Text: text}
 }

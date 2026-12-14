@@ -18,12 +18,13 @@ import (
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/command"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
-	owner  bot.Address = "51900000001@s.whatsapp.net"
-	member bot.Address = "51900000002@s.whatsapp.net"
-	guest  bot.Address = "51900000003@s.whatsapp.net"
+	owner  messaging.Address = "51900000001@s.whatsapp.net"
+	member messaging.Address = "51900000002@s.whatsapp.net"
+	guest  messaging.Address = "51900000003@s.whatsapp.net"
 
 	wait = 5 * time.Second
 
@@ -42,7 +43,7 @@ func (echo) Info() command.Info {
 	return command.Info{Description: "Repeat the text", Usage: "!echo <text>", Examples: []string{echoHi}}
 }
 
-func (echo) Run(ctx context.Context, _ bot.Message, args string, chat *bot.Chat) error {
+func (echo) Run(ctx context.Context, _ messaging.Message, args string, chat *messaging.Chat) error {
 	err := chat.Send(ctx, args)
 	if err != nil {
 		return fmt.Errorf("echo: %w", err)
@@ -56,7 +57,9 @@ type broken struct{}
 func (broken) Name() string       { return brokenName }
 func (broken) Info() command.Info { return command.Info{Description: "Always fails", Usage: "!broken"} }
 
-func (broken) Run(context.Context, bot.Message, string, *bot.Chat) error { return errBroken }
+func (broken) Run(context.Context, messaging.Message, string, *messaging.Chat) error {
+	return errBroken
+}
 
 // handled collects the outcome of every message the router finished or did not
 // want.
@@ -172,22 +175,22 @@ func runBot(t *testing.T, service *auth.Service, inFlight int, recorder bot.Reco
 // chat delivers one message per text from sender to the router and returns the
 // client and each message's outcome once the router has finished with all of
 // them.
-func chat(t *testing.T, sender bot.Address, texts ...string) (*fake.Client, []error) {
+func chat(t *testing.T, sender messaging.Address, texts ...string) (*fake.Client, []error) {
 	t.Helper()
 
 	return chatOver(t, newService(t), sender, texts...)
 }
 
 // chatOver is chat with the router checking permissions in service.
-func chatOver(t *testing.T, service *auth.Service, sender bot.Address, texts ...string) (*fake.Client, []error) {
+func chatOver(t *testing.T, service *auth.Service, sender messaging.Address, texts ...string) (*fake.Client, []error) {
 	t.Helper()
 
-	return deliver(t, service, bot.Message{Sender: sender}, texts...)
+	return deliver(t, service, messaging.Message{Sender: sender}, texts...)
 }
 
 // deliver is chatOver for a message shaped like template, which may be in a
 // group.
-func deliver(t *testing.T, service *auth.Service, template bot.Message, texts ...string) (*fake.Client, []error) {
+func deliver(t *testing.T, service *auth.Service, template messaging.Message, texts ...string) (*fake.Client, []error) {
 	t.Helper()
 
 	results := &handled{done: make(chan struct{}, len(texts))}
@@ -285,8 +288,8 @@ func TestUnregisteredUserIsDeniedEveryCommand(t *testing.T) {
 }
 
 const (
-	registeredGroup   bot.Address = "120363000000000001@g.us"
-	unregisteredGroup bot.Address = "120363000000000002@g.us"
+	registeredGroup   messaging.Address = "120363000000000001@g.us"
+	unregisteredGroup messaging.Address = "120363000000000002@g.us"
 )
 
 // denied asserts that the router refused with 🚫 and one notice containing
@@ -316,37 +319,37 @@ func TestDenialsNameTheReason(t *testing.T) {
 
 	cases := []struct {
 		name     string
-		message  bot.Message
+		message  messaging.Message
 		text     string
 		wantText string
 	}{
 		{
 			"unregistered user in a direct chat",
-			bot.Message{Sender: guest},
+			messaging.Message{Sender: guest},
 			echoHi,
 			"You must be a registered user to use commands. Please",
 		},
 		{
 			"unregistered user in a registered group",
-			bot.Message{Sender: guest, Group: true, Chat: registeredGroup},
+			messaging.Message{Sender: guest, Group: true, Chat: registeredGroup},
 			echoHi,
 			"registered user to use commands in this group",
 		},
 		{
 			"rank without the command",
-			bot.Message{Sender: member},
+			messaging.Message{Sender: member},
 			"!admin now",
 			"The command `!admin` is not available for your rank.",
 		},
 		{
 			"rank without the command in a registered group",
-			bot.Message{Sender: member, Group: true, Chat: registeredGroup},
+			messaging.Message{Sender: member, Group: true, Chat: registeredGroup},
 			"!admin now",
 			"The command `!admin` is not available for your rank.",
 		},
 		{
 			"unregistered group",
-			bot.Message{Sender: member, Group: true, Chat: unregisteredGroup},
+			messaging.Message{Sender: member, Group: true, Chat: unregisteredGroup},
 			echoHi,
 			"This group is not registered for bot usage.",
 		},
@@ -377,7 +380,7 @@ func TestRegisteredGroupAllowsAPermittedUser(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client, outcomes := deliver(t, service, bot.Message{Sender: member, Group: true, Chat: registeredGroup}, echoHi)
+	client, outcomes := deliver(t, service, messaging.Message{Sender: member, Group: true, Chat: registeredGroup}, echoHi)
 
 	if outcomes[0] != nil {
 		t.Fatalf("handler failed: %v", outcomes[0])
@@ -401,7 +404,7 @@ func TestDirectChatNeedsNoGroupRegistration(t *testing.T) {
 
 	service := newService(t)
 
-	client, _ := deliver(t, service, bot.Message{Sender: member, Chat: member}, echoHi)
+	client, _ := deliver(t, service, messaging.Message{Sender: member, Chat: member}, echoHi)
 
 	if got := texts(client.Sent()); !slices.Equal(got, []string{"hi"}) {
 		t.Errorf("sent %q, want the command to run", got)
@@ -411,7 +414,7 @@ func TestDirectChatNeedsNoGroupRegistration(t *testing.T) {
 func TestGroupMessageWithoutAGroupIsRefused(t *testing.T) {
 	t.Parallel()
 
-	client, outcomes := deliver(t, newService(t), bot.Message{Sender: member, Group: true}, echoHi)
+	client, outcomes := deliver(t, newService(t), messaging.Message{Sender: member, Group: true}, echoHi)
 
 	if !errors.Is(outcomes[0], command.ErrGroupWithoutID) {
 		t.Errorf("handler outcome = %v, want ErrGroupWithoutID", outcomes[0])

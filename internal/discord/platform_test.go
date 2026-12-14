@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/discord"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 func TestAnOperatorNamesSomeoneByIDOrAddress(t *testing.T) {
@@ -13,7 +13,7 @@ func TestAnOperatorNamesSomeoneByIDOrAddress(t *testing.T) {
 
 	parse := discord.Platform().ParseUser
 
-	for raw, want := range map[string]bot.Address{
+	for raw, want := range map[string]messaging.Address{
 		"80351110224678912":         "80351110224678912@discord",
 		"80351110224678912@discord": "80351110224678912@discord",
 		"3@discord":                 "3@discord",

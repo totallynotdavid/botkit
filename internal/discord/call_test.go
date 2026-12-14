@@ -17,9 +17,9 @@ import (
 	"github.com/disgoorg/godave"
 	"github.com/disgoorg/snowflake/v2"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/discord"
 	"github.com/totallynotdavid/botkit/internal/ogg"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -171,13 +171,13 @@ func inCall(t *testing.T, permissions api.Permissions) (*service, *discord.Clien
 	}
 
 	t.Cleanup(client.Disconnect)
-	await[bot.Connected](t, received)
+	await[messaging.Connected](t, received)
 
 	made.move(plain, voiceID)
 	made.move(botID, voiceID)
 	// The client has seen both once it passes on the message after them.
 	made.dispatch("MESSAGE_CREATE", message("1", "are you there?"))
-	await[bot.MessageReceived](t, received)
+	await[messaging.MessageReceived](t, received)
 
 	return made, client, wire
 }
@@ -185,18 +185,18 @@ func inCall(t *testing.T, permissions api.Permissions) (*service, *discord.Clien
 // attendance is a running Listen. The client waits in handle until the test
 // answers the event.
 type attendance struct {
-	events chan bot.CallEvent
+	events chan messaging.CallEvent
 	answer chan struct{}
 	ended  chan error
 }
 
 func attend(ctx context.Context, client *discord.Client) attendance {
 	running := attendance{
-		events: make(chan bot.CallEvent), answer: make(chan struct{}), ended: make(chan error, 1),
+		events: make(chan messaging.CallEvent), answer: make(chan struct{}), ended: make(chan error, 1),
 	}
 
 	go func() {
-		running.ended <- client.Listen(ctx, guildID+"@discord", plain+"@discord", func(event bot.CallEvent) error {
+		running.ended <- client.Listen(ctx, guildID+"@discord", plain+"@discord", func(event messaging.CallEvent) error {
 			running.events <- event
 
 			<-running.answer
@@ -228,36 +228,36 @@ func next[T any](t *testing.T, from <-chan T) T { //nolint:ireturn // T is the c
 	panic("unreachable")
 }
 
-func wantJoined(t *testing.T, event bot.CallEvent, user string) {
+func wantJoined(t *testing.T, event messaging.CallEvent, user string) {
 	t.Helper()
 
-	joined, ok := event.(bot.CallJoined)
+	joined, ok := event.(messaging.CallJoined)
 	if !ok {
 		t.Fatalf("event = %#v, want a CallJoined", event)
 	}
 
-	call := bot.Entity{Address: voiceID + "@discord", Name: "voice", Mention: "<#" + voiceID + ">"}
+	call := messaging.Entity{Address: voiceID + "@discord", Name: "voice", Mention: "<#" + voiceID + ">"}
 	if joined.Call != call {
 		t.Errorf("call = %+v, want %+v", joined.Call, call)
 	}
 
-	people := []bot.Entity{{
-		Address: bot.Address(user + "@discord"), Name: "user" + user, Mention: "<@" + user + ">",
+	people := []messaging.Entity{{
+		Address: messaging.Address(user + "@discord"), Name: "user" + user, Mention: "<@" + user + ">",
 	}}
 	if !slices.Equal(joined.People, people) {
 		t.Errorf("people = %+v, want %+v", joined.People, people)
 	}
 }
 
-func wantSpoken(t *testing.T, event bot.CallEvent, user string, packets [][]byte) {
+func wantSpoken(t *testing.T, event messaging.CallEvent, user string, packets [][]byte) {
 	t.Helper()
 
-	spoken, ok := event.(bot.CallSpoken)
+	spoken, ok := event.(messaging.CallSpoken)
 	if !ok {
 		t.Fatalf("event = %#v, want a CallSpoken", event)
 	}
 
-	if spoken.Speaker.Address != bot.Address(user+"@discord") || spoken.MIME != ogg.MIME {
+	if spoken.Speaker.Address != messaging.Address(user+"@discord") || spoken.MIME != ogg.MIME {
 		t.Errorf("%+v spoke in %s, want user %s in %s", spoken.Speaker, spoken.MIME, user, ogg.MIME)
 	}
 
@@ -352,7 +352,7 @@ func TestListenLeavesWhenTheCallerCannotGoOn(t *testing.T) {
 	_, client, wire := inCall(t, listening)
 
 	err := client.Listen(t.Context(), guildID+"@discord", plain+"@discord",
-		func(bot.CallEvent) error { return errBroken })
+		func(messaging.CallEvent) error { return errBroken })
 	if !errors.Is(err, errBroken) {
 		t.Errorf("Listen = %v, want %v", err, errBroken)
 	}
@@ -365,7 +365,7 @@ func TestListenIsRefused(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		user        bot.Address
+		user        messaging.Address
 		permissions api.Permissions
 		want        string
 	}{
@@ -387,7 +387,7 @@ func TestListenIsRefused(t *testing.T) {
 
 			_, client, _ := inCall(t, test.permissions)
 
-			err := client.Listen(t.Context(), guildID+"@discord", test.user, func(event bot.CallEvent) error {
+			err := client.Listen(t.Context(), guildID+"@discord", test.user, func(event messaging.CallEvent) error {
 				t.Errorf("event = %#v in a refused call", event)
 
 				return nil
@@ -410,7 +410,7 @@ func TestListenIsInOneCallPerServer(t *testing.T) {
 	running := attend(ctx, client)
 	wantJoined(t, next(t, running.events), plain)
 
-	err := client.Listen(ctx, guildID+"@discord", plain+"@discord", func(bot.CallEvent) error { return nil })
+	err := client.Listen(ctx, guildID+"@discord", plain+"@discord", func(messaging.CallEvent) error { return nil })
 	if err == nil || !strings.Contains(err.Error(), "already in a call") {
 		t.Errorf("a second Listen = %v, want a refusal", err)
 	}

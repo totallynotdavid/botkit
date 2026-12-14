@@ -16,18 +16,18 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
-	alice bot.Address = "51900000001@s.whatsapp.net"
-	bob   bot.Address = "51900000002@s.whatsapp.net"
-	group bot.Address = "120363000000000000@g.us"
+	alice messaging.Address = "51900000001@s.whatsapp.net"
+	bob   messaging.Address = "51900000002@s.whatsapp.net"
+	group messaging.Address = "120363000000000000@g.us"
 )
 
 var (
@@ -35,15 +35,15 @@ var (
 	errBuild = errors.New("cannot build the app")
 )
 
-type opener = func(context.Context, *sql.DB, *slog.Logger) (bot.Transport, error)
+type opener = func(context.Context, *sql.DB, *slog.Logger) (messaging.Transport, error)
 
 type spy struct {
-	handled chan bot.Address
+	handled chan messaging.Address
 }
 
-func newSpy() *spy { return &spy{handled: make(chan bot.Address, 16)} }
+func newSpy() *spy { return &spy{handled: make(chan messaging.Address, 16)} }
 
-func (s *spy) Handle(_ context.Context, msg bot.Message, _ *bot.Chat) error {
+func (s *spy) Handle(_ context.Context, msg messaging.Message, _ *messaging.Chat) error {
 	s.handled <- msg.User
 
 	return nil
@@ -51,7 +51,7 @@ func (s *spy) Handle(_ context.Context, msg bot.Message, _ *bot.Chat) error {
 
 // spyCommand is a command whose bot is app. closed is set when the bot is
 // closed.
-func spyCommand(app bot.App, groups bool, closed *atomic.Bool) cli.Command {
+func spyCommand(app messaging.App, groups bool, closed *atomic.Bool) cli.Command {
 	return cli.Command{
 		Name:      "spy",
 		Platforms: []cli.Platform{whatsapp.Platform()},
@@ -86,8 +86,8 @@ func env(t *testing.T, vars map[string]string) *config.Env {
 	})
 }
 
-func using(client bot.Transport) opener {
-	return func(context.Context, *sql.DB, *slog.Logger) (bot.Transport, error) { return client, nil }
+func using(client messaging.Transport) opener {
+	return func(context.Context, *sql.DB, *slog.Logger) (messaging.Transport, error) { return client, nil }
 }
 
 // started runs the bot in the background and returns what Run returned once it
@@ -128,7 +128,7 @@ func stopped(t *testing.T, done <-chan error) error {
 	}
 }
 
-func handledBy(t *testing.T, app *spy) bot.Address {
+func handledBy(t *testing.T, app *spy) messaging.Address {
 	t.Helper()
 
 	select {
@@ -162,10 +162,10 @@ func TestExitStatus(t *testing.T) {
 		"signal stop":            {ctx: signalled, err: context.Canceled, want: cli.ExitOK},
 		"signal stop, wrapped":   {ctx: signalled, err: errors.Join(context.Canceled, errOpen), want: cli.ExitOK},
 		"cancel nobody asked":    {ctx: live, err: context.Canceled, want: cli.ExitFailure},
-		"logged out":             {ctx: live, err: &bot.SessionEndedError{Reason: bot.LoggedOut}, want: cli.ExitConfig},
-		"not paired":             {ctx: live, err: &bot.SessionEndedError{Reason: bot.NotPaired}, want: cli.ExitConfig},
-		"ended while signalled":  {ctx: signalled, err: &bot.SessionEndedError{Reason: bot.Replaced}, want: cli.ExitConfig},
-		"session end and others": {ctx: live, err: errors.Join(errOpen, &bot.SessionEndedError{Reason: bot.Banned}), want: cli.ExitConfig},
+		"logged out":             {ctx: live, err: &messaging.SessionEndedError{Reason: messaging.LoggedOut}, want: cli.ExitConfig},
+		"not paired":             {ctx: live, err: &messaging.SessionEndedError{Reason: messaging.NotPaired}, want: cli.ExitConfig},
+		"ended while signalled":  {ctx: signalled, err: &messaging.SessionEndedError{Reason: messaging.Replaced}, want: cli.ExitConfig},
+		"session end and others": {ctx: live, err: errors.Join(errOpen, &messaging.SessionEndedError{Reason: messaging.Banned}), want: cli.ExitConfig},
 		"other failure":          {ctx: live, err: errOpen, want: cli.ExitFailure},
 	}
 
@@ -187,8 +187,8 @@ func TestRunUnpairedStoreExits78(t *testing.T) {
 	ctx := t.Context()
 	err := stopped(t, started(ctx, idle(), env(t, map[string]string{}), using(fake.NewUnpaired())))
 
-	var ended *bot.SessionEndedError
-	if !errors.As(err, &ended) || ended.Reason != bot.NotPaired {
+	var ended *messaging.SessionEndedError
+	if !errors.As(err, &ended) || ended.Reason != messaging.NotPaired {
 		t.Fatalf("Run() error = %v, want a SessionEndedError with reason not_paired", err)
 	}
 
@@ -204,7 +204,7 @@ func TestRunLoggedOutWhileRunningExits78(t *testing.T) {
 	client := fake.New()
 	done := startedOn(ctx, t, idle(), client, map[string]string{})
 
-	client.EndSession(bot.LoggedOut, "401")
+	client.EndSession(messaging.LoggedOut, "401")
 
 	err := stopped(t, done)
 	if got := cli.ExitStatus(ctx, err); got != cli.ExitConfig {
@@ -238,7 +238,7 @@ func TestRunWhatsappFailureExits1AndClosesTheBot(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	open := func(context.Context, *sql.DB, *slog.Logger) (bot.Transport, error) { return nil, errOpen }
+	open := func(context.Context, *sql.DB, *slog.Logger) (messaging.Transport, error) { return nil, errOpen }
 
 	var closed atomic.Bool
 
@@ -304,7 +304,7 @@ func TestRunBadSettingsFailBeforeAnythingOpens(t *testing.T) {
 
 	var opened atomic.Bool
 
-	open := func(context.Context, *sql.DB, *slog.Logger) (bot.Transport, error) {
+	open := func(context.Context, *sql.DB, *slog.Logger) (messaging.Transport, error) {
 		opened.Store(true)
 
 		return fake.New(), nil
@@ -332,7 +332,7 @@ func TestRunBadSettingsFailBeforeAnythingOpens(t *testing.T) {
 //
 // A refused message is refused as it arrives and stopping waits for running
 // handlers, so a message that should not be handled has been by then.
-func handledFrom(t *testing.T, groups bool, allow string, send []bot.Message, want int) []bot.Address {
+func handledFrom(t *testing.T, groups bool, allow string, send []messaging.Message, want int) []messaging.Address {
 	t.Helper()
 
 	ctx, stop := context.WithCancel(t.Context())
@@ -347,7 +347,7 @@ func handledFrom(t *testing.T, groups bool, allow string, send []bot.Message, wa
 		client.Deliver(send[i])
 	}
 
-	got := make([]bot.Address, 0, want)
+	got := make([]messaging.Address, 0, want)
 	for range want {
 		got = append(got, handledBy(t, app))
 	}
@@ -374,26 +374,26 @@ func TestRunAnswersOnlyWhoIsAllowedAndWhereTheBotSays(t *testing.T) {
 	tests := map[string]struct {
 		groups bool
 		allow  string
-		send   []bot.Message
-		want   []bot.Address
+		send   []messaging.Message
+		want   []messaging.Address
 	}{
 		"everyone when the list is empty": {
-			send: []bot.Message{{Sender: alice}, {Sender: bob}},
-			want: []bot.Address{alice, bob},
+			send: []messaging.Message{{Sender: alice}, {Sender: bob}},
+			want: []messaging.Address{alice, bob},
 		},
 		"only who is listed": {
 			allow: string(bob),
-			send:  []bot.Message{{Sender: alice}, {Sender: bob}},
-			want:  []bot.Address{bob},
+			send:  []messaging.Message{{Sender: alice}, {Sender: bob}},
+			want:  []messaging.Address{bob},
 		},
 		"groups when the bot takes them": {
 			groups: true,
-			send:   []bot.Message{{Sender: alice, Chat: group, Group: true}, {Sender: bob}},
-			want:   []bot.Address{alice, bob},
+			send:   []messaging.Message{{Sender: alice, Chat: group, Group: true}, {Sender: bob}},
+			want:   []messaging.Address{alice, bob},
 		},
 		"no groups when the bot does not": {
-			send: []bot.Message{{Sender: alice, Chat: group, Group: true}, {Sender: bob}},
-			want: []bot.Address{bob},
+			send: []messaging.Message{{Sender: alice, Chat: group, Group: true}, {Sender: bob}},
+			want: []messaging.Address{bob},
 		},
 	}
 

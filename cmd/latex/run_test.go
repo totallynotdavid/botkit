@@ -12,15 +12,15 @@ import (
 	"time"
 
 	latexcmd "github.com/totallynotdavid/botkit/cmd/latex"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/latex"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
-	owner bot.Address = "51900000001@s.whatsapp.net"
-	group bot.Address = "120363000000000000@g.us"
+	owner messaging.Address = "51900000001@s.whatsapp.net"
+	group messaging.Address = "120363000000000000@g.us"
 
 	// help is a command every bot answers.
 	help = "!help"
@@ -97,7 +97,7 @@ func TestRunAnswersSeededOwnerInDirectChatsAndGroups(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		done <- latexcmd.Run(ctx, env, slog.New(slog.DiscardHandler), func(context.Context, *sql.DB, *slog.Logger) (bot.Transport, error) {
+		done <- latexcmd.Run(ctx, env, slog.New(slog.DiscardHandler), func(context.Context, *sql.DB, *slog.Logger) (messaging.Transport, error) {
 			return client, nil
 		})
 	}()
@@ -107,11 +107,11 @@ func TestRunAnswersSeededOwnerInDirectChatsAndGroups(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.Deliver(bot.Message{Sender: owner, Text: help})
+	client.Deliver(messaging.Message{Sender: owner, Text: help})
 	waitForTurn(t, client)
 
 	// Groups reach the router, which refuses one nobody registered.
-	client.Deliver(bot.Message{Sender: owner, Chat: group, Group: true, Text: help})
+	client.Deliver(messaging.Message{Sender: owner, Chat: group, Group: true, Text: help})
 	waitForTurn(t, client)
 
 	sent := client.Sent()
@@ -123,7 +123,7 @@ func TestRunAnswersSeededOwnerInDirectChatsAndGroups(t *testing.T) {
 		t.Errorf("group notice went to %q, want the group", sent[1].To)
 	}
 
-	client.Deliver(bot.Message{Sender: owner, Chat: group, Group: true, Text: "hola"})
+	client.Deliver(messaging.Message{Sender: owner, Chat: group, Group: true, Text: "hola"})
 
 	beforeSent := len(client.Sent())
 	beforeReactions := len(client.Reactions())
@@ -159,7 +159,7 @@ func TestRunDrivesAnOfflineConversationThroughWelcomeMenuAndImage(t *testing.T) 
 	done := make(chan error, 1)
 
 	go func() {
-		done <- latexcmd.Run(ctx, env, slog.New(slog.DiscardHandler), func(context.Context, *sql.DB, *slog.Logger) (bot.Transport, error) {
+		done <- latexcmd.Run(ctx, env, slog.New(slog.DiscardHandler), func(context.Context, *sql.DB, *slog.Logger) (messaging.Transport, error) {
 			return client, nil
 		})
 	}()
@@ -169,13 +169,13 @@ func TestRunDrivesAnOfflineConversationThroughWelcomeMenuAndImage(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	client.Deliver(bot.Message{Sender: owner, Text: "hola"})
+	client.Deliver(messaging.Message{Sender: owner, Text: "hola"})
 
 	waitForTurn(t, client)
-	client.Deliver(bot.Message{Sender: owner, Text: "!help"})
+	client.Deliver(messaging.Message{Sender: owner, Text: "!help"})
 
 	waitForTurn(t, client)
-	client.Deliver(bot.Message{Sender: owner, Text: `!latex \frac{a}{b}`})
+	client.Deliver(messaging.Message{Sender: owner, Text: `!latex \frac{a}{b}`})
 
 	waitForTurn(t, client)
 
@@ -196,7 +196,7 @@ func TestRunAllowsFiveRequestsAMinute(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		done <- latexcmd.Run(ctx, env, slog.New(slog.DiscardHandler), func(context.Context, *sql.DB, *slog.Logger) (bot.Transport, error) {
+		done <- latexcmd.Run(ctx, env, slog.New(slog.DiscardHandler), func(context.Context, *sql.DB, *slog.Logger) (messaging.Transport, error) {
 			return client, nil
 		})
 	}()
@@ -207,11 +207,11 @@ func TestRunAllowsFiveRequestsAMinute(t *testing.T) {
 	}
 
 	for range allowed {
-		client.Deliver(bot.Message{Sender: owner, Text: help})
+		client.Deliver(messaging.Message{Sender: owner, Text: help})
 		waitForTurn(t, client)
 	}
 
-	limited := client.Deliver(bot.Message{Sender: owner, Text: help})
+	limited := client.Deliver(messaging.Message{Sender: owner, Text: help})
 
 	waitForTurn(t, client)
 	stop()

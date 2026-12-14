@@ -4,8 +4,8 @@ package fsm_test
 import (
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/flow/fsm"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -20,7 +20,7 @@ type route struct {
 	name       string
 	node       string
 	text       string
-	media      bot.MediaKind
+	media      messaging.MediaKind
 	wantNode   string
 	wantAction string
 }
@@ -29,7 +29,7 @@ func text(name, node, input, wantNode, wantAction string) route {
 	return route{name: name, node: node, text: input, wantNode: wantNode, wantAction: wantAction}
 }
 
-func file(name, node string, media bot.MediaKind, caption, wantNode, wantAction string) route {
+func file(name, node string, media messaging.MediaKind, caption, wantNode, wantAction string) route {
 	return route{name: name, node: node, text: caption, media: media, wantNode: wantNode, wantAction: wantAction}
 }
 

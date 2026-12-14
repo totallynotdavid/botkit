@@ -11,27 +11,27 @@ import (
 	"time"
 
 	"github.com/totallynotdavid/botkit/internal/auth"
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/discord"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // dora is a user of Discord.
-const dora bot.Address = "80351110224678912@discord"
+const dora messaging.Address = "80351110224678912@discord"
 
 // on returns platform with client as its connection.
-func on(platform cli.Platform, client bot.Transport) cli.Platform {
+func on(platform cli.Platform, client messaging.Transport) cli.Platform {
 	platform.Configure = func(*config.Env) cli.OpenClient { return using(client) }
 
 	return platform
 }
 
 // greeter is a bot on WhatsApp and Discord that greets whoever writes to it.
-func greeter(phone, server bot.Transport) cli.Command {
-	cmd := runCommand(runApp(func(ctx context.Context, msg bot.Message, chat *bot.Chat) error {
+func greeter(phone, server messaging.Transport) cli.Command {
+	cmd := runCommand(runApp(func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
 		return chat.Send(ctx, "hello "+string(msg.Sender))
 	}))
 	cmd.Platforms = []cli.Platform{on(whatsapp.Platform(), phone), on(discord.Platform(), server)}
@@ -49,13 +49,13 @@ func TestOneBotAnswersOnEveryPlatformTheOperatorChose(t *testing.T) {
 	done := started(ctx, greeter(phone, server),
 		runEnvironment(t, map[string]string{config.KeyPlatforms: "whatsapp, Discord"}), nil)
 
-	for client, sender := range map[*fake.Client]bot.Address{phone: alice, server: dora} {
+	for client, sender := range map[*fake.Client]messaging.Address{phone: alice, server: dora} {
 		err := client.WaitConnected(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		client.Deliver(bot.Message{Sender: sender})
+		client.Deliver(messaging.Message{Sender: sender})
 
 		err = client.WaitForActivity(ctx, 0, 0)
 		if err != nil {
@@ -70,7 +70,7 @@ func TestOneBotAnswersOnEveryPlatformTheOperatorChose(t *testing.T) {
 		t.Errorf("Run() = %v, want context.Canceled", err)
 	}
 
-	for client, sender := range map[*fake.Client]bot.Address{phone: alice, server: dora} {
+	for client, sender := range map[*fake.Client]messaging.Address{phone: alice, server: dora} {
 		sent := client.Sent()
 		if len(sent) != 1 || sent[0].Text != "hello "+string(sender) {
 			t.Errorf("sent %+v, want one greeting to %s", sent, sender)
@@ -83,7 +83,7 @@ func TestEveryAddressBelongsToTheServiceThatMadeIt(t *testing.T) {
 
 	phone, server := whatsapp.Platform(), discord.Platform()
 
-	for addr, onPhone := range map[bot.Address]bool{
+	for addr, onPhone := range map[messaging.Address]bool{
 		alice:                           true,
 		group:                           true,
 		"200000000000001@lid":           true,
@@ -103,7 +103,7 @@ func TestABotWorksOnlyInTheChatsTheOperatorLists(t *testing.T) {
 	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
 	defer stop()
 
-	const server bot.Address = "81384788765712384@discord"
+	const server messaging.Address = "81384788765712384@discord"
 
 	phone, guild := fake.New(), fake.New()
 	cmd := greeter(phone, guild)
@@ -120,11 +120,11 @@ func TestABotWorksOnlyInTheChatsTheOperatorLists(t *testing.T) {
 		}
 	}
 
-	phone.Deliver(bot.Message{Sender: bob})
-	phone.Deliver(bot.Message{Sender: alice})
-	phone.Deliver(bot.Message{Sender: bob, Chat: group, Community: group, Group: true})
-	guild.Deliver(bot.Message{Sender: dora})
-	guild.Deliver(bot.Message{Sender: dora, Chat: "1@discord", Community: server, Group: true})
+	phone.Deliver(messaging.Message{Sender: bob})
+	phone.Deliver(messaging.Message{Sender: alice})
+	phone.Deliver(messaging.Message{Sender: bob, Chat: group, Community: group, Group: true})
+	guild.Deliver(messaging.Message{Sender: dora})
+	guild.Deliver(messaging.Message{Sender: dora, Chat: "1@discord", Community: server, Group: true})
 
 	for client, want := range map[*fake.Client]int{phone: 2, guild: 1} {
 		err := client.WaitForActivity(ctx, want-1, 0)
@@ -140,10 +140,10 @@ func TestABotWorksOnlyInTheChatsTheOperatorLists(t *testing.T) {
 		t.Errorf("Run() = %v, want context.Canceled", err)
 	}
 
-	for client, want := range map[*fake.Client][]bot.Address{phone: {group, alice}, guild: {"1@discord"}} {
+	for client, want := range map[*fake.Client][]messaging.Address{phone: {group, alice}, guild: {"1@discord"}} {
 		answers := client.Sent()
 
-		got := make([]bot.Address, 0, len(answers))
+		got := make([]messaging.Address, 0, len(answers))
 		for _, sent := range answers {
 			got = append(got, sent.To)
 		}

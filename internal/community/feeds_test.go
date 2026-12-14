@@ -4,13 +4,13 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const news = "The final is on Friday"
 
-func (p *towns) wantArrived(t *testing.T, community bot.Address, want map[bot.Address]string) answer {
+func (p *towns) wantArrived(t *testing.T, community messaging.Address, want map[messaging.Address]string) answer {
 	t.Helper()
 
 	arrived, got := p.announces(t, community)
@@ -35,7 +35,7 @@ func TestAnAnnouncementAlsoGoesToTheFeedsOfACommunity(t *testing.T) {
 	wantText(t, "connections", chat.owner(t, fake.Community, connections),
 		"1. "+string(club)+"\n2. the channel open\nUse")
 
-	chat.wantArrived(t, fake.Community, map[bot.Address]string{
+	chat.wantArrived(t, fake.Community, map[messaging.Address]string{
 		newsOf(fake.Community): news,
 		newsOf(club):           "News from " + string(fake.Community) + ":\n" + news,
 		feedAddress(openFeed):  news,
@@ -55,7 +55,7 @@ func TestAnAnnouncementNamesTheFeedsItDidNotReach(t *testing.T) {
 	chat.owner(t, club, "!connect "+feedLinks+closedFeed)
 	chat.owner(t, club, "!connect "+feedLinks+openFeed)
 
-	got := chat.wantArrived(t, club, map[bot.Address]string{newsOf(club): news, feedAddress(openFeed): news})
+	got := chat.wantArrived(t, club, map[messaging.Address]string{newsOf(club): news, feedAddress(openFeed): news})
 	wantText(t, "announce", got, "posted it here", "the channel closed: I am no longer an admin of that channel.")
 }
 
@@ -95,8 +95,8 @@ func TestAGroupThatJoinsACommunityLosesItsFeeds(t *testing.T) {
 	chat.owner(t, club, "!connect "+feedLinks+openFeed)
 
 	// The second time, the group is back on its own.
-	for _, community := range []bot.Address{"whole@phone", club} {
-		got := chat.tell(t, chat.phone, bot.Message{
+	for _, community := range []messaging.Address{"whole@phone", club} {
+		got := chat.tell(t, chat.phone, messaging.Message{
 			Sender: fake.Owner, Chat: club, Community: community, Group: true, Text: connections,
 		})
 		wantText(t, "connections in "+string(community), got, "connected to nothing")

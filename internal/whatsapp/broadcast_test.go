@@ -10,9 +10,9 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -117,7 +117,7 @@ func TestAChannelTheBotMayNotPostInIsRefused(t *testing.T) {
 
 			_, err := withChannel(t, test.role, test.listed...).FindBroadcast(t.Context(), test.link)
 
-			refusal, ok := errors.AsType[*bot.RefusalError](err)
+			refusal, ok := errors.AsType[*messaging.RefusalError](err)
 			if !ok || !strings.Contains(refusal.Text, test.reason) {
 				t.Errorf("FindBroadcast() = %v, want a refusal with %q", err, test.reason)
 			}
@@ -143,7 +143,7 @@ func TestAChannelTakenOffTheListGetsNoMorePosts(t *testing.T) {
 			// The client is offline, so a post that is allowed fails later.
 			err := withChannel(t, test.role, test.listed...).SendText(t.Context(), newsJID, "Hello")
 
-			_, refused := errors.AsType[*bot.RefusalError](err)
+			_, refused := errors.AsType[*messaging.RefusalError](err)
 			if err == nil || refused != test.refused {
 				t.Errorf("SendText() = %v, want refused to be %t", err, test.refused)
 			}

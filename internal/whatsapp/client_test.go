@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // These tests never reach WhatsApp. An unpaired store makes Connect return
@@ -72,9 +72,9 @@ func pairedOffline(t *testing.T, path string) (*whatsapp.Client, *atomic.Int32) 
 	return client, &dials
 }
 
-func countMessages(count *atomic.Int32) func(bot.Event) {
-	return func(evt bot.Event) {
-		if _, ok := evt.(bot.MessageReceived); ok {
+func countMessages(count *atomic.Int32) func(messaging.Event) {
+	return func(evt messaging.Event) {
+		if _, ok := evt.(messaging.MessageReceived); ok {
 			count.Add(1)
 		}
 	}
@@ -85,10 +85,10 @@ func TestConnectUnpaired(t *testing.T) {
 
 	client := openUnpaired(t, filepath.Join(t.TempDir(), "bot.db"))
 
-	err := client.Connect(t.Context(), func(evt bot.Event) { t.Errorf("unexpected event %#v", evt) })
+	err := client.Connect(t.Context(), func(evt messaging.Event) { t.Errorf("unexpected event %#v", evt) })
 
-	var ended *bot.SessionEndedError
-	if !errors.As(err, &ended) || ended.Reason != bot.NotPaired {
+	var ended *messaging.SessionEndedError
+	if !errors.As(err, &ended) || ended.Reason != messaging.NotPaired {
 		t.Fatalf("Connect() error = %v, want a SessionEndedError with reason not_paired", err)
 	}
 
@@ -127,7 +127,7 @@ func TestSecondConnectDeliversEachEventOnce(t *testing.T) {
 	}
 
 	err = client.Connect(t.Context(), countMessages(&second))
-	if !errors.Is(err, bot.ErrAlreadyConnected) {
+	if !errors.Is(err, messaging.ErrAlreadyConnected) {
 		t.Fatalf("second Connect() error = %v, want ErrAlreadyConnected", err)
 	}
 
@@ -166,11 +166,11 @@ func TestSessionOutlivesConnectContext(t *testing.T) {
 	// lookup below reads the database under the session's context.
 	client, _ := pairedOffline(t, path)
 
-	received := make(chan bot.Message, 1)
+	received := make(chan messaging.Message, 1)
 	connectCtx, cancel := context.WithCancel(t.Context())
 
-	err = client.Connect(connectCtx, func(evt bot.Event) {
-		if got, ok := evt.(bot.MessageReceived); ok {
+	err = client.Connect(connectCtx, func(evt messaging.Event) {
+		if got, ok := evt.(messaging.MessageReceived); ok {
 			received <- got.Message
 		}
 	})
@@ -212,7 +212,7 @@ func TestDisconnectEndsTheSessionContext(t *testing.T) {
 		return nil
 	})
 
-	err := client.Connect(t.Context(), func(bot.Event) {})
+	err := client.Connect(t.Context(), func(messaging.Event) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +264,7 @@ func TestDownloadRejectsForeignMedia(t *testing.T) {
 
 	client := openUnpaired(t, filepath.Join(t.TempDir(), "bot.db"))
 
-	_, err := client.Download(t.Context(), &bot.Media{Kind: bot.MediaImage, Raw: []byte("from the fake")})
+	_, err := client.Download(t.Context(), &messaging.Media{Kind: messaging.MediaImage, Raw: []byte("from the fake")})
 	if !errors.Is(err, whatsapp.ErrForeignMedia) {
 		t.Errorf("Download() error = %v, want ErrForeignMedia", err)
 	}

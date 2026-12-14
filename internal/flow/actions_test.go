@@ -10,14 +10,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/flow"
 	"github.com/totallynotdavid/botkit/internal/flow/fsm"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
-func photo(data string) bot.Message {
-	return bot.Message{PushName: "Ana", Media: &bot.Media{Kind: bot.MediaImage, MIME: "image/jpeg", Raw: []byte(data)}}
+func photo(data string) messaging.Message {
+	return messaging.Message{PushName: "Ana", Media: &messaging.Media{Kind: messaging.MediaImage, MIME: "image/jpeg", Raw: []byte(data)}}
 }
 
 func TestApplyStateActions(t *testing.T) {
@@ -47,7 +47,7 @@ func TestApplyStateActions(t *testing.T) {
 			state.UserID = userAna
 			test.want.UserID = userAna
 
-			err := flow.NewActions(t.TempDir()).Apply(t.Context(), fake.New(), test.action, &state, bot.Message{}, test.origin)
+			err := flow.NewActions(t.TempDir()).Apply(t.Context(), fake.New(), test.action, &state, messaging.Message{}, test.origin)
 			if err != nil {
 				t.Fatalf("Apply(%q) error = %v", test.action, err)
 			}
@@ -64,7 +64,7 @@ func TestApplyUnknownAction(t *testing.T) {
 
 	state := &flow.State{UserName: "Ana"}
 
-	err := flow.NewActions(t.TempDir()).Apply(t.Context(), fake.New(), "launch_rocket", state, bot.Message{}, "N")
+	err := flow.NewActions(t.TempDir()).Apply(t.Context(), fake.New(), "launch_rocket", state, messaging.Message{}, "N")
 	if !errors.Is(err, fsm.ErrAction) || !strings.Contains(err.Error(), "launch_rocket") {
 		t.Errorf("Apply() error = %v, want ErrAction naming the action", err)
 	}
@@ -109,7 +109,7 @@ func TestApplySaveUserName(t *testing.T) {
 
 			state := &flow.State{UserID: userAna, UserName: test.existing}
 
-			err := flow.NewActions(t.TempDir()).Apply(t.Context(), fake.New(), "save_user_name", state, bot.Message{Text: test.input}, "N")
+			err := flow.NewActions(t.TempDir()).Apply(t.Context(), fake.New(), "save_user_name", state, messaging.Message{Text: test.input}, "N")
 			if !errors.Is(err, test.wantErr) {
 				t.Errorf("Apply() error = %v, want %v", err, test.wantErr)
 			}
@@ -207,7 +207,7 @@ func TestApplySavePaymentVoucherFileName(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		user       bot.Address
+		user       messaging.Address
 		pushName   string
 		wantPrefix string
 	}{
@@ -249,13 +249,13 @@ func TestApplySavePaymentVoucherEscalatesWithoutAnImage(t *testing.T) {
 
 	tests := []struct {
 		name string
-		msg  bot.Message
+		msg  messaging.Message
 	}{
-		{"a text message", bot.Message{Text: "here you go"}},
-		{"a video", bot.Message{Media: &bot.Media{Kind: bot.MediaVideo, Raw: []byte("v")}}},
-		{"a document", bot.Message{Media: &bot.Media{Kind: bot.MediaDocument, MIME: "image/png", Raw: []byte("d")}}},
-		{"a sticker", bot.Message{Media: &bot.Media{Kind: bot.MediaSticker, Raw: []byte("s")}}},
-		{"an empty message", bot.Message{}},
+		{"a text message", messaging.Message{Text: "here you go"}},
+		{"a video", messaging.Message{Media: &messaging.Media{Kind: messaging.MediaVideo, Raw: []byte("v")}}},
+		{"a document", messaging.Message{Media: &messaging.Media{Kind: messaging.MediaDocument, MIME: "image/png", Raw: []byte("d")}}},
+		{"a sticker", messaging.Message{Media: &messaging.Media{Kind: messaging.MediaSticker, Raw: []byte("s")}}},
+		{"an empty message", messaging.Message{}},
 	}
 
 	for _, test := range tests {
@@ -295,7 +295,7 @@ func TestApplySavePaymentVoucherFailures(t *testing.T) {
 	tests := []struct {
 		name    string
 		dir     string
-		msg     bot.Message
+		msg     messaging.Message
 		wantErr string
 		// wantIs is a sentinel the error must wrap, when there is one.
 		wantIs error
@@ -303,7 +303,7 @@ func TestApplySavePaymentVoucherFailures(t *testing.T) {
 		{
 			name:    "the download fails",
 			dir:     t.TempDir(),
-			msg:     bot.Message{Media: &bot.Media{Kind: bot.MediaImage, Raw: "not bytes"}},
+			msg:     messaging.Message{Media: &messaging.Media{Kind: messaging.MediaImage, Raw: "not bytes"}},
 			wantErr: "download voucher",
 			wantIs:  fake.ErrForeignMedia,
 		},

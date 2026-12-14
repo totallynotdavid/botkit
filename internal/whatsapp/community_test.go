@@ -11,8 +11,8 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
@@ -228,9 +228,9 @@ func TestAMemberIsFoundByWhatAPersonTypes(t *testing.T) {
 	t.Parallel()
 
 	client := inGroup(t, newGroup())
-	alice := bot.Entity{Address: alicePhone, Name: "+51900000001", Mention: aliceMention}
+	alice := messaging.Entity{Address: alicePhone, Name: "+51900000001", Mention: aliceMention}
 
-	for ref, want := range map[string]bot.Entity{
+	for ref, want := range map[string]messaging.Entity{
 		aliceMention:       alice,
 		"+51900000001":     alice,
 		alicePhone:         alice,
@@ -244,7 +244,7 @@ func TestAMemberIsFoundByWhatAPersonTypes(t *testing.T) {
 
 	for _, ref := range []string{"@alice", "@", "+51999999999"} {
 		_, err := client.FindMember(t.Context(), groupChat, ref)
-		if _, ok := errors.AsType[*bot.RefusalError](err); !ok {
+		if _, ok := errors.AsType[*messaging.RefusalError](err); !ok {
 			t.Errorf("FindMember(%q) = %v, want a refusal", ref, err)
 		}
 	}
@@ -259,22 +259,22 @@ func TestOnlyGroupAdminsMayUseTheBot(t *testing.T) {
 	tests := []struct {
 		name   string
 		server *groupServer
-		actor  bot.Address
-		action bot.Action
-		target bot.Address
+		actor  messaging.Address
+		action messaging.Action
+		target messaging.Address
 		ok     bool
 	}{
-		{"an admin configures the bot", withoutBot, adminPhone, bot.ManageCommunity, "", true},
-		{"a member does not", newGroup(), alicePhone, bot.ManageCommunity, "", false},
-		{"nor someone outside the group", newGroup(), "51999999999@s.whatsapp.net", bot.ManageCommunity, "", false},
-		{"nor a sender without an address", newGroup(), "", bot.ManageCommunity, "", false},
-		{"an admin warns a member", withoutBot, adminPhone, bot.WarnMember, alicePhone, true},
-		{"an admin kicks a member", newGroup(), adminPhone, bot.KickMember, alicePhone, true},
-		{"an admin kicks a member with a hidden number", newGroup(), adminPhone, bot.KickMember, hiddenLID, true},
-		{"a member kicks nobody", newGroup(), alicePhone, bot.KickMember, hiddenLID, false},
-		{"the bot must be an admin to kick", withoutBot, adminPhone, bot.KickMember, alicePhone, false},
-		{"an admin is not kicked", newGroup(), adminPhone, bot.KickMember, ownPhone, false},
-		{"groups have no timeouts", newGroup(), adminPhone, bot.TimeOutMember, alicePhone, false},
+		{"an admin configures the bot", withoutBot, adminPhone, messaging.ManageCommunity, "", true},
+		{"a member does not", newGroup(), alicePhone, messaging.ManageCommunity, "", false},
+		{"nor someone outside the group", newGroup(), "51999999999@s.whatsapp.net", messaging.ManageCommunity, "", false},
+		{"nor a sender without an address", newGroup(), "", messaging.ManageCommunity, "", false},
+		{"an admin warns a member", withoutBot, adminPhone, messaging.WarnMember, alicePhone, true},
+		{"an admin kicks a member", newGroup(), adminPhone, messaging.KickMember, alicePhone, true},
+		{"an admin kicks a member with a hidden number", newGroup(), adminPhone, messaging.KickMember, hiddenLID, true},
+		{"a member kicks nobody", newGroup(), alicePhone, messaging.KickMember, hiddenLID, false},
+		{"the bot must be an admin to kick", withoutBot, adminPhone, messaging.KickMember, alicePhone, false},
+		{"an admin is not kicked", newGroup(), adminPhone, messaging.KickMember, ownPhone, false},
+		{"groups have no timeouts", newGroup(), adminPhone, messaging.TimeOutMember, alicePhone, false},
 	}
 
 	for _, test := range tests {
@@ -283,7 +283,7 @@ func TestOnlyGroupAdminsMayUseTheBot(t *testing.T) {
 
 			err := inGroup(t, test.server).Authorize(t.Context(), groupChat, test.actor, test.action, test.target)
 
-			_, refused := errors.AsType[*bot.RefusalError](err)
+			_, refused := errors.AsType[*messaging.RefusalError](err)
 			if refused == test.ok || (err != nil && !refused) {
 				t.Errorf("Authorize() = %v, want allowed = %t", err, test.ok)
 			}
@@ -300,7 +300,7 @@ func TestKickRemovesTheMember(t *testing.T) {
 	server.refusal = 403
 
 	err := client.Kick(t.Context(), groupChat, alicePhone, "spam")
-	if _, ok := errors.AsType[*bot.RefusalError](err); !ok {
+	if _, ok := errors.AsType[*messaging.RefusalError](err); !ok {
 		t.Errorf("Kick() refused by WhatsApp = %v, want a refusal", err)
 	}
 
@@ -323,7 +323,7 @@ func TestAGroupTheBotLeftIsARefusal(t *testing.T) {
 	client := inGroup(t, &groupServer{err: whatsmeow.ErrNotInGroup})
 
 	err := client.Kick(t.Context(), groupChat, alicePhone, "")
-	if _, ok := errors.AsType[*bot.RefusalError](err); !ok {
+	if _, ok := errors.AsType[*messaging.RefusalError](err); !ok {
 		t.Errorf("Kick() = %v, want a refusal", err)
 	}
 }
@@ -337,7 +337,7 @@ func TestPeopleWhoJoinAGroupAreReported(t *testing.T) {
 	client.Dispatch(&events.GroupInfo{JID: jid(groupChat), Leave: []types.JID{jid(hiddenLID)}})
 	client.Dispatch(&events.GroupInfo{JID: jid(groupChat), Join: []types.JID{jid(ownPhone), jid(aliceLID)}})
 
-	want := []bot.Event{bot.MemberJoined{
+	want := []messaging.Event{messaging.MemberJoined{
 		Community: groupChat, Lobby: groupChat,
 		User: alicePhone, Name: "+51900000001", Mention: aliceMention,
 	}}

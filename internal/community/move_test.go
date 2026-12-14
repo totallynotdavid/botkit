@@ -6,21 +6,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
-	parent  bot.Address = "parent"
-	another bot.Address = "another"
+	parent  messaging.Address = "parent"
+	another messaging.Address = "another"
 )
 
 // in returns the answer to the owner's text in chat, which now belongs to
 // community.
-func (r *room) in(t *testing.T, chat, community bot.Address, text string) string {
+func (r *room) in(t *testing.T, chat, community messaging.Address, text string) string {
 	t.Helper()
 
-	got := r.delivers(t, bot.Message{
+	got := r.delivers(t, messaging.Message{
 		Chat: chat, Sender: fake.Owner, PushName: "owner", Group: true, Community: community,
 		Text: text, Time: time.Now(),
 	})
@@ -36,7 +36,7 @@ func (r *room) in(t *testing.T, chat, community bot.Address, text string) string
 	return strings.Join(texts, "\n")
 }
 
-func (r *room) wantIn(t *testing.T, chat, community bot.Address, text string, want ...string) {
+func (r *room) wantIn(t *testing.T, chat, community messaging.Address, text string, want ...string) {
 	t.Helper()
 
 	got := r.in(t, chat, community, text)
@@ -89,7 +89,7 @@ func TestACommunityKeepsItsOwnSettingsWhenAGroupIsLinked(t *testing.T) {
 func TestAGroupThatLeavesDoesNotWriteInTheCommunityItLeft(t *testing.T) {
 	t.Parallel()
 
-	for setting, log := range map[string]bot.Address{
+	for setting, log := range map[string]messaging.Address{
 		"!modlog here":          another,
 		"!modlog announcements": fake.Announcements,
 	} {
@@ -115,7 +115,7 @@ func TestAGroupThatLeavesDoesNotWriteInTheCommunityItLeft(t *testing.T) {
 }
 
 // wroteIn reports whether the bot wrote in chat after its first skip messages.
-func (r *room) wroteIn(chat bot.Address, skip int) bool {
+func (r *room) wroteIn(chat messaging.Address, skip int) bool {
 	return slices.ContainsFunc(r.Sent()[skip:], func(sent fake.Sent) bool { return sent.To == chat })
 }
 
@@ -126,12 +126,12 @@ func TestAPersonWhoJoinsThroughSeveralGroupsIsGreetedOnce(t *testing.T) {
 	chat.set(t, "!welcome set Hi {user}")
 
 	// The community itself reports the person first, without a place to write.
-	for _, lobby := range []bot.Address{"", fake.General, another} {
-		chat.Emit(bot.MemberJoined{Community: fake.Community, Lobby: lobby, User: "rosa", Name: "rosa", Mention: "@rosa"})
+	for _, lobby := range []messaging.Address{"", fake.General, another} {
+		chat.Emit(messaging.MemberJoined{Community: fake.Community, Lobby: lobby, User: "rosa", Name: "rosa", Mention: "@rosa"})
 		chat.settle(t)
 	}
 
-	var greeted []bot.Address
+	var greeted []messaging.Address
 
 	for _, sent := range chat.Sent() {
 		if sent.Text == "Hi @rosa" {

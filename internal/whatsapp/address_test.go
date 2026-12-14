@@ -4,13 +4,13 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
-	userJID  bot.Address = "15551234567@s.whatsapp.net"
-	groupJID bot.Address = "120363000000000011@g.us"
+	userJID  messaging.Address = "15551234567@s.whatsapp.net"
+	groupJID messaging.Address = "120363000000000011@g.us"
 )
 
 func TestParseAddressTrimsAndKeepsTheKind(t *testing.T) {

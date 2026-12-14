@@ -4,14 +4,14 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/command"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 func TestEveryCommandIsListedWithWhatItTakes(t *testing.T) {
 	t.Parallel()
 
-	got := map[string][]bot.Param{}
+	got := map[string][]messaging.Param{}
 
 	for _, spec := range command.NewRouter("!", newService(t), echo{}, broken{}).ListCommands() {
 		if spec.Typed != "!"+spec.Name {
@@ -28,7 +28,7 @@ func TestEveryCommandIsListedWithWhatItTakes(t *testing.T) {
 	delete(got, "help")
 
 	// echo declares no parameters, so its usage becomes one free text.
-	want := map[string][]bot.Param{brokenName: nil, echoName: {{Name: "text", Description: "<text>"}}}
+	want := map[string][]messaging.Param{brokenName: nil, echoName: {{Name: "text", Description: "<text>"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("commands take %v, want %v", got, want)
 	}

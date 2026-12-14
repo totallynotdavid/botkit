@@ -7,15 +7,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/bot/hub"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 const (
-	anaPhone  bot.Address = "51900000001@phone"
-	evePhone  bot.Address = "51900000002@phone"
-	anaDirect bot.Address = "direct-with-ana"
+	anaPhone  messaging.Address = "51900000001@phone"
+	evePhone  messaging.Address = "51900000002@phone"
+	anaDirect messaging.Address = "direct-with-ana"
 
 	confirm  = "!link confirm"
 	accounts = "!accounts"
@@ -45,9 +45,9 @@ func openPair(t *testing.T) *pair {
 	t.Helper()
 
 	server, phone := fake.NewServer(), fake.New()
-	onPhone := func(addr bot.Address) bool { return strings.HasSuffix(string(addr), "@phone") }
+	onPhone := func(addr messaging.Address) bool { return strings.HasSuffix(string(addr), "@phone") }
 	joined := hub.New(slog.New(slog.DiscardHandler),
-		hub.Link{Name: "Server", Transport: server, Owns: func(addr bot.Address) bool { return !onPhone(addr) }},
+		hub.Link{Name: "Server", Transport: server, Owns: func(addr messaging.Address) bool { return !onPhone(addr) }},
 		hub.Link{Name: "Phone", Transport: phone, Owns: onPhone},
 	)
 
@@ -65,16 +65,16 @@ func openPair(t *testing.T) *pair {
 func (p *pair) ana(t *testing.T, text string) answer {
 	t.Helper()
 
-	return p.tell(t, p.Client, bot.Message{Sender: fake.Ana, Chat: anaDirect, Account: "ana on Server", Text: text})
+	return p.tell(t, p.Client, messaging.Message{Sender: fake.Ana, Chat: anaDirect, Account: "ana on Server", Text: text})
 }
 
-func (p *pair) phones(t *testing.T, from bot.Address, text string) answer {
+func (p *pair) phones(t *testing.T, from messaging.Address, text string) answer {
 	t.Helper()
 
-	return p.tell(t, p.phone, bot.Message{Sender: from, Account: string(from), Text: text})
+	return p.tell(t, p.phone, messaging.Message{Sender: from, Account: string(from), Text: text})
 }
 
-func (p *pair) tell(t *testing.T, client *fake.Client, msg bot.Message) answer {
+func (p *pair) tell(t *testing.T, client *fake.Client, msg messaging.Message) answer {
 	t.Helper()
 
 	before := len(client.Sent())
@@ -155,7 +155,7 @@ func TestLinkingAThirdAccountJoinsItToTheOtherTwo(t *testing.T) {
 
 	chat := openPair(t)
 
-	for _, phone := range []bot.Address{anaPhone, evePhone} {
+	for _, phone := range []messaging.Address{anaPhone, evePhone} {
 		// The new account asks for the code, so the one with a person confirms.
 		chat.ana(t, "!link "+code(t, chat.phones(t, phone, "!link")))
 		chat.ana(t, confirm)
@@ -183,7 +183,7 @@ func TestNothingIsLinkedWithoutAValidCode(t *testing.T) {
 		"an expired code": func(t *testing.T, chat *pair) {
 			t.Helper()
 
-			issued := code(t, chat.tell(t, chat.Client, bot.Message{
+			issued := code(t, chat.tell(t, chat.Client, messaging.Message{
 				Sender: fake.Ana, Chat: anaDirect, Text: "!link", Time: time.Now().Add(-time.Hour),
 			}))
 			chat.phones(t, evePhone, "!link "+issued)
