@@ -101,6 +101,8 @@ func TestMalformedValuesAreAllReported(t *testing.T) {
 		"ENABLED": "yes",
 		"LEVEL":   "verbose",
 		"CHOICE":  "whatsapp,telegram",
+
+		config.KeyTranscribeURL: "localhost:8080/v1", // no scheme
 	})
 
 	if got := env.Int("COUNT", 5, 1); got != 5 {
@@ -113,6 +115,7 @@ func TestMalformedValuesAreAllReported(t *testing.T) {
 	env.Bool("ENABLED", false)
 	env.Level("LEVEL", slog.LevelInfo)
 	env.Choices("CHOICE", nil, []string{"whatsapp", "discord"})
+	env.Speech()
 
 	err := env.Err()
 	if err == nil {
@@ -123,6 +126,7 @@ func TestMalformedValuesAreAllReported(t *testing.T) {
 		`COUNT="ten"`, `ZERO="0": below the minimum 1`, `PERIOD="5000"`,
 		`SHORT="-1s": below the minimum 0s`, `ENABLED="yes"`, `LEVEL="verbose"`,
 		`CHOICE="whatsapp,telegram": "telegram" is not one of whatsapp, discord`,
+		`BOTKIT_TRANSCRIBE_URL="localhost:8080/v1"`,
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("Err() does not mention %s:\n%v", want, err)

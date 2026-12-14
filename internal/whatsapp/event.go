@@ -93,6 +93,10 @@ func toMessage(evt *events.Message) (bot.Message, bool) {
 
 	user := phoneJID(info.Sender, info.SenderAlt)
 
+	// Only a text can reply with a command, and WhatsApp repeats the original in
+	// it.
+	_, quoted := content(evt.Message.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage())
+
 	return bot.Message{
 		ID:        info.ID,
 		Chat:      address(info.Chat),
@@ -105,6 +109,7 @@ func toMessage(evt *events.Message) (bot.Message, bool) {
 		FromMe:    info.IsFromMe,
 		Text:      text,
 		Media:     media,
+		Quoted:    quoted,
 		Time:      info.Timestamp,
 	}, true
 }

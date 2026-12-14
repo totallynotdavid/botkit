@@ -40,7 +40,9 @@ type Message struct {
 	// Text is the message body or the media caption.
 	Text  string
 	Media *Media
-	Time  time.Time
+	// Quoted is the attachment of the message this one replies to, if any.
+	Quoted *Media
+	Time   time.Time
 }
 
 // MediaKind names the kind of attachment a message carries.

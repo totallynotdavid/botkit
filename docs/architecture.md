@@ -38,6 +38,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`internal/community`](../internal/community)               | The community bot's platforms and modules.                                                                                                                       |
 | [`internal/team`](../internal/team)                         | The team bot's platforms and modules.                                                                                                                            |
 | [`internal/module`](../internal/module)                     | Building a bot from modules, the commands that work inside a community, and the settings of each community. Each module is a package under it.                   |
+| [`internal/speech`](../internal/speech)                     | The client of the transcription server.                                                                                                                          |
 | [`internal/sqlite`](../internal/sqlite)                     | Opening the shared database with foreign keys, WAL mode, and a busy timeout, or only if it exists.                                                               |
 | [`internal/ratelimit`](../internal/ratelimit)               | The per-user sliding-window limiter.                                                                                                                             |
 | [`internal/auth`](../internal/auth)                         | Users, ranks, registered groups, and the authorization decision.                                                                                                 |
@@ -162,8 +163,8 @@ A [`module.Module`](../internal/module/module.go) is one feature of a bot: its
 commands, what it does when a member joins, its jobs, and its hooks.
 `module.Build` makes a bot of a list of them, so a new bot picks the features it
 needs and adds its own. `internal/community` is such a list: `roles`,
-`moderation`, `welcome`, `posts`, and `identity`. `internal/team` is another:
-`tasks`, `posts`, and `identity`.
+`moderation`, `welcome`, `posts`, `transcribe`, and `identity`. `internal/team`
+is another: `tasks`, `posts`, `transcribe`, and `identity`.
 
 A module creates its own tables and reads no other module's. It asks the other
 package instead, as `tasks` asks `identity.People` which accounts are one

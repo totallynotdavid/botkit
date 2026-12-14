@@ -10,6 +10,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/module/identity"
 	"github.com/totallynotdavid/botkit/internal/module/posts"
 	"github.com/totallynotdavid/botkit/internal/module/tasks"
+	"github.com/totallynotdavid/botkit/internal/module/transcribe"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
 )
 
@@ -18,7 +19,7 @@ func Bot() module.Bot {
 	return module.Bot{
 		Name:      "team",
 		Platforms: []cli.Platform{discord.Platform(), whatsapp.Platform()},
-		Modules:   []module.New{tasks.New, posts.New, identity.New},
+		Modules:   []module.New{tasks.New, posts.New, transcribe.New, identity.New},
 		HTTP:      true,
 	}
 }

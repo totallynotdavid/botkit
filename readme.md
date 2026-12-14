@@ -114,6 +114,8 @@ BOTKIT_PLATFORMS=whatsapp,discord mise exec -- bin/botkit-flow run
 - Community: greetings, warnings, kicks, and a moderation log. Discord's
   permissions, or the admins of the WhatsApp group, decide who can use them.
 - Community: daily and weekly posts on the community's clock.
+- Community and team: voice messages written down on request, by a whisper.cpp
+  server of yours or a hosted one.
 - Community, on Discord: timeouts, an automatic role, and roles members pick
   themselves.
 - Team: tasks with an owner, given from the chat or with one HTTP request, and

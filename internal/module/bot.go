@@ -10,6 +10,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/internal/speech"
 )
 
 const (
@@ -46,9 +47,12 @@ func (b Bot) Command() cli.Command {
 
 func (b Bot) configure(env *config.Env) cli.Build {
 	prefix := env.String(config.KeyPrefix, defaultPrefix)
+	transcriber := speech.New(env.Speech())
 
 	return func(ctx context.Context, database *sql.DB, _ *auth.Service, log *slog.Logger) (cli.Built, error) {
-		built, err := Build(ctx, Host{Database: database, Log: log, Prefix: prefix}, b.Modules...)
+		host := Host{Database: database, Log: log, Prefix: prefix, Speech: transcriber}
+
+		built, err := Build(ctx, host, b.Modules...)
 		if err != nil {
 			return cli.Built{}, fmt.Errorf("set up the %s bot: %w", b.Name, err)
 		}

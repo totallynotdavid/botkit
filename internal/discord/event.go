@@ -34,6 +34,7 @@ func (s *session) onMessage(event *events.MessageCreate) {
 		PushName: message.Author.EffectiveName(),
 		Text:     message.Content,
 		Media:    media,
+		Quoted:   quoted(message.ReferencedMessage),
 		Time:     message.CreatedAt,
 	}
 
@@ -67,6 +68,15 @@ func (s *session) onJoin(event *events.GuildMemberJoin) {
 	}
 
 	s.emit(joined)
+}
+
+// quoted returns what is attached to the message a reply answers.
+func quoted(answered *api.Message) *bot.Media {
+	if answered == nil {
+		return nil
+	}
+
+	return attached(answered.Attachments)
 }
 
 // attached returns the first attachment. The bots read one per message.

@@ -1,10 +1,10 @@
 # The community bot
 
 The community bot helps run a Discord server or a WhatsApp group. It greets new
-members, lets members pick roles, helps moderators, posts on a schedule, and
-links the accounts one person has on both platforms. Each community, meaning one
-server or one group, configures it from the chat. Its settings apply to that
-community only.
+members, lets members pick roles, helps moderators, posts on a schedule, writes
+down voice messages, and links the accounts one person has on both platforms.
+Each community, meaning one server or one group, configures it from the chat.
+Its settings apply to that community only.
 
 It runs on Discord unless `BOTKIT_PLATFORMS` says otherwise. First
 [create its Discord user](discord.md), or [pair it](pairing.md) with a WhatsApp
@@ -15,10 +15,11 @@ account, use the [REPL](repl.md#a-made-up-server).
 
 Commands start with `!`, or with `BOTKIT_PREFIX`. They work in a group, or in
 any channel the bot can read. The commands for
-[linked accounts](#linked-accounts) work only in a direct message, and the
-others never there. `!help <command>` shows the usage and examples. The bot
-reacts ✅ to a command that worked and ❌ to one that did not, and ignores a
-command it does not know, since another bot may own it.
+[linked accounts](#linked-accounts) work only in a direct message, `!transcribe`
+works in both places, and the others never work in a direct message.
+`!help <command>` shows the usage and examples. The bot reacts ✅ to a command
+that worked and ❌ to one that did not, and ignores a command it does not know,
+since another bot may own it.
 
 On Discord, the same commands are also
 [slash commands](discord.md#slash-commands), such as `/warn`.
@@ -48,6 +49,7 @@ written in.
 | `!post weekly <day> <hh:mm> <#channel \| here> <text>` | Posts a text every week.                              |
 | `!posts`, `!unpost <number>`                           | Lists or removes scheduled posts.                     |
 | `!timezone`, `!timezone <Area/City>`                   | Shows or sets the clock the posts follow.             |
+| `!transcribe`, in reply to a voice message             | Writes down what it says.                             |
 | `!link`, `!link <code>`, `!link confirm`               | Links two of your accounts.                           |
 | `!accounts`                                            | Lists the accounts you linked.                        |
 | `!unlink`, `!unlink <number>`                          | Unlinks this account, or another from the list.       |
@@ -100,6 +102,16 @@ post that is more than 15 minutes late, because the bot was down or the service
 kept refusing it, is skipped until its next time. If the bot crashes while it
 sends a post, that post is lost and not repeated.
 
+## Voice messages
+
+Reply to a voice message or an audio file with `!transcribe`, and the bot
+answers with the text. Anyone who can read the message can ask. The bot fetches
+a recording only when somebody asks for that one, and takes up to 25 MB.
+
+The command exists only when the bot has a
+[transcription server](configuration.md#transcribe-voice-messages). On Discord,
+type it: a slash command does not say which message it answers.
+
 ## Linked accounts
 
 A person who is on Discord and on WhatsApp can tell the bot that both accounts
@@ -129,4 +141,5 @@ WhatsApp group until its admins say otherwise.
 The settings, the roles to pick, the warnings with their reasons, the scheduled
 posts, and the linked accounts live in the SQLite file. A linked account is its
 address and its name or phone number. `!unlink` deletes it. The bot stores no
-other messages. A warning stays after the member leaves.
+other messages, no recordings, and no transcripts. A warning stays after the
+member leaves.

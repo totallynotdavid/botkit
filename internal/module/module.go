@@ -12,6 +12,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/command"
+	"github.com/totallynotdavid/botkit/internal/speech"
 )
 
 // Host is what a bot gives its modules. A module creates its own tables in
@@ -21,6 +22,9 @@ type Host struct {
 	Log      *slog.Logger
 	// Prefix starts a command.
 	Prefix string
+	// Speech turns audio into text. It is nil while the operator sets no server
+	// for it.
+	Speech *speech.Client
 }
 
 // Module is one feature of a bot. Every field is optional.

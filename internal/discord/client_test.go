@@ -48,6 +48,33 @@ func TestWhatMembersWriteIsReceived(t *testing.T) {
 	}
 }
 
+func TestAReplyCarriesTheVoiceMessageItAnswers(t *testing.T) {
+	t.Parallel()
+
+	service := serve(t)
+	_, received := service.connect(t)
+
+	voice := message("7", "")
+	voice["attachments"] = []object{{
+		"id": "5", "filename": "voice-message.ogg", "content_type": "audio/ogg", "size": 3,
+		"url": "https://cdn.discordapp.com/voice-message.ogg", "proxy_url": "https://media.discordapp.net/voice-message.ogg",
+	}}
+
+	reply := message("10", "!transcribe")
+	reply["type"] = 19
+	reply["referenced_message"] = voice
+	service.dispatch("MESSAGE_CREATE", reply)
+
+	got := await[bot.MessageReceived](t, received).Message
+	if got.Media != nil {
+		t.Errorf("media = %+v, want none of its own", got.Media)
+	}
+
+	if got.Quoted == nil || got.Quoted.Kind != bot.MediaAudio || got.Quoted.MIME != "audio/ogg" {
+		t.Errorf("quoted = %+v, want the voice message", got.Quoted)
+	}
+}
+
 func TestPeopleWhoJoinAreReportedAndBotsAreNot(t *testing.T) {
 	t.Parallel()
 

@@ -1,0 +1,84 @@
+// Package transcribe is the module that writes down voice messages. It reads one
+// only when a person asks for it.
+package transcribe
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+
+	"github.com/totallynotdavid/botkit/internal/bot"
+	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/totallynotdavid/botkit/internal/module"
+	"github.com/totallynotdavid/botkit/internal/speech"
+)
+
+const (
+	megabyte = 1 << 20
+	// maxAudio is the largest file OpenAI takes, in megabytes.
+	maxAudio = 25
+)
+
+type transcribe struct {
+	speech *speech.Client
+}
+
+// New is a module.New. Without a transcription server the module has no
+// commands, so nobody is offered one that cannot work.
+func New(ctx context.Context, host module.Host) (module.Module, error) {
+	if host.Speech == nil {
+		host.Log.InfoContext(ctx, "voice messages are not transcribed: no server is set",
+			slog.String("setting", config.KeyTranscribeURL))
+
+		return module.Module{}, nil
+	}
+
+	feature := &transcribe{speech: host.Speech}
+
+	return module.Module{Commands: []module.Command{{
+		Name:        "transcribe",
+		Description: "Write down a voice message you reply to",
+		Place:       module.InBoth,
+		Usage:       "transcribe",
+		Run:         feature.run,
+	}}}, nil
+}
+
+func (t *transcribe) run(ctx context.Context, req module.Request) error {
+	recording := audioOf(req.Message)
+	if recording == nil {
+		return bot.Refuse("Reply to a voice message with `%stranscribe`.", req.Prefix)
+	}
+
+	data, err := req.Chat.Download(ctx, recording)
+	if err != nil {
+		return fmt.Errorf("fetch the audio: %w", err)
+	}
+
+	if len(data) > maxAudio*megabyte {
+		return bot.Refuse("That audio is too long for me. I take up to %d MB.", maxAudio)
+	}
+
+	text, err := t.speech.Transcribe(ctx, data, recording.MIME)
+	if err != nil {
+		return fmt.Errorf("transcribe: %w", err)
+	}
+
+	if text == "" {
+		return bot.Refuse("I hear nobody speak there.")
+	}
+
+	return req.Reply(ctx, "%s", text)
+}
+
+// audioOf returns the audio msg carries, or the one it replies to.
+func audioOf(msg bot.Message) *bot.Media {
+	for _, media := range []*bot.Media{msg.Media, msg.Quoted} {
+		if media != nil && (media.Kind == bot.MediaAudio || strings.HasPrefix(media.MIME, "audio/")) {
+			return media
+		}
+	}
+
+	return nil
+}

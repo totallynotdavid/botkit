@@ -92,6 +92,17 @@ func TestTranslateMessages(t *testing.T) {
 			direct(func(msg *bot.Message) { msg.Text = "quoted reply" }),
 		},
 		{
+			"reply to audio",
+			incoming(alice, alice, &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+				Text:        new("!transcribe"),
+				ContextInfo: &waE2E.ContextInfo{QuotedMessage: &waE2E.Message{AudioMessage: audio}},
+			}}),
+			direct(func(msg *bot.Message) {
+				msg.Text = "!transcribe"
+				msg.Quoted = &bot.Media{Kind: bot.MediaAudio, MIME: "audio/ogg", Raw: audio}
+			}),
+		},
+		{
 			"image with caption",
 			incoming(alice, alice, &waE2E.Message{ImageMessage: image}),
 			direct(func(msg *bot.Message) {

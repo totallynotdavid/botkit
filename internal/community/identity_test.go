@@ -51,7 +51,7 @@ func openPair(t *testing.T) *pair {
 		hub.Link{Name: "Phone", Transport: phone, Owns: onPhone},
 	)
 
-	chat := run(t, server, &tracked{Hub: joined, work: server.Client}, nil)
+	chat := run(t, server, &tracked{Hub: joined, work: server.Client}, nil, nil)
 
 	err := phone.WaitConnected(t.Context())
 	if err != nil {

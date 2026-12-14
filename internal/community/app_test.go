@@ -16,6 +16,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/community"
 	"github.com/totallynotdavid/botkit/internal/module"
 	"github.com/totallynotdavid/botkit/internal/ratelimit"
+	"github.com/totallynotdavid/botkit/internal/speech"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 )
 
@@ -48,7 +49,7 @@ func openLimited(t *testing.T, limiter *ratelimit.Limiter) *room {
 
 	server := fake.NewServer()
 
-	return run(t, server, server, limiter)
+	return run(t, server, server, limiter, nil)
 }
 
 // openGroup is open on a service without roles, channels or timeouts.
@@ -57,11 +58,14 @@ func openGroup(t *testing.T) *room {
 
 	server := fake.NewServer()
 
-	return run(t, server, server.Group(), nil)
+	return run(t, server, server.Group(), nil, nil)
 }
 
-// run starts the bot on transport, which is how it reaches server.
-func run(t *testing.T, server *fake.Server, transport bot.Transport, limiter *ratelimit.Limiter) *room {
+// run starts the bot on transport, which is how it reaches server. A nil hears
+// is a bot without a transcription server.
+func run(
+	t *testing.T, server *fake.Server, transport bot.Transport, limiter *ratelimit.Limiter, hears *speech.Client,
+) *room {
 	t.Helper()
 
 	database, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "community.db"), sqlite.WithoutSync())
@@ -71,7 +75,7 @@ func run(t *testing.T, server *fake.Server, transport bot.Transport, limiter *ra
 
 	log := slog.New(slog.DiscardHandler)
 
-	host := module.Host{Database: database, Log: log, Prefix: "!"}
+	host := module.Host{Database: database, Log: log, Prefix: "!", Speech: hears}
 
 	built, err := module.Build(t.Context(), host, community.Bot().Modules...)
 	if err != nil {
@@ -122,11 +126,17 @@ func (r *room) says(t *testing.T, from bot.Address, text string) answer {
 func (r *room) saysAt(t *testing.T, from bot.Address, text string, when time.Time) answer {
 	t.Helper()
 
-	before := len(r.Sent())
-	msg := r.Deliver(bot.Message{
+	return r.delivers(t, bot.Message{
 		Chat: fake.General, Sender: from, PushName: string(from), Group: true, Community: fake.Community,
 		Text: text, Time: when,
 	})
+}
+
+func (r *room) delivers(t *testing.T, msg bot.Message) answer {
+	t.Helper()
+
+	before := len(r.Sent())
+	msg = r.Deliver(msg)
 	r.settle(t)
 
 	got := answer{replies: r.Sent()[before:]}

@@ -17,17 +17,18 @@ automated messages.
 Commands start with `!`, or with `BOTKIT_PREFIX`. On Discord, they are also
 [slash commands](discord.md#slash-commands).
 
-| Command                      | Where            | Does                                                 |
-| ---------------------------- | ---------------- | ---------------------------------------------------- |
-| `!task <@member> <what>`     | a channel        | Gives a member a task and mentions them.             |
-| `!tasks`                     | a channel        | Lists the open tasks of the server or group.         |
-| `!tasks`                     | a direct message | Lists your own open tasks, from every community.     |
-| `!done [number]`             | both             | Marks a task done. Alone, it means your only task.   |
-| `!webhook`, `!webhook off`   | a channel        | Lets other programs give tasks in the channel.       |
-| `!post`, `!posts`, `!unpost` | a channel        | [Scheduled posts](community-bot.md#commands).        |
-| `!timezone`                  | a channel        | The clock the posts follow.                          |
-| `!link`, `!accounts`         | a direct message | [Linked accounts](community-bot.md#linked-accounts). |
-| `!unlink`                    | a direct message | Unlinks an account.                                  |
+| Command                      | Where            | Does                                                            |
+| ---------------------------- | ---------------- | --------------------------------------------------------------- |
+| `!task <@member> <what>`     | a channel        | Gives a member a task and mentions them.                        |
+| `!tasks`                     | a channel        | Lists the open tasks of the server or group.                    |
+| `!tasks`                     | a direct message | Lists your own open tasks, from every community.                |
+| `!done [number]`             | both             | Marks a task done. Alone, it means your only task.              |
+| `!webhook`, `!webhook off`   | a channel        | Lets other programs give tasks in the channel.                  |
+| `!post`, `!posts`, `!unpost` | a channel        | [Scheduled posts](community-bot.md#commands).                   |
+| `!timezone`                  | a channel        | The clock the posts follow.                                     |
+| `!transcribe`                | both             | Writes down a [voice message](community-bot.md#voice-messages). |
+| `!link`, `!accounts`         | a direct message | [Linked accounts](community-bot.md#linked-accounts).            |
+| `!unlink`                    | a direct message | Unlinks an account.                                             |
 
 Anyone can give a task to themselves. To give one to somebody else, to finish a
 task of two other people, or to use `!webhook`, a member needs Manage Server on

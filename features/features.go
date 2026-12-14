@@ -10,6 +10,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/module/posts"
 	"github.com/totallynotdavid/botkit/internal/module/roles"
 	"github.com/totallynotdavid/botkit/internal/module/tasks"
+	"github.com/totallynotdavid/botkit/internal/module/transcribe"
 	"github.com/totallynotdavid/botkit/internal/module/welcome"
 )
 
@@ -38,6 +39,12 @@ func Roles(ctx context.Context, host botkit.Host) (botkit.Module, error) {
 // mark it done. Add Identity so a person can answer from any account.
 func Tasks(ctx context.Context, host botkit.Host) (botkit.Module, error) {
 	return tasks.New(ctx, host)
+}
+
+// Transcribe writes down the voice message a person replies to. It has no command
+// until the operator sets BOTKIT_TRANSCRIBE_URL.
+func Transcribe(ctx context.Context, host botkit.Host) (botkit.Module, error) {
+	return transcribe.New(ctx, host)
 }
 
 // Welcome greets whoever joins.

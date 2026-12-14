@@ -37,6 +37,9 @@ status 1.
 | `BOTKIT_ALLOW_ONLY`          | none                                            | Users the bot answers. Everyone else is ignored. Empty answers everyone.                                      |
 | `BOTKIT_CHATS`               | none                                            | Places the bot works in ([below](#limit-the-bot-to-some-chats)). Empty means everywhere.                      |
 | `BOTKIT_PREFIX`              | `!`                                             | Text that starts a command of the community bot, the team bot, and any bot [you write](writing-a-bot.md).     |
+| `BOTKIT_TRANSCRIBE_URL`      | none                                            | Server that turns voice messages into text ([below](#transcribe-voice-messages)). Empty turns it off.         |
+| `BOTKIT_TRANSCRIBE_KEY`      | none                                            | API key of that server. A local one needs none.                                                               |
+| `BOTKIT_TRANSCRIBE_MODEL`    | `whisper-1`                                     | Model that server runs. whisper.cpp ignores it.                                                               |
 
 A user over the rate limit gets a ⚠️ reaction, and a text notice at most once
 per cooldown.
@@ -59,6 +62,26 @@ To find the address of a chat, send a message there while the bot runs with
 
 With `BOTKIT_OWN_MESSAGES`, a message typed on the bot's own account is answered
 only in a listed group or in the direct chat with a listed user.
+
+### Transcribe voice messages
+
+`!transcribe` needs a server that speaks the OpenAI transcription API. Without
+one, the bots do not offer the command. `BOTKIT_TRANSCRIBE_URL` is the part of
+the address before `/audio/transcriptions`.
+
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) runs on your own machine,
+so the audio stays there. It needs `ffmpeg` to read voice messages:
+
+```bash
+whisper-server -m ggml-base.bin --port 8178 -l auto --convert \
+  --inference-path /v1/audio/transcriptions
+```
+
+Then set `BOTKIT_TRANSCRIBE_URL=http://127.0.0.1:8178/v1`. Without `-l auto`,
+whisper.cpp takes every recording for English.
+
+A hosted server works too, such as `https://api.openai.com/v1` with a key. It
+then receives every recording that somebody asks the bot to write down.
 
 ## Community bot
 
