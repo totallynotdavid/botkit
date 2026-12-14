@@ -4,10 +4,6 @@
 //	<name> [run]          run the bot
 //	<name> --repl [--owner]
 //	                      chat with the bot through an in-memory transport
-//	<name> user add <user> [--rank <rank>] | remove <user> | list
-//	                      register the users of a bot with ranks
-//	<name> group add <group> | remove <group> | list
-//	                      register the groups of a bot with groups
 //
 // Each [Platform] of the bot adds subcommands, such as linking an account, and
 // so does the bot with [Command.Subcommands].
@@ -18,7 +14,6 @@ package cli
 
 import (
 	"context"
-	"database/sql"
 	"flag"
 	"fmt"
 	"io"
@@ -29,7 +24,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/messaging"
@@ -47,16 +41,9 @@ type Command struct {
 	// Platforms are the messaging services the bot can run on, at least one. The
 	// operator picks among them with BOTKIT_PLATFORMS; the first is the default.
 	Platforms []messaging.Platform
-	// Community makes the bot manage the communities it is in, so it reads every
-	// group message, and the offline REPL plays in a made-up community.
+	// Community makes the offline REPL play in a made-up community.
 	Community bool
-	// Ranks are the ranks the bot's users hold besides owner. A bot with ranks
-	// decides by rank what each user may run, and gains the user subcommands.
-	Ranks []auth.Rank
-	// Groups makes the bot answer messages sent in groups, and gains the group
-	// subcommands to register them.
-	Groups bool
-	// HTTP lets the bot answer requests with Built.Hooks. The operator turns it
+	// HTTP lets the bot answer requests with its modules' hooks. The operator turns it
 	// on with BOTKIT_HTTP_ADDR.
 	HTTP bool
 	// RateLimit is the bot's own default for the rate-limit settings, which the
@@ -70,26 +57,18 @@ type Command struct {
 	// runs; tests set sqlite.WithoutSync.
 	Store []sqlite.Option
 	// Configure reads the bot's own settings from env, together with the shared
-	// ones, so one error names every bad key before anything is opened. It
-	// returns the function that builds the bot once the store is open.
-	Configure func(env *config.Env) Build
+	// ones, so one error names every bad key before anything is opened.
+	Configure func(env *config.Env) Setup
 }
 
-// Build makes the bot's app over the open database. users has the ranks of
-// Command.Ranks.
-type Build func(ctx context.Context, database *sql.DB, users *auth.Service, log *slog.Logger) (Built, error)
-
-// Built is what a bot supplies to run.
-type Built struct {
-	App messaging.App
-	// Jobs are what the bot does on its own while it runs.
-	Jobs []module.Job
-	// Hooks are the requests of other programs it answers, when Command.HTTP is
-	// set.
-	Hooks []module.Hook
-	// Close releases what the app holds, after the last job and request have
-	// finished. Nil when it holds nothing.
-	Close func() error
+// Setup is what a bot is made of, once its settings are read.
+type Setup struct {
+	Modules []module.New
+	// Prefix starts a command. Empty means "!".
+	Prefix string
+	// Speech and TTS are the speech servers, nil where none is set.
+	Speech module.Transcriber
+	TTS    module.Synthesizer
 }
 
 // settings is everything the bot reads from the environment, beside what its
@@ -100,11 +79,9 @@ type settings struct {
 	platforms messaging.Platforms
 	links     []link
 	store     []sqlite.Option
-	ranks     []auth.Rank
 	community bool
-	groups    bool
 	http      config.HTTP
-	build     Build
+	setup     Setup
 }
 
 // readSettings reads the environment. It fails naming every bad key.
@@ -134,10 +111,8 @@ func read(cmd Command, env *config.Env) settings {
 		platforms: all,
 		links:     links(all, env),
 		store:     cmd.Store,
-		ranks:     cmd.Ranks,
 		community: cmd.Community,
-		groups:    cmd.Groups || cmd.Community,
-		build:     cmd.Configure(env),
+		setup:     cmd.Configure(env),
 	}
 
 	if cmd.HTTP {

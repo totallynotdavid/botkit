@@ -53,10 +53,10 @@ func Bots() []Bot {
 	latexBot := cli.Command{
 		Name:      "latex",
 		Platforms: []messaging.Platform{whatsapp.Platform(), discord.Platform()},
-		Configure: func(env *config.Env) cli.Build {
+		Configure: func(env *config.Env) cli.Setup {
 			latex.ConfigFromEnv(env)
 
-			return nil
+			return cli.Setup{Prefix: env.String(config.KeyPrefix, "!")}
 		},
 	}
 
@@ -64,10 +64,10 @@ func Bots() []Bot {
 		Name:      "flow",
 		Platforms: []messaging.Platform{whatsapp.Platform(), discord.Platform()},
 		RateLimit: flow.DefaultRateLimit(),
-		Configure: func(env *config.Env) cli.Build {
+		Configure: func(env *config.Env) cli.Setup {
 			flow.ConfigFromEnv(env)
 
-			return nil
+			return cli.Setup{}
 		},
 	}
 
@@ -92,11 +92,10 @@ var docs = []doc{
 	{config.KeyPlatforms, "Comma-separated platforms the bot runs on at once, such as whatsapp,discord."},
 	{discord.KeyToken, "Token of the bot's Discord application, from the Bot page of the developer portal. " +
 		"A bot does not start on Discord without it. Anyone who has it controls the bot."},
-	{config.KeyStore, "SQLite file holding the bot's session, users and ranks."},
+	{config.KeyStore, "SQLite file holding the bot's session and data."},
 	{config.KeyLogLevel, "debug, info, warn or error."},
-	{config.KeyOwners, "Comma-separated users registered as owners on every start, for example " +
-		"51999999999@s.whatsapp.net on WhatsApp or 80351110224678912@discord on Discord. Without one, nobody " +
-		"can run a command of a bot with ranks until its user subcommand adds someone. In the community bot, " +
+	{config.KeyOwners, "Comma-separated users who run the bot, for example " +
+		"51999999999@s.whatsapp.net on WhatsApp or 80351110224678912@discord on Discord. In the community bot, " +
 		"only they can have it make a WhatsApp community or channel."},
 	{config.KeyRateLimitRequests, "Requests each user may send per period. Over the limit the bot reacts " +
 		"with a warning and sends one notice per cooldown."},
@@ -114,7 +113,7 @@ var docs = []doc{
 		"https://whatsapp.com/channel/0029Va0000000000000000. The bot's account must be an admin of each. Any admin " +
 		"of a community the bot serves can then post there. A channel the bot made needs no entry, but then only its " +
 		"owners can choose it."},
-	{config.KeyPrefix, "Text that starts a command of the community and team bots."},
+	{config.KeyPrefix, "Text that starts a command of the latex, community and team bots."},
 	{config.KeyTranscribeURL, "Server that turns speech into text, such as http://127.0.0.1:8080/v1. It " +
 		"speaks the OpenAI transcription API. Empty turns transcription off. With a hosted server, the audio " +
 		"people ask about leaves this machine."},

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/messaging"
 )
 
@@ -45,37 +44,13 @@ type Command interface {
 	Run(ctx context.Context, m messaging.Message, args string, c *messaging.Chat) error
 }
 
-// ErrGroupWithoutID is returned by Handle for a group message that names no
-// group, which cannot be checked against the registered groups.
-var ErrGroupWithoutID = errors.New("group message without a group")
-
-// Permissions decides whether a user may run a command. group is the group
-// the command was sent in, or "" for a direct chat. *auth.Service satisfies
-// it.
-type Permissions interface {
-	Authorize(ctx context.Context, user, group, command string) (auth.Decision, error)
-}
-
-// Everyone is the Permissions of a bot whose commands check the service's own
-// permissions, or need none.
-type Everyone struct{}
-
-func (Everyone) Authorize(context.Context, string, string, string) (auth.Decision, error) {
-	return auth.Allowed, nil
-}
-
-// Router is a messaging.App that runs the command a message names, after checking
-// that its sender may and, in a group, that the group is registered. It reacts
-// ✅ when the command succeeds, ❌ when it fails or does not exist, and 🚫,
-// with the reason, when the sender is not allowed.
+// Router is a messaging.App that runs the command a message names. It reacts ✅
+// when the command succeeds, ❌ when it fails, and 🚫 when the command refuses
+// the sender. It stays silent about a command it does not have, since other bots
+// in a chat may share the prefix. Who may run a command is for the command to
+// check.
 type Router struct {
-	// IgnoreUnknown makes the router stay silent about a command it does not
-	// have. Set it before use where other bots read the same chats, since they
-	// may share the prefix.
-	IgnoreUnknown bool
-
 	prefix   string
-	perms    Permissions
 	commands map[string]Command
 }
 
@@ -88,8 +63,8 @@ var (
 // NewRouter routes messages that start with prefix to cmds and to a help
 // command it adds. It panics if two commands share a name, which is a
 // programming error.
-func NewRouter(prefix string, perms Permissions, cmds ...Command) *Router {
-	router := &Router{prefix: prefix, perms: perms, commands: make(map[string]Command, len(cmds)+1)}
+func NewRouter(prefix string, cmds ...Command) *Router {
+	router := &Router{prefix: prefix, commands: make(map[string]Command, len(cmds)+1)}
 
 	for _, cmd := range cmds {
 		router.add(cmd)
@@ -100,15 +75,13 @@ func NewRouter(prefix string, perms Permissions, cmds ...Command) *Router {
 	return router
 }
 
-// Wants implements messaging.Selective. A message without the prefix is not for the
-// router.
+// Wants implements messaging.Selective. It takes the messages that name a
+// command of the router.
 func (r *Router) Wants(msg messaging.Message) bool {
-	name, _, ok := r.parse(msg.Text)
-	if ok && r.IgnoreUnknown {
-		_, ok = r.commands[name]
-	}
+	name, _, _ := r.parse(msg.Text)
+	_, found := r.commands[name]
 
-	return ok
+	return found
 }
 
 // ListCommands implements messaging.CommandLister.
@@ -135,39 +108,14 @@ func (r *Router) ListCommands() []messaging.CommandSpec {
 
 // Handle implements messaging.App. It ignores a message the router does not want.
 func (r *Router) Handle(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
-	if !r.Wants(msg) {
-		return nil
-	}
-
 	name, args, _ := r.parse(msg.Text)
-
-	if auth.ValidateCommand(name) != nil {
-		return r.unknown(ctx, chat, name)
-	}
-
-	group := ""
-	if msg.Group {
-		group = string(msg.Chat)
-		if group == "" {
-			return ErrGroupWithoutID
-		}
-	}
-
-	decision, err := r.perms.Authorize(ctx, string(msg.User), group, name)
-	if err != nil {
-		return fmt.Errorf("check permission for %q: %w", name, err)
-	}
-
-	if decision != auth.Allowed {
-		return r.reply(ctx, chat, reactionDenied, r.denial(decision, name, msg.Group))
-	}
 
 	cmd, found := r.commands[name]
 	if !found {
-		return r.unknown(ctx, chat, name)
+		return nil
 	}
 
-	err = r.finish(ctx, chat, cmd.Run(ctx, msg, args, chat))
+	err := r.finish(ctx, chat, cmd.Run(ctx, msg, args, chat))
 	if err != nil {
 		return fmt.Errorf("command %q: %w", name, err)
 	}
@@ -218,30 +166,6 @@ func (r *Router) parse(text string) (name, args string, ok bool) {
 	}
 
 	return body[:end], strings.TrimSpace(body[end:]), true
-}
-
-// denial tells the sender why a command was refused.
-func (r *Router) denial(decision auth.Decision, name string, inGroup bool) string {
-	switch decision {
-	case auth.UserNotRegistered:
-		if inGroup {
-			return "You must be a registered user to use commands in this group. Please contact an admin."
-		}
-
-		return "You must be a registered user to use commands. Please contact an admin."
-	case auth.GroupNotRegistered:
-		return "This group is not registered for bot usage. Please contact an admin."
-	case auth.RankLacksCommand:
-		return fmt.Sprintf("The command `%s%s` is not available for your rank.", r.prefix, name)
-	case auth.Undecided, auth.Allowed:
-	}
-
-	return fmt.Sprintf("You do not have permission to use the `%s%s` command.", r.prefix, name)
-}
-
-func (r *Router) unknown(ctx context.Context, chat *messaging.Chat, name string) error {
-	return r.reply(ctx, chat, reactionFailed,
-		fmt.Sprintf("Command %#q not found. Use `%shelp` to see available commands.", r.prefix+name, r.prefix))
 }
 
 func (r *Router) reply(ctx context.Context, chat *messaging.Chat, reaction, text string) error {

@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/bot"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 	"github.com/totallynotdavid/botkit/internal/config"
@@ -22,9 +21,8 @@ type replOptions struct {
 
 // RunREPL builds a bot over SQLite state and an in-memory transport. It never
 // connects to a platform, so callers can run a complete text
-// conversation without an account. The REPL user is a normal configured rank by
-// default; the command-line runner exposes an owner switch for administration
-// and debugging.
+// conversation without an account. The REPL user owns the bot only when the
+// command line says --owner.
 func RunREPL(ctx context.Context, cmd Command, env *config.Env, log *slog.Logger, input io.Reader, out io.Writer) error {
 	cfg, err := readSettings(cmd, env)
 	if err != nil {
@@ -40,46 +38,22 @@ func repl(ctx context.Context, cfg settings, log *slog.Logger, input io.Reader, 
 		cfg.shared.Owners = append(cfg.shared.Owners, user)
 	}
 
-	setup, err := prepare(ctx, cfg, log)
+	ready, err := prepare(ctx, cfg, log)
 	if err != nil {
 		return err
 	}
 
-	defer func() { err = errors.Join(err, setup.close()) }()
+	defer func() { err = errors.Join(err, ready.close()) }()
 
-	if !opts.owner {
-		err = registerREPLUser(ctx, setup.users, cfg.ranks, user)
-		if err != nil {
-			return err
-		}
-	}
-
-	return runREPLSession(ctx, setup, cfg, newScene(cfg, user), log, input, out)
+	return runREPLSession(ctx, ready, cfg, newScene(cfg, user), log, input, out)
 }
 
-func registerREPLUser(ctx context.Context, users *auth.Service, ranks []auth.Rank, user messaging.Address) error {
-	if len(ranks) == 0 {
-		return nil
-	}
-
-	err := users.RegisterUser(ctx, string(user), ranks[0].Name, "offline-repl")
-	if errors.Is(err, auth.ErrUserExists) {
-		return nil
-	}
-
-	if err != nil {
-		return fmt.Errorf("register offline REPL user: %w", err)
-	}
-
-	return nil
-}
-
-func runREPLSession(ctx context.Context, setup prepared, cfg settings, stage scene, log *slog.Logger, input io.Reader, out io.Writer) error {
+func runREPLSession(ctx context.Context, ready prepared, cfg settings, stage scene, log *slog.Logger, input io.Reader, out io.Writer) error {
 	runCtx, stop := context.WithCancel(ctx)
 
 	defer stop()
 
-	done := startREPLRuntime(runCtx, stage.transport, setup, cfg, log)
+	done := startREPLRuntime(runCtx, stage.transport, ready, cfg, log)
 
 	err := stage.client.WaitConnected(runCtx)
 	if err != nil {
@@ -125,12 +99,12 @@ func stopREPLRuntime(stop context.CancelFunc, done <-chan error) error {
 
 // startREPLRuntime leaves out the Chats setting: it names real chats, and the
 // REPL has only its own.
-func startREPLRuntime(ctx context.Context, client messaging.Transport, setup prepared, cfg settings, log *slog.Logger) <-chan error {
-	runtime := bot.New(client, setup.built.App, log, bot.Options{
-		Groups:      cfg.groups,
+func startREPLRuntime(ctx context.Context, client messaging.Transport, ready prepared, cfg settings, log *slog.Logger) <-chan error {
+	runtime := bot.New(client, ready.built.App, log, bot.Options{
+		Groups:      true,
 		OwnMessages: cfg.shared.OwnMessages,
 		AllowOnly:   cfg.shared.AllowOnly,
-		Limiter:     setup.limiter,
+		Limiter:     ready.limiter,
 		MaxInFlight: cfg.shared.MaxInFlight,
 	})
 

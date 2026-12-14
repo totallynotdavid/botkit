@@ -127,9 +127,7 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 	// A bot without commands has no help either, and every message is for its
 	// listeners.
 	if len(all.commands) > 0 {
-		// Each command checks the service's own permissions.
-		all.app.router = command.NewRouter(host.Prefix, command.Everyone{}, all.commands...)
-		all.app.router.IgnoreUnknown = true
+		all.app.router = command.NewRouter(host.Prefix, all.commands...)
 	}
 
 	return Built{App: all.app, Jobs: all.jobs, Hooks: all.hooks, Close: all.close}, nil

@@ -3,33 +3,22 @@ package cli
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
-	"slices"
-	"strings"
 
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/messaging"
 )
 
-// subcommands are all the subcommands cmd has: its platforms', the user
-// and group commands for a bot that decides by rank, then the bot's own.
+// subcommands are all the subcommands cmd has: its platforms', then the bot's
+// own.
 func subcommands(cmd Command) []messaging.Subcommand {
 	var all []messaging.Subcommand
 	for _, platform := range cmd.Platforms {
 		all = append(all, platform.Subcommands...)
-	}
-
-	if len(cmd.Ranks) > 0 {
-		all = append(all, userSubcommand(cmd.Ranks))
-	}
-
-	if cmd.Groups {
-		all = append(all, groupSubcommand(cmd.Ranks))
 	}
 
 	return append(all, cmd.Subcommands...)
@@ -90,42 +79,4 @@ func runSubcommand(ctx context.Context, cfg settings, sub messaging.Subcommand, 
 	operator := messaging.Operator{Database: database, Log: log, Out: out, Platforms: cfg.platforms}
 
 	return sub.Run(ctx, operator, args)
-}
-
-// parseOperand parses the arguments of a subcommand that takes one operand
-// and flags, with the operand before or after the flags. It returns the
-// operand, or an error wrapping messaging.ErrUsage.
-func parseOperand(flags *flag.FlagSet, args []string) (string, error) {
-	flags.SetOutput(io.Discard)
-
-	var operand string
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		operand, args = args[0], args[1:]
-	}
-
-	err := flags.Parse(args)
-	if err != nil {
-		return "", fmt.Errorf("%w: %w", messaging.ErrUsage, err)
-	}
-
-	rest := flags.Args()
-	if operand == "" && len(rest) > 0 {
-		operand, rest = rest[0], rest[1:]
-	}
-
-	if len(rest) > 0 {
-		return "", fmt.Errorf("%w: unexpected argument %q", messaging.ErrUsage, rest[0])
-	}
-
-	return operand, nil
-}
-
-// choose returns the action in args[0] and its arguments when it is one of
-// actions. Otherwise it returns an error wrapping messaging.ErrUsage.
-func choose(args []string, actions ...string) (action string, rest []string, err error) {
-	if len(args) == 0 || !slices.Contains(actions, args[0]) {
-		return "", nil, fmt.Errorf("%w: want one of %s", messaging.ErrUsage, strings.Join(actions, ", "))
-	}
-
-	return args[0], args[1:], nil
 }

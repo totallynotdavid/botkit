@@ -12,13 +12,7 @@
 package main
 
 import (
-	"context"
-	"database/sql"
-	"fmt"
-	"log/slog"
-
 	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/internal/auth"
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/flow"
@@ -41,15 +35,6 @@ func botCommand() cli.Command {
 	}
 }
 
-func configure(env *config.Env) cli.Build {
-	cfg := flow.ConfigFromEnv(env)
-
-	return func(ctx context.Context, database *sql.DB, _ *auth.Service, log *slog.Logger) (cli.Built, error) {
-		built, err := module.Build(ctx, module.Host{Database: database, Log: log}, flow.Module(cfg))
-		if err != nil {
-			return cli.Built{}, fmt.Errorf("set up the flow bot: %w", err)
-		}
-
-		return cli.Built{App: built.App, Jobs: built.Jobs, Hooks: built.Hooks, Close: built.Close}, nil
-	}
+func configure(env *config.Env) cli.Setup {
+	return cli.Setup{Modules: []module.New{flow.Module(flow.ConfigFromEnv(env))}}
 }
