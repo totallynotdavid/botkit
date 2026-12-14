@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -47,9 +48,10 @@ type session struct {
 // open connects to Discord. It returns once the bot is authenticated.
 func (c *Client) open(ctx context.Context, handle func(bot.Event)) (*session, error) {
 	started := &session{handle: handle, offered: c.offered}
+	log := slog.New(withoutDebug{next: c.log.Handler()})
 
 	options := append([]disgobot.ConfigOpt{
-		disgobot.WithLogger(c.log),
+		disgobot.WithLogger(log),
 		disgobot.WithGatewayConfigOpts(
 			gateway.WithIntents(
 				gateway.IntentGuilds,
@@ -70,7 +72,7 @@ func (c *Client) open(ctx context.Context, handle func(bot.Event)) (*session, er
 		// Discord lets nobody into a call without its end-to-end encryption.
 		disgobot.WithVoiceManagerConfigOpts(
 			voice.WithDaveSessionCreateFunc(dave.CreateFunc()),
-			voice.WithDaveSessionLogger(c.log),
+			voice.WithDaveSessionLogger(log),
 		),
 		disgobot.WithEventListenerFunc(func(*events.Ready) { started.onReady() }),
 		disgobot.WithEventListenerFunc(func(*events.Resumed) { started.onReady() }),
