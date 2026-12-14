@@ -99,11 +99,15 @@ type Broadcasts interface {
 	FindBroadcast(ctx context.Context, link string) (Entity, error)
 }
 
-// ChatMaker is a Community that can have new chats made in it.
+// ChatMaker is a Community where the bot makes chats and deletes them. Both
+// actions need ArrangeChats.
 type ChatMaker interface {
 	// CreateChat makes a chat that every member can enter. creator becomes its
 	// admin on a service where a chat has admins of its own.
 	CreateChat(ctx context.Context, community, creator Address, spec ChatSpec) (NewPlace, error)
+	// DeleteChat deletes chat for everyone in it. It succeeds when the chat is
+	// already gone.
+	DeleteChat(ctx context.Context, community, chat Address) error
 }
 
 // ChatSpec describes a chat to make.
@@ -134,6 +138,10 @@ type Founder interface {
 	CreateCommunity(ctx context.Context, founder Address, name string) (NewPlace, error)
 	// CreateBroadcast starts a feed the bot may post in.
 	CreateBroadcast(ctx context.Context, name string) (NewPlace, error)
+	// DeleteCommunity ends community. Its groups stay, each on its own. Like
+	// DeleteBroadcast, it succeeds when the place is already gone.
+	DeleteCommunity(ctx context.Context, community Address) error
+	DeleteBroadcast(ctx context.Context, channel Address) error
 }
 
 // NewPlace is a community, a chat or a broadcast the bot just made.
@@ -216,8 +224,8 @@ const (
 	WarnMember
 	TimeOutMember
 	KickMember
-	// ArrangeChats is making a chat in the community, adding one to it or taking
-	// one out.
+	// ArrangeChats is making or deleting a chat in the community, adding one to it
+	// or taking one out.
 	ArrangeChats
 	// InvitePeople is getting a link to the target chat, or to the community when
 	// the target is the community.

@@ -168,6 +168,20 @@ func (g *groupServer) GetGroupInviteLink(context.Context, types.JID, bool) (stri
 	return inviteLink, g.err
 }
 
+func (g *groupServer) LeaveGroup(_ context.Context, group types.JID) error {
+	g.joined = slices.DeleteFunc(g.joined, func(info *types.GroupInfo) bool { return info.JID == group })
+
+	return g.err
+}
+
+func (g *groupServer) DeleteCommunity(ctx context.Context, community types.JID) error {
+	if g.joinedAt(community) < 0 {
+		return whatsmeow.ErrIQNotFound
+	}
+
+	return g.LeaveGroup(ctx, community)
+}
+
 func (g *groupServer) joinedAt(group types.JID) int {
 	return slices.IndexFunc(g.joined, func(info *types.GroupInfo) bool { return info.JID == group })
 }

@@ -17,11 +17,11 @@ account, use the [REPL](repl.md#a-made-up-server).
 
 Commands start with `!`, or with `BOTKIT_PREFIX`. They work in a group, or in
 any channel the bot can read. The commands for
-[linked accounts](#linked-accounts) work only in a direct message, `!transcribe`
-and `!create` work in both places, and the others never work in a direct
-message. `!help <command>` shows the usage and examples. The bot reacts ✅ to a
-command that worked and ❌ to one that did not, and ignores a command it does
-not know, since another bot may own it.
+[linked accounts](#linked-accounts) work only in a direct message,
+`!transcribe`, `!create`, and `!delete` work in both places, and the others
+never work in a direct message. `!help <command>` shows the usage and examples.
+The bot reacts ✅ to a command that worked and ❌ to one that did not, and
+ignores a command it does not know, since another bot may own it.
 
 On Discord, the same commands are also
 [slash commands](discord.md#slash-commands), such as `/warn`.
@@ -69,6 +69,7 @@ list its link in
 | `!create channel <name>`                          | Makes a channel.                                         |
 | `!create announcements <name>`                    | Makes a place that only admins and the bot write in.     |
 | `!create community <name>`                        | Makes a WhatsApp community.                              |
+| `!delete <place>`, `!delete confirm`              | Deletes a place the bot made.                            |
 | `!places`                                         | Lists the groups or channels the bot is in.              |
 | `!places add <group>`                             | Adds a WhatsApp group to the community.                  |
 | `!places remove <group>`                          | Takes a WhatsApp group out of the community.             |
@@ -122,7 +123,7 @@ for.
 | `!warn`, `!unwarn`, `!warnings` of another member      | Timeout Members                | —               |
 | `!timeout`                                             | Timeout Members                | Timeout Members |
 | `!kick`                                                | Kick Members                   | Kick Members    |
-| `!create`                                              | Manage Channels                | Manage Channels |
+| `!create`, `!delete`                                   | Manage Channels                | Manage Channels |
 | `!places`                                              | Manage Server                  | —               |
 | `!connect`, `!connections`, `!disconnect`, `!announce` | Manage Server                  | —               |
 | `!invite`                                              | Create Invite                  | Create Invite   |
@@ -132,7 +133,8 @@ their own, and can offer only a role below their own. The server's owner is
 above every role. Discord allows no timeout for an administrator.
 
 `BOTKIT_OWNERS` gives nobody extra power in a community. It says who may ask for
-a new WhatsApp community or channel, because those belong to the bot's account.
+a new WhatsApp community or channel, or delete one, because those belong to the
+bot's account.
 
 ## New groups, channels, and communities
 
@@ -172,6 +174,23 @@ in a direct message too. A group that is in no community cannot get more groups.
 WhatsApp asks an account to accept its terms for channels before the first one.
 The bot does not accept them for you. If the first `!create channel` fails, make
 one channel in the app with the bot's account.
+
+### Delete a place
+
+`!delete Book club` deletes a place that `!create` made, and no other. The bot
+says what goes away and waits five minutes for `!delete confirm`, from the same
+person in the same chat. Nothing brings the place back.
+
+- A Discord channel goes away with its messages.
+- A WhatsApp group has no deletion of its own. The bot removes everybody, takes
+  the group out of the community, and leaves. The members keep the old messages
+  on their phones.
+- A WhatsApp community ends, and its groups go on, each on its own.
+- A WhatsApp channel goes away for its followers.
+
+Write the command outside the place that goes away. The bot cannot delete a
+group that somebody took out of its community, nor a place made before it kept
+this list, in version 0.1.0 and earlier.
 
 ## WhatsApp communities
 

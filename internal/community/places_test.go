@@ -9,12 +9,21 @@ import (
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
 )
 
+const aServer = "a server"
+
 func placeKinds() []string { return []string{"group", "channel", "announcements", "community"} }
+
+// services opens a room on a service of each kind.
+func services() map[string]func(*testing.T) *room {
+	return map[string]func(*testing.T) *room{aServer: open, "a group service": openGroup}
+}
 
 func TestOnlyAPlaceForAnnouncementsIsReadOnly(t *testing.T) {
 	t.Parallel()
 
-	for name, chat := range map[string]*room{"a server": open(t), "a group service": openGroup(t)} {
+	for name, start := range services() {
+		chat := start(t)
+
 		for _, kind := range placeKinds() {
 			chat.says(t, fake.Owner, "!create "+kind+" My "+kind)
 		}

@@ -54,7 +54,7 @@ other settings are in [configuration](configuration.md#shared-by-the-bots).
 | `features.Connect`    | Two communities connected, on one platform or two, and one announcement for both.                       |
 | `features.Identity`   | Linked accounts: one person, several platforms.                                                         |
 | `features.Moderation` | Warnings, timeouts, kicks, and a log of them.                                                           |
-| `features.Places`     | New groups, channels, and WhatsApp communities, made from the chat.                                     |
+| `features.Places`     | Groups, channels, and WhatsApp communities, made and deleted from the chat.                             |
 | `features.Posts`      | Daily and weekly posts.                                                                                 |
 | `features.Roles`      | Roles that members pick, and one for whoever joins.                                                     |
 | `features.Tasks`      | Tasks for members, from the chat or over HTTP. Set `HTTP` in the bot.                                   |
@@ -163,7 +163,8 @@ returns an error that tells the user so.
 a WhatsApp community. Set `Announcements` in its `botkit.ChatSpec` for one that
 members only read. `req.Founder` makes a WhatsApp community or channel, which
 belongs to the bot's account. Check `host.IsOwner` before you use it. A job has
-no request: it gets the first from `botkit.CommunityAt`.
+no request: it gets the first from `botkit.CommunityAt`. Both also delete, and
+neither checks who made the place, so keep a list of those your bot made.
 
 `req.Channels` lists the chats of a community, and `req.Invites` gets a link to
 the community or to one of them. `req.ChatLinker` moves a WhatsApp group into a

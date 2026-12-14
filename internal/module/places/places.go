@@ -1,7 +1,8 @@
 // Package places makes and arranges the chats of a community from the chat. It
 // makes a group, a channel or a place for announcements in it, a whole community,
-// or a public channel that belongs to none. It lists the chats, gets links to them, and moves a group
-// into the community or out of it.
+// or a public channel that belongs to none, and deletes what it made. It lists
+// the chats, gets links to them, and moves a group into the community or out of
+// it.
 package places
 
 import (
@@ -30,15 +31,26 @@ const (
 )
 
 type places struct {
-	log     *slog.Logger
-	isOwner func(ctx context.Context, user bot.Address) (bool, error)
+	log       *slog.Logger
+	isOwner   func(ctx context.Context, user bot.Address) (bool, error)
+	store     *store
+	deletions deletions
 }
 
 // New sets the feature up.
-func New(_ context.Context, host module.Host) (module.Module, error) {
-	feature := &places{log: host.Log, isOwner: host.IsOwner}
+func New(ctx context.Context, host module.Host) (module.Module, error) {
+	store, err := newStore(ctx, host.Database)
+	if err != nil {
+		return module.Module{}, err
+	}
+
+	feature := &places{
+		log: host.Log, isOwner: host.IsOwner, store: store,
+		deletions: deletions{waiting: map[asker]deletion{}},
+	}
 
 	return module.Module{
+		OnMove: follow,
 		Commands: []module.Command{{
 			Name:        "create",
 			Description: "Makes a group, a channel, a place for announcements or a community",
@@ -57,6 +69,15 @@ func New(_ context.Context, host module.Host) (module.Module, error) {
 			},
 			Does: []bot.Action{bot.ArrangeChats},
 			Run:  feature.create,
+		}, {
+			Name:        "delete",
+			Description: "Deletes a place that I made",
+			Place:       module.InBoth,
+			Usage:       "delete <place> | delete confirm",
+			Examples:    []string{"delete Book club", "delete confirm"},
+			Params:      []bot.Param{{Name: "place", Description: "Its name, or confirm"}},
+			Does:        []bot.Action{bot.ArrangeChats},
+			Run:         feature.discard,
 		}, {
 			Name:        "places",
 			Description: "Lists the groups or channels here, or adds or removes a group",
@@ -148,7 +169,7 @@ func (p *places) found(
 
 	place, err := start()
 
-	return p.report(ctx, req, kind, place, err)
+	return p.report(ctx, req, madePlace{kind: kind}, place, err)
 }
 
 // createChat makes a chat in the community of the request.
@@ -169,17 +190,27 @@ func (p *places) createChat(ctx context.Context, req module.Request, kind string
 
 	place, err := maker.CreateChat(ctx, req.Message.Community, req.Message.User, spec)
 
-	return p.report(ctx, req, kind, place, err)
+	return p.report(ctx, req, madePlace{kind: kind, community: req.Message.Community}, place, err)
 }
 
-func (p *places) report(ctx context.Context, req module.Request, kind string, place bot.NewPlace, err error) error {
+func (p *places) report(
+	ctx context.Context, req module.Request, made madePlace, place bot.NewPlace, err error,
+) error {
 	if err != nil {
-		return fmt.Errorf("make a %s: %w", kind, err)
+		return fmt.Errorf("make a %s: %w", made.kind, err)
 	}
 
-	p.log.InfoContext(ctx, "place_created", "kind", kind, "place", place.Address, "by", req.Message.User)
+	p.log.InfoContext(ctx, "place_created", "kind", made.kind, "place", place.Address, "by", req.Message.User)
 
-	text := fmt.Sprintf("I made the %s %s.", kind, place.Mention)
+	made.address, made.name = place.Address, place.Name
+
+	// The place exists, so its link is worth more to the person than this error.
+	err = p.store.add(ctx, made)
+	if err != nil {
+		p.log.ErrorContext(ctx, "place_not_remembered", "place", place.Address, "error", err)
+	}
+
+	text := fmt.Sprintf("I made the %s %s.", made.kind, place.Mention)
 	if place.Link != "" {
 		text += " Enter with this link: " + place.Link
 	}

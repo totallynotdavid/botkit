@@ -27,13 +27,14 @@ var errImageInChannel = errors.New("images in a WhatsApp channel are not support
 // channel's invite code, which whatsmeow calls a newsletter's.
 var channelLink = regexp.MustCompile(`^(?:https?://)?(?:www\.)?whatsapp\.com/channel/([0-9A-Za-z]+)/?(?:\?.*)?$`)
 
-// newsletters is the part of WhatsApp that makes and reads channels.
+// newsletters is the part of WhatsApp that makes, reads and deletes channels.
 type newsletters interface {
 	CreateNewsletter(
 		ctx context.Context, params whatsmeow.CreateNewsletterParams,
 	) (*types.NewsletterMetadata, error)
 	GetNewsletterInfo(ctx context.Context, channel types.JID) (*types.NewsletterMetadata, error)
 	GetNewsletterInfoWithInvite(ctx context.Context, invite string) (*types.NewsletterMetadata, error)
+	DeleteNewsletter(ctx context.Context, channel types.JID) error
 }
 
 // parseChannel reads a channel's invite code from its link.

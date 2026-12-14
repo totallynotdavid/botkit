@@ -131,6 +131,10 @@ do. A transport that can start a community or a channel of its own implements
 asked. [`internal/whatsapp`](../internal/whatsapp/store.go) then remembers a
 promise and makes them an admin when they enter.
 
+Both interfaces delete any place the account may delete. The
+[`places`](../internal/module/places/store.go) module is what limits `!delete`:
+it records each place it makes in `places_made`, and looks only there.
+
 `bot.Channels` finds and lists the chats of a community, and `bot.Invites` gets
 a link to one. `bot.ChatLinker` moves a chat that exists into a community or out
 of it, which only WhatsApp can do. WhatsApp can refuse one group without an
