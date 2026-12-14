@@ -3,6 +3,7 @@ package whatsapp_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"go.mau.fi/whatsmeow"
@@ -169,6 +170,81 @@ func TestACommunityIsModeratedAsOne(t *testing.T) {
 
 	if slices.Contains(server.linked, jid(aliceLID)) || len(server.linked) != 2 {
 		t.Errorf("the community's groups have %v, want Alice alone gone", server.linked)
+	}
+}
+
+func TestAMemberListedWithoutANumberIsFoundByIt(t *testing.T) {
+	t.Parallel()
+
+	server := newCommunity()
+	server.members[1].PhoneNumber = types.JID{}
+	client := inGroup(t, server)
+
+	err := client.PutLIDMapping(t.Context(), server.members[1].LID, jid(adminPhone))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, ref := range []string{adminPhone, "+51900000002", "@200000000000002"} {
+		found, err := client.FindMember(t.Context(), communityJID, ref)
+		if err != nil || found.Address != adminPhone {
+			t.Errorf("FindMember(%q) = %+v, %v; want %s", ref, found, err, adminPhone)
+		}
+	}
+}
+
+func TestWhatsAppIsNotAskedForTheSameMembersTwice(t *testing.T) {
+	t.Parallel()
+
+	server := newCommunity()
+	client := inGroup(t, server)
+	listen(t, client)
+
+	server.linkedErr = whatsmeow.ErrIQRateOverLimit
+
+	_, err := client.FindMember(t.Context(), communityJID, alicePhone)
+
+	refusal, ok := errors.AsType[*bot.RefusalError](err)
+	if !ok || !strings.Contains(refusal.Error(), "Try again") {
+		t.Errorf("FindMember() over WhatsApp's limit = %v, want a refusal that says to try again", err)
+	}
+
+	server.linkedErr = nil
+	server.linkedReads = 0
+
+	for range 2 {
+		_, err = client.FindMember(t.Context(), communityJID, alicePhone)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		err = client.Authorize(t.Context(), communityJID, adminPhone, bot.KickMember, alicePhone)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if server.linkedReads != 1 {
+		t.Errorf("asked for the members %d times, want once", server.linkedReads)
+	}
+
+	newcomer := jid("200000000000004@lid")
+	server.linked = append(server.linked, newcomer)
+	client.Dispatch(&events.GroupInfo{JID: jid(groupChat), Join: []types.JID{newcomer}})
+
+	_, err = client.FindMember(t.Context(), communityJID, newcomer.String())
+	if err != nil {
+		t.Errorf("FindMember() of someone who just joined = %v", err)
+	}
+
+	err = client.Kick(t.Context(), communityJID, alicePhone, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = client.FindMember(t.Context(), communityJID, alicePhone)
+	if err == nil {
+		t.Error("FindMember() still finds a member who was kicked")
 	}
 }
 

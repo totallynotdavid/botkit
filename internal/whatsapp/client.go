@@ -34,6 +34,7 @@ type Client struct {
 	// reason.
 	groups groups
 	places places
+	roster roster
 	// lids is the store's LID-to-phone map. A device only references it once
 	// paired, so the client keeps its own handle.
 	lids store.LIDStore
@@ -231,6 +232,7 @@ func (c *Client) endLocked() {
 func (c *Client) receiver(ctx context.Context, handle func(bot.Event)) func(any) {
 	return func(raw any) {
 		c.places.follow(raw)
+		c.roster.follow(raw)
 
 		if change, isGroup := raw.(*events.GroupInfo); isGroup {
 			for _, joined := range c.joins(ctx, change) {

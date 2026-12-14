@@ -34,6 +34,10 @@ type groupServer struct {
 	// refusal is the error code a removal comes back with.
 	refusal int
 	err     error
+	// linkedErr is the error for linked alone, and linkedReads counts how often
+	// it was asked for.
+	linkedErr   error
+	linkedReads int
 }
 
 func newGroup() *groupServer {
@@ -60,7 +64,9 @@ func (g *groupServer) GetJoinedGroups(context.Context) ([]*types.GroupInfo, erro
 }
 
 func (g *groupServer) GetLinkedGroupsParticipants(context.Context, types.JID) ([]types.JID, error) {
-	return slices.Clone(g.linked), g.err
+	g.linkedReads++
+
+	return slices.Clone(g.linked), errors.Join(g.err, g.linkedErr)
 }
 
 func (g *groupServer) RemoveFromCommunity(_ context.Context, _, member types.JID) (int, error) {

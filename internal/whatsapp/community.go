@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strings"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -32,19 +31,18 @@ func (c *Client) FindMember(ctx context.Context, community bot.Address, ref stri
 		return bot.Entity{}, err
 	}
 
-	wanted := strings.TrimLeft(ref, "@+")
-
-	for i := range info.Participants {
-		member := &info.Participants[i]
-
-		for _, known := range []types.JID{member.JID, member.PhoneNumber, member.LID} {
-			if !known.IsEmpty() && (wanted == known.User || wanted == known.ToNonAD().String()) {
-				return c.entity(ctx, member), nil
-			}
-		}
+	member, found, err := c.member(ctx, info, c.named(ctx, ref))
+	if err != nil {
+		return bot.Entity{}, err
 	}
 
-	return bot.Entity{}, bot.Refuse("I can't find %s in this %s. Mention them or write their phone number.", ref, kind(info))
+	if !found {
+		return bot.Entity{}, bot.Refuse(
+			"I can't find %s in this %s. Mention them or write their phone number.", ref, kind(info),
+		)
+	}
+
+	return c.entity(ctx, member), nil
 }
 
 // Authorize lets the admins of the community, or of a group in none, use the
@@ -58,8 +56,7 @@ func (c *Client) Authorize(
 		return err
 	}
 
-	user := c.participant(ctx, info, actor)
-	if user == nil || !isAdmin(user) {
+	if !c.admin(ctx, info, actor) {
 		return bot.Deny("You need to be an admin of this %s to do that.", kind(info))
 	}
 
@@ -83,10 +80,12 @@ func (c *Client) Authorize(
 
 // ordinary refuses a target who is an admin or no longer a member.
 func (c *Client) ordinary(ctx context.Context, info *types.GroupInfo, target bot.Address) error {
-	member := c.participant(ctx, info, target)
+	member, found, err := c.member(ctx, info, c.sender(ctx, target))
 
 	switch {
-	case member == nil:
+	case err != nil:
+		return err
+	case !found:
 		return errLeft(info)
 	case isAdmin(member):
 		return bot.Deny("I can't do that to an admin of the %s.", kind(info))
@@ -97,29 +96,35 @@ func (c *Client) ordinary(ctx context.Context, info *types.GroupInfo, target bot
 
 // Kick removes member from the group, or from every group of the community.
 // WhatsApp keeps no reason.
-func (c *Client) Kick(ctx context.Context, community, member bot.Address, _ string) error {
+func (c *Client) Kick(ctx context.Context, community, user bot.Address, _ string) error {
 	info, err := c.group(ctx, community)
 	if err != nil {
 		return err
 	}
 
-	found := c.participant(ctx, info, member)
-	if found == nil {
+	member, found, err := c.member(ctx, info, c.sender(ctx, user))
+	if err != nil {
+		return err
+	}
+
+	if !found {
 		return errLeft(info)
 	}
 
-	code, err := c.remove(ctx, info, found.JID)
+	code, err := c.remove(ctx, info, member.JID)
 	if errors.Is(err, whatsmeow.ErrIQForbidden) || errors.Is(err, whatsmeow.ErrIQNotAuthorized) {
 		return bot.Deny("WhatsApp didn't let me remove them. I need to be an admin of this %s.", kind(info))
 	}
 
 	if err != nil {
-		return fmt.Errorf("remove %s from %s: %w", member, community, err)
+		return fmt.Errorf("remove %s from %s: %w", user, community, err)
 	}
 
 	if code != 0 {
 		return bot.Deny("WhatsApp didn't let me remove them (error %d).", code)
 	}
+
+	c.roster.forget()
 
 	return nil
 }
@@ -164,7 +169,7 @@ func kind(info *types.GroupInfo) string {
 	return "group"
 }
 
-// group reads a community or a group in none, with everyone who is in it.
+// group reads a community or a group in none.
 func (c *Client) group(ctx context.Context, community bot.Address) (*types.GroupInfo, error) {
 	jid, err := parseJID(community)
 	if err != nil {
@@ -181,67 +186,10 @@ func (c *Client) group(ctx context.Context, community bot.Address) (*types.Group
 	}
 
 	if err != nil {
-		return nil, fmt.Errorf("read group %s: %w", community, err)
-	}
-
-	if info.IsParent {
-		c.addLinked(ctx, info)
+		return nil, readError("group", jid, err)
 	}
 
 	return info, nil
-}
-
-// addLinked adds to the participants of a community those WhatsApp lists only
-// in its groups. The admins are always in the community's own list.
-func (c *Client) addLinked(ctx context.Context, community *types.GroupInfo) {
-	linked, err := c.groups.GetLinkedGroupsParticipants(ctx, community.JID)
-	if err != nil {
-		c.log.WarnContext(ctx, "read the members of a community's groups", "community", community.JID, "error", err)
-
-		return
-	}
-
-	listed := make(map[bot.Address]bool, len(community.Participants)+len(linked))
-	for i := range community.Participants {
-		listed[c.memberUser(ctx, &community.Participants[i])] = true
-	}
-
-	for _, jid := range linked {
-		member := types.GroupParticipant{JID: jid}
-
-		user := c.memberUser(ctx, &member)
-		if listed[user] {
-			continue
-		}
-
-		listed[user] = true
-
-		phone, err := parseJID(user)
-		if err == nil && phone.Server == types.DefaultUserServer {
-			member.PhoneNumber = phone
-		}
-
-		community.Participants = append(community.Participants, member)
-	}
-}
-
-// participant finds the member whose messages carry user as Message.User, or
-// nil.
-func (c *Client) participant(
-	ctx context.Context, info *types.GroupInfo, user bot.Address,
-) *types.GroupParticipant {
-	if user == "" {
-		return nil
-	}
-
-	for i := range info.Participants {
-		member := &info.Participants[i]
-		if c.memberUser(ctx, member) == user || address(member.LID) == user {
-			return member
-		}
-	}
-
-	return nil
 }
 
 // memberUser is the Message.User of what member writes.
