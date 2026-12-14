@@ -111,7 +111,8 @@ var docs = []doc{
 		"anywhere else. Empty means everywhere. Set it before pairing an account that has chats of its own."},
 	{whatsapp.KeyChannels, "Comma-separated links of the WhatsApp channels the bot may post in, such as " +
 		"https://whatsapp.com/channel/0029Va0000000000000000. The bot's account must be an admin of each. Any admin " +
-		"of a community the bot serves can then schedule posts there. Channels the bot made need no entry."},
+		"of a community the bot serves can then post there. A channel the bot made needs no entry, but then only its " +
+		"owners can choose it."},
 	{config.KeyPrefix, "Text that starts a command of the community and team bots."},
 	{config.KeyTranscribeURL, "Server that turns speech into text, such as http://127.0.0.1:8080/v1. It " +
 		"speaks the OpenAI transcription API. Empty turns transcription off. With a hosted server, the audio " +
