@@ -68,6 +68,6 @@ func (b ModuleBot) configure(env *config.Env) Build {
 			return Built{}, fmt.Errorf("set up the %s bot: %w", b.Name, err)
 		}
 
-		return Built{App: built.App, Jobs: built.Jobs, Hooks: built.Hooks}, nil
+		return Built{App: built.App, Jobs: built.Jobs, Hooks: built.Hooks, Close: built.Close}, nil
 	}
 }

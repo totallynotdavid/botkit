@@ -1,6 +1,6 @@
 // Package module is what a feature of a bot is written with. A module is one
-// feature: its commands, what it does when a member joins, its jobs, the HTTP
-// requests it answers and its tables. A bot is a list of modules, which
+// feature: its commands, what it does with other messages and when a member
+// joins, its jobs, the HTTP requests it answers and its tables. A bot is a list of modules, which
 // botkit.Main runs.
 //
 //	func hello(context.Context, module.Host) (module.Module, error) {
@@ -21,6 +21,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"slices"
 
 	"github.com/totallynotdavid/botkit/internal/command"
 	"github.com/totallynotdavid/botkit/messaging"
@@ -66,6 +67,13 @@ func (h Host) IsOwner(ctx context.Context, user messaging.Address) (bool, error)
 // Module is one feature of a bot. Every field is optional.
 type Module struct {
 	Commands []Command
+	// OnMessage answers a message that is no command of the bot. The other
+	// modules' run even when it fails.
+	OnMessage func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error
+	// Wants reports whether OnMessage is for msg. Nil takes every message, in
+	// direct chats and in communities. The bot drops a message that no command
+	// and no module wants before it counts against the sender's rate limit.
+	Wants func(msg messaging.Message) bool
 	// OnJoin runs when a member joins a community. The other modules' run even
 	// when it fails.
 	OnJoin func(ctx context.Context, join messaging.MemberJoined, chat *messaging.Chat) error
@@ -78,6 +86,9 @@ type Module struct {
 	OnDelete func(ctx context.Context, change *sql.Tx, place messaging.Address) error
 	Jobs     []Job
 	Hooks    []Hook
+	// Close releases what the module holds, after its last use. Nil when it
+	// holds nothing.
+	Close func() error
 }
 
 // New sets a module up.
@@ -89,74 +100,127 @@ type Built struct {
 	App   messaging.App
 	Jobs  []Job
 	Hooks []Hook
+	// Close releases what the modules hold.
+	Close func() error
 }
 
 // Build makes a bot of parts. Help lists the commands in the order of parts. Two
 // parts with a command of the same name are a programming error, and Build
 // panics.
 func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
-	var (
-		commands []command.Command
-		joined   app
-		jobs     []Job
-		hooks    []Hook
-	)
-
 	places, err := openPlaces(ctx, host.Database)
 	if err != nil {
 		return Built{}, err
 	}
 
-	joined.places = places
+	all := &assembly{host: host, app: &app{places: places}}
 
 	for _, part := range parts {
 		built, err := part(ctx, host)
 		if err != nil {
-			return Built{}, err
+			return Built{}, errors.Join(err, all.close())
 		}
 
-		for i := range built.Commands {
-			commands = append(commands, &routed{
-				Command: built.Commands[i], prefix: host.Prefix, isOwner: host.IsOwner, forget: places.forget,
-			})
-		}
-
-		if built.OnJoin != nil {
-			joined.onJoin = append(joined.onJoin, built.OnJoin)
-		}
-
-		if built.OnMove != nil {
-			places.onMove = append(places.onMove, built.OnMove)
-		}
-
-		if built.OnDelete != nil {
-			places.onDelete = append(places.onDelete, built.OnDelete)
-		}
-
-		jobs = append(jobs, built.Jobs...)
-		hooks = append(hooks, built.Hooks...)
+		all.add(built)
 	}
 
-	// Each command checks the service's own permissions.
-	joined.Router = command.NewRouter(host.Prefix, command.Everyone{}, commands...)
-	joined.IgnoreUnknown = true
+	// A bot without commands has no help either, and every message is for its
+	// listeners.
+	if len(all.commands) > 0 {
+		// Each command checks the service's own permissions.
+		all.app.router = command.NewRouter(host.Prefix, command.Everyone{}, all.commands...)
+		all.app.router.IgnoreUnknown = true
+	}
 
-	return Built{App: &joined, Jobs: jobs, Hooks: hooks}, nil
+	return Built{App: all.app, Jobs: all.jobs, Hooks: all.hooks, Close: all.close}, nil
+}
+
+// assembly is what the modules built so far add up to.
+type assembly struct {
+	host     Host
+	app      *app
+	commands []command.Command
+	jobs     []Job
+	hooks    []Hook
+	closers  []func() error
+}
+
+func (a *assembly) add(built Module) {
+	for i := range built.Commands {
+		a.commands = append(a.commands, &routed{
+			Command: built.Commands[i], prefix: a.host.Prefix, isOwner: a.host.IsOwner, forget: a.app.places.forget,
+		})
+	}
+
+	if built.OnMessage != nil {
+		a.app.listeners = append(a.app.listeners, listener{wants: built.Wants, handle: built.OnMessage})
+	}
+
+	if built.OnJoin != nil {
+		a.app.onJoin = append(a.app.onJoin, built.OnJoin)
+	}
+
+	if built.OnMove != nil {
+		a.app.places.onMove = append(a.app.places.onMove, built.OnMove)
+	}
+
+	if built.OnDelete != nil {
+		a.app.places.onDelete = append(a.app.places.onDelete, built.OnDelete)
+	}
+
+	if built.Close != nil {
+		a.closers = append(a.closers, built.Close)
+	}
+
+	a.jobs = append(a.jobs, built.Jobs...)
+	a.hooks = append(a.hooks, built.Hooks...)
+}
+
+func (a *assembly) close() error {
+	failures := make([]error, 0, len(a.closers))
+	for _, release := range a.closers {
+		failures = append(failures, release())
+	}
+
+	return errors.Join(failures...)
 }
 
 // app is the messaging.App of a list of modules.
 type app struct {
-	*command.Router
-
-	places *places
-	onJoin []func(ctx context.Context, join messaging.MemberJoined, chat *messaging.Chat) error
+	router    *command.Router
+	places    *places
+	listeners []listener
+	onJoin    []func(ctx context.Context, join messaging.MemberJoined, chat *messaging.Chat) error
 }
 
+// listener is a module's OnMessage with its Wants.
+type listener struct {
+	wants  func(msg messaging.Message) bool
+	handle func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error
+}
+
+func (l listener) takes(msg messaging.Message) bool { return l.wants == nil || l.wants(msg) }
+
 var (
-	_ messaging.App         = (*app)(nil)
-	_ messaging.Selective   = (*app)(nil)
-	_ messaging.JoinHandler = (*app)(nil)
+	_ messaging.App           = (*app)(nil)
+	_ messaging.Selective     = (*app)(nil)
+	_ messaging.CommandLister = (*app)(nil)
+	_ messaging.JoinHandler   = (*app)(nil)
 )
+
+// Wants implements messaging.Selective.
+func (a *app) Wants(msg messaging.Message) bool {
+	return a.isCommand(msg) || slices.ContainsFunc(a.listeners, func(l listener) bool { return l.takes(msg) })
+}
+
+// ListCommands implements messaging.CommandLister.
+func (a *app) ListCommands() []messaging.CommandSpec {
+	if a.router == nil {
+		return nil
+	}
+
+	return a.router.ListCommands()
+}
 
 // Handle implements messaging.App.
 func (a *app) Handle(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
@@ -167,7 +231,19 @@ func (a *app) Handle(ctx context.Context, msg messaging.Message, chat *messaging
 		}
 	}
 
-	return a.Router.Handle(ctx, msg, chat) //nolint:wrapcheck // app is the Router with more.
+	if a.isCommand(msg) {
+		return a.router.Handle(ctx, msg, chat) //nolint:wrapcheck // app is the Router with more.
+	}
+
+	var failures []error
+
+	for _, l := range a.listeners {
+		if l.takes(msg) {
+			failures = append(failures, l.handle(ctx, msg, chat))
+		}
+	}
+
+	return errors.Join(failures...)
 }
 
 // HandleJoin implements messaging.JoinHandler.
@@ -184,3 +260,5 @@ func (a *app) HandleJoin(ctx context.Context, join messaging.MemberJoined, chat 
 
 	return errors.Join(failures...)
 }
+
+func (a *app) isCommand(msg messaging.Message) bool { return a.router != nil && a.router.Wants(msg) }
