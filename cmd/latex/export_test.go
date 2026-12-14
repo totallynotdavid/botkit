@@ -7,11 +7,12 @@ import (
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Run is the run subcommand with the environment and the WhatsApp connection
 // the caller supplies, over a store that does not wait for the disk.
-func Run(ctx context.Context, env *config.Env, log *slog.Logger, open cli.OpenClient) error {
+func Run(ctx context.Context, env *config.Env, log *slog.Logger, open messaging.OpenClient) error {
 	cmd := botCommand()
 	cmd.Store = []sqlite.Option{sqlite.WithoutSync()}
 

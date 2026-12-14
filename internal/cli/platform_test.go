@@ -23,8 +23,8 @@ import (
 const dora messaging.Address = "80351110224678912@discord"
 
 // on returns platform with client as its connection.
-func on(platform cli.Platform, client messaging.Transport) cli.Platform {
-	platform.Configure = func(*config.Env) cli.OpenClient { return using(client) }
+func on(platform messaging.Platform, client messaging.Transport) messaging.Platform {
+	platform.Configure = func(func(string, string) string) (messaging.OpenClient, error) { return using(client), nil }
 
 	return platform
 }
@@ -34,7 +34,7 @@ func greeter(phone, server messaging.Transport) cli.Command {
 	cmd := runCommand(runApp(func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
 		return chat.Send(ctx, "hello "+string(msg.Sender))
 	}))
-	cmd.Platforms = []cli.Platform{on(whatsapp.Platform(), phone), on(discord.Platform(), server)}
+	cmd.Platforms = []messaging.Platform{on(whatsapp.Platform(), phone), on(discord.Platform(), server)}
 
 	return cmd
 }

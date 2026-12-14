@@ -47,7 +47,7 @@ func environment(t *testing.T, vars map[string]string) *config.Env {
 	})
 }
 
-func using(client messaging.Transport) cli.OpenClient {
+func using(client messaging.Transport) messaging.OpenClient {
 	return func(context.Context, *sql.DB, *slog.Logger) (messaging.Transport, error) { return client, nil }
 }
 

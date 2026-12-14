@@ -54,7 +54,7 @@ func (s *spy) Handle(_ context.Context, msg messaging.Message, _ *messaging.Chat
 func spyCommand(app messaging.App, groups bool, closed *atomic.Bool) cli.Command {
 	return cli.Command{
 		Name:      "spy",
-		Platforms: []cli.Platform{whatsapp.Platform()},
+		Platforms: []messaging.Platform{whatsapp.Platform()},
 		Store:     []sqlite.Option{sqlite.WithoutSync()},
 		Groups:    groups,
 		Configure: func(*config.Env) cli.Build {
@@ -278,7 +278,7 @@ func TestRunBuildFailureExits1(t *testing.T) {
 	ctx := t.Context()
 	cmd := cli.Command{
 		Name:      "spy",
-		Platforms: []cli.Platform{whatsapp.Platform()},
+		Platforms: []messaging.Platform{whatsapp.Platform()},
 		Store:     []sqlite.Option{sqlite.WithoutSync()},
 		Configure: func(*config.Env) cli.Build {
 			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {

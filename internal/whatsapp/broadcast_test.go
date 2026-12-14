@@ -10,7 +10,6 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
 
-	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
 	"github.com/totallynotdavid/botkit/messaging"
 )
@@ -160,10 +159,7 @@ func TestTheListOfChannelsTakesOnlyTheirLinks(t *testing.T) {
 		newsLink + ", " + newsJID:         whatsapp.ErrInvalidChannel,
 		"https://chat.whatsapp.com/Group": whatsapp.ErrInvalidChannel,
 	} {
-		env := config.New(func(key string) (string, bool) { return value, key == whatsapp.KeyChannels })
-		whatsapp.Platform().Configure(env)
-
-		err := env.Err()
+		_, err := whatsapp.Platform().Configure(func(string, string) string { return value })
 		if !errors.Is(err, want) {
 			t.Errorf("%s=%q: Err() = %v, want %v", whatsapp.KeyChannels, value, err, want)
 		}

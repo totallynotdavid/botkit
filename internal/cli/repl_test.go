@@ -28,7 +28,7 @@ func (f replApp) Handle(ctx context.Context, msg messaging.Message, chat *messag
 func replCommand(app messaging.App) cli.Command {
 	return cli.Command{
 		Name:      "testbot",
-		Platforms: []cli.Platform{whatsapp.Platform()},
+		Platforms: []messaging.Platform{whatsapp.Platform()},
 		Store:     []sqlite.Option{sqlite.WithoutSync()},
 		Configure: func(*config.Env) cli.Build {
 			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {

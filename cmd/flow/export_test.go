@@ -7,11 +7,12 @@ import (
 	"github.com/totallynotdavid/botkit/internal/cli"
 	"github.com/totallynotdavid/botkit/internal/config"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // Run is the run subcommand with the environment and the WhatsApp connection
 // the caller supplies.
-func Run(ctx context.Context, env *config.Env, log *slog.Logger, open cli.OpenClient) error {
+func Run(ctx context.Context, env *config.Env, log *slog.Logger, open messaging.OpenClient) error {
 	return cli.Run(ctx, Command(), env, log, open) //nolint:wrapcheck // the tests read Run's error as it is.
 }
 

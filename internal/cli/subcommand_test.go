@@ -15,6 +15,7 @@ import (
 	"github.com/totallynotdavid/botkit/internal/discord"
 	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/internal/whatsapp"
+	"github.com/totallynotdavid/botkit/messaging"
 )
 
 // ranked is a command with two ranks and groups: the first rank is what a
@@ -22,7 +23,7 @@ import (
 func ranked() cli.Command {
 	return cli.Command{
 		Name:      "ranked",
-		Platforms: []cli.Platform{whatsapp.Platform(), discord.Platform()},
+		Platforms: []messaging.Platform{whatsapp.Platform(), discord.Platform()},
 		Store:     []sqlite.Option{sqlite.WithoutSync()},
 		Groups:    true,
 		Ranks: []auth.Rank{
@@ -217,12 +218,12 @@ func TestBotSubcommandRunsAgainstTheOpenStore(t *testing.T) { //nolint:parallelt
 	useStore(t)
 
 	cmd := idle()
-	cmd.Subcommands = []cli.Subcommand{{
+	cmd.Subcommands = []messaging.Subcommand{{
 		Name:  "count",
 		Usage: "[--help]",
-		Run: func(ctx context.Context, operator cli.Operator, args []string) error {
+		Run: func(ctx context.Context, operator messaging.Operator, args []string) error {
 			if len(args) > 0 {
-				return cli.ErrUsage
+				return messaging.ErrUsage
 			}
 
 			var one int

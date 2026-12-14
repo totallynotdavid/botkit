@@ -52,7 +52,7 @@ func runEnvironment(t *testing.T, vars map[string]string) *config.Env {
 func runCommand(app messaging.App) cli.Command {
 	return cli.Command{
 		Name:      runTestName,
-		Platforms: []cli.Platform{whatsapp.Platform()},
+		Platforms: []messaging.Platform{whatsapp.Platform()},
 		Store:     []sqlite.Option{sqlite.WithoutSync()},
 		Configure: func(*config.Env) cli.Build {
 			return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
@@ -88,7 +88,7 @@ func TestRunClosesBuiltAppBeforeDatabase(t *testing.T) {
 	app := runApp(func(context.Context, messaging.Message, *messaging.Chat) error { return nil })
 	cmd := cli.Command{
 		Name:      runTestName,
-		Platforms: []cli.Platform{whatsapp.Platform()},
+		Platforms: []messaging.Platform{whatsapp.Platform()},
 		Store:     []sqlite.Option{sqlite.WithoutSync()},
 		Configure: func(*config.Env) cli.Build {
 			return func(_ context.Context, db *sql.DB, _ *auth.Service, _ *slog.Logger) (cli.Built, error) {
@@ -220,7 +220,7 @@ func TestRunPrepareErrors(t *testing.T) {
 		"build": {
 			cmd: cli.Command{
 				Name:      runTestName,
-				Platforms: []cli.Platform{whatsapp.Platform()},
+				Platforms: []messaging.Platform{whatsapp.Platform()},
 				Configure: func(*config.Env) cli.Build {
 					return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
 						return cli.Built{}, errRunBuild
@@ -232,7 +232,7 @@ func TestRunPrepareErrors(t *testing.T) {
 		"rate limit": {
 			cmd: cli.Command{
 				Name:      runTestName,
-				Platforms: []cli.Platform{whatsapp.Platform()},
+				Platforms: []messaging.Platform{whatsapp.Platform()},
 				RateLimit: config.RateLimit{Period: time.Second},
 				Configure: func(*config.Env) cli.Build {
 					return func(context.Context, *sql.DB, *auth.Service, *slog.Logger) (cli.Built, error) {
