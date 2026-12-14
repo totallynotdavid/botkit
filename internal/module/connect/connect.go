@@ -179,9 +179,13 @@ func (c *connect) confirm(ctx context.Context, req module.Request) error {
 }
 
 func (c *connect) list(ctx context.Context, req module.Request) error {
-	connected, err := c.connected(ctx, req)
+	connected, err := c.store.connections(ctx, req.Message.Community)
 	if err != nil {
 		return err
+	}
+
+	if len(connected) == 0 {
+		return req.Reply(ctx, "This community is connected to no other. Write `%sconnect` to start.", req.Prefix)
 	}
 
 	var list strings.Builder
@@ -197,7 +201,7 @@ func (c *connect) disconnect(ctx context.Context, req module.Request) error {
 		return req.Incomplete()
 	}
 
-	connected, err := c.connected(ctx, req)
+	connected, err := c.store.connections(ctx, req.Message.Community)
 	if err != nil {
 		return err
 	}
@@ -219,21 +223,6 @@ func (c *connect) disconnect(ctx context.Context, req module.Request) error {
 	c.notify(ctx, req, other, ended+" ended its connection to this community.")
 
 	return req.Reply(ctx, "This community is no longer connected to %s.", other.name)
-}
-
-// connected returns the communities connected to this one, or refuses when there
-// is none.
-func (c *connect) connected(ctx context.Context, req module.Request) ([]community, error) {
-	connected, err := c.store.connections(ctx, req.Message.Community)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(connected) == 0 {
-		return nil, bot.Refuse("This community is connected to no other. Write `%sconnect` to start.", req.Prefix)
-	}
-
-	return connected, nil
 }
 
 // notify tells another community what changed. The change stands even when the
