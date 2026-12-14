@@ -98,7 +98,6 @@ func host(cfg settings, database *sql.DB, log *slog.Logger) module.Host {
 // before it returns, so none uses the store after run closes it.
 func runBot(ctx context.Context, client messaging.Transport, built module.Built, limiter *ratelimit.Limiter, cfg settings, log *slog.Logger) error {
 	runtime := bot.New(client, built.App, log, bot.Options{
-		Groups:      true,
 		OwnMessages: cfg.shared.OwnMessages,
 		AllowOnly:   cfg.shared.AllowOnly,
 		Chats:       cfg.shared.Chats,

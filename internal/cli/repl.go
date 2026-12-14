@@ -101,7 +101,6 @@ func stopREPLRuntime(stop context.CancelFunc, done <-chan error) error {
 // REPL has only its own.
 func startREPLRuntime(ctx context.Context, client messaging.Transport, ready prepared, cfg settings, log *slog.Logger) <-chan error {
 	runtime := bot.New(client, ready.built.App, log, bot.Options{
-		Groups:      true,
 		OwnMessages: cfg.shared.OwnMessages,
 		AllowOnly:   cfg.shared.AllowOnly,
 		Limiter:     ready.limiter,

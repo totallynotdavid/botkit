@@ -42,32 +42,21 @@ func (m *menu) OfferCommands(specs []messaging.CommandSpec) {
 	}
 }
 
-func TestABotOffersOnlyTheCommandsItWouldAnswer(t *testing.T) {
+func TestABotOffersItsCommandsWithTheirScopes(t *testing.T) {
 	t.Parallel()
 
-	for name, test := range map[string]struct {
-		groups bool
-		want   map[string]messaging.Scope
-	}{
-		"reads groups": {true, map[string]messaging.Scope{
-			anywhere: messaging.Anywhere, onlyDirect: messaging.OnlyDirect, onlyCommunity: messaging.OnlyCommunity,
-		}},
-		"direct only": {false, map[string]messaging.Scope{anywhere: messaging.OnlyDirect, onlyDirect: messaging.OnlyDirect}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	shown := &menu{offered: map[string]messaging.Scope{}}
 
-			shown := &menu{offered: map[string]messaging.Scope{}}
+	startWrapped(t, lister{}, bot.Options{}, func(client *fake.Client) messaging.Transport {
+		shown.Client = client
 
-			startWrapped(t, lister{}, bot.Options{Groups: test.groups}, func(client *fake.Client) messaging.Transport {
-				shown.Client = client
+		return shown
+	})
 
-				return shown
-			})
-
-			if !reflect.DeepEqual(shown.offered, test.want) {
-				t.Errorf("offered %v, want %v", shown.offered, test.want)
-			}
-		})
+	want := map[string]messaging.Scope{
+		anywhere: messaging.Anywhere, onlyDirect: messaging.OnlyDirect, onlyCommunity: messaging.OnlyCommunity,
+	}
+	if !reflect.DeepEqual(shown.offered, want) {
+		t.Errorf("offered %v, want %v", shown.offered, want)
 	}
 }

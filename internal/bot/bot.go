@@ -51,7 +51,6 @@ var (
 // Reasons recorded with message_dropped.
 const (
 	dropFromMe       = "from_me"
-	dropGroup        = "group"
 	dropChat         = "chat"
 	dropNotAllowed   = "not_allowed"
 	dropNotWanted    = "not_wanted"
@@ -60,11 +59,8 @@ const (
 	dropSessionEnded = "session_ended"
 )
 
-// Options configures a Bot. The zero value accepts direct messages from
-// everyone, ignores the bot's own messages and imposes no rate limit.
+// Options configures a Bot. The zero value accepts messages from everyone, ignores the bot's own messages and imposes no rate limit.
 type Options struct {
-	// Groups accepts messages sent in groups.
-	Groups bool
 	// OwnMessages accepts messages the bot's own account sent, for example
 	// typed on the paired phone.
 	OwnMessages bool
@@ -306,8 +302,6 @@ func (b *Bot) filter(msg messaging.Message) string {
 	switch {
 	case msg.FromMe && !b.opts.OwnMessages:
 		return dropFromMe
-	case msg.Group && !b.opts.Groups:
-		return dropGroup
 	case !b.worksIn(msg):
 		return dropChat
 	case len(b.opts.AllowOnly) > 0 && !slices.Contains(b.opts.AllowOnly, msg.User):

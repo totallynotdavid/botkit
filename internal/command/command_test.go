@@ -108,7 +108,7 @@ func runBot(t *testing.T, inFlight int, recorder bot.Recorder) *fake.Client {
 
 	client := fake.New()
 	router := command.NewRouter("!", echo{}, broken{}, refusing{})
-	runtime := bot.New(client, router, slog.New(slog.DiscardHandler), bot.Options{Recorder: recorder, MaxInFlight: inFlight, Groups: true})
+	runtime := bot.New(client, router, slog.New(slog.DiscardHandler), bot.Options{Recorder: recorder, MaxInFlight: inFlight})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	stopped := make(chan struct{})

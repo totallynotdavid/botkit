@@ -87,7 +87,7 @@ func start(t *testing.T) *office {
 
 	ctx, stop := context.WithCancel(t.Context())
 	stopped := make(chan error, 1)
-	runtime := bot.New(transport, built.App, log, bot.Options{Groups: true})
+	runtime := bot.New(transport, built.App, log, bot.Options{})
 
 	go func() { stopped <- runtime.Run(ctx) }()
 

@@ -31,8 +31,8 @@ func TestFiltersDropWhatTheOptionsExclude(t *testing.T) {
 
 	const unlisted = "chat"
 
-	inGroup := bot.Options{Groups: true, Chats: []messaging.Address{group}}
-	withAlice := bot.Options{Groups: true, OwnMessages: true, Chats: []messaging.Address{alice}}
+	inGroup := bot.Options{Chats: []messaging.Address{group}}
+	withAlice := bot.Options{OwnMessages: true, Chats: []messaging.Address{alice}}
 
 	cases := []struct {
 		name   string
@@ -42,8 +42,7 @@ func TestFiltersDropWhatTheOptionsExclude(t *testing.T) {
 	}{
 		{"own message by default", bot.Options{}, messaging.Message{Sender: fake.OwnAddress, FromMe: true}, "from_me"},
 		{"own message when enabled", bot.Options{OwnMessages: true}, messaging.Message{Sender: fake.OwnAddress, FromMe: true}, ""},
-		{"group by default", bot.Options{}, messaging.Message{Sender: alice, Chat: group, Group: true}, "group"},
-		{"group when enabled", bot.Options{Groups: true}, messaging.Message{Sender: alice, Chat: group, Group: true}, ""},
+		{"group by default", bot.Options{}, messaging.Message{Sender: alice, Chat: group, Group: true}, ""},
 		{"sender outside allow list", bot.Options{AllowOnly: []messaging.Address{bob}}, messaging.Message{Sender: alice}, "not_allowed"},
 		{"sender on allow list", bot.Options{AllowOnly: []messaging.Address{bob}}, messaging.Message{Sender: bob}, ""},
 		{"anyone when the allow list is empty", bot.Options{}, messaging.Message{Sender: alice}, ""},
@@ -124,7 +123,7 @@ func TestJoinsOutsideTheChatListAreNotGreeted(t *testing.T) {
 
 	const other messaging.Address = "other@g.us"
 
-	env := start(t, host{count(new(atomic.Int32))}, bot.Options{Groups: true, Chats: []messaging.Address{group}})
+	env := start(t, host{count(new(atomic.Int32))}, bot.Options{Chats: []messaging.Address{group}})
 
 	env.client.Emit(messaging.MemberJoined{Community: other, Lobby: other, User: alice, Name: "alice"})
 	env.client.Emit(messaging.MemberJoined{Community: group, Lobby: group, User: bob, Name: "bob"})
@@ -147,12 +146,12 @@ func TestFiltersApplyInOrder(t *testing.T) {
 
 	env := start(t, count(&handled), bot.Options{AllowOnly: []messaging.Address{bob}})
 
-	// Own, in a group and off the allow list: the first step names the drop.
+	// Own and off the allow list: the first step names the drop.
 	env.client.Deliver(messaging.Message{Sender: alice, Chat: group, Group: true, FromMe: true})
 	env.client.Deliver(messaging.Message{Sender: alice, Chat: group, Group: true})
 
-	if reasons := env.rec.reasons(); !slices.Equal(reasons, []string{"from_me", "group"}) {
-		t.Errorf("dropped for %v, want [from_me group]", reasons)
+	if reasons := env.rec.reasons(); !slices.Equal(reasons, []string{"from_me", "not_allowed"}) {
+		t.Errorf("dropped for %v, want [from_me not_allowed]", reasons)
 	}
 }
 
@@ -486,7 +485,7 @@ func replyAll(ctx context.Context, msg messaging.Message, chat *messaging.Chat) 
 func TestChatRepliesToTheMessageChat(t *testing.T) {
 	t.Parallel()
 
-	env := start(t, appFunc(replyAll), bot.Options{Groups: true})
+	env := start(t, appFunc(replyAll), bot.Options{})
 
 	msg := env.client.Deliver(messaging.Message{
 		Sender: alice,

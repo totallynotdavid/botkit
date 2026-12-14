@@ -51,7 +51,7 @@ func startBot(t *testing.T, database *sql.DB) (client *fake.Client, stop func())
 	}
 
 	client = fake.New()
-	runtime := bot.New(client, built.App, slog.New(slog.DiscardHandler), bot.Options{Groups: true})
+	runtime := bot.New(client, built.App, slog.New(slog.DiscardHandler), bot.Options{})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)

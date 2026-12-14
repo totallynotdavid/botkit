@@ -147,7 +147,7 @@ func startBotWithSpeech(
 		t.Fatal(err)
 	}
 
-	runtime := bot.New(transport, built.App, log, bot.Options{Groups: true, Limiter: limiter})
+	runtime := bot.New(transport, built.App, log, bot.Options{Limiter: limiter})
 	ctx, stop := context.WithCancel(t.Context())
 	stopped := make(chan error, 1)
 
