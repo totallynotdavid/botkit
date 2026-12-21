@@ -44,7 +44,7 @@ type Room struct {
 }
 
 // Tag is how a member mentions the bot. A text that contains it tags the bot.
-const Tag = "@bot"
+const Tag = fake.Tag
 
 // Answer is what the bot did about one message, one new member, or the time that
 // passed.
@@ -140,16 +140,10 @@ func (r *Room) Join(name string) Answer {
 
 // written is a message of from to the channel general, or to the group.
 func written(from, text string) messaging.Message {
-	message := messaging.Message{
+	return messaging.Message{
 		Chat: fake.General, Sender: messaging.Address(from), PushName: from,
 		Group: true, Community: fake.Community, Text: text,
 	}
-
-	if strings.Contains(text, Tag) {
-		message.Tag = Tag
-	}
-
-	return message
 }
 
 func (r *Room) answer(act func()) Answer {

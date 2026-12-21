@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,6 +17,10 @@ import (
 
 // OwnAddress is the account a paired fake client is logged in as.
 const OwnAddress messaging.Address = "51900000000@s.whatsapp.net"
+
+// Tag is how a person mentions the bot. Deliver sets Message.Tag for a text that
+// contains it.
+const Tag = "@bot"
 
 // Remedy is what the operator is told when a fake session ends.
 const Remedy = "link the fake account again"
@@ -209,7 +214,8 @@ func (c *Client) Emit(evt messaging.Event) {
 
 // Deliver emits msg as a received message and returns it as delivered. Empty
 // fields are filled the way a direct message arrives: a generated ID, Chat
-// and User equal to Sender, Account to User, and the current time.
+// and User equal to Sender, Account to User, and the current time. A text that
+// contains Tag mentions the bot.
 func (c *Client) Deliver(msg messaging.Message) messaging.Message {
 	c.mu.Lock()
 	if msg.ID == "" {
@@ -231,6 +237,10 @@ func (c *Client) Deliver(msg messaging.Message) messaging.Message {
 
 	if msg.Time.IsZero() {
 		msg.Time = c.now()
+	}
+
+	if msg.Tag == "" && strings.Contains(msg.Text, Tag) {
+		msg.Tag = Tag
 	}
 
 	c.Emit(messaging.MessageReceived{Message: msg})
