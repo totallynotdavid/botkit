@@ -4,7 +4,10 @@
 // on a service's library.
 package messaging
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Address names a user or a chat on one messaging service. What follows the "@"
 // tells the service, as in "51999999999@s.whatsapp.net" or
@@ -41,11 +44,59 @@ type Message struct {
 	// typed on the phone a WhatsApp bot is paired with.
 	FromMe bool
 	// Text is the message body or the media caption.
+	Text string
+	// Tag is how Text writes the mention of the bot, such as "@51999999999" or
+	// "<@80351110224678912>". It is "" when the message does not mention the bot.
+	Tag   string
+	Media *Media
+	// Quoted is the message this one replies to, if any.
+	Quoted *Quoted
+	Time   time.Time
+}
+
+// ForBot reports whether the author is talking to the bot: in a direct chat, by
+// mentioning it, or by replying to one of its messages.
+func (m Message) ForBot() bool {
+	return !m.Group || m.Tag != "" || m.Quoted != nil && m.Quoted.FromBot
+}
+
+// WithoutTag is Text without the mention of the bot.
+func (m Message) WithoutTag() string {
+	if m.Tag == "" {
+		return m.Text
+	}
+
+	return strings.TrimSpace(strings.ReplaceAll(m.Text, m.Tag, ""))
+}
+
+// QuotedMedia is what is attached to the message this one replies to, if any.
+func (m Message) QuotedMedia() *Media {
+	if m.Quoted == nil {
+		return nil
+	}
+
+	return m.Quoted.Media
+}
+
+// Quoted is a message that another one replies to.
+type Quoted struct {
+	ID string
+	// User is the author's address, in the form of Message.User when the service
+	// disclosed it.
+	User Address
+	// FromBot is set when the bot wrote the message.
+	FromBot bool
+	// Text is the message body or the media caption.
 	Text  string
 	Media *Media
-	// Quoted is the attachment of the message this one replies to, if any.
-	Quoted *Media
-	Time   time.Time
+}
+
+// Sent is a text the bot sent. Transport.EditText changes it.
+type Sent struct {
+	Chat Address
+	// IDs are the messages that hold the text, in order. A service that limits
+	// the length of a message splits a long text over several.
+	IDs []string
 }
 
 // MediaKind names the kind of attachment a message carries.

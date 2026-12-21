@@ -16,7 +16,9 @@ import (
 )
 
 //nolint:ireturn // messaging.Event is the sealed set translate maps into.
-func Translate(evt any) (messaging.Event, bool) { return translate(evt) }
+func Translate(evt any, phone, lid types.JID) (messaging.Event, bool) {
+	return translate(evt, self{phone: phone, lid: lid})
+}
 
 //nolint:ireturn // the tests drive the logger through whatsmeow's interface.
 func NewLogger(log *slog.Logger, module string) waLog.Logger {

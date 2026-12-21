@@ -123,11 +123,17 @@ func TestASlashCommandIsAnsweredInItsOwnMessage(t *testing.T) {
 
 	msg := await[messaging.MessageReceived](t, received).Message
 
+	reply := func(text string) error {
+		_, err := client.ReplyText(t.Context(), msg, text)
+
+		return err //nolint:wrapcheck // the test reads it.
+	}
+
 	// The mark replaces "thinking", and the one after an answer must not.
 	for _, step := range []func() error{
 		func() error { return client.React(t.Context(), msg, "❌") },
-		func() error { return client.ReplyText(t.Context(), msg, firstText) },
-		func() error { return client.ReplyText(t.Context(), msg, "second") },
+		func() error { return reply(firstText) },
+		func() error { return reply("second") },
 		func() error { return client.React(t.Context(), msg, "✅") },
 	} {
 		err := step()
@@ -158,7 +164,7 @@ func TestAnOrdinaryMessageIsAnsweredInTheChannel(t *testing.T) {
 	service := serve(t)
 	client, _ := service.connect(t)
 
-	err := client.ReplyText(t.Context(), messaging.Message{ID: "10", Chat: at(lobbyID)}, "hi")
+	_, err := client.ReplyText(t.Context(), messaging.Message{ID: "10", Chat: at(lobbyID)}, "hi")
 	if err != nil {
 		t.Fatal(err)
 	}

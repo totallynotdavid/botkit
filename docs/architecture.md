@@ -191,7 +191,12 @@ own menu. Discord shows slash commands and WhatsApp has no menu. The transport
 turns a picked command into the message the user would have typed, so
 permissions, rate limits, and the command itself do not know the difference.
 `messaging.Replier` lets the transport answer such a message in its own place.
-`Chat.Send` and `Chat.React` use it.
+`Chat.Send`, `Chat.Post`, and `Chat.React` use it.
+
+`SendText` returns a [`messaging.Sent`](../messaging/message.go), which names
+the messages that carry the text, and `EditText` changes them. A long text takes
+several messages on Discord, so an edit may add some or delete some, and returns
+the new `Sent`.
 
 Every `messaging.Community` names the chat for its announcements, so a module
 asks for it instead of knowing what WhatsApp and Discord call it. News goes out

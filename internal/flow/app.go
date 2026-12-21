@@ -140,7 +140,7 @@ func (a *App) FollowUp(ctx context.Context, transport messaging.Transport, now t
 
 		text := fmt.Sprintf("Hola, soy %s 👋 ¿Seguimos con %s? Responde cuando te venga bien.", personaName, choice)
 
-		err = transport.SendText(ctx, user.User, text)
+		_, err = transport.SendText(ctx, user.User, text)
 		if err != nil {
 			releaseErr := a.releaseFollowUp(ctx, user)
 			sendErrs = append(sendErrs, errors.Join(fmt.Errorf("send follow-up to %s: %w", user.User, err), releaseErr))

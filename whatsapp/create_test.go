@@ -182,7 +182,7 @@ func TestAChannelTheBotMadeNeedsNoSetting(t *testing.T) {
 	}
 
 	// The client is offline, so a post that is allowed fails later.
-	err = client.SendText(t.Context(), newsJID, "Hello")
+	_, err = client.SendText(t.Context(), newsJID, "Hello")
 	if _, refused := errors.AsType[*messaging.RefusalError](err); err == nil || refused {
 		t.Errorf("SendText() = %v, want it allowed", err)
 	}

@@ -28,17 +28,17 @@ type cancelAfterSendTransport struct {
 
 var errFollowUpUnavailable = errors.New("follow-up recipient unavailable")
 
-func (t selectiveFollowUpTransport) SendText(ctx context.Context, recipient messaging.Address, text string) error {
+func (t selectiveFollowUpTransport) SendText(ctx context.Context, recipient messaging.Address, text string) (messaging.Sent, error) {
 	if recipient == t.fail {
-		return errFollowUpUnavailable
+		return messaging.Sent{}, errFollowUpUnavailable
 	}
 
-	err := t.Transport.SendText(ctx, recipient, text)
+	sent, err := t.Transport.SendText(ctx, recipient, text)
 	if err != nil {
-		return fmt.Errorf("send text: %w", err)
+		return sent, fmt.Errorf("send text: %w", err)
 	}
 
-	return nil
+	return sent, nil
 }
 
 func requireLastFollowUpNull(t *testing.T, env *rig, user messaging.Address, wantNull bool) {
@@ -56,15 +56,15 @@ func requireLastFollowUpNull(t *testing.T, env *rig, user messaging.Address, wan
 	}
 }
 
-func (t cancelAfterSendTransport) SendText(ctx context.Context, recipient messaging.Address, text string) error {
-	err := t.Transport.SendText(ctx, recipient, text)
+func (t cancelAfterSendTransport) SendText(ctx context.Context, recipient messaging.Address, text string) (messaging.Sent, error) {
+	sent, err := t.Transport.SendText(ctx, recipient, text)
 	t.cancel()
 
 	if err != nil {
-		return fmt.Errorf("send text: %w", err)
+		return sent, fmt.Errorf("send text: %w", err)
 	}
 
-	return nil
+	return sent, nil
 }
 
 func engagingFlow(t *testing.T) *fsm.Flow {

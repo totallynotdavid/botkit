@@ -94,7 +94,9 @@ func (s townWithFeeds) Publish(ctx context.Context, recipient messaging.Address,
 		return messaging.Refuse("I am no longer an admin of that channel.")
 	}
 
-	return s.SendText(ctx, recipient, text) //nolint:wrapcheck // the user reads it.
+	_, err := s.SendText(ctx, recipient, text)
+
+	return err //nolint:wrapcheck // the user reads it.
 }
 
 // towns is the bot running on two services with communities at once.

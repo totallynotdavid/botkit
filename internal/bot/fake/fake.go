@@ -26,6 +26,8 @@ var (
 	// ErrForeignMedia is returned by Download for media whose Raw is not the
 	// []byte the fake expects.
 	ErrForeignMedia = errors.New("fake: media Raw is not []byte")
+	// ErrUnknownMessage is returned by EditText for a message the bot did not send.
+	ErrUnknownMessage = errors.New("fake: no such message")
 	// ErrInvalidSettle rejects a non-positive quiescence window.
 	ErrInvalidSettle = errors.New("fake: settle window must be positive")
 )
@@ -66,6 +68,7 @@ type Client struct {
 	up        chan struct{}         // closed while connected
 	sendErr   error
 	sent      []Sent
+	texts     map[string]int // the place in sent of each text, by message ID
 	reactions []Reaction
 	lastID    int
 	activity  chan struct{}
@@ -86,6 +89,7 @@ func NewUnpaired() *Client {
 func newClient(paired bool) *Client {
 	return &Client{
 		paired:   paired,
+		texts:    make(map[string]int),
 		up:       make(chan struct{}),
 		dialUp:   make(chan struct{}),
 		activity: make(chan struct{}),
@@ -203,8 +207,7 @@ func (c *Client) Emit(evt messaging.Event) {
 func (c *Client) Deliver(msg messaging.Message) messaging.Message {
 	c.mu.Lock()
 	if msg.ID == "" {
-		c.lastID++
-		msg.ID = "FAKE" + strconv.Itoa(c.lastID)
+		msg.ID = c.nextID()
 	}
 	c.mu.Unlock()
 
@@ -244,8 +247,43 @@ func (c *Client) FailSends(err error) {
 	c.sendErr = err
 }
 
-func (c *Client) SendText(_ context.Context, recipient messaging.Address, text string) error {
-	return c.record(func() { c.sent = append(c.sent, Sent{To: recipient, Text: text}) })
+func (c *Client) SendText(
+	_ context.Context, recipient messaging.Address, text string,
+) (messaging.Sent, error) {
+	sent := messaging.Sent{Chat: recipient}
+	err := c.record(func() {
+		id := c.nextID()
+		c.texts[id] = len(c.sent)
+		c.sent = append(c.sent, Sent{To: recipient, Text: text})
+		sent.IDs = []string{id}
+	})
+
+	return sent, err
+}
+
+// EditText changes the text that Sent returns for sent, as its reader sees it.
+func (c *Client) EditText(_ context.Context, sent messaging.Sent, text string) (messaging.Sent, error) {
+	for _, message := range sent.IDs {
+		known := false
+
+		err := c.record(func() {
+			var index int
+
+			index, known = c.texts[message]
+			if known {
+				c.sent[index].Text = text
+			}
+		})
+		if err != nil {
+			return sent, err
+		}
+
+		if !known {
+			return sent, fmt.Errorf("%w: %s", ErrUnknownMessage, message)
+		}
+	}
+
+	return sent, nil
 }
 
 func (c *Client) SendImage(_ context.Context, recipient messaging.Address, img messaging.Image) error {
@@ -389,6 +427,13 @@ func (c *Client) WaitForQuiescence(ctx context.Context, sent, reactions int, set
 			}
 		}
 	}
+}
+
+// nextID returns the ID of a new message. c.mu must be held.
+func (c *Client) nextID() string {
+	c.lastID++
+
+	return "FAKE" + strconv.Itoa(c.lastID)
 }
 
 func (c *Client) record(add func()) error {

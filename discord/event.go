@@ -5,6 +5,7 @@ import (
 
 	api "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
+	"github.com/disgoorg/snowflake/v2"
 
 	"github.com/totallynotdavid/botkit/messaging"
 )
@@ -33,8 +34,9 @@ func (s *session) onMessage(event *events.MessageCreate) {
 		Account:  message.Author.Username + " on Discord",
 		PushName: message.Author.EffectiveName(),
 		Text:     message.Content,
+		Tag:      tagOf(message.Content, s.client.ID()),
 		Media:    media,
-		Quoted:   quoted(message.ReferencedMessage),
+		Quoted:   quoted(message.ReferencedMessage, s.client.ID()),
 		Time:     message.CreatedAt,
 	}
 
@@ -70,13 +72,30 @@ func (s *session) onJoin(event *events.GuildMemberJoin) {
 	s.emit(joined)
 }
 
-// quoted returns what is attached to the message a reply answers.
-func quoted(answered *api.Message) *messaging.Media {
+// tagOf returns how content mentions bot, or "". Older clients write the "!".
+func tagOf(content string, bot snowflake.ID) string {
+	for _, tag := range []string{"<@" + bot.String() + ">", "<@!" + bot.String() + ">"} {
+		if strings.Contains(content, tag) {
+			return tag
+		}
+	}
+
+	return ""
+}
+
+// quoted returns the message a reply answers, or nil for one that was deleted.
+func quoted(answered *api.Message, bot snowflake.ID) *messaging.Quoted {
 	if answered == nil {
 		return nil
 	}
 
-	return attached(answered.Attachments)
+	return &messaging.Quoted{
+		ID:      answered.ID.String(),
+		User:    address(answered.Author.ID),
+		FromBot: answered.Author.ID == bot,
+		Text:    answered.Content,
+		Media:   attached(answered.Attachments),
+	}
 }
 
 // attached returns the first attachment. The bots read one per message.

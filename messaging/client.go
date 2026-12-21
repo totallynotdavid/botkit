@@ -22,7 +22,11 @@ type Transport interface {
 	// connection's goroutine, so a slow handle delays every later event.
 	Connect(ctx context.Context, handle func(Event)) error
 	Disconnect()
-	SendText(ctx context.Context, recipient Address, text string) error
+	SendText(ctx context.Context, recipient Address, text string) (Sent, error)
+	// EditText replaces the text of sent and returns what holds it now, which
+	// has other IDs when the new text needs more or fewer messages. A service
+	// may refuse to edit an old message.
+	EditText(ctx context.Context, sent Sent, text string) (Sent, error)
 	SendImage(ctx context.Context, recipient Address, img Image) error
 	// React sets emoji as the bot's reaction to msg. An empty emoji removes it.
 	React(ctx context.Context, msg Message, emoji string) error

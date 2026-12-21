@@ -122,6 +122,20 @@ part of a WhatsApp community. `module.InDirect` is a direct message, and
   group.
 - `Incomplete` is the error to return when `Args` lacks something.
 
+`req.Chat` is the chat itself. `Post` sends a text there and returns it, so that
+`Edit` can change it later:
+
+```go
+sent, err := req.Chat.Post(ctx, "Thinking...")
+if err != nil {
+	return err
+}
+
+_, err = req.Chat.Edit(ctx, sent, answer)
+
+return err
+```
+
 What `Run` returns is what the user sees. `nil` is a ✅ reaction.
 `messaging.Refuse("You cannot thank yourself.")` shows that text and a ❌. Any
 other error is logged, and the user learns only that the command failed.
@@ -133,6 +147,25 @@ other error is logged, and the user learns only that the command failed.
 
 `Params` gives each value its own field in Discord's menu. The command still
 reads them from `Args`, in order, so it does not change.
+
+## A message that is no command
+
+`OnMessage` gets the message and its chat, for each message that `Wants`
+accepts. This module answers whoever talks to the bot:
+
+```go
+module.Module{
+	Wants:     messaging.Message.ForBot,
+	OnMessage: answer,
+}
+```
+
+`ForBot` is true for a direct message, a mention of the bot, and a reply to one
+of its messages. On the `messaging.Message`:
+
+- `Text` is what the user wrote. `WithoutTag` leaves out the mention of the bot.
+- `Quoted` is the message it replies to, or `nil`: its text, its author, and its
+  media. `FromBot` says whether the bot wrote it.
 
 ## Test it
 

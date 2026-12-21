@@ -140,7 +140,7 @@ func TestAChannelTakenOffTheListGetsNoMorePosts(t *testing.T) {
 			t.Parallel()
 
 			// The client is offline, so a post that is allowed fails later.
-			err := withChannel(t, test.role, test.listed...).SendText(t.Context(), newsJID, "Hello")
+			_, err := withChannel(t, test.role, test.listed...).SendText(t.Context(), newsJID, "Hello")
 
 			_, refused := errors.AsType[*messaging.RefusalError](err)
 			if err == nil || refused != test.refused {

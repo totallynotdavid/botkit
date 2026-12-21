@@ -16,6 +16,7 @@ import (
 )
 
 const (
+	ownLID     = "200000000000009@lid"
 	alicePhone = "51900000001@s.whatsapp.net"
 	aliceLID   = "200000000000001@lid"
 	groupChat  = "120363000000000001@g.us"
@@ -55,6 +56,58 @@ func direct(change func(*messaging.Message)) messaging.Message {
 	change(&msg)
 
 	return msg
+}
+
+// WhatsApp names the bot by its number or by its hidden address.
+func TestAMessageForTheBotIsTold(t *testing.T) {
+	const greeting, question = "hello", "why?"
+
+	t.Parallel()
+
+	inGroup := func(body string, refers *waE2E.ContextInfo) *events.Message {
+		return incoming(jid(groupChat), jid(alicePhone), &waE2E.Message{
+			ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: new(body), ContextInfo: refers},
+		})
+	}
+	answering := func(author string) *waE2E.ContextInfo {
+		return &waE2E.ContextInfo{StanzaID: new("MSG0"), Participant: new(author), QuotedMessage: text("It rains.")}
+	}
+
+	for name, test := range map[string]struct {
+		evt    *events.Message
+		forBot bool
+		rest   string
+	}{
+		"a tag by number": {
+			inGroup("@51900000000 hello", &waE2E.ContextInfo{MentionedJID: []string{ownPhone}}), true, greeting,
+		},
+		"a tag by hidden address": {
+			inGroup("hello @200000000000009", &waE2E.ContextInfo{MentionedJID: []string{aliceLID, ownLID}}), true, greeting,
+		},
+		"a tag of someone else": {
+			inGroup("@51900000001 hello", &waE2E.ContextInfo{MentionedJID: []string{alicePhone}}), false, "@51900000001 hello",
+		},
+		"a reply to the bot":        {inGroup(question, answering(ownLID)), true, question},
+		"a reply to someone else":   {inGroup(question, answering(aliceLID)), false, question},
+		"a message in a group":      {inGroup(greeting, nil), false, greeting},
+		"a message in its own chat": {incoming(jid(alicePhone), jid(alicePhone), text(greeting)), true, greeting},
+	} {
+		evt, _ := whatsapp.Translate(test.evt, jid(ownPhone), jid(ownLID))
+
+		received, ok := evt.(messaging.MessageReceived)
+		if !ok {
+			t.Fatalf("%s: got %T, want a message", name, evt)
+		}
+
+		got := received.Message
+		if got.ForBot() != test.forBot || got.WithoutTag() != test.rest {
+			t.Errorf("%s: for the bot = %t, text %q; want %t, %q", name, got.ForBot(), got.WithoutTag(), test.forBot, test.rest)
+		}
+
+		if test.rest == question && (got.Quoted == nil || got.Quoted.ID != "MSG0" || got.Quoted.Text != "It rains.") {
+			t.Errorf("%s: quoted = %+v, want MSG0", name, got.Quoted)
+		}
+	}
 }
 
 func TestTranslateMessages(t *testing.T) {
@@ -105,7 +158,9 @@ func TestTranslateMessages(t *testing.T) {
 			}}),
 			direct(func(msg *messaging.Message) {
 				msg.Text = "!transcribe"
-				msg.Quoted = &messaging.Media{Kind: messaging.MediaAudio, MIME: "audio/ogg", Raw: audio}
+				msg.Quoted = &messaging.Quoted{
+					Media: &messaging.Media{Kind: messaging.MediaAudio, MIME: "audio/ogg", Raw: audio},
+				}
 			}),
 		},
 		{
@@ -126,7 +181,9 @@ func TestTranslateMessages(t *testing.T) {
 			}),
 			direct(func(msg *messaging.Message) {
 				msg.Text = "!sticker"
-				msg.Quoted = &messaging.Media{Kind: messaging.MediaVideo, MIME: "video/mp4", Raw: gif}
+				msg.Quoted = &messaging.Quoted{
+					Media: &messaging.Media{Kind: messaging.MediaVideo, MIME: "video/mp4", Raw: gif},
+				}
 			}),
 		},
 		{
@@ -205,7 +262,7 @@ func TestTranslateMessages(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, ok := whatsapp.Translate(testCase.evt)
+			got, ok := whatsapp.Translate(testCase.evt, jid(ownPhone), jid(ownLID))
 			if !ok {
 				t.Fatal("message dropped")
 			}
@@ -239,7 +296,7 @@ func TestTranslateDropsMessagesWithoutContent(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, ok := whatsapp.Translate(testCase.evt)
+			got, ok := whatsapp.Translate(testCase.evt, jid(ownPhone), jid(ownLID))
 			if ok {
 				t.Errorf("Translate() = %+v, want dropped", got)
 			}
@@ -254,7 +311,7 @@ func TestTranslateConnectionEvents(t *testing.T) {
 		&events.Connected{}:    messaging.Connected{},
 		&events.Disconnected{}: messaging.Disconnected{},
 	} {
-		got, ok := whatsapp.Translate(evt)
+		got, ok := whatsapp.Translate(evt, jid(ownPhone), jid(ownLID))
 		if !ok || got != want {
 			t.Errorf("Translate(%T) = %#v, %t, want %#v", evt, got, ok, want)
 		}
@@ -314,7 +371,7 @@ func TestTranslateSessionEnds(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, _ := whatsapp.Translate(testCase.evt)
+			got, _ := whatsapp.Translate(testCase.evt, jid(ownPhone), jid(ownLID))
 
 			ended, ok := got.(messaging.SessionEnded)
 			if !ok {
@@ -345,7 +402,7 @@ func TestTranslateIgnoresOtherEvents(t *testing.T) {
 		&events.PushName{},
 		&events.QR{Codes: []string{"never shown"}},
 	} {
-		got, ok := whatsapp.Translate(evt)
+		got, ok := whatsapp.Translate(evt, jid(ownPhone), jid(ownLID))
 		if ok {
 			t.Errorf("Translate(%T) = %#v, want ignored", evt, got)
 		}

@@ -113,7 +113,7 @@ func say(request *http.Request, transport messaging.Transport) (module.Response,
 		return module.Response{}, messaging.Refuse("say what?")
 	}
 
-	err = transport.SendText(request.Context(), alice, string(text))
+	_, err = transport.SendText(request.Context(), alice, string(text))
 	if err != nil {
 		return module.Response{}, fmt.Errorf("say: %w", err)
 	}

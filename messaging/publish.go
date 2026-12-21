@@ -23,5 +23,7 @@ func Publish(ctx context.Context, to Transport, recipient Address, text string) 
 		return publisher.Publish(ctx, recipient, text) //nolint:wrapcheck // the caller names the operation.
 	}
 
-	return service.SendText(ctx, recipient, text) //nolint:wrapcheck // the caller names the operation.
+	_, err = service.SendText(ctx, recipient, text)
+
+	return err //nolint:wrapcheck // the caller names the operation.
 }

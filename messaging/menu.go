@@ -18,7 +18,7 @@ type CommandMenu interface {
 // Replier is an optional Transport interface for a service where some messages
 // are answered in a place of their own, and not by writing in the chat.
 type Replier interface {
-	ReplyText(ctx context.Context, msg Message, text string) error
+	ReplyText(ctx context.Context, msg Message, text string) (Sent, error)
 	ReplyImage(ctx context.Context, msg Message, img Image) error
 }
 
@@ -67,10 +67,10 @@ const (
 )
 
 // ReplyText answers msg through to, in the chat when to is not a Replier.
-func ReplyText(ctx context.Context, to Transport, msg Message, text string) error {
+func ReplyText(ctx context.Context, to Transport, msg Message, text string) (Sent, error) {
 	service, err := ServiceFor(to, msg.Chat)
 	if err != nil {
-		return err
+		return Sent{}, err
 	}
 
 	if replier, ok := service.(Replier); ok {

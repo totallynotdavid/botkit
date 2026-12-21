@@ -76,7 +76,7 @@ func (t *transcribe) run(ctx context.Context, req module.Request) error {
 
 // audioOf returns the audio msg carries, or the one it replies to.
 func audioOf(msg messaging.Message) *messaging.Media {
-	for _, media := range []*messaging.Media{msg.Media, msg.Quoted} {
+	for _, media := range []*messaging.Media{msg.Media, msg.QuotedMedia()} {
 		if media != nil && (media.Kind == messaging.MediaAudio || strings.HasPrefix(media.MIME, "audio/")) {
 			return media
 		}

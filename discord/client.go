@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -133,13 +134,74 @@ func (c *Client) Disconnect() {
 
 // SendText sends text to the channel recipient, in several messages when it is
 // longer than Discord allows in one.
-func (c *Client) SendText(ctx context.Context, recipient messaging.Address, text string) error {
-	_, err := c.send(ctx, recipient, textMessages(text))
+func (c *Client) SendText(
+	ctx context.Context, recipient messaging.Address, text string,
+) (messaging.Sent, error) {
+	created, err := c.send(ctx, recipient, textMessages(text))
+	sent := sentTo(recipient, created)
+
 	if err != nil {
-		return fmt.Errorf("send text to %s: %w", recipient, err)
+		return sent, fmt.Errorf("send text to %s: %w", recipient, err)
 	}
 
-	return nil
+	return sent, nil
+}
+
+// EditText replaces the text of sent. A longer text goes on in new messages at
+// the end of the channel, and a shorter one deletes the messages left over.
+func (c *Client) EditText(ctx context.Context, sent messaging.Sent, text string) (messaging.Sent, error) {
+	disgo, err := c.connected()
+	if err != nil {
+		return sent, err
+	}
+
+	channel, err := parseID(sent.Chat)
+	if err != nil {
+		return sent, err
+	}
+
+	messages := textMessages(text)
+	kept := min(len(messages), len(sent.IDs))
+
+	for index, sentID := range sent.IDs {
+		message, err := parseSnowflake(sentID)
+		if err != nil {
+			return sent, err
+		}
+
+		if index < kept {
+			_, err = disgo.Rest.UpdateMessage(channel, message, api.MessageUpdate{
+				Content: &messages[index].Content, AllowedMentions: pingUsers(),
+			}, rest.WithCtx(ctx))
+		} else {
+			err = disgo.Rest.DeleteMessage(channel, message, rest.WithCtx(ctx))
+		}
+
+		if err != nil {
+			return sent, fmt.Errorf("edit message %s: %w", sentID, err)
+		}
+	}
+
+	added, err := c.send(ctx, sent.Chat, messages[kept:])
+	edited := messaging.Sent{
+		Chat: sent.Chat,
+		IDs:  slices.Concat(sent.IDs[:kept], sentTo(sent.Chat, added).IDs),
+	}
+
+	if err != nil {
+		return edited, fmt.Errorf("send the rest of the text: %w", err)
+	}
+
+	return edited, nil
+}
+
+func sentTo(chat messaging.Address, created []*api.Message) messaging.Sent {
+	sent := messaging.Sent{Chat: chat}
+	for _, message := range created {
+		sent.IDs = append(sent.IDs, message.ID.String())
+	}
+
+	return sent
 }
 
 // Publish sends text to the channel recipient. If it is an announcement channel,
@@ -346,7 +408,7 @@ func (c *Client) Download(ctx context.Context, media *messaging.Media) ([]byte, 
 	return data, nil
 }
 
-// send returns the messages it created.
+// send returns the messages it created, also when a later one failed.
 func (c *Client) send(
 	ctx context.Context, recipient messaging.Address, messages []api.MessageCreate,
 ) ([]*api.Message, error) {
@@ -367,7 +429,7 @@ func (c *Client) send(
 
 		message, err := disgo.Rest.CreateMessage(channel, messages[i], rest.WithCtx(ctx))
 		if err != nil {
-			return nil, fmt.Errorf("create message: %w", err)
+			return sent, fmt.Errorf("create message: %w", err)
 		}
 
 		sent = append(sent, message)

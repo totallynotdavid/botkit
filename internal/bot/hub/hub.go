@@ -127,8 +127,36 @@ func (h *Hub) Disconnect() {
 	h.running = false
 }
 
-func (h *Hub) SendText(ctx context.Context, recipient messaging.Address, text string) error {
-	return h.through(recipient, func(to messaging.Transport) error { return to.SendText(ctx, recipient, text) })
+func (h *Hub) SendText(
+	ctx context.Context, recipient messaging.Address, text string,
+) (messaging.Sent, error) {
+	var sent messaging.Sent
+
+	err := h.through(recipient, func(to messaging.Transport) error {
+		var sendErr error
+
+		sent, sendErr = to.SendText(ctx, recipient, text)
+
+		return sendErr //nolint:wrapcheck // through names the platform.
+	})
+
+	return sent, err
+}
+
+func (h *Hub) EditText(
+	ctx context.Context, sent messaging.Sent, text string,
+) (messaging.Sent, error) {
+	edited := sent
+
+	err := h.through(sent.Chat, func(to messaging.Transport) error {
+		var editErr error
+
+		edited, editErr = to.EditText(ctx, sent, text)
+
+		return editErr //nolint:wrapcheck // through names the platform.
+	})
+
+	return edited, err
 }
 
 func (h *Hub) SendImage(ctx context.Context, recipient messaging.Address, img messaging.Image) error {
@@ -224,7 +252,12 @@ func (h *Hub) receive(from *link, evt messaging.Event, handle func(messaging.Eve
 	switch evt := evt.(type) {
 	case messaging.MessageReceived:
 		evt.Message.Media = from.mark(evt.Message.Media)
-		evt.Message.Quoted = from.mark(evt.Message.Quoted)
+
+		if evt.Message.Quoted != nil {
+			quoted := *evt.Message.Quoted
+			quoted.Media = from.mark(quoted.Media)
+			evt.Message.Quoted = &quoted
+		}
 
 		handle(evt)
 	case messaging.Connected:
