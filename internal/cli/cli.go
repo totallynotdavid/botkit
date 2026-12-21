@@ -82,6 +82,8 @@ type settings struct {
 	community bool
 	http      config.HTTP
 	setup     Setup
+	// lookup is the environment itself, for the settings of the modules.
+	lookup func(key string) (string, bool)
 }
 
 // readSettings reads the environment. It fails naming every bad key.
@@ -113,6 +115,7 @@ func read(cmd Command, env *config.Env) settings {
 		store:     cmd.Store,
 		community: cmd.Community,
 		setup:     cmd.Configure(env),
+		lookup:    env.Lookup,
 	}
 
 	if cmd.HTTP {

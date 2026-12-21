@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 )
 
 // Times are Unix seconds. A place is empty for a post to the chat it was planned
@@ -71,7 +71,7 @@ func newStore(ctx context.Context, database *sql.DB) (*store, error) {
 	}
 
 	// Databases of v0.0.1 have the table without it.
-	err = sqlite.AddColumn(ctx, database, "posts", "place", "TEXT NOT NULL DEFAULT ''")
+	err = module.AddColumn(ctx, database, "posts", "place", "TEXT NOT NULL DEFAULT ''")
 	if err != nil {
 		return nil, fmt.Errorf("update posts table: %w", err)
 	}
@@ -172,7 +172,7 @@ func (s *store) add(ctx context.Context, planned post) (int64, error) {
 
 // remove reports whether the community had the post.
 func (s *store) remove(ctx context.Context, community messaging.Address, id int64) (bool, error) {
-	removed, err := sqlite.Change(ctx, s.db, `DELETE FROM posts WHERE community = ? AND id = ?`, community, id)
+	removed, err := module.Change(ctx, s.db, `DELETE FROM posts WHERE community = ? AND id = ?`, community, id)
 	if err != nil {
 		return false, fmt.Errorf("remove post %d: %w", id, err)
 	}
@@ -233,7 +233,7 @@ func (s *store) query(ctx context.Context, query string, arg any) (found []post,
 // move changes when the post is next due, unless something else moved or
 // removed it since planned was read. It reports whether it did.
 func (s *store) move(ctx context.Context, planned post, next time.Time) (bool, error) {
-	moved, err := sqlite.Change(ctx, s.db, `UPDATE posts SET next_at = ? WHERE id = ? AND next_at = ?`,
+	moved, err := module.Change(ctx, s.db, `UPDATE posts SET next_at = ? WHERE id = ? AND next_at = ?`,
 		next.Unix(), planned.id, planned.next.Unix())
 	if err != nil {
 		return false, fmt.Errorf("move post %d: %w", planned.id, err)

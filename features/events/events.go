@@ -124,12 +124,7 @@ func (e *events) plan(ctx context.Context, req module.Request) error {
 		return err
 	}
 
-	day, rest := module.CutWord(req.Args)
-
-	clock, title := module.CutWord(rest)
-	if title == "" {
-		return req.Incomplete()
-	}
+	title := req.Arg("title")
 
 	err = module.CheckLength(title)
 	if err != nil {
@@ -141,7 +136,7 @@ func (e *events) plan(ctx context.Context, req module.Request) error {
 		return err //nolint:wrapcheck // the user reads it.
 	}
 
-	start, err := parseStart(day, clock, req.Message.Time, zone)
+	start, err := parseStart(req.Arg("day"), req.Arg("time"), req.Message.Time, zone)
 	if err != nil {
 		return err
 	}

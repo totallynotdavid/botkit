@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/messaging"
 	"github.com/totallynotdavid/botkit/module"
 )
@@ -203,7 +202,7 @@ func (s *store) answers(ctx context.Context, number int64) (given []answer, err 
 
 // markReminded reports whether the answer still stood as it was.
 func (s *store) markReminded(ctx context.Context, number int64, reminded bool) (bool, error) {
-	changed, err := sqlite.Change(ctx, s.db,
+	changed, err := module.Change(ctx, s.db,
 		`UPDATE event_answers SET reminded = ? WHERE id = ? AND reminded <> ?`, reminded, number, reminded)
 	if err != nil {
 		return false, fmt.Errorf("mark answer %d: %w", number, err)

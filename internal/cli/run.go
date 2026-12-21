@@ -88,6 +88,7 @@ func host(cfg settings, database *sql.DB, log *slog.Logger) module.Host {
 		Prefix:   cmp.Or(cfg.setup.Prefix, defaultPrefix),
 		Speech:   cfg.setup.Speech,
 		TTS:      cfg.setup.TTS,
+		Env:      module.NewEnv(cfg.lookup),
 		Owns: func(_ context.Context, user messaging.Address) (bool, error) {
 			return slices.Contains(cfg.shared.Owners, user), nil
 		},
