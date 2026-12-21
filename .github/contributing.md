@@ -18,7 +18,7 @@ is the C compiler for `go test -race`, which needs cgo, so a clean host needs no
 | `mise run install`           | Downloads the Go modules.                                                       |
 | `mise run lint`              | Checks Go formatting and lint rules, and the Markdown.                          |
 | `mise run fix`               | Formats the Go code and the documents, applies lint fixes.                      |
-| `mise run test`              | Runs `go test -race ./...` with Zig as the C compiler.                          |
+| `mise run test`              | Runs the tests with `-race` and Zig as the C compiler.                          |
 | `mise run test:discord`      | Checks the bot in a real Discord server. See [Tests](#tests).                   |
 | `mise run build`             | Builds each bot as `bin/botkit-<bot>`.                                          |
 | `mise run check`             | Runs `lint`, `test`, `build`, and `check:env-example`. Changes no tracked file. |

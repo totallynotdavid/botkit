@@ -12,8 +12,8 @@ node = "26.15.0"
 oxfmt = "0.82.0"
 
 [tasks.install]
-description = "Download the Go modules in go.sum"
-run = "go mod download"
+description = "Download the Go modules in each go.sum"
+run = ["go mod download", "go mod download -C examples/assistant"]
 
 [tasks."install:bin"]
 description = "Install the bots into $PREFIX/bin (default /usr/local)"
@@ -67,7 +67,7 @@ description = "Run all tests"
 # By default zig builds for the CPU it runs on, and the build cache of CI moves
 # between runners with different ones.
 env = { CGO_ENABLED = "1", CC = "zig cc -mcpu=baseline" }
-run = "go test -race ./..."
+run = ["go test -race ./...", "go test -C examples/assistant -race ./..."]
 
 [tasks."test:discord"]
 description = "Make, read back and delete channels in the Discord server DISCORD_TEST_SERVER"
@@ -103,6 +103,7 @@ run = [
   "golangci-lint config verify",
   "golangci-lint fmt --diff",
   "golangci-lint run",
+  "cd examples/assistant && golangci-lint run",
 ]
 
 [tasks."lint:oxfmt"]
@@ -111,7 +112,12 @@ run = "oxfmt --check ."
 
 [tasks.fix]
 description = "Format the code and the documents, and apply safe lint fixes"
-run = ["golangci-lint fmt", "golangci-lint run --fix", "oxfmt ."]
+run = [
+  "golangci-lint fmt",
+  "golangci-lint run --fix",
+  "cd examples/assistant && golangci-lint run --fix",
+  "oxfmt .",
+]
 
 [tasks.check]
 description = "Lint, test and build without changing tracked files"

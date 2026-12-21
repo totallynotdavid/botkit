@@ -66,6 +66,11 @@ does, over the in-memory transport. The templates of `cmd/new` are code that
 uses the API, and its test builds them against the checkout, so a change that
 breaks a new bot fails there.
 
+[`examples/assistant`](../examples/assistant) is a Go module of its own, built
+against the checkout. The compiler refuses it the internal packages, so it shows
+that the public API is enough for a whole bot, and its dependencies stay out of
+the `go.mod` of botkit.
+
 How to use it is in [writing a bot](writing-a-bot.md).
 
 ## Assembly

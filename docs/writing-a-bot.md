@@ -201,6 +201,10 @@ of its messages. On the `messaging.Message`:
 - `Quoted` is the message it replies to, or `nil`: its text, its author, and its
   media. `FromBot` says whether the bot wrote it.
 
+[The assistant example](../examples/assistant) is a whole bot of this kind. It
+answers whoever tags it, with Claude, and a reply to an answer continues the
+thread.
+
 ## Test it
 
 `botkittest` runs your bot in a made-up community, with a database that the test
