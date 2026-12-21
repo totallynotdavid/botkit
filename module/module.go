@@ -43,6 +43,9 @@ type Host struct {
 	// Owns reports whether user is one of the people who run the bot, whom the
 	// operator names in BOTKIT_OWNERS. It is nil in a bot that has none.
 	Owns func(ctx context.Context, user messaging.Address) (bool, error)
+	// Env reads the settings that the module takes from the operator. Build gives
+	// a Host without one an empty Env, where every setting is unset.
+	Env *Env
 }
 
 // Transcriber writes down what is said in audio of the given MIME type.
@@ -108,6 +111,10 @@ type Built struct {
 // parts with a command of the same name are a programming error, and Build
 // panics.
 func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
+	if host.Env == nil {
+		host.Env = NewEnv(func(string) (string, bool) { return "", false })
+	}
+
 	places, err := openPlaces(ctx, host.Database)
 	if err != nil {
 		return Built{}, err
@@ -118,10 +125,15 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 	for _, part := range parts {
 		built, err := part(ctx, host)
 		if err != nil {
-			return Built{}, errors.Join(err, all.close())
+			return Built{}, errors.Join(host.Env.err(), err, all.close())
 		}
 
 		all.add(built)
+	}
+
+	err = host.Env.err()
+	if err != nil {
+		return Built{}, errors.Join(err, all.close())
 	}
 
 	// A bot without commands has no help either, and every message is for its

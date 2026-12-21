@@ -57,11 +57,7 @@ func newKudos(ctx context.Context, host module.Host) (module.Module, error) {
 }
 
 func (k *kudos) give(ctx context.Context, req module.Request) error {
-	if req.Args == "" {
-		return req.Incomplete()
-	}
-
-	member, err := req.Member(ctx, req.Args)
+	member, err := req.Member(ctx, req.Arg("member"))
 	if err != nil {
 		return err
 	}

@@ -66,12 +66,14 @@ func TestRunREPLDrivesAConversationWithoutWhatsApp(t *testing.T) {
 	var out bytes.Buffer
 
 	app := replApp(func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
-		return chat.Send(ctx, "Echo: "+msg.Text)
+		return chat.Send(ctx, "Echo: "+msg.WithoutTag())
 	})
-	runREPLTest(t, app, "hello\n:quit\n", &out)
+	runREPLTest(t, app, "hello\n@bot are you there\n:quit\n", &out)
 
-	if !strings.Contains(out.String(), "bot> Echo: hello") {
-		t.Fatalf("REPL output = %q, want the bot reply", out.String())
+	for _, want := range []string{"bot> Echo: hello", "bot> Echo: are you there"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("REPL output = %q, want %q", out.String(), want)
+		}
 	}
 }
 

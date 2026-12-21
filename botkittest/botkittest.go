@@ -19,9 +19,11 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/totallynotdavid/botkit"
 	"github.com/totallynotdavid/botkit/internal/bot/fake"
@@ -37,9 +39,15 @@ type Room struct {
 	t      testing.TB
 	ctx    context.Context //nolint:containedctx // it ends with the bot, not with one call.
 	server *fake.Server
+	clock  *clock
+	jobs   *jobs
 }
 
-// Answer is what the bot did about one message or one new member.
+// Tag is how a member mentions the bot. A text that contains it tags the bot.
+const Tag = fake.Tag
+
+// Answer is what the bot did about one message, one new member, or the time that
+// passed.
 type Answer struct {
 	Messages []Message
 	// Reaction is the emoji the bot left on the message: ✅ when a command
@@ -47,8 +55,12 @@ type Answer struct {
 	Reaction string
 }
 
-// Message is something the bot sent.
+// Message is something the bot sent. An edited one has its last text. A test
+// that needs a message of a member, for Room.Reply, makes one.
 type Message struct {
+	ID string
+	// From is the member who wrote it, and empty for the bot.
+	From string
 	// To is the channel, or the person for a direct message.
 	To   string
 	Text string
@@ -69,29 +81,45 @@ func (a Answer) Text() string {
 // NewServer runs b in a server with channels and roles, as Discord has, until
 // the test ends. The channels are general, announcements and mod-log. The roles
 // are gamers, and staff, which is above the bot's own.
-func NewServer(tb testing.TB, b botkit.Bot) *Room {
+func NewServer(tb testing.TB, b botkit.Bot, opts ...Option) *Room {
 	tb.Helper()
 
 	server := fake.NewServer()
 
-	return start(tb, b, server, server)
+	return start(tb, b, server, server, opts)
 }
 
 // NewGroup runs b in a group that has only members, as WhatsApp has, until the
 // test ends.
-func NewGroup(tb testing.TB, b botkit.Bot) *Room {
+func NewGroup(tb testing.TB, b botkit.Bot, opts ...Option) *Room {
 	tb.Helper()
 
 	server := fake.NewServer()
 
-	return start(tb, b, server, server.Group())
+	return start(tb, b, server, server.Group(), opts)
 }
 
 // Write sends text to the channel general, or to the group, as the member from.
 func (r *Room) Write(from, text string) Answer {
 	r.t.Helper()
 
-	return r.answer(func() { r.server.Post(messaging.Address(from), fake.General, text) })
+	return r.answer(func() { r.server.Deliver(written(from, text)) })
+}
+
+// Reply is Write, as an answer to the message to.
+func (r *Room) Reply(from string, to Message, text string) Answer {
+	r.t.Helper()
+
+	message := written(from, text)
+	message.Quoted = &messaging.Quoted{
+		ID: to.ID, User: messaging.Address(to.From), FromBot: to.From == "", Text: to.Text,
+	}
+
+	if message.Quoted.FromBot {
+		message.Quoted.User = fake.OwnAddress
+	}
+
+	return r.answer(func() { r.server.Deliver(message) })
 }
 
 // WriteDirect sends text to the bot in private, as from.
@@ -110,6 +138,14 @@ func (r *Room) Join(name string) Answer {
 	return r.answer(func() { r.server.Join(name) })
 }
 
+// written is a message of from to the channel general, or to the group.
+func written(from, text string) messaging.Message {
+	return messaging.Message{
+		Chat: fake.General, Sender: messaging.Address(from), PushName: from,
+		Group: true, Community: fake.Community, Text: text,
+	}
+}
+
 func (r *Room) answer(act func()) Answer {
 	r.t.Helper()
 
@@ -124,9 +160,11 @@ func (r *Room) answer(act func()) Answer {
 
 	var answer Answer
 
-	for _, message := range r.server.Sent()[sent:] {
+	ids := r.server.TextIDs()
+
+	for i, message := range r.server.Sent()[sent:] {
 		answer.Messages = append(answer.Messages, Message{
-			To: string(message.To), Text: message.Text, Image: message.Image,
+			ID: ids[sent+i], To: string(message.To), Text: message.Text, Image: message.Image,
 		})
 	}
 
@@ -137,16 +175,25 @@ func (r *Room) answer(act func()) Answer {
 	return answer
 }
 
-// start runs b over transport, which is server or a view of it, and waits until
+// start runs bot over transport, which is server or a view of it, and waits until
 // it is connected.
-func start(tb testing.TB, b botkit.Bot, server *fake.Server, transport messaging.Transport) *Room {
+func start(tb testing.TB, bot botkit.Bot, server *fake.Server, transport messaging.Transport, opts []Option) *Room {
 	tb.Helper()
 
-	cmd := cli.ModuleBot(b).Command()
+	chosen := options{vars: make(map[string]string), start: time.Now()}
+	for _, opt := range opts {
+		opt(&chosen)
+	}
+
+	room := &Room{t: tb, server: server, clock: &clock{now: chosen.start}, jobs: &jobs{}}
+	server.SetClock(room.Now)
+
+	cmd := cli.ModuleBot(bot).Command()
 	cmd.Store = []sqlite.Option{sqlite.WithoutSync()}
+	cmd.StartJobs = room.jobs.take(chosen.start)
 
 	// Cleanups run last to first, so the directory goes after the bot has stopped.
-	env := environment(filepath.Join(tb.TempDir(), "bot.db"))
+	env := environment(filepath.Join(tb.TempDir(), "bot.db"), chosen.vars)
 	open := func(context.Context, *sql.DB, *slog.Logger) (messaging.Transport, error) { return transport, nil }
 	log := slog.New(slog.NewTextHandler(tb.Output(), nil))
 	ctx, stop := context.WithCancelCause(tb.Context())
@@ -174,13 +221,18 @@ func start(tb testing.TB, b botkit.Bot, server *fake.Server, transport messaging
 		tb.Fatalf("botkittest: start the bot: %v", context.Cause(ctx))
 	}
 
-	return &Room{t: tb, ctx: ctx, server: server}
+	room.ctx = ctx
+
+	return room
 }
 
 // environment is the settings of a test, whatever the machine's are. The rate
-// limit is out of reach of a test that writes many messages as one member.
-func environment(store string) *config.Env {
-	vars := map[string]string{config.KeyStore: store, config.KeyRateLimitRequests: "1000000"}
+// limit is out of reach of a test that writes many messages as one member, unless
+// the test sets its own.
+func environment(store string, own map[string]string) *config.Env {
+	vars := map[string]string{config.KeyRateLimitRequests: "1000000"}
+	maps.Copy(vars, own)
+	vars[config.KeyStore] = store
 
 	return config.New(func(key string) (string, bool) {
 		value, found := vars[key]

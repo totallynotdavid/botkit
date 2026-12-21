@@ -1,6 +1,7 @@
 package botkit_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/totallynotdavid/botkit"
@@ -24,7 +25,7 @@ func kudosBot() botkit.Bot {
 func TestAModuleWrittenOutsideRunsWhereverTheBotDoes(t *testing.T) {
 	t.Parallel()
 
-	places := map[string]func(testing.TB, botkit.Bot) *botkittest.Room{
+	places := map[string]func(testing.TB, botkit.Bot, ...botkittest.Option) *botkittest.Room{
 		"server": botkittest.NewServer,
 		"group":  botkittest.NewGroup,
 	}
@@ -43,6 +44,11 @@ func TestAModuleWrittenOutsideRunsWhereverTheBotDoes(t *testing.T) {
 			refused := room.Write("ana", "!kudos @ana")
 			if refused.Text() != "You cannot thank yourself." || refused.Reaction != "❌" {
 				t.Errorf("kudos to oneself answered %+v, want a refusal", refused)
+			}
+
+			unfinished := room.Write("ana", "!kudos")
+			if !strings.Contains(unfinished.Text(), "!help kudos") || unfinished.Reaction != "❌" {
+				t.Errorf("kudos to nobody answered %+v, want how to use it", unfinished)
 			}
 		})
 	}

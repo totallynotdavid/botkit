@@ -149,7 +149,9 @@ func TestRunRepeatsJobsAndStopsThemBeforeTheAppCloses(t *testing.T) {
 		Run: func(ctx context.Context, transport messaging.Transport, _ time.Time) error {
 			select {
 			case turns <- struct{}{}:
-				return transport.SendText(ctx, alice, "due")
+				_, err := transport.SendText(ctx, alice, "due")
+
+				return err //nolint:wrapcheck // the test reads it.
 			default:
 			}
 

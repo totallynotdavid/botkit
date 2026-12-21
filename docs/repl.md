@@ -40,6 +40,8 @@ you> !roles add @gamers
 bot> reaction ✅
 ```
 
+Write `@bot` in a message to tag the bot.
+
 Type `:join NAME` to make someone join, which triggers the greeting and the
 automatic role. A message the bot sends to another channel shows that channel
 first, as `bot> #mod-log owner warned luis: Spam`.

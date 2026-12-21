@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 )
 
 // Times are Unix seconds. The author is empty for a task another program sent,
@@ -92,7 +92,7 @@ func (s *store) remove(ctx context.Context, id int64) error {
 
 // finish reports whether the task was open.
 func (s *store) finish(ctx context.Context, id int64, now time.Time) (bool, error) {
-	finished, err := sqlite.Change(ctx, s.db, `UPDATE tasks SET done_at = ? WHERE id = ? AND done_at IS NULL`, now.Unix(), id)
+	finished, err := module.Change(ctx, s.db, `UPDATE tasks SET done_at = ? WHERE id = ? AND done_at IS NULL`, now.Unix(), id)
 	if err != nil {
 		return false, fmt.Errorf("finish task %d: %w", id, err)
 	}

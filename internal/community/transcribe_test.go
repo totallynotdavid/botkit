@@ -68,8 +68,10 @@ func openHearing(t *testing.T, status int, answer string) *room {
 func (r *room) replies(t *testing.T, text string, media *messaging.Media) answer {
 	t.Helper()
 
+	quoted := &messaging.Quoted{Media: media}
+
 	return r.delivers(t, messaging.Message{
-		Chat: fake.General, Sender: fake.Ana, Group: true, Community: fake.Community, Text: text, Quoted: media,
+		Chat: fake.General, Sender: fake.Ana, Group: true, Community: fake.Community, Text: text, Quoted: quoted,
 	})
 }
 

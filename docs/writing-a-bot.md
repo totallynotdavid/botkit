@@ -90,6 +90,9 @@ SQLite. The modules share the database, so start the names of your tables with
 the name of your module. For a value that each community changes from the chat,
 `module.OpenSettings` needs no table.
 
+`module.Change` writes and says whether a row changed. `module.AddColumn` gives
+a table from an older release of your module a column that it lacks.
+
 A table that names a community needs `OnMove`. It gets the chat, the community
 it left, and the one it is in now, and changes the rows in the transaction it is
 given. `OpenSettings` does this by itself.
@@ -101,6 +104,23 @@ setting whose value is that address is unset by itself.
 [`example_test.go`](../example_test.go) is a whole module: a command that counts
 thanks in its own table.
 
+### Settings of a module
+
+`host.Env` reads what the operator of the bot sets in the environment or in
+`.env`:
+
+```go
+func newAnswers(_ context.Context, host module.Host) (module.Module, error) {
+	feature := &answers{
+		key:     host.Env.Required("ANSWERS_API_KEY"),
+		timeout: host.Env.Duration("ANSWERS_TIMEOUT", 30*time.Second, time.Second),
+	}
+```
+
+There is no error to check. With a value missing or malformed, the bot does not
+start, and its error names every bad setting of every module. Start the names
+with the name of your module.
+
 ## A command
 
 `Place` says where the command works. The default is `module.InCommunity`: a
@@ -110,7 +130,9 @@ part of a WhatsApp community. `module.InDirect` is a direct message, and
 
 `Run` gets a `module.Request`:
 
-- `Args` is the text after the name. `module.CutWord` takes its first word.
+- `Arg` is the value of one of the `Params` of the command.
+- `Args` is all the text after the name, for a command with a grammar of its
+  own. `module.CutWord` takes its first word.
 - `Reply` answers in the chat.
 - `Member`, `Role`, and `Channel` turn what the user typed into the real one.
 - `Feed` is `Channel` for a command that only posts news. It also takes the link
@@ -120,7 +142,22 @@ part of a WhatsApp community. `module.InDirect` is a direct message, and
 - `Authorize` asks the platform whether the user may do something to a member.
   Discord answers from its permissions, and WhatsApp from the admins of the
   group.
-- `Incomplete` is the error to return when `Args` lacks something.
+- `Incomplete` is the error to return when `Args` lacks something. The user is
+  pointed to the help of the command.
+
+`req.Chat` is the chat itself. `Post` sends a text there and returns it, so that
+`Edit` can change it later:
+
+```go
+sent, err := req.Chat.Post(ctx, "Thinking...")
+if err != nil {
+	return err
+}
+
+_, err = req.Chat.Edit(ctx, sent, answer)
+
+return err
+```
 
 What `Run` returns is what the user sees. `nil` is a ✅ reaction.
 `messaging.Refuse("You cannot thank yourself.")` shows that text and a ❌. Any
@@ -131,8 +168,42 @@ other error is logged, and the user learns only that the command failed.
 [those permissions](discord.md#invite-the-bot-to-a-server). `Run` still calls
 `Authorize` for the user who wrote the command.
 
-`Params` gives each value its own field in Discord's menu. The command still
-reads them from `Args`, in order, so it does not change.
+`Params` are the values the command takes, in order:
+
+```go
+Params: []messaging.Param{
+	{Name: "member", Description: "Who to thank", Kind: messaging.Member, Required: true},
+	{Name: "reason", Description: "What for"},
+},
+```
+
+`req.Arg("member")` reads one, whether the user typed the command or filled in
+its field in the menu of Discord. Each value is one word, and the last one takes
+the rest of the text. Only the last may be optional. Without the `Required`
+ones, the user is pointed to the help of the command and `Run` is not called.
+
+## A message that is no command
+
+`OnMessage` gets the message and its chat, for each message that `Wants`
+accepts. This module answers whoever talks to the bot:
+
+```go
+module.Module{
+	Wants:     messaging.Message.ForBot,
+	OnMessage: answer,
+}
+```
+
+`ForBot` is true for a direct message, a mention of the bot, and a reply to one
+of its messages. On the `messaging.Message`:
+
+- `Text` is what the user wrote. `WithoutTag` leaves out the mention of the bot.
+- `Quoted` is the message it replies to, or `nil`: its text, its author, and its
+  media. `FromBot` says whether the bot wrote it.
+
+[The assistant example](../examples/assistant) is a whole bot of this kind. It
+answers whoever tags it, with Claude, and a reply to an answer continues the
+thread.
 
 ## Test it
 
@@ -156,6 +227,16 @@ permissions. `Write` returns the messages the bot sent and its reaction.
 
 `NewServer` has channels and roles, as Discord has. `NewGroup` has neither, as
 WhatsApp. Run a test in both when a command asks for a role or a channel.
+
+Both take options, and a room does more than read commands:
+
+- `botkittest.Setting("API_KEY", "test")` sets a variable that a module reads.
+- `botkittest.StartingAt(moment)` sets the clock of the room. Jobs and message
+  dates follow it. Code that calls `time.Now` does not.
+- `room.Advance(time.Hour)` moves the clock, runs each job that falls due, and
+  returns what they sent. A job that fails, fails the test.
+- `room.Write("ana", botkittest.Tag+" hello")` tags the bot.
+- `room.Reply("ana", got.Messages[0], "thanks")` replies to a message.
 
 ## What differs between platforms
 

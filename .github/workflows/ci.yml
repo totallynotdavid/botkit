@@ -29,6 +29,6 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
             ~/.cache/golangci-lint
-          key: go-${{ runner.os }}-${{ hashFiles('go.sum', 'mise.toml') }}
+          key: go-${{ runner.os }}-${{ hashFiles('**/go.sum', 'mise.toml') }}
       - run: mise run install
       - run: mise run check

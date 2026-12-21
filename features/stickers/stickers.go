@@ -88,7 +88,7 @@ func (s *stickers) run(ctx context.Context, req module.Request) error {
 // visualOf returns the image, video, or image/video document on msg or its
 // quoted reply.
 func visualOf(msg messaging.Message) *messaging.Media {
-	for _, candidate := range []*messaging.Media{msg.Media, msg.Quoted} {
+	for _, candidate := range []*messaging.Media{msg.Media, msg.QuotedMedia()} {
 		if isVisual(candidate) {
 			return candidate
 		}

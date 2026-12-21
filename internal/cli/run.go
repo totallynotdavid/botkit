@@ -88,6 +88,7 @@ func host(cfg settings, database *sql.DB, log *slog.Logger) module.Host {
 		Prefix:   cmp.Or(cfg.setup.Prefix, defaultPrefix),
 		Speech:   cfg.setup.Speech,
 		TTS:      cfg.setup.TTS,
+		Env:      module.NewEnv(cfg.lookup),
 		Owns: func(_ context.Context, user messaging.Address) (bool, error) {
 			return slices.Contains(cfg.shared.Owners, user), nil
 		},
@@ -113,7 +114,7 @@ func runBot(ctx context.Context, client messaging.Transport, built module.Built,
 	jobCtx, stopJobs := context.WithCancel(ctx)
 	defer stopJobs()
 
-	waitForJobs := startJobs(jobCtx, client, built.Jobs, log)
+	waitForJobs := cfg.startJobs(jobCtx, client, built.Jobs, log)
 
 	err = runtime.Run(ctx)
 

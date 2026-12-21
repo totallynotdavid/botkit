@@ -14,10 +14,10 @@ import (
 // events the runtime has no use for.
 //
 //nolint:ireturn // messaging.Event is the sealed set every whatsmeow event maps into.
-func translate(evt any) (messaging.Event, bool) {
+func translate(evt any, bot self) (messaging.Event, bool) {
 	switch typed := evt.(type) {
 	case *events.Message:
-		msg, ok := toMessage(typed)
+		msg, ok := toMessage(typed, bot)
 		if !ok {
 			return nil, false
 		}
@@ -72,7 +72,7 @@ func sessionEnded(evt events.PermanentDisconnect) messaging.SessionEnded {
 // toMessage keeps messages from direct chats and groups that carry text or
 // media. Status updates, broadcast lists, newsletters, reactions and protocol
 // messages are dropped. The event does not say which community a group is in.
-func toMessage(evt *events.Message) (messaging.Message, bool) {
+func toMessage(evt *events.Message, bot self) (messaging.Message, bool) {
 	info := evt.Info
 
 	switch info.Chat.Server {
@@ -89,9 +89,7 @@ func toMessage(evt *events.Message) (messaging.Message, bool) {
 	}
 
 	user := address(phoneJID(info.Sender, info.SenderAlt))
-
-	// A reply carries its original attachment inside its ContextInfo.
-	_, quoted := content(unwrap(quotedMessage(msg)))
+	refers := contextInfo(msg)
 
 	return messaging.Message{
 		ID:       info.ID,
@@ -103,8 +101,9 @@ func toMessage(evt *events.Message) (messaging.Message, bool) {
 		Group:    info.IsGroup,
 		FromMe:   info.IsFromMe,
 		Text:     text,
+		Tag:      bot.tagOf(refers),
 		Media:    media,
-		Quoted:   quoted,
+		Quoted:   bot.quoted(refers),
 		Time:     info.Timestamp,
 	}, true
 }
@@ -175,19 +174,66 @@ func innerMessage(msg *waE2E.Message) *waE2E.Message {
 	}
 }
 
-func quotedMessage(msg *waE2E.Message) *waE2E.Message {
+// contextInfo is what msg refers to: the people it mentions and the message it
+// replies to.
+func contextInfo(msg *waE2E.Message) *waE2E.ContextInfo {
 	switch {
 	case msg.GetExtendedTextMessage() != nil:
-		return msg.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage()
+		return msg.GetExtendedTextMessage().GetContextInfo()
 	case msg.GetImageMessage() != nil:
-		return msg.GetImageMessage().GetContextInfo().GetQuotedMessage()
+		return msg.GetImageMessage().GetContextInfo()
 	case msg.GetVideoMessage() != nil:
-		return msg.GetVideoMessage().GetContextInfo().GetQuotedMessage()
+		return msg.GetVideoMessage().GetContextInfo()
 	case msg.GetDocumentMessage() != nil:
-		return msg.GetDocumentMessage().GetContextInfo().GetQuotedMessage()
+		return msg.GetDocumentMessage().GetContextInfo()
+	case msg.GetAudioMessage() != nil:
+		return msg.GetAudioMessage().GetContextInfo()
+	case msg.GetStickerMessage() != nil:
+		return msg.GetStickerMessage().GetContextInfo()
 	default:
 		return nil
 	}
+}
+
+// self is the bot's own account, which WhatsApp names by either address.
+type self struct {
+	phone, lid types.JID
+}
+
+func (s self) is(jid types.JID) bool {
+	jid = jid.ToNonAD()
+
+	return !jid.IsEmpty() && (jid == s.phone.ToNonAD() || jid == s.lid.ToNonAD())
+}
+
+// tagOf returns how the text of a message mentions the bot, or "".
+func (s self) tagOf(info *waE2E.ContextInfo) string {
+	for _, raw := range info.GetMentionedJID() {
+		jid, err := types.ParseJID(raw)
+		if err == nil && s.is(jid) {
+			return "@" + jid.User
+		}
+	}
+
+	return ""
+}
+
+// quoted returns the message that info replies to, or nil.
+func (s self) quoted(info *waE2E.ContextInfo) *messaging.Quoted {
+	if info.GetQuotedMessage() == nil {
+		return nil
+	}
+
+	text, media := content(unwrap(info.GetQuotedMessage()))
+	quoted := &messaging.Quoted{ID: info.GetStanzaID(), Text: text, Media: media}
+
+	author, err := types.ParseJID(info.GetParticipant())
+	if err == nil && !author.IsEmpty() {
+		quoted.User = address(author.ToNonAD())
+		quoted.FromBot = s.is(author)
+	}
+
+	return quoted
 }
 
 func content(msg *waE2E.Message) (string, *messaging.Media) {

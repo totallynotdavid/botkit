@@ -66,6 +66,11 @@ does, over the in-memory transport. The templates of `cmd/new` are code that
 uses the API, and its test builds them against the checkout, so a change that
 breaks a new bot fails there.
 
+[`examples/assistant`](../examples/assistant) is a Go module of its own, built
+against the checkout. The compiler refuses it the internal packages, so it shows
+that the public API is enough for a whole bot, and its dependencies stay out of
+the `go.mod` of botkit.
+
 How to use it is in [writing a bot](writing-a-bot.md).
 
 ## Assembly
@@ -191,7 +196,12 @@ own menu. Discord shows slash commands and WhatsApp has no menu. The transport
 turns a picked command into the message the user would have typed, so
 permissions, rate limits, and the command itself do not know the difference.
 `messaging.Replier` lets the transport answer such a message in its own place.
-`Chat.Send` and `Chat.React` use it.
+`Chat.Send`, `Chat.Post`, and `Chat.React` use it.
+
+`SendText` returns a [`messaging.Sent`](../messaging/message.go), which names
+the messages that carry the text, and `EditText` changes them. A long text takes
+several messages on Discord, so an edit may add some or delete some, and returns
+the new `Sent`.
 
 Every `messaging.Community` names the chat for its announcements, so a module
 asks for it instead of knowing what WhatsApp and Discord call it. News goes out

@@ -59,7 +59,7 @@ func (t *tasks) receive(request *http.Request, transport messaging.Transport) (m
 		return module.Response{}, err
 	}
 
-	err = transport.SendText(ctx, given.channel, t.announcement(number, mention, given.text))
+	_, err = transport.SendText(ctx, given.channel, t.announcement(number, mention, given.text))
 	if err != nil {
 		// The request may have run out of time.
 		removeErr := t.store.remove(context.WithoutCancel(ctx), number)

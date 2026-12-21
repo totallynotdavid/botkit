@@ -46,6 +46,9 @@ func New(lookup func(key string) (string, bool)) *Env {
 	return &Env{lookup: lookup}
 }
 
+// Lookup returns the raw value of key, as the function given to New does.
+func (e *Env) Lookup(key string) (string, bool) { return e.lookup(key) }
+
 // Err joins the errors of every malformed setting read so far.
 func (e *Env) Err() error {
 	return errors.Join(e.errs...)

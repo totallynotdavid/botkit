@@ -43,7 +43,7 @@ func TestLiveDiscordPlaces(t *testing.T) { //nolint:paralleltest // One bot acco
 		t.Error("members can write in the channel for announcements")
 	}
 
-	err := server.SendText(t.Context(), liveAddress(news), "Only the bot and the admins write here.")
+	_, err := server.SendText(t.Context(), liveAddress(news), "Only the bot and the admins write here.")
 	if err != nil {
 		t.Errorf("the bot cannot write in the channel for announcements: %v", err)
 	}

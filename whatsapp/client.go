@@ -158,26 +158,51 @@ func (c *Client) OwnAddress() messaging.Address {
 // SelfAddress reports the bot's own WhatsApp address.
 func (c *Client) SelfAddress() messaging.Address { return c.OwnAddress() }
 
-func (c *Client) SendText(ctx context.Context, recipient messaging.Address, text string) error {
+func (c *Client) SendText(
+	ctx context.Context, recipient messaging.Address, text string,
+) (messaging.Sent, error) {
 	jid, err := parseJID(recipient)
 	if err != nil {
-		return err
+		return messaging.Sent{}, err
 	}
 
 	// Asked again for a scheduled post, which may be older than the setting.
 	if jid.Server == types.NewsletterServer {
 		err = c.checkChannel(ctx, jid)
 		if err != nil {
-			return err
+			return messaging.Sent{}, err
 		}
 	}
 
-	_, err = c.wa.SendMessage(ctx, jid, c.textMessage(ctx, jid, text))
+	response, err := c.wa.SendMessage(ctx, jid, c.textMessage(ctx, jid, text))
 	if err != nil {
-		return fmt.Errorf("send text to %s: %w", recipient, err)
+		return messaging.Sent{}, fmt.Errorf("send text to %s: %w", recipient, err)
 	}
 
-	return nil
+	return messaging.Sent{Chat: recipient, IDs: []string{response.ID}}, nil
+}
+
+// EditText replaces the text of sent. WhatsApp drops an edit that arrives more
+// than whatsmeow.EditWindow after the message.
+func (c *Client) EditText(ctx context.Context, sent messaging.Sent, text string) (messaging.Sent, error) {
+	jid, err := parseJID(sent.Chat)
+	if err != nil {
+		return sent, err
+	}
+
+	chat, err := c.chatOnWhatsApp(ctx, jid)
+	if err != nil {
+		return sent, err
+	}
+
+	for _, id := range sent.IDs {
+		_, err = c.wa.SendMessage(ctx, jid, c.wa.BuildEdit(chat, id, c.textMessage(ctx, jid, text)))
+		if err != nil {
+			return sent, fmt.Errorf("edit message %s: %w", id, err)
+		}
+	}
+
+	return sent, nil
 }
 
 func (c *Client) SendImage(ctx context.Context, recipient messaging.Address, img messaging.Image) error {
@@ -354,7 +379,7 @@ func (c *Client) receiver(ctx context.Context, handle func(messaging.Event)) fun
 			return
 		}
 
-		evt, ok := translate(raw)
+		evt, ok := translate(raw, self{phone: c.wa.Store.GetJID(), lid: c.wa.Store.GetLID()})
 		if !ok {
 			return
 		}
@@ -365,6 +390,11 @@ func (c *Client) receiver(ctx context.Context, handle func(messaging.Event)) fun
 			msg.Account = account(msg.User)
 			msg.Chat = c.phoneUser(ctx, msg.Chat)
 			msg.Community = c.community(ctx, msg.Chat)
+
+			if msg.Quoted != nil {
+				msg.Quoted.User = c.phoneUser(ctx, msg.Quoted.User)
+			}
+
 			evt = received
 		}
 
@@ -373,7 +403,8 @@ func (c *Client) receiver(ctx context.Context, handle func(messaging.Event)) fun
 }
 
 // chatOnWhatsApp is the address WhatsApp itself gives chat. whatsmeow maps the
-// recipient of a message to it, but not the chat a reaction points into.
+// recipient of a message to it, but not the chat a reaction or an edit points
+// into.
 func (c *Client) chatOnWhatsApp(ctx context.Context, chat types.JID) (types.JID, error) {
 	if chat.Server != types.DefaultUserServer {
 		return chat, nil

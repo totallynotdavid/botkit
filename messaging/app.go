@@ -70,17 +70,40 @@ func (c *Chat) Go(name string, work func(ctx context.Context) error) error {
 
 // Send answers the message with text.
 func (c *Chat) Send(ctx context.Context, text string) error {
+	_, err := c.Post(ctx, text)
+
+	return err
+}
+
+// Post is Send for an answer that Edit changes later.
+func (c *Chat) Post(ctx context.Context, text string) (Sent, error) {
 	err := c.check()
 	if err != nil {
-		return err
+		return Sent{}, err
 	}
 
-	err = ReplyText(ctx, c.client, c.msg, text)
+	sent, err := ReplyText(ctx, c.client, c.msg, text)
 	if err != nil {
-		return fmt.Errorf("send text: %w", err)
+		return sent, fmt.Errorf("send text: %w", err)
 	}
 
-	return nil
+	return sent, nil
+}
+
+// Edit replaces the text of an answer and returns the answer to pass to the
+// next Edit.
+func (c *Chat) Edit(ctx context.Context, sent Sent, text string) (Sent, error) {
+	err := c.check()
+	if err != nil {
+		return sent, err
+	}
+
+	edited, err := c.client.EditText(ctx, sent, text)
+	if err != nil {
+		return edited, fmt.Errorf("edit text: %w", err)
+	}
+
+	return edited, nil
 }
 
 // SendTo sends text to another chat, such as a channel of the community.
@@ -90,7 +113,7 @@ func (c *Chat) SendTo(ctx context.Context, recipient Address, text string) error
 		return err
 	}
 
-	err = c.client.SendText(ctx, recipient, text)
+	_, err = c.client.SendText(ctx, recipient, text)
 	if err != nil {
 		return fmt.Errorf("send text: %w", err)
 	}

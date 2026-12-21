@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,6 +17,10 @@ import (
 
 // OwnAddress is the account a paired fake client is logged in as.
 const OwnAddress messaging.Address = "51900000000@s.whatsapp.net"
+
+// Tag is how a person mentions the bot. Deliver sets Message.Tag for a text that
+// contains it.
+const Tag = "@bot"
 
 // Remedy is what the operator is told when a fake session ends.
 const Remedy = "link the fake account again"
@@ -26,6 +31,8 @@ var (
 	// ErrForeignMedia is returned by Download for media whose Raw is not the
 	// []byte the fake expects.
 	ErrForeignMedia = errors.New("fake: media Raw is not []byte")
+	// ErrUnknownMessage is returned by EditText for a message the bot did not send.
+	ErrUnknownMessage = errors.New("fake: no such message")
 	// ErrInvalidSettle rejects a non-positive quiescence window.
 	ErrInvalidSettle = errors.New("fake: settle window must be positive")
 )
@@ -66,8 +73,10 @@ type Client struct {
 	up        chan struct{}         // closed while connected
 	sendErr   error
 	sent      []Sent
+	texts     map[string]int // the place in sent of each text, by message ID
 	reactions []Reaction
 	lastID    int
+	now       func() time.Time
 	activity  chan struct{}
 	work      int
 	workDone  chan struct{}
@@ -86,6 +95,8 @@ func NewUnpaired() *Client {
 func newClient(paired bool) *Client {
 	return &Client{
 		paired:   paired,
+		now:      time.Now,
+		texts:    make(map[string]int),
 		up:       make(chan struct{}),
 		dialUp:   make(chan struct{}),
 		activity: make(chan struct{}),
@@ -112,6 +123,10 @@ func (c *Client) EmitOnConnect(events ...messaging.Event) {
 
 	c.onConnect = append(c.onConnect, events...)
 }
+
+// SetClock replaces the clock that dates delivered messages. Call it before the
+// first one.
+func (c *Client) SetClock(now func() time.Time) { c.now = now }
 
 func (c *Client) Connect(ctx context.Context, handle func(messaging.Event)) error {
 	stalled, queued, err := c.attach(handle)
@@ -199,12 +214,12 @@ func (c *Client) Emit(evt messaging.Event) {
 
 // Deliver emits msg as a received message and returns it as delivered. Empty
 // fields are filled the way a direct message arrives: a generated ID, Chat
-// and User equal to Sender, Account to User, and the current time.
+// and User equal to Sender, Account to User, and the current time. A text that
+// contains Tag mentions the bot.
 func (c *Client) Deliver(msg messaging.Message) messaging.Message {
 	c.mu.Lock()
 	if msg.ID == "" {
-		c.lastID++
-		msg.ID = "FAKE" + strconv.Itoa(c.lastID)
+		msg.ID = c.nextID()
 	}
 	c.mu.Unlock()
 
@@ -221,7 +236,11 @@ func (c *Client) Deliver(msg messaging.Message) messaging.Message {
 	}
 
 	if msg.Time.IsZero() {
-		msg.Time = time.Now()
+		msg.Time = c.now()
+	}
+
+	if msg.Tag == "" && strings.Contains(msg.Text, Tag) {
+		msg.Tag = Tag
 	}
 
 	c.Emit(messaging.MessageReceived{Message: msg})
@@ -244,8 +263,43 @@ func (c *Client) FailSends(err error) {
 	c.sendErr = err
 }
 
-func (c *Client) SendText(_ context.Context, recipient messaging.Address, text string) error {
-	return c.record(func() { c.sent = append(c.sent, Sent{To: recipient, Text: text}) })
+func (c *Client) SendText(
+	_ context.Context, recipient messaging.Address, text string,
+) (messaging.Sent, error) {
+	sent := messaging.Sent{Chat: recipient}
+	err := c.record(func() {
+		id := c.nextID()
+		c.texts[id] = len(c.sent)
+		c.sent = append(c.sent, Sent{To: recipient, Text: text})
+		sent.IDs = []string{id}
+	})
+
+	return sent, err
+}
+
+// EditText changes the text that Sent returns for sent, as its reader sees it.
+func (c *Client) EditText(_ context.Context, sent messaging.Sent, text string) (messaging.Sent, error) {
+	for _, message := range sent.IDs {
+		known := false
+
+		err := c.record(func() {
+			var index int
+
+			index, known = c.texts[message]
+			if known {
+				c.sent[index].Text = text
+			}
+		})
+		if err != nil {
+			return sent, err
+		}
+
+		if !known {
+			return sent, fmt.Errorf("%w: %s", ErrUnknownMessage, message)
+		}
+	}
+
+	return sent, nil
 }
 
 func (c *Client) SendImage(_ context.Context, recipient messaging.Address, img messaging.Image) error {
@@ -281,6 +335,19 @@ func (c *Client) Sent() []Sent {
 	defer c.mu.Unlock()
 
 	return append([]Sent(nil), c.sent...)
+}
+
+// TextIDs are the message IDs of the texts in Sent, by their place there.
+func (c *Client) TextIDs() map[int]string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	ids := make(map[int]string, len(c.texts))
+	for id, place := range c.texts {
+		ids[place] = id
+	}
+
+	return ids
 }
 
 func (c *Client) Reactions() []Reaction {
@@ -389,6 +456,13 @@ func (c *Client) WaitForQuiescence(ctx context.Context, sent, reactions int, set
 			}
 		}
 	}
+}
+
+// nextID returns the ID of a new message. c.mu must be held.
+func (c *Client) nextID() string {
+	c.lastID++
+
+	return "FAKE" + strconv.Itoa(c.lastID)
 }
 
 func (c *Client) record(add func()) error {

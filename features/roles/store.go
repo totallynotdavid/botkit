@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 )
 
 const schema = `
@@ -44,7 +44,7 @@ func (s *store) add(ctx context.Context, community, role messaging.Address) erro
 
 // remove reports whether role was on the list.
 func (s *store) remove(ctx context.Context, community, role messaging.Address) (bool, error) {
-	removed, err := sqlite.Change(ctx, s.db,
+	removed, err := module.Change(ctx, s.db,
 		`DELETE FROM offered_roles WHERE community = ? AND role = ?`, community, role)
 	if err != nil {
 		return false, fmt.Errorf("withdraw role %s: %w", role, err)

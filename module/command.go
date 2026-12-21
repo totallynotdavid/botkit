@@ -63,9 +63,10 @@ type Command struct {
 	// Usage and Examples start with the name and leave out the prefix.
 	Usage    string
 	Examples []string
-	// Params are what a service with a command menu asks for, in the order Run
-	// reads them, joined into the arguments. Without them, the menu of a command
-	// whose Usage has arguments asks for one text.
+	// Params are the values the command takes, in order. Request.Arg reads them,
+	// and a service with a command menu asks for each. A request with fewer values
+	// than are Required is refused before Run. Without Params, the menu of a
+	// command whose Usage has arguments asks for one text.
 	Params []messaging.Param
 	// Does are the actions the bot itself carries out in the community, such as
 	// KickMember. The bot asks a Discord server for the permissions they take.
@@ -104,7 +105,7 @@ func (c *routed) Info() command.Info {
 func (c *routed) Run(ctx context.Context, msg messaging.Message, args string, chat *messaging.Chat) error {
 	req := Request{
 		Message: msg, Args: args, Chat: chat, Prefix: c.prefix,
-		command: c.Command.Name, isOwner: c.isOwner, forget: c.forget,
+		command: c.Command.Name, params: c.Params, isOwner: c.isOwner, forget: c.forget,
 	}
 
 	if c.Place == InDirect && msg.Group {
@@ -112,7 +113,7 @@ func (c *routed) Run(ctx context.Context, msg messaging.Message, args string, ch
 	}
 
 	if c.Place != InCommunity && !msg.Group {
-		return c.Command.Run(ctx, req)
+		return c.start(ctx, req)
 	}
 
 	if msg.Community == "" && msg.Group {
@@ -130,6 +131,24 @@ func (c *routed) Run(ctx context.Context, msg messaging.Message, args string, ch
 
 	req.Server = server
 
+	return c.start(ctx, req)
+}
+
+// start runs the command unless the request has fewer values than the command
+// requires. Discord checks that by itself, and a typed command does not.
+func (c *routed) start(ctx context.Context, req Request) error {
+	required := 0
+
+	for _, param := range c.Params {
+		if param.Required {
+			required++
+		}
+	}
+
+	if len(strings.Fields(req.Args)) < required {
+		return req.Incomplete()
+	}
+
 	return c.Command.Run(ctx, req)
 }
 
@@ -145,8 +164,31 @@ type Request struct {
 	Prefix string
 
 	command string
+	params  []messaging.Param
 	isOwner func(ctx context.Context, user messaging.Address) (bool, error)
 	forget  func(ctx context.Context, place messaging.Address) error
+}
+
+// Arg is the value of the parameter called name in the Params of the command, or
+// "" when the user left it out. Each value is one word, and the last parameter
+// takes the rest of Args. An optional parameter that has others after it cannot
+// be told from them, so such a command reads Args itself. A name that is not in
+// Params is a programming error, and Arg panics.
+func (r Request) Arg(name string) string {
+	rest := strings.TrimSpace(r.Args)
+
+	for i, param := range r.params {
+		value := rest
+		if i < len(r.params)-1 {
+			value, rest = CutWord(rest)
+		}
+
+		if param.Name == name {
+			return value
+		}
+	}
+
+	panic(fmt.Sprintf("module: command %q has no parameter %q", r.command, name))
 }
 
 // Forget drops what the modules keep about a place that no longer exists.

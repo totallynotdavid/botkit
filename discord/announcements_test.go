@@ -70,7 +70,9 @@ func TestOnlyNewsReachesTheServersThatFollowAChannel(t *testing.T) {
 			return messaging.Publish(t.Context(), client, at(newsID), long)
 		}, false, 2},
 		"a reply": {func(client messaging.Transport) error {
-			return client.SendText(t.Context(), at(newsID), "Done")
+			_, err := client.SendText(t.Context(), at(newsID), "Done")
+
+			return err //nolint:wrapcheck // the test reads it.
 		}, false, 0},
 		"a text published in a chat": {func(client messaging.Transport) error {
 			return messaging.Publish(t.Context(), client, at(lobbyID), "Game night")

@@ -27,7 +27,9 @@ go mod tidy
 go run . --repl
 ```
 
-[Writing a bot](docs/writing-a-bot.md) goes on from there.
+[Writing a bot](docs/writing-a-bot.md) goes on from there, and
+[the assistant example](examples/assistant) is a bot that answers whoever tags
+it, with Claude.
 
 Four bots are ready to run:
 

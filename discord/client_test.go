@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +49,49 @@ func TestWhatMembersWriteIsReceived(t *testing.T) {
 	}
 }
 
+func TestAMessageForTheBotIsTold(t *testing.T) {
+	t.Parallel()
+
+	service := serve(t)
+	_, received := service.connect(t)
+
+	answered := func(author string) object {
+		original := message("7", "It rains.")
+		original["author"] = object{"id": author, "username": "someone"}
+
+		reply := message("10", "why?")
+		reply["type"] = 19
+		reply["referenced_message"] = original
+
+		return reply
+	}
+
+	for _, test := range []struct {
+		name   string
+		sent   object
+		forBot bool
+		rest   string
+		quoted string
+	}{
+		{"a tag", message("10", "<@"+botID+"> hello"), true, "hello", ""},
+		{"a tag from an older client", message("10", "hello <@!"+botID+">"), true, "hello", ""},
+		{"a tag of someone else", message("10", "<@"+mod+"> hello"), false, "<@" + mod + "> hello", ""},
+		{"a reply to the bot", answered(botID), true, "why?", "It rains."},
+		{"a reply to someone else", answered(mod), false, "why?", "It rains."},
+	} {
+		service.dispatch("MESSAGE_CREATE", test.sent)
+
+		got := await[messaging.MessageReceived](t, received).Message
+		if got.ForBot() != test.forBot || got.WithoutTag() != test.rest {
+			t.Errorf("%s: for the bot = %t, text %q; want %t, %q", test.name, got.ForBot(), got.WithoutTag(), test.forBot, test.rest)
+		}
+
+		if test.quoted != "" && (got.Quoted == nil || got.Quoted.ID != "7" || got.Quoted.Text != test.quoted) {
+			t.Errorf("%s: quoted = %+v, want message 7 with %q", test.name, got.Quoted, test.quoted)
+		}
+	}
+}
+
 func TestAReplyCarriesTheVoiceMessageItAnswers(t *testing.T) {
 	t.Parallel()
 
@@ -70,7 +114,7 @@ func TestAReplyCarriesTheVoiceMessageItAnswers(t *testing.T) {
 		t.Errorf("media = %+v, want none of its own", got.Media)
 	}
 
-	if got.Quoted == nil || got.Quoted.Kind != messaging.MediaAudio || got.Quoted.MIME != "audio/ogg" {
+	if got.QuotedMedia() == nil || got.QuotedMedia().Kind != messaging.MediaAudio || got.QuotedMedia().MIME != "audio/ogg" {
 		t.Errorf("quoted = %+v, want the voice message", got.Quoted)
 	}
 }
@@ -109,7 +153,7 @@ func TestLongTextIsSentInPartsThatPingOnlyUsers(t *testing.T) {
 	client, _ := service.connect(t)
 	first, second := strings.Repeat("ñ", 1500), strings.Repeat("o", 1500)
 
-	err := client.SendText(t.Context(), at(lobbyID), first+"\n"+second)
+	_, err := client.SendText(t.Context(), at(lobbyID), first+"\n"+second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,6 +183,64 @@ func TestLongTextIsSentInPartsThatPingOnlyUsers(t *testing.T) {
 		if len(sent.Mentions.Parse) != 1 || sent.Mentions.Parse[0] != "users" {
 			t.Errorf("part %d pings %v, want users only", part, sent.Mentions.Parse)
 		}
+	}
+}
+
+// An answer that grows as it is written may outgrow its message, or shrink back.
+func TestAnEditedTextKeepsItsMessages(t *testing.T) {
+	t.Parallel()
+
+	first, second := strings.Repeat("a", 1500), strings.Repeat("b", 1500)
+	messages := "/channels/" + lobbyID + "/messages"
+
+	for name, test := range map[string]struct {
+		before []string
+		text   string
+		calls  []string
+		after  []string
+	}{
+		"same length": {
+			[]string{"11"}, first, []string{"PATCH " + messages + "/11"}, []string{"11"},
+		},
+		"longer": {
+			[]string{"11"},
+			first + "\n" + second,
+			[]string{"PATCH " + messages + "/11", "POST " + messages},
+			[]string{"11", "1"},
+		},
+		"shorter": {
+			[]string{"11", "12"},
+			first,
+			[]string{"PATCH " + messages + "/11", "DELETE " + messages + "/12"},
+			[]string{"11"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			service := serve(t)
+			client, _ := service.connect(t)
+
+			edited, err := client.EditText(t.Context(), messaging.Sent{Chat: at(lobbyID), IDs: test.before}, test.text)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if edited.Chat != at(lobbyID) || !slices.Equal(edited.IDs, test.after) {
+				t.Errorf("EditText() = %+v, want messages %v", edited, test.after)
+			}
+
+			made := service.made()
+			calls := make([]string, 0, len(made))
+
+			for _, one := range made {
+				calls = append(calls, one.method+" "+one.path)
+			}
+
+			if !slices.Equal(calls, test.calls) {
+				t.Errorf("made %v, want %v", calls, test.calls)
+			}
+		})
 	}
 }
 

@@ -119,14 +119,16 @@ func TestSendsAreRecorded(t *testing.T) {
 	msg := client.Deliver(messaging.Message{Sender: alice, Text: "!latex x"})
 	img := messaging.Image{Data: []byte("png"), MIME: "image/png"}
 
-	for _, err := range []error{
+	sent, sendErr := client.SendText(t.Context(), alice, "wait")
+	_, editErr := client.EditText(t.Context(), sent, "done")
+
+	err := errors.Join(
+		sendErr, editErr,
 		client.React(t.Context(), msg, "✅"),
-		client.SendText(t.Context(), alice, "done"),
 		client.SendImage(t.Context(), alice, img),
-	} {
-		if err != nil {
-			t.Fatal(err)
-		}
+	)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	wantSent := []fake.Sent{{To: alice, Text: "done"}, {To: alice, Image: &img}}
@@ -180,8 +182,9 @@ func TestSendFailures(t *testing.T) {
 			client := fake.New()
 			testCase.setup(t, client)
 
+			_, sendErr := client.SendText(t.Context(), alice, "x")
 			for _, err := range []error{
-				client.SendText(t.Context(), alice, "x"),
+				sendErr,
 				client.SendImage(t.Context(), alice, messaging.Image{}),
 				client.React(t.Context(), messaging.Message{Chat: alice, ID: "1"}, "❌"),
 			} {
@@ -205,7 +208,7 @@ func TestFailSendsNilRestoresSends(t *testing.T) {
 	client.FailSends(errRejected)
 	client.FailSends(nil)
 
-	err := client.SendText(t.Context(), alice, "back")
+	_, err := client.SendText(t.Context(), alice, "back")
 	if err != nil {
 		t.Fatalf("SendText() = %v after FailSends(nil)", err)
 	}
@@ -245,7 +248,10 @@ func TestHandlerMaySendConcurrently(t *testing.T) {
 			return
 		}
 
-		sends.Go(func() { errs <- client.SendText(t.Context(), received.Message.Chat, received.Message.Text) })
+		sends.Go(func() {
+			_, err := client.SendText(t.Context(), received.Message.Chat, received.Message.Text)
+			errs <- err
+		})
 	})
 	if err != nil {
 		t.Fatal(err)

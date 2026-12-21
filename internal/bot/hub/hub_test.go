@@ -69,10 +69,10 @@ func TestAnAnswerGoesToThePlatformThatAsked(t *testing.T) {
 			t.Fatalf("reported %T, want a message", evt)
 		}
 
-		err := errors.Join(
-			joined.SendText(t.Context(), msg.Message.Chat, "re: "+msg.Message.Text),
-			joined.React(t.Context(), msg.Message, "✅"),
-		)
+		sent, sendErr := joined.SendText(t.Context(), msg.Message.Chat, "wait")
+		_, editErr := joined.EditText(t.Context(), sent, "re: "+msg.Message.Text)
+
+		err := errors.Join(sendErr, editErr, joined.React(t.Context(), msg.Message, "✅"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +94,7 @@ func TestAnAnswerGoesToThePlatformThatAsked(t *testing.T) {
 		}
 	}
 
-	err := joined.SendText(t.Context(), elsewhere, "hi")
+	_, err := joined.SendText(t.Context(), elsewhere, "hi")
 	if !errors.Is(err, hub.ErrUnownedAddress) {
 		t.Errorf("SendText(%s) = %v, want ErrUnownedAddress", elsewhere, err)
 	}
@@ -110,10 +110,10 @@ type menu struct {
 
 func (m *menu) OfferCommands(specs []messaging.CommandSpec) { m.offered = specs }
 
-func (m *menu) ReplyText(_ context.Context, _ messaging.Message, text string) error {
+func (m *menu) ReplyText(_ context.Context, _ messaging.Message, text string) (messaging.Sent, error) {
 	m.replies = append(m.replies, text)
 
-	return nil
+	return messaging.Sent{}, nil
 }
 
 func (*menu) ReplyImage(context.Context, messaging.Message, messaging.Image) error { return nil }
@@ -139,7 +139,7 @@ func TestAPlatformWithAMenuWorksBesideOneWithout(t *testing.T) {
 	}
 
 	for _, chat := range []messaging.Address{elsewhere, phone} {
-		err = messaging.ReplyText(t.Context(), joined, messaging.Message{Chat: chat}, "to "+string(chat))
+		_, err = messaging.ReplyText(t.Context(), joined, messaging.Message{Chat: chat}, "to "+string(chat))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -209,7 +209,7 @@ func TestMediaIsDownloadedFromWhereItCame(t *testing.T) {
 	joined := connected(t)
 	media := &messaging.Media{Kind: messaging.MediaImage, Raw: []byte("a cat")}
 	answered := &messaging.Media{Kind: messaging.MediaAudio, Raw: []byte("a meow")}
-	joined.phone.Deliver(messaging.Message{Sender: phone, Media: media, Quoted: answered})
+	joined.phone.Deliver(messaging.Message{Sender: phone, Media: media, Quoted: &messaging.Quoted{Media: answered}})
 
 	msg, ok := joined.events[0].(messaging.MessageReceived)
 	if !ok {
@@ -221,7 +221,7 @@ func TestMediaIsDownloadedFromWhereItCame(t *testing.T) {
 		t.Errorf("Download() = %q, %v, want a cat", data, err)
 	}
 
-	data, err = joined.Download(t.Context(), msg.Message.Quoted)
+	data, err = joined.Download(t.Context(), msg.Message.Quoted.Media)
 	if err != nil || string(data) != "a meow" {
 		t.Errorf("Download(quoted) = %q, %v, want a meow", data, err)
 	}

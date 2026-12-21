@@ -75,7 +75,7 @@ func newScene(cfg settings, user messaging.Address) scene {
 		},
 		hint: "You are " + string(user) + " in #general of a made-up server.\n" +
 			"Members: owner, ana, luis. Channels: general, announcements, mod-log. Roles: gamers, staff.\n" +
-			"Type " + joinCommand + " <name> to make someone join, and " +
+			"Write " + fake.Tag + " in a message to tag the bot. Type " + joinCommand + " <name> to make someone join, and " +
 			directCommand + " <name> <text> to write to the bot in private as them.",
 	}
 }

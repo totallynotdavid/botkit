@@ -162,13 +162,15 @@ func typed(spec messaging.CommandSpec, data api.SlashCommandInteractionData) str
 
 // ReplyText answers a slash command in its own message, and any other message
 // in the channel.
-func (c *Client) ReplyText(ctx context.Context, msg messaging.Message, text string) error {
+func (c *Client) ReplyText(ctx context.Context, msg messaging.Message, text string) (messaging.Sent, error) {
 	asked := c.interactions.get(msg.ID)
 	if asked == nil {
 		return c.SendText(ctx, msg.Chat, text)
 	}
 
-	return c.answer(ctx, asked, textMessages(text))
+	created, err := c.answer(ctx, asked, textMessages(text))
+
+	return sentTo(msg.Chat, created), err
 }
 
 func (c *Client) ReplyImage(ctx context.Context, msg messaging.Message, img messaging.Image) error {
@@ -177,7 +179,9 @@ func (c *Client) ReplyImage(ctx context.Context, msg messaging.Message, img mess
 		return c.SendImage(ctx, msg.Chat, img)
 	}
 
-	return c.answer(ctx, asked, imageMessages(img))
+	_, err := c.answer(ctx, asked, imageMessages(img))
+
+	return err
 }
 
 func (c *Client) ReplySticker(ctx context.Context, msg messaging.Message, sticker messaging.Sticker) error {
@@ -186,7 +190,9 @@ func (c *Client) ReplySticker(ctx context.Context, msg messaging.Message, sticke
 		return c.SendSticker(ctx, msg.Chat, sticker)
 	}
 
-	return c.answer(ctx, asked, stickerMessages(sticker))
+	_, err := c.answer(ctx, asked, stickerMessages(sticker))
+
+	return err
 }
 
 func (c *Client) ReplyAudio(ctx context.Context, msg messaging.Message, audio messaging.Audio) error {
@@ -195,40 +201,51 @@ func (c *Client) ReplyAudio(ctx context.Context, msg messaging.Message, audio me
 		return c.SendAudio(ctx, msg.Chat, audio)
 	}
 
-	return c.answer(ctx, asked, audioMessages(audio))
+	_, err := c.answer(ctx, asked, audioMessages(audio))
+
+	return err
 }
 
 // answer sends messages as the answer to asked. The first replaces the
-// "thinking" notice and the others follow it.
-func (c *Client) answer(ctx context.Context, asked *interaction, messages []api.MessageCreate) error {
+// "thinking" notice and the others follow it. It returns the messages it
+// created, also when a later one failed.
+func (c *Client) answer(
+	ctx context.Context, asked *interaction, messages []api.MessageCreate,
+) ([]*api.Message, error) {
 	disgo, err := c.connected()
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	asked.mu.Lock()
 	defer asked.mu.Unlock()
 
+	created := make([]*api.Message, 0, len(messages))
+
 	for i := range messages {
 		message := &messages[i]
 		message.AllowedMentions = pingUsers()
 
+		var answer *api.Message
+
 		if asked.answered {
-			_, err = disgo.Rest.CreateFollowupMessage(asked.application, asked.token, *message, rest.WithCtx(ctx))
+			answer, err = disgo.Rest.CreateFollowupMessage(asked.application, asked.token, *message, rest.WithCtx(ctx))
 		} else {
-			_, err = disgo.Rest.UpdateInteractionResponse(asked.application, asked.token, api.MessageUpdate{
+			answer, err = disgo.Rest.UpdateInteractionResponse(asked.application, asked.token, api.MessageUpdate{
 				Content: &message.Content, Files: message.Files, AllowedMentions: message.AllowedMentions,
 			}, rest.WithCtx(ctx))
 		}
 
 		if err != nil {
-			return fmt.Errorf("answer a slash command: %w", err)
+			return created, fmt.Errorf("answer a slash command: %w", err)
 		}
 
 		asked.answered = true
+
+		created = append(created, answer)
 	}
 
-	return nil
+	return created, nil
 }
 
 // mark shows emoji in place of the "thinking" notice, for a slash command has no

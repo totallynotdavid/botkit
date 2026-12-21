@@ -115,7 +115,7 @@ func (e *events) tell(
 		return nil
 	}
 
-	err := transport.SendText(ctx, chat, text+"\n"+strings.Join(mentions, " "))
+	_, err := transport.SendText(ctx, chat, text+"\n"+strings.Join(mentions, " "))
 	if err != nil {
 		return errors.Join(fmt.Errorf("remind %s: %w", chat, err), e.release(ctx, claimed))
 	}

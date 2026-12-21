@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/sqlite"
 	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/totallynotdavid/botkit/module"
 )
 
 // Times are Unix seconds.
@@ -81,7 +81,7 @@ func (s *store) warn(ctx context.Context, community, member messaging.Address, g
 
 // unwarn removes the member's latest warning and reports whether there was one.
 func (s *store) unwarn(ctx context.Context, community, member messaging.Address) (bool, error) {
-	removed, err := sqlite.Change(ctx, s.db, `
+	removed, err := module.Change(ctx, s.db, `
 		DELETE FROM warnings WHERE id =
 			(SELECT id FROM warnings WHERE community = ? AND member = ? ORDER BY created_at DESC, id DESC LIMIT 1)`,
 		community, member)
