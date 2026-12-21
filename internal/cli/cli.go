@@ -56,6 +56,9 @@ type Command struct {
 	// Store changes how every subcommand opens the store. Nil for a bot that
 	// runs; tests set sqlite.WithoutSync.
 	Store []sqlite.Option
+	// StartJobs runs the jobs of the modules until ctx is done, and returns how to
+	// wait for them. Nil runs each on its own ticker; tests run them by hand.
+	StartJobs func(ctx context.Context, client messaging.Transport, jobs []module.Job, log *slog.Logger) (wait func())
 	// Configure reads the bot's own settings from env, together with the shared
 	// ones, so one error names every bad key before anything is opened.
 	Configure func(env *config.Env) Setup
@@ -82,6 +85,7 @@ type settings struct {
 	community bool
 	http      config.HTTP
 	setup     Setup
+	startJobs func(context.Context, messaging.Transport, []module.Job, *slog.Logger) (wait func())
 	// lookup is the environment itself, for the settings of the modules.
 	lookup func(key string) (string, bool)
 }
@@ -116,6 +120,11 @@ func read(cmd Command, env *config.Env) settings {
 		community: cmd.Community,
 		setup:     cmd.Configure(env),
 		lookup:    env.Lookup,
+		startJobs: cmd.StartJobs,
+	}
+
+	if cfg.startJobs == nil {
+		cfg.startJobs = startJobs
 	}
 
 	if cmd.HTTP {

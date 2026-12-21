@@ -224,6 +224,16 @@ permissions. `Write` returns the messages the bot sent and its reaction.
 `NewServer` has channels and roles, as Discord has. `NewGroup` has neither, as
 WhatsApp. Run a test in both when a command asks for a role or a channel.
 
+Both take options, and a room does more than read commands:
+
+- `botkittest.Setting("API_KEY", "test")` sets a variable that a module reads.
+- `botkittest.StartingAt(moment)` sets the clock of the room. Jobs and message
+  dates follow it. Code that calls `time.Now` does not.
+- `room.Advance(time.Hour)` moves the clock, runs each job that falls due, and
+  returns what they sent. A job that fails, fails the test.
+- `room.Write("ana", botkittest.Tag+" hello")` tags the bot.
+- `room.Reply("ana", got.Messages[0], "thanks")` replies to a message.
+
 ## What differs between platforms
 
 A command does not ask which platform it is on. It asks for what it needs:

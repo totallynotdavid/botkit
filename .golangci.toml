@@ -82,6 +82,11 @@ version = "2"
       path = "^example_test\\.go$"
       linters = ["testableexamples", "wrapcheck"]
 
+    # The modules in this test are examples too.
+    [[linters.exclusions.rules]]
+      path = "^botkittest/.*_test\\.go$"
+      linters = ["wrapcheck"]
+
     # This test writes a Go module in its own temporary directory and runs go on
     # it. No path or argument comes from outside.
     [[linters.exclusions.rules]]

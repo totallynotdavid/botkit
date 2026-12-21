@@ -114,7 +114,7 @@ func runBot(ctx context.Context, client messaging.Transport, built module.Built,
 	jobCtx, stopJobs := context.WithCancel(ctx)
 	defer stopJobs()
 
-	waitForJobs := startJobs(jobCtx, client, built.Jobs, log)
+	waitForJobs := cfg.startJobs(jobCtx, client, built.Jobs, log)
 
 	err = runtime.Run(ctx)
 

@@ -71,6 +71,7 @@ type Client struct {
 	texts     map[string]int // the place in sent of each text, by message ID
 	reactions []Reaction
 	lastID    int
+	now       func() time.Time
 	activity  chan struct{}
 	work      int
 	workDone  chan struct{}
@@ -89,6 +90,7 @@ func NewUnpaired() *Client {
 func newClient(paired bool) *Client {
 	return &Client{
 		paired:   paired,
+		now:      time.Now,
 		texts:    make(map[string]int),
 		up:       make(chan struct{}),
 		dialUp:   make(chan struct{}),
@@ -116,6 +118,10 @@ func (c *Client) EmitOnConnect(events ...messaging.Event) {
 
 	c.onConnect = append(c.onConnect, events...)
 }
+
+// SetClock replaces the clock that dates delivered messages. Call it before the
+// first one.
+func (c *Client) SetClock(now func() time.Time) { c.now = now }
 
 func (c *Client) Connect(ctx context.Context, handle func(messaging.Event)) error {
 	stalled, queued, err := c.attach(handle)
@@ -224,7 +230,7 @@ func (c *Client) Deliver(msg messaging.Message) messaging.Message {
 	}
 
 	if msg.Time.IsZero() {
-		msg.Time = time.Now()
+		msg.Time = c.now()
 	}
 
 	c.Emit(messaging.MessageReceived{Message: msg})
@@ -319,6 +325,19 @@ func (c *Client) Sent() []Sent {
 	defer c.mu.Unlock()
 
 	return append([]Sent(nil), c.sent...)
+}
+
+// TextIDs are the message IDs of the texts in Sent, by their place there.
+func (c *Client) TextIDs() map[int]string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	ids := make(map[int]string, len(c.texts))
+	for id, place := range c.texts {
+		ids[place] = id
+	}
+
+	return ids
 }
 
 func (c *Client) Reactions() []Reaction {

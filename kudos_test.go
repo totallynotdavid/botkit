@@ -25,7 +25,7 @@ func kudosBot() botkit.Bot {
 func TestAModuleWrittenOutsideRunsWhereverTheBotDoes(t *testing.T) {
 	t.Parallel()
 
-	places := map[string]func(testing.TB, botkit.Bot) *botkittest.Room{
+	places := map[string]func(testing.TB, botkit.Bot, ...botkittest.Option) *botkittest.Room{
 		"server": botkittest.NewServer,
 		"group":  botkittest.NewGroup,
 	}
