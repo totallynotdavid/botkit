@@ -105,6 +105,7 @@ func startREPLRuntime(ctx context.Context, client messaging.Transport, ready pre
 		AllowOnly:   cfg.shared.AllowOnly,
 		Limiter:     ready.limiter,
 		MaxInFlight: cfg.shared.MaxInFlight,
+		AfterFunc:   cfg.afterFunc,
 	})
 
 	done := make(chan error, 1)

@@ -4,10 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 )
 
-// ErrStopping is returned by Chat.Go once the runtime is on its way out.
-var ErrStopping = errors.New("the bot is stopping")
+var (
+	// ErrStopping is returned by Chat.Go once the runtime is on its way out.
+	ErrStopping = errors.New("the bot is stopping")
+	// ErrNoAnswer is returned by Chat.Ask when the user did not answer in time.
+	ErrNoAnswer = errors.New("no answer")
+)
 
 // App handles messages the runtime accepted. Apps are built in cmd with their
 // dependencies, so there is no Init or Env grab-bag.
@@ -26,6 +31,12 @@ type Selective interface {
 	Wants(m Message) bool
 }
 
+// Commander is an optional App interface for a bot with commands. It tells them
+// from the answers Chat.Ask waits for. IsCommand must not block.
+type Commander interface {
+	IsCommand(m Message) bool
+}
+
 // JoinHandler is an optional App interface for a bot that greets new members.
 // c sends to the community's lobby.
 type JoinHandler interface {
@@ -36,23 +47,42 @@ type JoinHandler interface {
 // builds one per event around the Transport it was given. Once the session has
 // ended, every method fails with the session's *SessionEndedError.
 type Chat struct {
-	client Transport
-	msg    Message
-	// ended returns the session's end, or nil while it lasts.
-	ended func() *SessionEndedError
-	// background runs work as Go says.
-	background func(name string, work func(ctx context.Context) error) error
+	client  Transport
+	msg     Message
+	runtime Runtime
 }
 
-// NewChat returns the Chat for one event: msg arrived on transport. ended
-// returns the session's end, or nil while it lasts, and background runs work as
-// Chat.Go says. Only a runtime calls it.
-func NewChat(
-	transport Transport, msg Message,
-	ended func() *SessionEndedError,
-	background func(name string, work func(ctx context.Context) error) error,
-) *Chat {
-	return &Chat{client: transport, msg: msg, ended: ended, background: background}
+// Runtime is what a Chat needs of the runtime that built it.
+type Runtime struct {
+	// Ended returns the session's end, or nil while it lasts.
+	Ended func() *SessionEndedError
+	// Go runs work as Chat.Go says.
+	Go func(name string, work func(ctx context.Context) error) error
+	// Ask calls send and waits for the answer as Chat.Ask says.
+	Ask func(ctx context.Context, send func() error, wait time.Duration) (Message, error)
+}
+
+// NewChat returns the Chat for one event: msg arrived on transport. Only a
+// runtime calls it.
+func NewChat(transport Transport, msg Message, runtime Runtime) *Chat {
+	return &Chat{client: transport, msg: msg, runtime: runtime}
+}
+
+// Ask sends question and returns the next message the same user writes in the
+// same chat, which no other handler gets. A command is not an answer: it runs,
+// and the question still waits. The answer may be a picture without text.
+//
+// It fails with ErrNoAnswer when none comes within wait, or when the bot asks
+// that user something newer there. A question lives in memory, so one that waits
+// when the bot stops is lost. ctx must be the one the handler got, or come from
+// it: that is how the bot serves others while this handler waits.
+func (c *Chat) Ask(ctx context.Context, question string, wait time.Duration) (Message, error) {
+	err := c.check()
+	if err != nil {
+		return Message{}, err
+	}
+
+	return c.runtime.Ask(ctx, func() error { return c.Send(ctx, question) }, wait)
 }
 
 // Go runs work that outlasts the answer to the message, such as staying in a
@@ -65,7 +95,7 @@ func (c *Chat) Go(name string, work func(ctx context.Context) error) error {
 		return err
 	}
 
-	return c.background(name, work)
+	return c.runtime.Go(name, work)
 }
 
 // Send answers the message with text.
@@ -276,7 +306,7 @@ func (c *Chat) Download(ctx context.Context, media *Media) ([]byte, error) {
 // check returns an error rather than a *SessionEndedError so a nil result is
 // a nil error, not a non-nil interface.
 func (c *Chat) check() error {
-	end := c.ended()
+	end := c.runtime.Ended()
 	if end != nil {
 		return end
 	}

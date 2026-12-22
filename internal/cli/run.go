@@ -104,6 +104,7 @@ func runBot(ctx context.Context, client messaging.Transport, built module.Built,
 		Chats:       cfg.shared.Chats,
 		Limiter:     limiter,
 		MaxInFlight: cfg.shared.MaxInFlight,
+		AfterFunc:   cfg.afterFunc,
 	})
 
 	stopHooks, err := startHooks(ctx, client, built.Hooks, cfg.http, log)

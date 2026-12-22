@@ -2,6 +2,7 @@ package botkittest_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -101,4 +102,47 @@ func TestAdvanceRunsEachJobAtItsTurn(t *testing.T) {
 	if got := room.Now(); !got.Equal(start.Add(2 * time.Hour)) {
 		t.Errorf("the clock says %s, want two hours after the start", got)
 	}
+}
+
+// newOrder is a command that asks what to bring.
+func newOrder(context.Context, module.Host) (module.Module, error) {
+	return module.Module{Commands: []module.Command{{
+		Name: "order", Description: "Order a drink",
+		Run: func(ctx context.Context, req module.Request) error {
+			drink, err := req.Chat.Ask(ctx, "What do you drink?", time.Minute)
+			if errors.Is(err, messaging.ErrNoAnswer) {
+				return messaging.Refuse("The bar has closed.")
+			}
+
+			if err != nil {
+				return err
+			}
+
+			return req.Reply(ctx, "One %s.", drink.Text)
+		},
+	}}}, nil
+}
+
+func TestACommandAsksItsUser(t *testing.T) {
+	t.Parallel()
+
+	room := botkittest.NewServer(t, botOf(newOrder))
+	expect := func(what string, got botkittest.Answer, want string) {
+		t.Helper()
+
+		if got.Text() != want {
+			t.Errorf("%s was answered with %q, want %q", what, got.Text(), want)
+		}
+	}
+
+	expect("the command", room.Write("ana", "!order"), "What do you drink?")
+	expect("a message of somebody else", room.Write("luis", "tea"), "")
+	expect("a command meanwhile", room.Write("ana", "!help order"), room.Write("luis", "!help order").Text())
+	expect("the answer", room.Write("ana", "coffee"), "One coffee.")
+	expect("a message after the answer", room.Write("ana", "coffee"), "")
+
+	room.Write("ana", "!order")
+	expect("59 seconds of silence", room.Advance(59*time.Second), "")
+	expect("a minute of silence", room.Advance(time.Second), "The bar has closed.")
+	expect("a late answer", room.Write("ana", "coffee"), "")
 }

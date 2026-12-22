@@ -80,6 +80,9 @@ type Options struct {
 	// replies to refused messages are running. The same holds for a message
 	// the Limiter refuses. DefaultMaxInFlight if not positive.
 	MaxInFlight int
+	// AfterFunc runs f once d has passed, unless stop is called first. Nil is
+	// time.AfterFunc; a test brings its own clock.
+	AfterFunc func(d time.Duration, f func()) (stop func() bool)
 }
 
 // Bot delivers the messages a Transport receives to an App.
@@ -98,6 +101,8 @@ type Bot struct {
 	// joins holds one token per running HandleJoin. A join that finds it full
 	// waits, so none is lost.
 	joins chan struct{}
+	// questions are the Chat.Ask that wait, guarded by mu.
+	questions map[asked]*question
 
 	started atomic.Bool
 
@@ -129,6 +134,10 @@ func New(client messaging.Transport, app messaging.App, log *slog.Logger, opts O
 		opts.MaxInFlight = DefaultMaxInFlight
 	}
 
+	if opts.AfterFunc == nil {
+		opts.AfterFunc = func(d time.Duration, f func()) func() bool { return time.AfterFunc(d, f).Stop }
+	}
+
 	var tracker messaging.WorkTracker
 	if candidate, ok := client.(messaging.WorkTracker); ok {
 		tracker = candidate
@@ -146,6 +155,8 @@ func New(client messaging.Transport, app messaging.App, log *slog.Logger, opts O
 
 		refusals: make(chan struct{}, refusalSlots),
 		joins:    make(chan struct{}, joinSlots),
+
+		questions: make(map[asked]*question),
 	}
 }
 
@@ -241,6 +252,14 @@ func (b *Bot) onMessage(msg messaging.Message) {
 	b.beginWork()
 
 	reason := b.filter(msg)
+	if reason == "" && b.answer(msg) {
+		return
+	}
+
+	if reason == "" && !b.wants(msg) {
+		reason = dropNotWanted
+	}
+
 	if reason != "" {
 		b.endWork()
 		b.drop(msg, reason)
@@ -248,6 +267,11 @@ func (b *Bot) onMessage(msg messaging.Message) {
 		return
 	}
 
+	b.serve(msg)
+}
+
+// serve gives msg to a handler, within the limits on one user and on the bot.
+func (b *Bot) serve(msg messaging.Message) {
 	chat := b.chat(msg)
 
 	if b.opts.Limiter != nil {
@@ -284,10 +308,10 @@ func (b *Bot) onMessage(msg messaging.Message) {
 	}
 
 	started := b.spawn(func(ctx context.Context) {
-		defer b.endWork()
-		defer func() { <-b.slots }()
+		current := b.taken(b.slots)
+		defer current.pause()
 
-		b.handle(ctx, chat, msg)
+		b.handle(context.WithValue(ctx, turnKey{}, current), chat, msg)
 	})
 	if !started {
 		b.endWork()
@@ -297,7 +321,7 @@ func (b *Bot) onMessage(msg messaging.Message) {
 	}
 }
 
-// filter returns why msg is not for the app, or "" when it is.
+// filter returns why the bot does not listen to msg, or "" when it does.
 func (b *Bot) filter(msg messaging.Message) string {
 	switch {
 	case msg.FromMe && !b.opts.OwnMessages:
@@ -308,12 +332,13 @@ func (b *Bot) filter(msg messaging.Message) string {
 		return dropNotAllowed
 	}
 
-	selective, ok := b.app.(messaging.Selective)
-	if ok && !selective.Wants(msg) {
-		return dropNotWanted
-	}
-
 	return ""
+}
+
+func (b *Bot) wants(msg messaging.Message) bool {
+	selective, ok := b.app.(messaging.Selective)
+
+	return !ok || selective.Wants(msg)
 }
 
 // worksIn reports whether Chats covers the chat of msg.
@@ -342,17 +367,18 @@ func (b *Bot) onJoin(join messaging.MemberJoined) {
 	b.beginWork()
 
 	started := b.spawn(func(ctx context.Context) {
-		defer b.endWork()
-
 		select {
 		case b.joins <- struct{}{}:
 		case <-ctx.Done():
+			b.endWork()
+
 			return
 		}
 
-		defer func() { <-b.joins }()
+		current := b.taken(b.joins)
+		defer current.pause()
 
-		b.handleJoin(ctx, greeter, join)
+		b.handleJoin(context.WithValue(ctx, turnKey{}, current), greeter, join)
 	})
 	if !started {
 		b.endWork()
@@ -379,7 +405,13 @@ func (b *Bot) handleJoin(ctx context.Context, greeter messaging.JoinHandler, joi
 }
 
 func (b *Bot) chat(msg messaging.Message) *messaging.Chat {
-	return messaging.NewChat(b.client, msg, b.sessionEnd, b.background)
+	return messaging.NewChat(b.client, msg, messaging.Runtime{
+		Ended: b.sessionEnd,
+		Go:    b.background,
+		Ask: func(ctx context.Context, send func() error, wait time.Duration) (messaging.Message, error) {
+			return b.ask(ctx, msg, send, wait)
+		},
+	})
 }
 
 // background is Chat.Go. A WorkTracker does not count this work: it ends on its

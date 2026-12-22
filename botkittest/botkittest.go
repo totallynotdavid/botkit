@@ -191,6 +191,7 @@ func start(tb testing.TB, bot botkit.Bot, server *fake.Server, transport messagi
 	cmd := cli.ModuleBot(bot).Command()
 	cmd.Store = []sqlite.Option{sqlite.WithoutSync()}
 	cmd.StartJobs = room.jobs.take(chosen.start)
+	cmd.AfterFunc = room.clock.afterFunc
 
 	// Cleanups run last to first, so the directory goes after the bot has stopped.
 	env := environment(filepath.Join(tb.TempDir(), "bot.db"), chosen.vars)

@@ -216,11 +216,12 @@ var (
 	_ messaging.Selective     = (*app)(nil)
 	_ messaging.CommandLister = (*app)(nil)
 	_ messaging.JoinHandler   = (*app)(nil)
+	_ messaging.Commander     = (*app)(nil)
 )
 
 // Wants implements messaging.Selective.
 func (a *app) Wants(msg messaging.Message) bool {
-	return a.isCommand(msg) || slices.ContainsFunc(a.listeners, func(l listener) bool { return l.takes(msg) })
+	return a.IsCommand(msg) || slices.ContainsFunc(a.listeners, func(l listener) bool { return l.takes(msg) })
 }
 
 // ListCommands implements messaging.CommandLister.
@@ -241,7 +242,7 @@ func (a *app) Handle(ctx context.Context, msg messaging.Message, chat *messaging
 		}
 	}
 
-	if a.isCommand(msg) {
+	if a.IsCommand(msg) {
 		return a.router.Handle(ctx, msg, chat) //nolint:wrapcheck // app is the Router with more.
 	}
 
@@ -271,4 +272,5 @@ func (a *app) HandleJoin(ctx context.Context, join messaging.MemberJoined, chat 
 	return errors.Join(failures...)
 }
 
-func (a *app) isCommand(msg messaging.Message) bool { return a.router != nil && a.router.Wants(msg) }
+// IsCommand implements messaging.Commander.
+func (a *app) IsCommand(msg messaging.Message) bool { return a.router != nil && a.router.Wants(msg) }

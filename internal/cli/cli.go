@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/risinghq/botkit/internal/config"
 	"github.com/risinghq/botkit/internal/sqlite"
@@ -59,6 +60,9 @@ type Command struct {
 	// StartJobs runs the jobs of the modules until ctx is done, and returns how to
 	// wait for them. Nil runs each on its own ticker; tests run them by hand.
 	StartJobs func(ctx context.Context, client messaging.Transport, jobs []module.Job, log *slog.Logger) (wait func())
+	// AfterFunc is the timer of the questions a module asks, as bot.Options has
+	// it. Nil is time.AfterFunc.
+	AfterFunc func(d time.Duration, f func()) (stop func() bool)
 	// Configure reads the bot's own settings from env, together with the shared
 	// ones, so one error names every bad key before anything is opened.
 	Configure func(env *config.Env) Setup
@@ -86,6 +90,7 @@ type settings struct {
 	http      config.HTTP
 	setup     Setup
 	startJobs func(context.Context, messaging.Transport, []module.Job, *slog.Logger) (wait func())
+	afterFunc func(time.Duration, func()) (stop func() bool)
 	// lookup is the environment itself, for the settings of the modules.
 	lookup func(key string) (string, bool)
 }
@@ -121,6 +126,7 @@ func read(cmd Command, env *config.Env) settings {
 		setup:     cmd.Configure(env),
 		lookup:    env.Lookup,
 		startJobs: cmd.StartJobs,
+		afterFunc: cmd.AfterFunc,
 	}
 
 	if cfg.startJobs == nil {

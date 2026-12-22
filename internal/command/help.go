@@ -8,8 +8,7 @@ import (
 	"github.com/risinghq/botkit/messaging"
 )
 
-// help lists the commands, or describes one. Its text uses no emphasis, because
-// WhatsApp and Discord mark bold differently. Backticks mean code on both.
+// help lists the commands, or describes one.
 type help struct {
 	prefix string
 	// listed are the commands "!help" lists, in the order they were given.

@@ -3,6 +3,7 @@ package botkittest
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -12,8 +13,56 @@ import (
 
 // clock is the time in the room. It stands still between two calls of Advance.
 type clock struct {
-	mu  sync.Mutex
-	now time.Time
+	mu     sync.Mutex
+	now    time.Time
+	timers []*timer
+}
+
+// timer is a question of the bot that waits for its answer.
+type timer struct {
+	at   time.Time
+	fire func()
+}
+
+// afterFunc is the time.AfterFunc of the room.
+func (c *clock) afterFunc(d time.Duration, f func()) (stop func() bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	added := &timer{at: c.now.Add(d), fire: f}
+	c.timers = append(c.timers, added)
+
+	return func() bool { return c.remove(added) }
+}
+
+func (c *clock) remove(old *timer) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	at := slices.Index(c.timers, old)
+	if at < 0 {
+		return false
+	}
+
+	c.timers = slices.Delete(c.timers, at, at+1)
+
+	return true
+}
+
+// next is the timer that ends first and no later than end, or nil.
+func (c *clock) next(end time.Time) *timer {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	var first *timer
+
+	for _, candidate := range c.timers {
+		if !candidate.at.After(end) && (first == nil || candidate.at.Before(first.at)) {
+			first = candidate
+		}
+	}
+
+	return first
 }
 
 func (c *clock) read() time.Time {
@@ -75,8 +124,9 @@ func (j *jobs) next(end time.Time) *turn {
 func (r *Room) Now() time.Time { return r.clock.read() }
 
 // Advance moves the clock of the room by d and runs every job that comes due on
-// the way, in order, each at its own time. The Answer is what they sent. A job
-// that returns an error fails the test.
+// the way, in order, each at its own time. A Chat.Ask whose wait is over on the
+// way gets no answer. The Answer is what the bot sent meanwhile. A job that
+// returns an error fails the test.
 //
 // Only what the bot gets as an argument follows this clock: the time of a
 // message and the now of a job. A module that calls time.Now reads the clock of
@@ -87,17 +137,45 @@ func (r *Room) Advance(d time.Duration) Answer {
 	end := r.Now().Add(d)
 
 	return r.answer(func() {
-		for due := r.jobs.next(end); due != nil; due = r.jobs.next(end) {
-			r.clock.set(due.at)
-
-			err := due.job.Run(r.jobs.ctx, r.jobs.transport, due.at)
-			if err != nil {
-				r.t.Errorf("botkittest: job %s at %s: %v", due.job.Name, due.at, err)
-			}
-
-			due.at = due.at.Add(due.job.Every)
+		for r.step(end) {
 		}
 
 		r.clock.set(end)
 	})
+}
+
+// step runs what comes first, a question that ends or a job, and reports false
+// when nothing is due by end.
+func (r *Room) step(end time.Time) bool {
+	r.t.Helper()
+
+	due, question := r.jobs.next(end), r.clock.next(end)
+
+	switch {
+	case question != nil && (due == nil || !due.at.Before(question.at)):
+		r.clock.set(question.at)
+
+		if r.clock.remove(question) {
+			question.fire()
+		}
+
+		// The bot may ask again or change what a later job reads.
+		err := r.server.WaitForWork(r.ctx)
+		if err != nil {
+			r.t.Fatalf("botkittest: wait for the bot: %v", err)
+		}
+	case due != nil:
+		r.clock.set(due.at)
+
+		err := due.job.Run(r.jobs.ctx, r.jobs.transport, due.at)
+		if err != nil {
+			r.t.Errorf("botkittest: job %s at %s: %v", due.job.Name, due.at, err)
+		}
+
+		due.at = due.at.Add(due.job.Every)
+	default:
+		return false
+	}
+
+	return true
 }

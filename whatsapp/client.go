@@ -231,7 +231,7 @@ func (c *Client) SendImage(ctx context.Context, recipient messaging.Address, img
 		FileLength:    new(uint64(len(img.Data))),
 	}
 	if img.Caption != "" {
-		msg.Caption = new(img.Caption)
+		msg.Caption = new(format(img.Caption))
 	}
 
 	_, err = c.wa.SendMessage(ctx, jid, &waE2E.Message{ImageMessage: msg})
