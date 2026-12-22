@@ -10,7 +10,7 @@ require (
 	github.com/go-telegram/bot v1.32.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/mdp/qrterminal/v3 v3.2.1
-	github.com/thomas-vilte/dave-go v0.6.0
+	github.com/thomas-vilte/dave-go v0.6.1
 	go.mau.fi/whatsmeow v0.0.0-20261209130540-c9d56b97bb4c
 	golang.org/x/term v0.49.0
 	google.golang.org/protobuf v1.36.12
