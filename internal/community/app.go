@@ -22,6 +22,7 @@ import (
 	"github.com/risinghq/botkit/features/welcome"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
+	"github.com/risinghq/botkit/telegram"
 	"github.com/risinghq/botkit/whatsapp"
 )
 
@@ -29,7 +30,7 @@ import (
 func Bot() botkit.Bot {
 	return botkit.Bot{
 		Name:      "community",
-		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform()},
+		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform(), telegram.Platform()},
 		Modules: []module.New{
 			roles.New, moderation.New, welcome.New, posts.New, places.New, connect.New, events.New,
 			transcribe.New, stickers.New, say.New, identity.New,

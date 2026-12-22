@@ -1,8 +1,9 @@
 # Running
 
 Give the bot an account on each platform it runs on: [pair](pairing.md) it with
-WhatsApp, or [create its user](discord.md) on Discord. The community and the
-team bot run on Discord and the others on WhatsApp, unless
+WhatsApp, or create its user on [Discord](discord.md) or
+[Telegram](telegram.md). The community and the team bot run on Discord and the
+others on WhatsApp, unless
 [`BOTKIT_PLATFORMS`](configuration.md#shared-by-the-bots) says otherwise. Then
 start it:
 
@@ -68,7 +69,8 @@ mise run install:units   # contrib/systemd/*.service into $UNIT_DIR, default /et
 `WorkingDirectory=/var/lib/botkit-<bot>` that systemd creates through
 `StateDirectory=`, and `EnvironmentFile=/etc/botkit/<bot>.env`. Create the
 environment file. On Discord, the community and the team bot need only
-`DISCORD_TOKEN` in it. A file that holds the token must be readable by root
+`DISCORD_TOKEN` in it. On Telegram, a bot needs `TELEGRAM_TOKEN`, and
+`BOTKIT_PLATFORMS=telegram`. A file that holds a token must be readable by root
 alone. A bot on WhatsApp must [pair](pairing.md) as the `botkit` user, from the
 working directory and with the unit's environment file, so the session lands in
 the database that the service opens. The shell inside the quotes loads the file,
@@ -98,14 +100,14 @@ the path of the `typst` binary itself.
 Status 78 means the session ended for one of these reasons. The error log names
 it and says what to do.
 
-| Reason       | Cause                                                                                         | Remedy                                 |
-| ------------ | --------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `not_paired` | WhatsApp: the store holds no device. Discord: `DISCORD_TOKEN` is empty.                       | Run `pair`, or set the token.          |
-| `logged_out` | WhatsApp: the device was unlinked from the account. Discord: the token is wrong or was reset. | Run `pair`, or copy a new token.       |
-| `replaced`   | WhatsApp: another process uses this session.                                                  | Stop the other process, then start.    |
-| `banned`     | WhatsApp banned the account for now.                                                          | Start after the ban expires.           |
-| `outdated`   | The service rejected this client version.                                                     | Update the bot.                        |
-| `refused`    | The service refused the connection otherwise. On Discord, most often an intent that is off.   | Follow the log line, then start again. |
+| Reason       | Cause                                                                                                      | Remedy                                 |
+| ------------ | ---------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `not_paired` | WhatsApp: the store holds no device. Discord and Telegram: the token is empty.                             | Run `pair`, or set the token.          |
+| `logged_out` | WhatsApp: the device was unlinked from the account. Discord and Telegram: the token is wrong or was reset. | Run `pair`, or copy a new token.       |
+| `replaced`   | WhatsApp: another process uses this session. Telegram: another process or a webhook uses the token.        | Stop the other process, then start.    |
+| `banned`     | WhatsApp banned the account for now.                                                                       | Start after the ban expires.           |
+| `outdated`   | The service rejected this client version.                                                                  | Update the bot.                        |
+| `refused`    | The service refused the connection otherwise. On Discord, most often an intent that is off.                | Follow the log line, then start again. |
 
 `RestartPreventExitStatus=78` keeps systemd from restarting a bot that only the
 operator can fix.

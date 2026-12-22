@@ -12,6 +12,7 @@ import (
 	"github.com/risinghq/botkit/features/transcribe"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
+	"github.com/risinghq/botkit/telegram"
 	"github.com/risinghq/botkit/whatsapp"
 )
 
@@ -19,7 +20,7 @@ import (
 func Bot() botkit.Bot {
 	return botkit.Bot{
 		Name:      "team",
-		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform()},
+		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform(), telegram.Platform()},
 		Modules:   []module.New{tasks.New, posts.New, transcribe.New, identity.New},
 		HTTP:      true,
 	}

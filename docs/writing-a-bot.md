@@ -20,7 +20,7 @@ Its `main.go` describes the bot:
 func newBot() botkit.Bot {
 	return botkit.Bot{
 		Name:      "greeter",
-		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform()},
+		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform(), telegram.Platform()},
 		Modules:   []module.New{hello, welcome.New},
 	}
 }
@@ -42,10 +42,11 @@ bot> reaction ✅
 The [REPL](repl.md) has a made-up server, so commands about members, roles, and
 channels work there too.
 
-To run it for real, [create its Discord user](discord.md) or
-[pair it with WhatsApp](pairing.md), then use `go run . run`. The bot runs on
-the first platform of its list unless `BOTKIT_PLATFORMS` says otherwise. The
-other settings are in [configuration](configuration.md#shared-by-the-bots).
+To run it for real, create its user on [Discord](discord.md) or
+[Telegram](telegram.md), or [pair it with WhatsApp](pairing.md), then use
+`go run . run`. The bot runs on the first platform of its list unless
+`BOTKIT_PLATFORMS` says otherwise. The other settings are in
+[configuration](configuration.md#shared-by-the-bots).
 
 ## Ready modules
 
@@ -77,7 +78,7 @@ with the database, the log, and the command prefix, and returns a
 
 | Field       | Runs                                                                         |
 | ----------- | ---------------------------------------------------------------------------- |
-| `Commands`  | When somebody writes `!name`, or picks `/name` on Discord.                   |
+| `Commands`  | When somebody writes `!name`, or picks `/name` in the menu.                  |
 | `OnMessage` | On a message that is no command. `Wants` narrows which messages it gets.     |
 | `OnJoin`    | When somebody joins a community, and again for each WhatsApp group in it.    |
 | `OnMove`    | When a WhatsApp group is linked to a community, or unlinked from it.         |
@@ -124,9 +125,9 @@ with the name of your module.
 ## A command
 
 `Place` says where the command works. The default is `module.InCommunity`: a
-channel of a Discord server, or a WhatsApp group, whether or not the group is
-part of a WhatsApp community. `module.InDirect` is a direct message, and
-`module.InBoth` is either.
+channel of a Discord server, a Telegram group, or a WhatsApp group, whether or
+not the group is part of a WhatsApp community. `module.InDirect` is a direct
+message, and `module.InBoth` is either.
 
 `Run` gets a `module.Request`:
 
@@ -140,8 +141,8 @@ part of a WhatsApp community. `module.InDirect` is a direct message, and
   [may use](configuration.md#post-to-whatsapp-channels). `Broadcast` takes only
   such a link.
 - `Authorize` asks the platform whether the user may do something to a member.
-  Discord answers from its permissions, and WhatsApp from the admins of the
-  group.
+  Discord and Telegram answer from their permissions, and WhatsApp from the
+  admins of the group.
 - `Incomplete` is the error to return when `Args` lacks something. The user is
   pointed to the help of the command.
 
@@ -179,8 +180,8 @@ The bot serves everyone else meanwhile. A command the user writes still runs and
 is not the answer. A question that waits when the bot stops is lost, so keep in
 the database what must survive a restart.
 
-Write text as Markdown on every platform. WhatsApp gets `**bold**`,
-`~~strikethrough~~`, headings, and links in the form it shows. Use `**` for
+Write text as Markdown on every platform. WhatsApp and Telegram get `**bold**`,
+`~~strikethrough~~`, headings, and links in the form they show. Use `**` for
 emphasis: a single `*` is italic on Discord and bold on WhatsApp.
 
 What `Run` returns is what the user sees. `nil` is a ✅ reaction.
@@ -274,24 +275,24 @@ if err != nil {
 }
 ```
 
-Discord has roles and timeouts. WhatsApp has neither, so there `req.Roles`
-returns an error that tells the user so.
+Discord has roles and timeouts, Telegram only timeouts, and WhatsApp neither.
+Where there are no roles, `req.Roles` returns an error that tells the user so.
 
 `req.ChatMaker` makes a chat in the community: a channel on Discord, a group in
-a WhatsApp community. Set `Announcements` in its `messaging.ChatSpec` for one
-that members only read. `req.Founder` makes a WhatsApp community or channel,
-which belongs to the bot's account. Check `host.IsOwner` before you use it. A
-job has no request: it gets the first from `messaging.CommunityAt`. Both also
-delete, and neither checks who made the place, so keep a list of those your bot
-made.
+a WhatsApp community. Telegram lets no bot make one. Set `Announcements` in its
+`messaging.ChatSpec` for one that members only read. `req.Founder` makes a
+WhatsApp community or channel, which belongs to the bot's account. Check
+`host.IsOwner` before you use it. A job has no request: it gets the first from
+`messaging.CommunityAt`. Both also delete, and neither checks who made the
+place, so keep a list of those your bot made.
 
 `req.Channels` lists the chats of a community, and `req.Invites` gets a link to
 the community or to one of them. `req.ChatLinker` moves a WhatsApp group into a
-community or out of it. Discord refuses that last one.
+community or out of it, which no other service has.
 
-`req.Channel` understands `here` and `announcements` on both platforms
+`req.Channel` understands `here` and `announcements` on every platform
 ([where that is](community-bot.md#commands)), so a module that posts news works
-in a Discord server, a WhatsApp community, and a single group. Send news with
+in a Discord server, a WhatsApp community, and any single group. Send news with
 `messaging.Publish`, which also reaches the servers that follow a Discord
 announcement channel.
 

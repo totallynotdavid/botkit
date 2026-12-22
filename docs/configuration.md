@@ -12,13 +12,13 @@ The process reads and validates every setting before it opens SQLite or the
 connection. A malformed value names its key, and the process exits with
 status 1.
 
-| Type     | Syntax                                                                                                                                                                                                                           |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Duration | Go syntax, such as `10s` or `5m`.                                                                                                                                                                                                |
-| Users    | Comma-separated addresses, from any platform of the bot. On WhatsApp, a JID such as `51999999999@s.whatsapp.net`, without a device part. On Discord, a user ID such as `80351110224678912`, with or without `@discord` after it. |
-| Bytes    | A plain base-10 integer.                                                                                                                                                                                                         |
-| Boolean  | `1`, `t`, `true`, `0`, `f`, or `false`, in any case.                                                                                                                                                                             |
-| Level    | `debug`, `info`, `warn`, or `error`, in any case.                                                                                                                                                                                |
+| Type     | Syntax                                                                                                                                                                                                                                                                                                           |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Duration | Go syntax, such as `10s` or `5m`.                                                                                                                                                                                                                                                                                |
+| Users    | Comma-separated addresses, from any platform of the bot. On WhatsApp, a JID such as `51999999999@s.whatsapp.net`, without a device part. On Discord, a user ID such as `80351110224678912`, with or without `@discord` after it. On Telegram, a user ID with `@telegram` after it, such as `123456789@telegram`. |
+| Bytes    | A plain base-10 integer.                                                                                                                                                                                                                                                                                         |
+| Boolean  | `1`, `t`, `true`, `0`, `f`, or `false`, in any case.                                                                                                                                                                                                                                                             |
+| Level    | `debug`, `info`, `warn`, or `error`, in any case.                                                                                                                                                                                                                                                                |
 
 ## Shared by the bots
 
@@ -26,6 +26,7 @@ status 1.
 | ---------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `BOTKIT_PLATFORMS`           | community and team `discord`, others `whatsapp` | Comma-separated platforms the bot runs on at once, such as `whatsapp,discord`.                                  |
 | `DISCORD_TOKEN`              | none                                            | Token of the bot's Discord application ([Discord](discord.md)). A bot does not start on Discord without it.     |
+| `TELEGRAM_TOKEN`             | none                                            | Token of the bot on Telegram ([Telegram](telegram.md)). A bot does not start on Telegram without it.            |
 | `BOTKIT_STORE_PATH`          | `botkit.db`                                     | SQLite file holding the bot's session and state.                                                                |
 | `BOTKIT_LOG_LEVEL`           | `info`                                          | Level of the logs on stderr.                                                                                    |
 | `BOTKIT_OWNERS`              | none                                            | The people who run the bot ([below](#owners)).                                                                  |
@@ -65,12 +66,13 @@ has chats of its own. Each entry is one of these:
 - A WhatsApp group, such as `120363000000000000@g.us`.
 - A WhatsApp community, which covers all its groups.
 - A Discord server, which covers all its channels, or one channel.
+- A Telegram group, which covers all its topics, or one topic.
 - A user, for the direct chat with that person.
 
 The bot greets new members only in a community on the list: a server, a WhatsApp
-community, or a group that is in none. A listed channel does not cover the
-members who join its server, and neither does one group of a community. A
-community that the bot makes is ignored until you list it.
+community, a group that is in none, or a Telegram group. A listed channel does
+not cover the members who join its server, and neither does one group of a
+community. A community that the bot makes is ignored until you list it.
 
 To find the address of a chat, send a message there while the bot runs with
 `BOTKIT_LOG_LEVEL=debug`. The `message_dropped` line has it as `chat`, and its

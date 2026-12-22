@@ -4,14 +4,14 @@
 //	func main() {
 //		botkit.Main(botkit.Bot{
 //			Name:      "greeter",
-//			Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform()},
+//			Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform(), telegram.Platform()},
 //			Modules:   []module.New{hello, identity.New},
 //		})
 //	}
 //
 // Package module is what a feature such as hello is written with, the packages
-// under features are ready to use, discord and whatsapp are the services, and
-// messaging is what a bot and a service say to each other.
+// under features are ready to use, discord, whatsapp and telegram are the
+// services, and messaging is what a bot and a service say to each other.
 package botkit
 
 import (

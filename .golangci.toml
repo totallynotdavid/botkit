@@ -51,6 +51,12 @@ version = "2"
         { pkg = "github.com/thomas-vilte/dave-go", desc = "only discord encrypts Discord calls" }
       ]
 
+    [linters.settings.depguard.rules.go-telegram]
+      files = ["**/*.go", "!**/telegram/*.go"]
+      deny = [
+        { pkg = "github.com/go-telegram", desc = "only telegram talks to Telegram; use the messaging package types" }
+      ]
+
     # Refuse and Deny create an error, as errors.New does. Table and a
     # subcommand's Run return errors that already say what failed.
     [linters.settings.wrapcheck]
@@ -70,10 +76,10 @@ version = "2"
       path = "internal/flow/fsm/flow.go"
       linters = ["tagliatelle"]
 
-    # The made-up Discord answers in JSON. Constants for its field names would
-    # hide what it sends.
+    # The made-up Discord and Telegram answer in JSON. Constants for its field
+    # names would hide what they send.
     [[linters.exclusions.rules]]
-      path = "discord/.*_test.go"
+      path = "(discord|telegram)/.*_test.go"
       linters = ["goconst"]
 
     # The public packages only forward to internal ones, whose errors already say

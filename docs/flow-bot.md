@@ -89,7 +89,7 @@ flag.
 
 `save_payment_voucher` saves an image a user sends, such as a payment receipt.
 The file is named `{id}_{profile name}_{unix seconds}_{random}.jpeg`. The ID is
-the user's phone number on WhatsApp and user ID on Discord, and the profile name
+the user's phone number on WhatsApp and user ID elsewhere, and the profile name
 is cut to ASCII letters, digits, hyphens, and underscores (`user` when nothing
 is left). It lives in `FLOW_VOUCHER_DIR` with mode 0600. The bot creates the
 directory with mode 0700 when the first voucher arrives, because the file names

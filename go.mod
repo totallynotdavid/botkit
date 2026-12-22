@@ -7,6 +7,7 @@ require (
 	github.com/disgoorg/godave v0.3.0
 	github.com/disgoorg/omit v1.0.0
 	github.com/disgoorg/snowflake/v2 v2.0.3
+	github.com/go-telegram/bot v1.32.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/mdp/qrterminal/v3 v3.2.1
 	github.com/thomas-vilte/dave-go v0.6.0

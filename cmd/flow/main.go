@@ -1,5 +1,5 @@
 // Command flow is the bot that walks each user through a conversation flow, on
-// WhatsApp, Discord or both.
+// WhatsApp, Discord, Telegram or several of them.
 //
 //	flow [run]           run the bot
 //	flow pair [--phone +<digits>]
@@ -18,6 +18,7 @@ import (
 	"github.com/risinghq/botkit/internal/flow"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
+	"github.com/risinghq/botkit/telegram"
 	"github.com/risinghq/botkit/whatsapp"
 )
 
@@ -28,7 +29,7 @@ func main() {
 func botCommand() cli.Command {
 	return cli.Command{
 		Name:        "flow",
-		Platforms:   []messaging.Platform{whatsapp.Platform(), discord.Platform()},
+		Platforms:   []messaging.Platform{whatsapp.Platform(), discord.Platform(), telegram.Platform()},
 		RateLimit:   flow.DefaultRateLimit(),
 		Subcommands: []messaging.Subcommand{handoffSubcommand()},
 		Configure:   configure,
