@@ -204,7 +204,9 @@ own menu. Discord and Telegram show slash commands and WhatsApp has no menu. The
 transport turns a picked command into the message the user would have typed, so
 permissions, rate limits, and the command itself do not know the difference.
 `messaging.Replier` lets the transport answer such a message in its own place.
-`Chat.Send`, `Chat.Post`, and `Chat.React` use it.
+`Chat.Send`, `Chat.Post`, and `Chat.React` use it. `Chat.Ask` sends its question
+through `messaging.Asker` where there is one, because Telegram gives a bot in a
+group only the messages that reply to it.
 
 `SendText` returns a [`messaging.Sent`](../messaging/message.go), which names
 the messages that carry the text, and `EditText` changes them. A long text takes
