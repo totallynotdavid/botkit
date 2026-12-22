@@ -159,6 +159,30 @@ _, err = req.Chat.Edit(ctx, sent, answer)
 return err
 ```
 
+`Ask` sends a question and waits for the next message of the same user in that
+chat:
+
+```go
+drink, err := req.Chat.Ask(ctx, "What do you drink?", time.Minute)
+if errors.Is(err, messaging.ErrNoAnswer) {
+	return messaging.Refuse("The bar has closed.")
+}
+
+if err != nil {
+	return err
+}
+
+return req.Reply(ctx, "One %s.", drink.Text)
+```
+
+The bot serves everyone else meanwhile. A command the user writes still runs and
+is not the answer. A question that waits when the bot stops is lost, so keep in
+the database what must survive a restart.
+
+Write text as Markdown on every platform. WhatsApp gets `**bold**`,
+`~~strikethrough~~`, headings, and links in the form it shows. Use `**` for
+emphasis: a single `*` is italic on Discord and bold on WhatsApp.
+
 What `Run` returns is what the user sees. `nil` is a ✅ reaction.
 `messaging.Refuse("You cannot thank yourself.")` shows that text and a ❌. Any
 other error is logged, and the user learns only that the command failed.
@@ -233,8 +257,9 @@ Both take options, and a room does more than read commands:
 - `botkittest.Setting("API_KEY", "test")` sets a variable that a module reads.
 - `botkittest.StartingAt(moment)` sets the clock of the room. Jobs and message
   dates follow it. Code that calls `time.Now` does not.
-- `room.Advance(time.Hour)` moves the clock, runs each job that falls due, and
-  returns what they sent. A job that fails, fails the test.
+- `room.Advance(time.Hour)` moves the clock, runs each job that falls due, ends
+  each `Ask` that got no answer in time, and returns what the bot sent. A job
+  that fails, fails the test.
 - `room.Write("ana", botkittest.Tag+" hello")` tags the bot.
 - `room.Reply("ana", got.Messages[0], "thanks")` replies to a message.
 
