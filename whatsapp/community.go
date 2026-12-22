@@ -367,8 +367,7 @@ func (c *Client) textMessage(ctx context.Context, recipient types.JID, text stri
 
 // mentioned returns the JIDs of the members of group that text mentions. For a
 // moment after somebody joins, WhatsApp still answers with the members from
-// before, and whatsmeow would then send the message only to those. So the group
-// is read only for people who did not just join.
+// before, so people who joined are looked up in the roster first.
 func (c *Client) mentioned(ctx context.Context, group types.JID, text string) []string {
 	var found, unknown []string
 
