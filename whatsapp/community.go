@@ -344,9 +344,10 @@ func (c *Client) joins(ctx context.Context, change *events.GroupInfo) []messagin
 	return joined
 }
 
-// textMessage builds the message for text. A mention in a group is only a link,
+// textMessage builds the message for text, which is Markdown. A mention in a group is only a link,
 // and only notifies, when the message lists the member's JID.
 func (c *Client) textMessage(ctx context.Context, recipient types.JID, text string) *waE2E.Message {
+	text = format(text)
 	plain := &waE2E.Message{Conversation: new(text)}
 
 	written := mentionPattern.FindAllStringSubmatch(text, -1)

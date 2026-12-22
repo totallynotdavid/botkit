@@ -22,6 +22,8 @@ type Transport interface {
 	// connection's goroutine, so a slow handle delays every later event.
 	Connect(ctx context.Context, handle func(Event)) error
 	Disconnect()
+	// SendText sends text, which is Markdown. The client rewrites the marks its
+	// service shows differently.
 	SendText(ctx context.Context, recipient Address, text string) (Sent, error)
 	// EditText replaces the text of sent and returns what holds it now, which
 	// has other IDs when the new text needs more or fewer messages. A service
