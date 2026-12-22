@@ -24,7 +24,7 @@ type Message struct {
 	// may be a LID ("...@lid"), which reactions need.
 	Sender Address
 	// User is the author's lasting address: the phone-number JID on WhatsApp when
-	// it disclosed one, and Sender otherwise. Users, ranks and rate limits key on
+	// it disclosed one, and Sender otherwise. Stored data and rate limits key on
 	// it.
 	User Address
 	// Account is how people tell User's account apart on its service, with the
