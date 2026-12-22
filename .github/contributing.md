@@ -44,16 +44,29 @@ Tests run the real apps over SQLite and the in-memory transport in
 `internal/discord` run its real client against a local server that speaks
 Discord's protocol. The latex tests run the real `typst`.
 
-`mise run test:discord` is the exception, and `mise run check` does not run it.
-Run it after you change how the bot makes or deletes channels. It runs the
-community bot in a real server: the bot makes channels, the check reads them
-back from Discord, and the bot deletes them. It changes nothing else there, and
-it deletes its own channels when it fails. It needs these in `.env`:
+Two tasks are the exception, and `mise run check` runs neither. Each works in a
+real Discord server, where it changes nothing but the channels it makes, and
+deletes those when it fails too:
+
+- `mise run test:discord`: run it after you change how the bot makes or deletes
+  channels. The community bot makes channels, the check reads them back from
+  Discord, and the bot deletes them.
+- `mise run test:call`: run it after you change how the bot listens to a call,
+  or update disgo, godave or dave-go. The bot listens to a voice channel where
+  another bot speaks. A second one joins, and both speak at once. The check
+  compares the sound that arrives with the sound they sent. The two speakers
+  encrypt with Discord's own library, as the apps of people do. mise downloads
+  it. The task runs on Linux x64 and needs `gcc` and `pkg-config`.
+
+They need these in `.env`:
 
 - `DISCORD_TOKEN`: the token of a bot that is in the server.
   [docs/discord.md](../docs/discord.md) says how to make one and how to invite
   it.
 - `DISCORD_TEST_SERVER`: the server's ID. Use a server made for tests.
+- `DISCORD_TEST_SPEAKERS`, only for `test:call`: the tokens of the two bots that
+  speak, with a comma between them. They must be in the server too, and need
+  View Channel, Connect and Speak.
 
 ## Settings
 

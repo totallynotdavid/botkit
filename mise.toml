@@ -73,6 +73,27 @@ run = ["go test -race ./...", "go test -C examples/assistant -race ./..."]
 description = "Make, read back and delete channels in the Discord server DISCORD_TEST_SERVER"
 run = "go test -tags live -count=1 -v -run TestLiveDiscord ./internal/community"
 
+[tasks."test:call"]
+description = "Listen to a call where two bots speak, in the Discord server DISCORD_TEST_SERVER"
+# The speakers use Discord's libdave, as the apps of people do. godave names the
+# release it works with in its release.txt; change both together.
+env = { CGO_ENABLED = "1" }
+tools = { "http:libdave" = { version = "1.1.0", url = "https://github.com/discord/libdave/releases/download/v1.1.0/cpp/libdave-Linux-X64-boringssl.zip", checksum = "sha256:33157b8cbadcdd3c6cb4df3be18e8bbe7b86e3c65d57d0f1bc9dadc62a768d6a" } }
+run = '''
+libdave="$(mise where http:libdave@1.1.0)"
+PKG_CONFIG_PATH="$(mktemp -d)"
+export PKG_CONFIG_PATH
+trap 'rm -rf "$PKG_CONFIG_PATH"' EXIT
+cat >"$PKG_CONFIG_PATH/dave.pc" <<EOF
+Name: dave
+Description: Discord's end-to-end encryption for calls
+Version: 1.1.0
+Libs: -L$libdave/lib -ldave -Wl,-rpath,$libdave/lib
+Cflags: -I$libdave/include/dave -I$libdave/include
+EOF
+go test -tags live,libdave -count=1 -v -run TestLiveDiscord ./discord
+'''
+
 [tasks."build:latex"]
 description = "Build the latex bot into bin/"
 run = "go build -o bin/botkit-latex ./cmd/latex"
