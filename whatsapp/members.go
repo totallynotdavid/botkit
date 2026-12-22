@@ -24,6 +24,9 @@ const keepMembers = time.Minute
 type roster struct {
 	mu   sync.Mutex
 	read map[types.JID]memberList
+	// joined holds who joined a group since the bot started, by the user part of
+	// their JID.
+	joined map[string]types.JID
 }
 
 type memberList struct {
@@ -39,6 +42,31 @@ func (r *roster) follow(evt any) {
 	}
 
 	r.forget()
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for _, jid := range change.Leave {
+		delete(r.joined, jid.User)
+	}
+
+	if r.joined == nil {
+		r.joined = make(map[string]types.JID, len(change.Join))
+	}
+
+	for _, jid := range change.Join {
+		r.joined[jid.User] = jid.ToNonAD()
+	}
+}
+
+// newcomer returns the JID of somebody who joined a group, by its user part.
+func (r *roster) newcomer(user string) (types.JID, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	jid, ok := r.joined[user]
+
+	return jid, ok
 }
 
 func (r *roster) forget() {

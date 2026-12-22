@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -348,44 +349,54 @@ func (c *Client) joins(ctx context.Context, change *events.GroupInfo) []messagin
 // and only notifies, when the message lists the member's JID.
 func (c *Client) textMessage(ctx context.Context, recipient types.JID, text string) *waE2E.Message {
 	text = format(text)
-	plain := &waE2E.Message{Conversation: new(text)}
-
-	written := mentionPattern.FindAllStringSubmatch(text, -1)
-	if recipient.Server != types.GroupServer || len(written) == 0 {
-		return plain
-	}
-
-	info, err := c.groups.GetGroupInfo(ctx, recipient)
-	if err != nil {
-		c.log.WarnContext(ctx, "send without mentions", "group", recipient, "error", err)
-
-		return plain
-	}
-
-	members := make(map[string]string, len(info.Participants))
-	for i := range info.Participants {
-		member := info.Participants[i].JID
-		members[member.User] = member.ToNonAD().String()
-	}
 
 	var mentioned []string
-
-	for _, match := range written {
-		if jid, ok := members[match[1]]; ok {
-			mentioned = append(mentioned, jid)
-
-			delete(members, match[1])
-		}
+	if recipient.Server == types.GroupServer {
+		mentioned = c.mentioned(ctx, recipient, text)
 	}
 
 	if len(mentioned) == 0 {
-		return plain
+		return &waE2E.Message{Conversation: new(text)}
 	}
 
 	return &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
 		Text:        new(text),
 		ContextInfo: &waE2E.ContextInfo{MentionedJID: mentioned},
 	}}
+}
+
+// mentioned returns the JIDs of the members of group that text mentions. For a
+// moment after somebody joins, WhatsApp still answers with the members from
+// before, so people who joined are looked up in the roster first.
+func (c *Client) mentioned(ctx context.Context, group types.JID, text string) []string {
+	var found, unknown []string
+
+	for _, match := range mentionPattern.FindAllStringSubmatch(text, -1) {
+		if jid, ok := c.roster.newcomer(match[1]); ok {
+			found = append(found, jid.String())
+		} else {
+			unknown = append(unknown, match[1])
+		}
+	}
+
+	if len(unknown) > 0 {
+		info, err := c.groups.GetGroupInfo(ctx, group)
+		if err != nil {
+			c.log.WarnContext(ctx, "send without some mentions", "group", group, "error", err)
+
+			info = &types.GroupInfo{}
+		}
+
+		for i := range info.Participants {
+			if member := info.Participants[i].JID; slices.Contains(unknown, member.User) {
+				found = append(found, member.ToNonAD().String())
+			}
+		}
+	}
+
+	slices.Sort(found)
+
+	return slices.Compact(found)
 }
 
 func (c *Client) adminOf(info *types.GroupInfo) bool {
