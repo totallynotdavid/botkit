@@ -64,7 +64,7 @@ type group struct {
 }
 
 func (c *Client) group(community messaging.Address) (group, error) {
-	spot, err := parsePlace(community)
+	spot, err := c.groups.find(community)
 	if err != nil {
 		return group{}, err
 	}
@@ -395,7 +395,9 @@ func (c *Client) FindAnnouncements(ctx context.Context, community messaging.Addr
 		return messaging.Entity{}, messaging.Deny("I can't write in this group. Make me an admin first.")
 	}
 
-	return messaging.Entity{Address: address(where.id), Name: chat.Title, Mention: "this group"}, nil
+	return messaging.Entity{
+		Address: c.groups.address(place{chat: where.id}), Name: chat.Title, Mention: "this group",
+	}, nil
 }
 
 // CommunityName returns the title of the group.

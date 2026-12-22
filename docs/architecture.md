@@ -165,7 +165,9 @@ the group, and the chat is a topic of it when it has topics.
 
 Telegram does not tell a bot whose a username is. `telegram` keeps the usernames
 of the people who wrote or joined, and checks with Telegram that the person
-still has the name before it uses one.
+still has the name before it uses one. Telegram also gives a group another ID
+when it becomes a supergroup. `telegram` keeps [both IDs](../telegram/groups.go)
+and shows the rest of the bot only the first.
 
 An app reaches the community through `messaging.Chat`. An app that implements
 `messaging.JoinHandler` hears about new members. Work that outlasts its message,

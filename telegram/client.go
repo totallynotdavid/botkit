@@ -74,6 +74,7 @@ type Client struct {
 	token  string
 	log    *slog.Logger
 	names  *names
+	groups *groups
 	http   *http.Client
 	server string
 
@@ -86,9 +87,14 @@ type Client struct {
 }
 
 // New returns a client for the bot that token belongs to. It keeps the
-// usernames it sees in database.
+// usernames it sees, and the new IDs of groups, in database.
 func New(ctx context.Context, token string, database *sql.DB, log *slog.Logger) (*Client, error) {
 	seen, err := openNames(ctx, database)
+	if err != nil {
+		return nil, err
+	}
+
+	upgraded, err := openGroups(ctx, database)
 	if err != nil {
 		return nil, err
 	}
@@ -97,6 +103,7 @@ func New(ctx context.Context, token string, database *sql.DB, log *slog.Logger) 
 		token:  token,
 		log:    log,
 		names:  seen,
+		groups: upgraded,
 		http:   &http.Client{Timeout: httpTimeout},
 		server: "https://api.telegram.org",
 	}, nil
@@ -330,6 +337,7 @@ func (c *Client) SendAudio(ctx context.Context, recipient messaging.Address, aud
 var reactions = map[string]string{ //nolint:gochecknoglobals // a constant table
 	"✅":  "👍",
 	"❌":  "👎",
+	"🚫":  "👎",
 	"⏳":  "👀",
 	"⚠️": "🤔",
 	"👋":  "🤗",
@@ -486,7 +494,7 @@ func (c *Client) sendParts(
 
 // reach returns where addr is and the session's API.
 func (c *Client) reach(addr messaging.Address) (place, *telegram.Bot, error) {
-	dest, err := parsePlace(addr)
+	dest, err := c.groups.find(addr)
 	if err != nil {
 		return place{}, nil, err
 	}

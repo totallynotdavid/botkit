@@ -90,9 +90,10 @@ func (t threads) save(ctx context.Context, sent messaging.Sent, msg messaging.Me
 		parent = msg.Quoted.ID
 	}
 
+	// Telegram counts messages from the start again in a group that it upgrades.
 	for _, id := range sent.IDs {
 		_, err := module.Change(ctx, t.database, `
-INSERT INTO assistant_answers (chat, message, parent, question, answer, at) VALUES (?, ?, ?, ?, ?, ?)`,
+INSERT OR REPLACE INTO assistant_answers (chat, message, parent, question, answer, at) VALUES (?, ?, ?, ?, ?, ?)`,
 			msg.Chat, id, parent, made.question, made.answer, msg.Time.Unix())
 		if err != nil {
 			return err
