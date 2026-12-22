@@ -5,9 +5,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
-	"github.com/totallynotdavid/botkit/internal/bot/fake"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/bot"
+	"github.com/risinghq/botkit/internal/bot/fake"
+	"github.com/risinghq/botkit/messaging"
 )
 
 const (

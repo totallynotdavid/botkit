@@ -21,7 +21,7 @@ import (
 	"github.com/gorilla/websocket"
 	dave "github.com/thomas-vilte/dave-go/session"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 const (

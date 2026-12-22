@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/internal/envfile"
-	"github.com/totallynotdavid/botkit/internal/flow"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/envfile"
+	"github.com/risinghq/botkit/internal/flow"
 )
 
 func TestASettingWithoutAnExplanationIsRefused(t *testing.T) {

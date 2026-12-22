@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/config"
 )
 
 func fromMap(vars map[string]string) *config.Env {

@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/flow"
-	"github.com/totallynotdavid/botkit/internal/flow/fsm"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/flow"
+	"github.com/risinghq/botkit/internal/flow/fsm"
+	"github.com/risinghq/botkit/messaging"
 )
 
 const (

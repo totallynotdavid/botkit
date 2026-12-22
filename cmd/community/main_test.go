@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	communitycmd "github.com/totallynotdavid/botkit/cmd/community"
-	"github.com/totallynotdavid/botkit/internal/bot/fake"
-	"github.com/totallynotdavid/botkit/internal/cli"
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/messaging"
+	communitycmd "github.com/risinghq/botkit/cmd/community"
+	"github.com/risinghq/botkit/internal/bot/fake"
+	"github.com/risinghq/botkit/internal/cli"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/messaging"
 )
 
 func environment(t *testing.T, vars map[string]string) *config.Env {

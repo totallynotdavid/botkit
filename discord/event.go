@@ -7,7 +7,7 @@ import (
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/snowflake/v2"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 func (s *session) onMessage(event *events.MessageCreate) {

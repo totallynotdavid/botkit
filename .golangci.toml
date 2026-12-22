@@ -56,7 +56,7 @@ version = "2"
     [linters.settings.wrapcheck]
       extra-ignore-sigs = ["botkit/messaging.Refuse(", "botkit/messaging.Deny(", "botkit/messaging.Operator).Table(", "field Run func(ctx context.Context, op"]
       # Errors of this package already say what failed.
-      ignore-package-globs = ["github.com/totallynotdavid/botkit/module"]
+      ignore-package-globs = ["github.com/risinghq/botkit/module"]
 
     [linters.settings.revive]
       rules = [
@@ -102,9 +102,9 @@ version = "2"
 [formatters]
   enable = ["gofumpt", "goimports", "gci"]
   [formatters.settings.gofumpt]
-    module-path = "github.com/totallynotdavid/botkit"
+    module-path = "github.com/risinghq/botkit"
   [formatters.settings.gci]
-    sections = ["standard", "default", "prefix(github.com/totallynotdavid/botkit)"]
+    sections = ["standard", "default", "prefix(github.com/risinghq/botkit)"]
 
 [run]
   timeout = "15m"

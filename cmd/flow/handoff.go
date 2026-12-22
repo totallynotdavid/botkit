@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/flow"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/flow"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // hintWidth is the most runes of a user's last message that the list shows.

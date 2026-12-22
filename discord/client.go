@@ -25,7 +25,7 @@ import (
 	api "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/rest"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 const (

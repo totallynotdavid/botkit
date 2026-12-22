@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // ErrUnownedAddress is returned for an address that belongs to no platform of

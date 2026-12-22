@@ -10,7 +10,7 @@ import (
 
 	"github.com/disgoorg/snowflake/v2"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // KeyToken is the environment key of the bot's token.

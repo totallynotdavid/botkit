@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	flowcmd "github.com/totallynotdavid/botkit/cmd/flow"
-	"github.com/totallynotdavid/botkit/internal/cli"
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/internal/sqlite"
-	"github.com/totallynotdavid/botkit/messaging"
+	flowcmd "github.com/risinghq/botkit/cmd/flow"
+	"github.com/risinghq/botkit/internal/cli"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/sqlite"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // handoff runs the flow binary's handoff command against the store at path.

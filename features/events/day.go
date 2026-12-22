@@ -4,8 +4,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/features/posts"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/features/posts"
+	"github.com/risinghq/botkit/messaging"
 )
 
 const (

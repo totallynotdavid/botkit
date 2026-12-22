@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/flow"
-	"github.com/totallynotdavid/botkit/internal/sqlite"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/flow"
+	"github.com/risinghq/botkit/internal/sqlite"
+	"github.com/risinghq/botkit/messaging"
 )
 
 const (

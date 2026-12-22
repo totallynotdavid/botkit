@@ -9,10 +9,10 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
-	"github.com/totallynotdavid/botkit/internal/bot/fake"
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/bot"
+	"github.com/risinghq/botkit/internal/bot/fake"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/messaging"
 )
 
 type replOptions struct {

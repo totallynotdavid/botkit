@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot/fake"
-	"github.com/totallynotdavid/botkit/internal/cli"
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/bot/fake"
+	"github.com/risinghq/botkit/internal/cli"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // withLimit is a command that has its own rate-limit defaults.

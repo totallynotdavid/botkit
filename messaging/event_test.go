@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 func TestSessionEndedError(t *testing.T) {

@@ -3,7 +3,7 @@ package latex
 import (
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/config"
 )
 
 // Environment keys the latex command reads. Byte sizes are plain integers.

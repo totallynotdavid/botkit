@@ -9,12 +9,12 @@ import (
 	"log/slog"
 	"slices"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/internal/ratelimit"
-	"github.com/totallynotdavid/botkit/internal/sqlite"
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
+	"github.com/risinghq/botkit/internal/bot"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/ratelimit"
+	"github.com/risinghq/botkit/internal/sqlite"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 // Run is the run subcommand with the environment and the logger supplied. It

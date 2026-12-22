@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 // Times are Unix seconds. A connection is two rows, one for each side, and chat

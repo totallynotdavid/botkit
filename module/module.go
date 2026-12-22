@@ -23,8 +23,8 @@ import (
 	"log/slog"
 	"slices"
 
-	"github.com/totallynotdavid/botkit/internal/command"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/command"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // Host is what a bot gives its modules. A module creates its own tables in

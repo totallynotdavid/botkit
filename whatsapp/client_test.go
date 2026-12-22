@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/sqlite"
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/whatsapp"
+	"github.com/risinghq/botkit/internal/sqlite"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/whatsapp"
 )
 
 // These tests never reach WhatsApp. An unpaired store makes Connect return

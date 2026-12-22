@@ -11,8 +11,8 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/whatsapp"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/whatsapp"
 )
 
 const (

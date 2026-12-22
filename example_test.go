@@ -5,13 +5,13 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/totallynotdavid/botkit"
-	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/features/posts"
-	"github.com/totallynotdavid/botkit/features/welcome"
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
-	"github.com/totallynotdavid/botkit/whatsapp"
+	"github.com/risinghq/botkit"
+	"github.com/risinghq/botkit/discord"
+	"github.com/risinghq/botkit/features/posts"
+	"github.com/risinghq/botkit/features/welcome"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
+	"github.com/risinghq/botkit/whatsapp"
 )
 
 // A bot whose members thank each other. It adds its own module to two ready

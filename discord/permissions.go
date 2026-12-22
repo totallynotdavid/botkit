@@ -9,7 +9,7 @@ import (
 	api "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/snowflake/v2"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // permissionsFor returns what the bot needs in a server to run the offered

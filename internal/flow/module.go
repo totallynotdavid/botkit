@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/flow/fsm"
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
+	"github.com/risinghq/botkit/internal/flow/fsm"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 // Module walks each person who writes to the bot in a direct chat through the

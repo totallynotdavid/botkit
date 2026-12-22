@@ -24,10 +24,10 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/internal/sqlite"
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/sqlite"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 // runName is the subcommand a command line without one means.

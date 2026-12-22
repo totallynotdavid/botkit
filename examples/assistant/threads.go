@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 // A row is one message of an answer, since a long answer takes several and a

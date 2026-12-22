@@ -1,6 +1,6 @@
 // Command new writes a bot to start from: its program, a test, and a readme.
 //
-//	go run github.com/totallynotdavid/botkit/cmd/new@latest greeter
+//	go run github.com/risinghq/botkit/cmd/new@latest greeter
 package main
 
 import (

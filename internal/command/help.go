@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // help lists the commands, or describes one. Its text uses no emphasis, because

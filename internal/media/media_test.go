@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/media"
+	"github.com/risinghq/botkit/internal/media"
 )
 
 func runFFmpegFixture(t *testing.T, args ...string) []byte {

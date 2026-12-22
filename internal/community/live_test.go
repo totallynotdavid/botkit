@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/discord"
+	"github.com/risinghq/botkit/messaging"
 )
 
 const (
@@ -346,7 +346,7 @@ func (s *liveServer) call(t *testing.T, method, path string, body, into any) int
 
 	request.Header.Set("Authorization", "Bot "+s.token)
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("User-Agent", "DiscordBot (https://github.com/totallynotdavid/botkit, live)")
+	request.Header.Set("User-Agent", "DiscordBot (https://github.com/risinghq/botkit, live)")
 
 	answer, err := http.DefaultClient.Do(request)
 	if err != nil {

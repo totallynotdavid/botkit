@@ -7,7 +7,7 @@ import (
 
 	api "github.com/disgoorg/disgo/discord"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // at is the address of a Discord ID. No ID has no address.

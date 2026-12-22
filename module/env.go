@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/config"
 )
 
 // ErrNoValue is wrapped by the error for a required setting that is unset.

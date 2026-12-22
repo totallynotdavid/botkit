@@ -6,7 +6,7 @@ import (
 
 	"github.com/disgoorg/disgo/rest"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // DeleteChat deletes a channel with all its messages.

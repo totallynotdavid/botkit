@@ -10,15 +10,15 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/internal/cli"
-	"github.com/totallynotdavid/botkit/internal/community"
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/internal/flow"
-	"github.com/totallynotdavid/botkit/internal/latex"
-	"github.com/totallynotdavid/botkit/internal/team"
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/whatsapp"
+	"github.com/risinghq/botkit/discord"
+	"github.com/risinghq/botkit/internal/cli"
+	"github.com/risinghq/botkit/internal/community"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/flow"
+	"github.com/risinghq/botkit/internal/latex"
+	"github.com/risinghq/botkit/internal/team"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/whatsapp"
 )
 
 const (

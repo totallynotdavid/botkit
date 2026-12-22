@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/discord"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // logBuffer is read while the connection still logs.

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // Job is work a bot does on its own while it runs, with no message to answer.

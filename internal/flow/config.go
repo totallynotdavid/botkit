@@ -3,7 +3,7 @@ package flow
 import (
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/config"
 )
 
 // Environment keys the flow bot reads.

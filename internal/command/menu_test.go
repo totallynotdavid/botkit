@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/command"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/command"
+	"github.com/risinghq/botkit/messaging"
 )
 
 func TestEveryCommandIsListedWithWhatItTakes(t *testing.T) {

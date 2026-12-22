@@ -8,7 +8,7 @@ import (
 
 	"go.mau.fi/whatsmeow/types"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // A promise is to make someone an admin of a group once they enter it. chat is

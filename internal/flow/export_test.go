@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 func Render(text string, data map[string]string) string { return render(text, data) }

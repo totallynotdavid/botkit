@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	flowcmd "github.com/totallynotdavid/botkit/cmd/flow"
-	"github.com/totallynotdavid/botkit/internal/cli"
+	flowcmd "github.com/risinghq/botkit/cmd/flow"
+	"github.com/risinghq/botkit/internal/cli"
 )
 
 func TestEngagingREPLRunsAConversationOverTheFakeTransport(t *testing.T) {

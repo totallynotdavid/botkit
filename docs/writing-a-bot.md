@@ -9,7 +9,7 @@ platform you list.
 You need Go 1.26 or later. Make a bot called greeter:
 
 ```bash
-go run github.com/totallynotdavid/botkit/cmd/new@latest greeter
+go run github.com/risinghq/botkit/cmd/new@latest greeter
 cd greeter
 go mod tidy
 ```

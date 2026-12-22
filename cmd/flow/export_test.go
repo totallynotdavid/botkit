@@ -4,10 +4,10 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/totallynotdavid/botkit/internal/cli"
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/internal/sqlite"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/cli"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/sqlite"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // Run is the run subcommand with the environment and the WhatsApp connection

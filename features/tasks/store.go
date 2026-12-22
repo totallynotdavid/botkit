@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 // Times are Unix seconds. The author is empty for a task another program sent,

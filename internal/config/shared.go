@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/bot"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // Environment keys every bot reads.

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/ogg"
+	"github.com/risinghq/botkit/internal/ogg"
 )
 
 func TestLengthReadsThePacketsFirstBytes(t *testing.T) {

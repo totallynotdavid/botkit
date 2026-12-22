@@ -9,8 +9,8 @@
 package main
 
 import (
-	"github.com/totallynotdavid/botkit"
-	"github.com/totallynotdavid/botkit/internal/team"
+	"github.com/risinghq/botkit"
+	"github.com/risinghq/botkit/internal/team"
 )
 
 func main() {

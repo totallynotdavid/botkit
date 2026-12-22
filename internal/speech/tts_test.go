@@ -9,8 +9,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/internal/speech"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/speech"
 )
 
 const testTTSModel = "tts-1"

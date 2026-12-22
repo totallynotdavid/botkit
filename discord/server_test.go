@@ -16,8 +16,8 @@ import (
 	api "github.com/disgoorg/disgo/discord"
 	"github.com/gorilla/websocket"
 
-	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/discord"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // The made-up Discord has one server. Its everyone role has the server's ID.

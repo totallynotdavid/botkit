@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // OwnAddress is the account a paired fake client is logged in as.

@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	latexcmd "github.com/totallynotdavid/botkit/cmd/latex"
-	"github.com/totallynotdavid/botkit/internal/bot/fake"
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/internal/latex"
-	"github.com/totallynotdavid/botkit/messaging"
+	latexcmd "github.com/risinghq/botkit/cmd/latex"
+	"github.com/risinghq/botkit/internal/bot/fake"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/latex"
+	"github.com/risinghq/botkit/messaging"
 )
 
 const (

@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/config"
 )
 
 // SharedSettings is the shared configuration cmd reads from env.

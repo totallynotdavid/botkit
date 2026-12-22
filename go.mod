@@ -1,4 +1,4 @@
-module github.com/totallynotdavid/botkit
+module github.com/risinghq/botkit
 
 go 1.26.0
 

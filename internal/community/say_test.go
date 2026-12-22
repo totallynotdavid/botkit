@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot/fake"
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/internal/media"
-	"github.com/totallynotdavid/botkit/internal/speech"
+	"github.com/risinghq/botkit/internal/bot/fake"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/media"
+	"github.com/risinghq/botkit/internal/speech"
 )
 
 func openSpeaking(t *testing.T, status int, audio []byte) *room {
