@@ -28,6 +28,12 @@ func (s *session) onUpdate(ctx context.Context, _ *telegram.Bot, update *models.
 
 	s.learn(ctx, msg)
 
+	if msg.MigrateToChatID != 0 || msg.MigrateFromChatID != 0 {
+		s.onUpgrade(ctx, msg)
+
+		return
+	}
+
 	if len(msg.NewChatMembers) > 0 {
 		s.onJoin(msg)
 
@@ -46,6 +52,20 @@ func (s *session) onUpdate(ctx context.Context, _ *telegram.Bot, update *models.
 	}
 
 	s.emit(messaging.MessageReceived{Message: read})
+}
+
+// onUpgrade handles the notice that a group became a supergroup. The old group
+// and the new one each get it.
+func (s *session) onUpgrade(ctx context.Context, msg *models.Message) {
+	first, current := msg.Chat.ID, msg.MigrateToChatID
+	if current == 0 {
+		first, current = msg.MigrateFromChatID, msg.Chat.ID
+	}
+
+	err := s.groups.upgrade(ctx, first, current)
+	if err != nil {
+		s.log.Error("a Telegram group lost its settings", "error", err)
+	}
 }
 
 // learn saves the usernames of the people in msg.
@@ -68,7 +88,7 @@ func (s *session) learn(ctx context.Context, msg *models.Message) {
 }
 
 func (s *session) onJoin(msg *models.Message) {
-	group := address(msg.Chat.ID)
+	group := s.groups.address(place{chat: msg.Chat.ID})
 
 	for i := range msg.NewChatMembers {
 		user := &msg.NewChatMembers[i]
@@ -93,7 +113,7 @@ func (s *session) message(msg *models.Message) messaging.Message {
 
 	read := messaging.Message{
 		ID:       strconv.Itoa(msg.ID),
-		Chat:     chat.address(),
+		Chat:     s.groups.address(chat),
 		Sender:   user,
 		User:     user,
 		Account:  account(msg.From),
@@ -107,7 +127,7 @@ func (s *session) message(msg *models.Message) messaging.Message {
 
 	if msg.Chat.Type != models.ChatTypePrivate {
 		read.Group = true
-		read.Community = address(msg.Chat.ID)
+		read.Community = s.groups.address(place{chat: msg.Chat.ID})
 	}
 
 	return read

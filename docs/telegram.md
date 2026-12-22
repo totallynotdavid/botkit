@@ -61,9 +61,13 @@ Nobody can warn, kick, or time out an admin. A kicked person can come back.
   Telegram does not tell a bot whose a username is. Reply to a message, or use
   the ID, for anybody else.
 - **Timeouts** need a supergroup, which Telegram makes of a group when it grows
-  or turns on a feature such as topics. The group then gets a new address, and
-  the bot starts there without the settings of the old one.
-- **Reactions** are a fixed set, so the bot reacts with 👍 for ✅ and 👎 for ❌.
+  or turns on a feature such as topics, or when you choose what an admin may do.
+- **A group that becomes a supergroup** gets a new ID from Telegram. The bot
+  keeps the group's first address and everything it saved about it. Use that
+  address in settings such as `BOTKIT_CHATS`, not the new ID. Telegram holds the
+  notice for a day, so a bot that was off for longer takes it for a new group.
+- **Reactions** are a fixed set, so the bot reacts with 👍 for ✅ and 👎 for ❌
+  and 🚫.
 - **Files** over 20 MB cannot be downloaded by a bot.
 - **Ignored**: other bots, posts of a channel, and admins who write anonymously.
 - **Not there**: roles, new chats, and calls. The commands for them refuse.

@@ -44,10 +44,12 @@ type call struct {
 
 // service is a made-up Telegram.
 type service struct {
-	t       *testing.T
-	client  *telegram.Client
-	events  chan messaging.Event
-	updates chan object
+	t        *testing.T
+	url      string
+	database *sql.DB
+	client   *telegram.Client
+	events   chan messaging.Event
+	updates  chan object
 
 	mu sync.Mutex
 	// answers replaces what a method answers. An answer that returns nil leaves
@@ -102,13 +104,8 @@ func newService(t *testing.T) *service {
 		}
 	})
 
-	made.client, err = telegram.New(t.Context(), token, database, slog.New(slog.DiscardHandler))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	made.client.UseServer(server.URL)
-	t.Cleanup(made.client.Disconnect)
+	made.url, made.database = server.URL, database
+	made.start()
 
 	return made
 }
@@ -198,6 +195,21 @@ func (s *service) content(file *multipart.FileHeader) string {
 	}
 
 	return string(data)
+}
+
+// start gives the service a new client, as after a restart of the bot.
+func (s *service) start() {
+	s.t.Helper()
+
+	client, err := telegram.New(s.t.Context(), token, s.database, slog.New(slog.DiscardHandler))
+	if err != nil {
+		s.t.Fatal(err)
+	}
+
+	client.UseServer(s.url)
+	s.t.Cleanup(client.Disconnect)
+
+	s.client = client
 }
 
 func (s *service) connect(ctx context.Context) error {

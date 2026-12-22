@@ -17,12 +17,13 @@ import (
 
 // session is one run of asking Telegram for updates.
 type session struct {
-	api   *telegram.Bot
-	me    *models.BotFullInfo
-	http  *http.Client
-	log   *slog.Logger
-	names *names
-	menu  menu
+	api    *telegram.Bot
+	me     *models.BotFullInfo
+	http   *http.Client
+	log    *slog.Logger
+	names  *names
+	groups *groups
+	menu   menu
 
 	// polling ends when stop is called.
 	polling context.Context //nolint:containedctx // it is the life of the session, not of a call
@@ -37,7 +38,9 @@ type session struct {
 
 // open checks the token and publishes the commands. It receives nothing yet.
 func (c *Client) open(ctx context.Context, handle func(messaging.Event)) (*session, error) {
-	opened := &session{http: c.http, log: c.log, names: c.names, menu: newMenu(c.offered), handle: handle}
+	opened := &session{
+		http: c.http, log: c.log, names: c.names, groups: c.groups, menu: newMenu(c.offered), handle: handle,
+	}
 
 	api, err := telegram.New(c.token,
 		telegram.WithSkipGetMe(),
