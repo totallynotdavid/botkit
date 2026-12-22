@@ -38,6 +38,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`internal/bot/hub`](../internal/bot/hub)       | Joining the transports of several platforms into one.                                                                                           |
 | [`whatsapp`](../whatsapp)                       | The WhatsApp platform, and the only package that imports whatsmeow: connection, pairing, addresses, event translation, and group admins.        |
 | [`discord`](../discord)                         | The Discord platform, and the only package that imports disgo: the gateway session, addresses, event translation, permissions, and role order.  |
+| [`telegram`](../telegram)                       | The Telegram platform, and the only package that imports go-telegram: long polling, addresses, event translation, formatting, and group admins. |
 | [`internal/community`](../internal/community)   | The community bot's platforms and modules.                                                                                                      |
 | [`internal/team`](../internal/team)             | The team bot's platforms and modules.                                                                                                           |
 | [`internal/speech`](../internal/speech)         | The clients of the transcription and speech synthesis servers.                                                                                  |
@@ -55,11 +56,11 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 ## Public API
 
 A bot outside this repository imports the root package, `module`, `messaging`,
-`discord`, `whatsapp`, and the packages under `features`. Their exported
-signatures name no internal type. Adding a name there is a promise to keep it,
-so add one when a bot needs it. Everything else stays internal and can change.
-The community bot and the team bot are each a `botkit.Bot`, as an outside bot
-is.
+`discord`, `whatsapp`, `telegram`, and the packages under `features`. Their
+exported signatures name no internal type. Adding a name there is a promise to
+keep it, so add one when a bot needs it. Everything else stays internal and can
+change. The community bot and the team bot are each a `botkit.Bot`, as an
+outside bot is.
 
 `botkittest` is public too. It starts the bot through `cli.Run`, as the binary
 does, over the in-memory transport. The templates of `cmd/new` are code that
@@ -114,17 +115,19 @@ session end stops it and returns a [`SessionEndedError`](../messaging/event.go),
 which `internal/cli` turns into exit status 78.
 
 `messaging.Transport` is the boundary to the messaging service. `whatsapp`
-implements it over whatsmeow, `discord` over disgo, and `internal/bot/fake` in
-memory. Lint rules in [`.golangci.toml`](../.golangci.toml) stop other packages
-from importing either library.
+implements it over whatsmeow, `discord` over disgo, `telegram` over go-telegram,
+and `internal/bot/fake` in memory. Lint rules in
+[`.golangci.toml`](../.golangci.toml) stop other packages from importing those
+libraries.
 
 A transport whose groups are communities the bot can manage also implements
 [`messaging.Community`](../messaging/community.go): it finds members, removes
 them, and says whether a member may do an action. What only some services have
 is an interface of its own. Discord implements `messaging.Roles`,
-`messaging.Channels`, `messaging.TimeOuts`, and `messaging.Calls`. A command
-that needs one asks for it and answers that the community has none when it is
-missing, so a module runs everywhere and never asks which service it is on.
+`messaging.Channels`, `messaging.TimeOuts`, and `messaging.Calls`, and Telegram
+only `messaging.TimeOuts`. A command that needs one asks for it and answers that
+the community has none when it is missing, so a module runs everywhere and never
+asks which service it is on.
 
 A WhatsApp channel has no members the bot can manage, so it is a place to post
 and never a `messaging.Community`. The transport itself implements
@@ -157,7 +160,12 @@ the server. WhatsApp sends only the group, so `whatsapp` keeps
 or the group itself when there is none. It reads the list again after a
 connection, after joining a group, and after a link changes. While WhatsApp has
 not answered, the community is empty, and a command in that group is refused
-instead of filing data under the wrong community.
+instead of filing data under the wrong community. On Telegram the community is
+the group, and the chat is a topic of it when it has topics.
+
+Telegram does not tell a bot whose a username is. `telegram` keeps the usernames
+of the people who wrote or joined, and checks with Telegram that the person
+still has the name before it uses one.
 
 An app reaches the community through `messaging.Chat`. An app that implements
 `messaging.JoinHandler` hears about new members. Work that outlasts its message,
@@ -192,8 +200,8 @@ service manager starts it again.
 An app writes its commands once, as text. An app that implements
 [`messaging.CommandLister`](../messaging/menu.go) also describes them, and a
 transport that implements `messaging.CommandMenu` shows them in the service's
-own menu. Discord shows slash commands and WhatsApp has no menu. The transport
-turns a picked command into the message the user would have typed, so
+own menu. Discord and Telegram show slash commands and WhatsApp has no menu. The
+transport turns a picked command into the message the user would have typed, so
 permissions, rate limits, and the command itself do not know the difference.
 `messaging.Replier` lets the transport answer such a message in its own place.
 `Chat.Send`, `Chat.Post`, and `Chat.React` use it.
@@ -220,8 +228,9 @@ The only list of people the bot keeps is `BOTKIT_OWNERS`, for what would belong
 to the bot's own account. A module asks `module.Host.IsOwner`. The router lets
 everyone run a command, and each command asks `messaging.Community.Authorize`
 about the action and its target. `discord` answers from the server's permissions
-and role order, and `whatsapp` from the group's admins, so the community's own
-settings stay the only list of moderators.
+and role order, `whatsapp` from the group's admins, and `telegram` from the
+permissions of each admin, so the community's own settings stay the only list of
+moderators.
 
 ## Modules
 

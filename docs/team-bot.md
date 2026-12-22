@@ -7,10 +7,10 @@ schedule.
 
 It runs on Discord unless `BOTKIT_PLATFORMS` says otherwise. First
 [create its Discord user](discord.md), then start it with
-`mise exec -- bin/botkit-team run`. It also runs in WhatsApp groups. For the
-notifications of a company, prefer Discord: botkit connects to WhatsApp as a
-linked device of a normal account, and WhatsApp can ban an account that sends
-automated messages.
+`mise exec -- bin/botkit-team run`. It also runs in groups on
+[Telegram](telegram.md) and WhatsApp. For the notifications of a company, prefer
+Discord or Telegram: botkit connects to WhatsApp as a linked device of a normal
+account, and WhatsApp can ban an account that sends automated messages.
 
 ## Commands
 
@@ -33,8 +33,9 @@ Commands start with `!`, or with `BOTKIT_PREFIX`. On Discord, they are also
 
 Anyone can give a task to themselves. To give one to somebody else, to finish a
 task of two other people, or to use `!webhook`, a member needs Manage Server on
-Discord, or has to be an admin of the WhatsApp group, or of its
-[community](community-bot.md#whatsapp-communities) when it is in one.
+Discord, Change Group Info on Telegram, or has to be an admin of the WhatsApp
+group, or of its [community](community-bot.md#whatsapp-communities) when it is
+in one.
 
 When a task is marked done in another chat, such as a direct message, the bot
 says so in the channel where it was given.
@@ -60,10 +61,10 @@ curl http://127.0.0.1:8080/tasks \
 { "id": 12, "done": false }
 ```
 
-`to` is the member's ID on Discord, or their phone number on WhatsApp, such as
-`+51999999999`. `GET /tasks/12` answers with the same two fields, and `done`
-turns `true` once somebody finishes the task. It knows only the tasks that
-programs sent.
+`to` is the member's ID on Discord, their ID with `@telegram` after it on
+Telegram, or their phone number on WhatsApp, such as `+51999999999`.
+`GET /tasks/12` answers with the same two fields, and `done` turns `true` once
+somebody finishes the task. It knows only the tasks that programs sent.
 
 | Status | Meaning                                                                        |
 | ------ | ------------------------------------------------------------------------------ |

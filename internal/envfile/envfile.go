@@ -18,6 +18,7 @@ import (
 	"github.com/risinghq/botkit/internal/latex"
 	"github.com/risinghq/botkit/internal/team"
 	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/telegram"
 	"github.com/risinghq/botkit/whatsapp"
 )
 
@@ -52,7 +53,7 @@ type Bot struct {
 func Bots() []Bot {
 	latexBot := cli.Command{
 		Name:      "latex",
-		Platforms: []messaging.Platform{whatsapp.Platform(), discord.Platform()},
+		Platforms: []messaging.Platform{whatsapp.Platform(), discord.Platform(), telegram.Platform()},
 		Configure: func(env *config.Env) cli.Setup {
 			latex.ConfigFromEnv(env)
 
@@ -62,7 +63,7 @@ func Bots() []Bot {
 
 	flowBot := cli.Command{
 		Name:      "flow",
-		Platforms: []messaging.Platform{whatsapp.Platform(), discord.Platform()},
+		Platforms: []messaging.Platform{whatsapp.Platform(), discord.Platform(), telegram.Platform()},
 		RateLimit: flow.DefaultRateLimit(),
 		Configure: func(env *config.Env) cli.Setup {
 			flow.ConfigFromEnv(env)
@@ -92,10 +93,12 @@ var docs = []doc{
 	{config.KeyPlatforms, "Comma-separated platforms the bot runs on at once, such as whatsapp,discord."},
 	{discord.KeyToken, "Token of the bot's Discord application, from the Bot page of the developer portal. " +
 		"A bot does not start on Discord without it. Anyone who has it controls the bot."},
+	{telegram.KeyToken, "Token that BotFather gives for the bot on Telegram. A bot does not start on Telegram " +
+		"without it. Anyone who has it controls the bot."},
 	{config.KeyStore, "SQLite file holding the bot's session and data."},
 	{config.KeyLogLevel, "debug, info, warn or error."},
 	{config.KeyOwners, "Comma-separated users who run the bot, for example " +
-		"51999999999@s.whatsapp.net on WhatsApp or 80351110224678912@discord on Discord. In the community bot, " +
+		"51999999999@s.whatsapp.net on WhatsApp, 80351110224678912@discord on Discord, or 123456789@telegram on Telegram. In the community bot, " +
 		"only they can have it make a WhatsApp community or channel."},
 	{config.KeyRateLimitRequests, "Requests each user may send per period. Over the limit the bot reacts " +
 		"with a warning and sends one notice per cooldown."},
@@ -107,7 +110,7 @@ var docs = []doc{
 	{config.KeyAllowOnly, "Comma-separated users the bot answers. Messages from anyone else are ignored. " +
 		"Empty answers everyone. Useful to test a bot on an account others also message."},
 	{config.KeyChats, "Comma-separated places the bot works in: a WhatsApp group such as 120363000000000000@g.us, a " +
-		"Discord server or channel, or a user for the direct chat with them. It ignores messages and new members " +
+		"Discord server or channel, a Telegram group or topic, or a user for the direct chat with them. It ignores messages and new members " +
 		"anywhere else. Empty means everywhere. Set it before pairing an account that has chats of its own."},
 	{whatsapp.KeyChannels, "Comma-separated links of the WhatsApp channels the bot may post in, such as " +
 		"https://whatsapp.com/channel/0029Va0000000000000000. The bot's account must be an admin of each. Any admin " +

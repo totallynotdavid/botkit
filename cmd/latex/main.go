@@ -1,5 +1,5 @@
-// Command latex is the bot that renders LaTeX equations, on WhatsApp, Discord
-// or both.
+// Command latex is the bot that renders LaTeX equations, on WhatsApp, Discord,
+// Telegram or several of them.
 //
 //	latex [run]          run the bot
 //	latex pair [--phone +<digits>]
@@ -15,6 +15,7 @@ import (
 	"github.com/risinghq/botkit/internal/latex"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
+	"github.com/risinghq/botkit/telegram"
 	"github.com/risinghq/botkit/whatsapp"
 )
 
@@ -25,7 +26,7 @@ func main() {
 func botCommand() cli.Command {
 	return cli.Command{
 		Name:      "latex",
-		Platforms: []messaging.Platform{whatsapp.Platform(), discord.Platform()},
+		Platforms: []messaging.Platform{whatsapp.Platform(), discord.Platform(), telegram.Platform()},
 		Configure: configure,
 	}
 }

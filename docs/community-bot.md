@@ -1,18 +1,20 @@
 # The community bot
 
-The community bot helps run a Discord server or a WhatsApp group. It greets new
-members, lets members pick roles, helps moderators, posts on a schedule, plans
-events and reminds whoever goes, writes down voice messages and calls, turns
-media into stickers, speaks text as voice notes, links the accounts one person
-has on both platforms, and announces in several communities at once. Each
-community configures it from the chat, and its settings apply to that community
-only. A community is a Discord server, a WhatsApp group, or a
+The community bot helps run a Discord server, or a group on WhatsApp or
+Telegram. It greets new members, lets members pick roles, helps moderators,
+posts on a schedule, plans events and reminds whoever goes, writes down voice
+messages and calls, turns media into stickers, speaks text as voice notes, links
+the accounts one person has on several platforms, and announces in several
+communities at once. Each community configures it from the chat, and its
+settings apply to that community only. A community is a Discord server, a
+WhatsApp group, a Telegram group, or a
 [WhatsApp community](#whatsapp-communities) with all its groups.
 
 It runs on Discord unless `BOTKIT_PLATFORMS` says otherwise. First
-[create its Discord user](discord.md), or [pair it](pairing.md) with a WhatsApp
-account and add that account to the group. To try the commands without an
-account, use the [REPL](repl.md#a-made-up-server).
+[create its Discord user](discord.md) or [its Telegram user](telegram.md), or
+[pair it](pairing.md) with a WhatsApp account and add that account to the group.
+To try the commands without an account, use the
+[REPL](repl.md#a-made-up-server).
 
 ## Commands
 
@@ -24,8 +26,9 @@ and the others never work in a direct message. `!help <command>` shows the usage
 and examples. The bot reacts ✅ to a command that worked and ❌ to one that did
 not, and ignores a command it does not know, since another bot may own it.
 
-On Discord, the same commands are also
-[slash commands](discord.md#slash-commands), such as `/warn`.
+On [Discord](discord.md#slash-commands) and Telegram, the same commands are also
+slash commands, such as `/warn`. In a Telegram group, `!warn` works only
+[when the bot may read everything](telegram.md#add-the-bot-to-a-group).
 
 A role or channel is written as a mention, an ID, or a name. A member is written
 as a mention or an ID, since two members can share a name. On WhatsApp, a phone
@@ -38,7 +41,8 @@ written in. `announcements` is where the community tells its members news:
   announcement channel.
 - In a WhatsApp community, its announcement group. The bot's account must be an
   admin of the community to write there.
-- In a WhatsApp group without a community, the group itself.
+- In a WhatsApp group without a community, and in a Telegram group, the group
+  itself.
 
 `!post` and [`!connect`](#connected-channels) also take the invite link of a
 WhatsApp channel, such as `https://whatsapp.com/channel/0029Va...`. It works
@@ -100,18 +104,20 @@ A timeout length is a number with `m`, `h`, or `d`, such as `10m`, `2h`, or
 `7d`, up to 28 days. A greeting, a warning's reason, a post, an announcement,
 and the title of an event hold up to 1500 characters.
 
-Until `!welcome channel` names one, greetings go to the WhatsApp group, or to
-the Discord server's system messages channel. A server without that channel gets
-no greeting.
+Until `!welcome channel` names one, greetings go to the group on WhatsApp and
+Telegram, or to the Discord server's system messages channel. A server without
+that channel gets no greeting.
 
 WhatsApp groups have no roles or timeouts, and the bot cannot join their calls.
 There it refuses `!roles`, `!join`, `!leave`, `!autorole`, `!timeout`, and
-`!listen`.
+`!listen`. Telegram groups have timeouts, and the bot refuses the rest there,
+and `!create` too.
 
 Where a command takes a `<channel>`, write `here`, `announcements`, or a name.
 On WhatsApp the name is that of a group in the same community. `!welcome`,
 `!modlog`, and `!post` read it as one word, so write dashes for its spaces:
-`!modlog book-club`. `!post` also takes the link of a WhatsApp channel.
+`!modlog book-club`. On Telegram, use `here` in the topic itself. `!post` also
+takes the link of a WhatsApp channel.
 
 A post or an announcement in a Discord announcement channel also goes out to the
 servers that follow the channel. Nothing else the bot writes there does.
@@ -124,6 +130,9 @@ On WhatsApp, the admins of the group may use every command. In a group of a
 WhatsApp community, they are the admins of the community, and an admin of that
 group alone is a plain member. The bot's account must be an admin too before it
 can kick, make or move a group, or get a link. Nobody can warn or kick an admin.
+
+On Telegram, each admin may do what
+[their own permissions allow](telegram.md#add-the-bot-to-a-group).
 
 On Discord, the bot asks for the permission that Discord's own interface asks
 for.
@@ -365,8 +374,8 @@ mono 48 kHz Ogg/Opus voice message with `ffmpeg`, and sends it back. Without
 
 ## Linked accounts
 
-A person who is on Discord and on WhatsApp can tell the bot that both accounts
-are theirs. The bot must run on both at once, with
+A person who is on two services can tell the bot that both accounts are theirs.
+The bot must run on both at once, such as with
 `BOTKIT_PLATFORMS=discord,whatsapp`. The person proves each account by writing
 from it:
 
