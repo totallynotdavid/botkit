@@ -346,6 +346,23 @@ func TestPeopleWhoJoinAGroupAreReported(t *testing.T) {
 	}
 }
 
+// WhatsApp answers with the members from before the join for a moment.
+func TestSomebodyWhoJustJoinedIsMentioned(t *testing.T) {
+	t.Parallel()
+
+	server := newGroup()
+	server.members = server.members[:2]
+	client := inGroup(t, server)
+	listen(t, client)
+
+	client.Dispatch(&events.GroupInfo{JID: jid(groupChat), Join: []types.JID{jid(aliceLID)}})
+
+	extended := client.TextMessage(t.Context(), jid(groupChat), "Hi "+aliceMention+"!").GetExtendedTextMessage()
+	if !slices.Equal(extended.GetContextInfo().GetMentionedJID(), []string{aliceLID}) {
+		t.Errorf("sent %v, want the greeting mentioning %s", extended, aliceLID)
+	}
+}
+
 func TestAMentionInAGroupListsTheMember(t *testing.T) {
 	t.Parallel()
 
