@@ -113,6 +113,9 @@ whisper-server -m ggml-base.bin --port 8178 -l auto --convert \
 Then set `BOTKIT_TRANSCRIBE_URL=http://127.0.0.1:8178/v1`. Without `-l auto`,
 whisper.cpp takes every recording for English.
 
+Build whisper.cpp on the machine that runs it. A packaged build may skip the
+fast instructions of your processor and fall behind a call.
+
 A hosted server works too, such as `https://api.openai.com/v1` with a key. It
 then receives every recording and every call that somebody asks the bot to write
 down.
