@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 // autoKey is the role every new member gets.

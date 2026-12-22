@@ -15,8 +15,8 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/totallynotdavid/botkit/internal/sqlite"
-	"github.com/totallynotdavid/botkit/whatsapp"
+	"github.com/risinghq/botkit/internal/sqlite"
+	"github.com/risinghq/botkit/whatsapp"
 )
 
 // notTerminal is what stdin and stdout are under systemd or a pipe.

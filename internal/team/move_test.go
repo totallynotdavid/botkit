@@ -3,8 +3,8 @@ package team_test
 import (
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot/fake"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/bot/fake"
+	"github.com/risinghq/botkit/messaging"
 )
 
 func TestTasksFollowAGroupIntoACommunity(t *testing.T) {

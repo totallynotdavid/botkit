@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/botkittest"
+	"github.com/risinghq/botkit/botkittest"
 )
 
 // newRoom starts the bot with a made-up model. The model answers with every

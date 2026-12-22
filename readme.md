@@ -21,7 +21,7 @@ that both are theirs, and your bot then knows them as one person.
 Start your own with Go 1.26 or later, and talk to it without an account:
 
 ```bash
-go run github.com/totallynotdavid/botkit/cmd/new@latest greeter
+go run github.com/risinghq/botkit/cmd/new@latest greeter
 cd greeter
 go mod tidy
 go run . --repl
@@ -53,7 +53,7 @@ The latex bot needs Linux and `prlimit` from util-linux.
 ## Install
 
 ```bash
-git clone https://github.com/totallynotdavid/botkit
+git clone https://github.com/risinghq/botkit
 cd botkit
 mise install
 mise run build

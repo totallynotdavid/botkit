@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 // Times are Unix seconds. An event's number is never used again, so an old

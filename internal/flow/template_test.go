@@ -4,7 +4,7 @@ package flow_test
 import (
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/flow"
+	"github.com/risinghq/botkit/internal/flow"
 )
 
 func TestRender(t *testing.T) {

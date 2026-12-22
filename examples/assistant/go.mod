@@ -2,11 +2,11 @@ module assistant
 
 go 1.26.0
 
-replace github.com/totallynotdavid/botkit => ../..
+replace github.com/risinghq/botkit => ../..
 
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.26.0
-	github.com/totallynotdavid/botkit v0.0.0
+	github.com/risinghq/botkit v0.0.0
 )
 
 require (

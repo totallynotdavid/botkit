@@ -10,7 +10,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // KeyChannels is the environment key of the WhatsApp channels the bot may post

@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 // clock is the time in the room. It stands still between two calls of Advance.

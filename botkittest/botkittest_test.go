@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit"
-	"github.com/totallynotdavid/botkit/botkittest"
-	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
+	"github.com/risinghq/botkit"
+	"github.com/risinghq/botkit/botkittest"
+	"github.com/risinghq/botkit/discord"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 func botOf(modules ...module.New) botkit.Bot {

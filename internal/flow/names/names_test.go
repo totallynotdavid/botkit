@@ -4,7 +4,7 @@ package names_test
 import (
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/flow/names"
+	"github.com/risinghq/botkit/internal/flow/names"
 )
 
 func TestFirstName(t *testing.T) {

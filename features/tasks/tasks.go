@@ -13,9 +13,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/features/identity"
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
+	"github.com/risinghq/botkit/features/identity"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 const (

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/totallynotdavid/botkit/internal/envfile"
+	"github.com/risinghq/botkit/internal/envfile"
 )
 
 const (

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/internal/flow"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/flow"
 )
 
 func envOf(vars map[string]string) *config.Env {

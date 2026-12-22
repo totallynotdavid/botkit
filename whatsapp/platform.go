@@ -10,7 +10,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // replUser is who types in the offline REPL of a WhatsApp bot.

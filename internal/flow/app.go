@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/flow/fsm"
-	"github.com/totallynotdavid/botkit/internal/flow/names"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/flow/fsm"
+	"github.com/risinghq/botkit/internal/flow/names"
+	"github.com/risinghq/botkit/messaging"
 )
 
 const (

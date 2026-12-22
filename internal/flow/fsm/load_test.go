@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/flow/fsm"
+	"github.com/risinghq/botkit/internal/flow/fsm"
 )
 
 func TestParseRejects(t *testing.T) {

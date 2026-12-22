@@ -11,9 +11,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/totallynotdavid/botkit/internal/flow/fsm"
-	"github.com/totallynotdavid/botkit/internal/flow/names"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/flow/fsm"
+	"github.com/risinghq/botkit/internal/flow/names"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // voucherDirMode keeps the voucher directory to the bot's user. The file names

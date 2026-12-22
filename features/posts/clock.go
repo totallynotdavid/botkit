@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 // Clock tells another module the timezone of each community, which its admins

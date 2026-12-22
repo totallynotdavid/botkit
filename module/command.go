@@ -8,8 +8,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/totallynotdavid/botkit/internal/command"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/command"
+	"github.com/risinghq/botkit/messaging"
 )
 
 const (

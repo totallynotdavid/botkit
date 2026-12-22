@@ -7,22 +7,22 @@
 package community
 
 import (
-	"github.com/totallynotdavid/botkit"
-	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/features/connect"
-	"github.com/totallynotdavid/botkit/features/events"
-	"github.com/totallynotdavid/botkit/features/identity"
-	"github.com/totallynotdavid/botkit/features/moderation"
-	"github.com/totallynotdavid/botkit/features/places"
-	"github.com/totallynotdavid/botkit/features/posts"
-	"github.com/totallynotdavid/botkit/features/roles"
-	"github.com/totallynotdavid/botkit/features/say"
-	"github.com/totallynotdavid/botkit/features/stickers"
-	"github.com/totallynotdavid/botkit/features/transcribe"
-	"github.com/totallynotdavid/botkit/features/welcome"
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
-	"github.com/totallynotdavid/botkit/whatsapp"
+	"github.com/risinghq/botkit"
+	"github.com/risinghq/botkit/discord"
+	"github.com/risinghq/botkit/features/connect"
+	"github.com/risinghq/botkit/features/events"
+	"github.com/risinghq/botkit/features/identity"
+	"github.com/risinghq/botkit/features/moderation"
+	"github.com/risinghq/botkit/features/places"
+	"github.com/risinghq/botkit/features/posts"
+	"github.com/risinghq/botkit/features/roles"
+	"github.com/risinghq/botkit/features/say"
+	"github.com/risinghq/botkit/features/stickers"
+	"github.com/risinghq/botkit/features/transcribe"
+	"github.com/risinghq/botkit/features/welcome"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
+	"github.com/risinghq/botkit/whatsapp"
 )
 
 // Bot describes the bot.

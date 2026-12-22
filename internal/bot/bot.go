@@ -15,8 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/ratelimit"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/ratelimit"
+	"github.com/risinghq/botkit/messaging"
 )
 
 const (

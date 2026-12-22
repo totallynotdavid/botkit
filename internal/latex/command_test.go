@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
-	"github.com/totallynotdavid/botkit/internal/bot/fake"
-	"github.com/totallynotdavid/botkit/internal/latex"
-	"github.com/totallynotdavid/botkit/internal/typst"
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
+	"github.com/risinghq/botkit/internal/bot"
+	"github.com/risinghq/botkit/internal/bot/fake"
+	"github.com/risinghq/botkit/internal/latex"
+	"github.com/risinghq/botkit/internal/typst"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 const (

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/messaging"
 )
 
 const (

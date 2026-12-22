@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/totallynotdavid/botkit/module"
+	"github.com/risinghq/botkit/module"
 )
 
 // follow takes the warnings and audit log along. A chat that leaves a community

@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/internal/bot/fake"
-	"github.com/totallynotdavid/botkit/internal/cli"
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
-	"github.com/totallynotdavid/botkit/whatsapp"
+	"github.com/risinghq/botkit/discord"
+	"github.com/risinghq/botkit/internal/bot/fake"
+	"github.com/risinghq/botkit/internal/cli"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
+	"github.com/risinghq/botkit/whatsapp"
 )
 
 // dora is a user of Discord.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/flow/fsm"
+	"github.com/risinghq/botkit/internal/flow/fsm"
 )
 
 // anyAction accepts every action name, for tests of what is not an action.

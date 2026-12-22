@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 const (

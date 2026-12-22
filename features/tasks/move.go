@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/totallynotdavid/botkit/module"
+	"github.com/risinghq/botkit/module"
 )
 
 // follow keeps the tasks given in a chat, and its leave to receive them over

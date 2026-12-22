@@ -1,9 +1,9 @@
 package main
 
 import (
-	"github.com/totallynotdavid/botkit/internal/cli"
-	"github.com/totallynotdavid/botkit/internal/community"
-	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/risinghq/botkit/internal/cli"
+	"github.com/risinghq/botkit/internal/community"
+	"github.com/risinghq/botkit/internal/sqlite"
 )
 
 // Command is the bot's description as the binary runs it, over a store that

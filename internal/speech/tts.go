@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/config"
 )
 
 const (

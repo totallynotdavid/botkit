@@ -3,7 +3,7 @@ package fsm_test
 import (
 	"testing"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // This focused flow has one global list and a node that ignores it, so the

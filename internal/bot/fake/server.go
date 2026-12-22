@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // The community every Server holds.

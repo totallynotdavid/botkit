@@ -13,7 +13,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // The errors Parse wraps. A flow with several mistakes reports all of them,

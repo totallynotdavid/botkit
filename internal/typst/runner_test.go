@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/totallynotdavid/botkit/internal/typst"
+	"github.com/risinghq/botkit/internal/typst"
 )
 
 const (

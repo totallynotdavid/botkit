@@ -8,7 +8,7 @@ import (
 
 	api "github.com/disgoorg/disgo/discord"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 func TestAMadeChannelIsReadyToWriteIn(t *testing.T) {

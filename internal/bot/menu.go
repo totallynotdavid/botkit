@@ -1,6 +1,6 @@
 package bot
 
-import "github.com/totallynotdavid/botkit/messaging"
+import "github.com/risinghq/botkit/messaging"
 
 // offerCommands gives the app's commands to a transport that shows them.
 func (b *Bot) offerCommands() {

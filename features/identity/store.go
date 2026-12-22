@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // Times are Unix seconds. The accounts of one person share the random value of

@@ -6,7 +6,7 @@ package flow
 import (
 	"time"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // State is what the bot knows about one user. A user who has never written has

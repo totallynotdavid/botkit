@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/bot"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/bot"
+	"github.com/risinghq/botkit/messaging"
 )
 
 var errCallLost = errors.New("the call was lost")

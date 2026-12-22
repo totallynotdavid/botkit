@@ -8,7 +8,7 @@ import (
 
 	"github.com/disgoorg/snowflake/v2"
 
-	"github.com/totallynotdavid/botkit/internal/ogg"
+	"github.com/risinghq/botkit/internal/ogg"
 )
 
 const (

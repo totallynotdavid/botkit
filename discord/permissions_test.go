@@ -11,8 +11,8 @@ import (
 
 	api "github.com/disgoorg/disgo/discord"
 
-	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/discord"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // everyday is what any bot that works in a server needs.

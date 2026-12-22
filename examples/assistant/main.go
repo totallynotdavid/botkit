@@ -2,11 +2,11 @@
 package main
 
 import (
-	"github.com/totallynotdavid/botkit"
-	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/messaging"
-	"github.com/totallynotdavid/botkit/module"
-	"github.com/totallynotdavid/botkit/whatsapp"
+	"github.com/risinghq/botkit"
+	"github.com/risinghq/botkit/discord"
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
+	"github.com/risinghq/botkit/whatsapp"
 )
 
 func main() {

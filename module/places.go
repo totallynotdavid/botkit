@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 const placesSchema = `

@@ -38,7 +38,7 @@ func TestTheNewBotBuildsAndPassesItsTest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	runGo(t, dir, "mod", "edit", "-replace=github.com/totallynotdavid/botkit="+checkout)
+	runGo(t, dir, "mod", "edit", "-replace=github.com/risinghq/botkit="+checkout)
 	runGo(t, dir, "test", "-mod=mod", "./...")
 }
 

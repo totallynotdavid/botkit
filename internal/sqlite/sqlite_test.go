@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/internal/sqlite"
+	"github.com/risinghq/botkit/internal/sqlite"
 )
 
 func open(t *testing.T, path string, opts ...sqlite.Option) *sql.DB {

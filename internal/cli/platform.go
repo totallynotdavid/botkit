@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/totallynotdavid/botkit/internal/bot/hub"
-	"github.com/totallynotdavid/botkit/internal/config"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/internal/bot/hub"
+	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/messaging"
 )
 
 // link is a platform the operator chose, with the function that connects to it.

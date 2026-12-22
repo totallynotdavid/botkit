@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/totallynotdavid/botkit/discord"
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/discord"
+	"github.com/risinghq/botkit/messaging"
 )
 
 func TestAnOperatorNamesSomeoneByIDOrAddress(t *testing.T) {

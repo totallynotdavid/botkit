@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/totallynotdavid/botkit/messaging"
+	"github.com/risinghq/botkit/messaging"
 )
 
 func (s *Server) DeleteChat(_ context.Context, _, chat messaging.Address) error {
