@@ -61,6 +61,7 @@ var (
 	_ messaging.Transport   = (*Client)(nil)
 	_ messaging.Self        = (*Client)(nil)
 	_ messaging.CommandMenu = (*Client)(nil)
+	_ messaging.Asker       = (*Client)(nil)
 	_ messaging.Community   = (*Client)(nil)
 	_ messaging.TimeOuts    = (*Client)(nil)
 	_ messaging.Invites     = (*Client)(nil)
@@ -150,19 +151,27 @@ func (c *Client) SelfAddress() messaging.Address {
 
 // SendText sends text as Markdown, in as many messages as it needs.
 func (c *Client) SendText(ctx context.Context, recipient messaging.Address, text string) (messaging.Sent, error) {
-	sent := messaging.Sent{Chat: recipient}
+	return c.sendText(ctx, recipient, text, nil)
+}
 
-	parts := split(text, maxText)
-	if len(parts) == 0 {
-		return sent, fmt.Errorf("send text to %s: %w", recipient, ErrNoText)
+// AskText sends question to the chat of msg. In a group it opens a reply in the
+// app of the sender of msg, because Telegram shows a bot there only the messages
+// that reply to it, unless the bot is an admin or may read everything.
+func (c *Client) AskText(ctx context.Context, msg messaging.Message, question string) (messaging.Sent, error) {
+	if !msg.Group {
+		return c.SendText(ctx, msg.Chat, question)
 	}
 
-	err := c.sendParts(ctx, &sent, parts)
+	asked, err := strconv.Atoi(msg.ID)
 	if err != nil {
-		return sent, fmt.Errorf("send text to %s: %w", recipient, err)
+		return messaging.Sent{Chat: msg.Chat}, fmt.Errorf("ask about message %q: %w", msg.ID, err)
 	}
 
-	return sent, nil
+	return c.sendText(ctx, msg.Chat, question, func(last *telegram.SendMessageParams) {
+		// Selective means only whoever wrote the message that this one replies to.
+		last.ReplyMarkup = &models.ForceReply{ForceReply: true, Selective: true}
+		last.ReplyParameters = &models.ReplyParameters{MessageID: asked, AllowSendingWithoutReply: true}
+	})
 }
 
 // EditText replaces the text of what was sent. It deletes messages the new text
@@ -170,7 +179,7 @@ func (c *Client) SendText(ctx context.Context, recipient messaging.Address, text
 func (c *Client) EditText(ctx context.Context, sent messaging.Sent, text string) (messaging.Sent, error) {
 	edited := messaging.Sent{Chat: sent.Chat}
 
-	parts := split(text, maxText)
+	parts := split(c.slashed(text), maxText)
 	if len(parts) == 0 {
 		return sent, fmt.Errorf("edit a message in %s: %w", sent.Chat, ErrNoText)
 	}
@@ -206,7 +215,7 @@ func (c *Client) EditText(ctx context.Context, sent messaging.Sent, text string)
 	}
 
 	if len(parts) > len(sent.IDs) {
-		err = c.sendParts(ctx, &edited, parts[len(sent.IDs):])
+		err = c.sendParts(ctx, &edited, parts[len(sent.IDs):], nil)
 		if err != nil {
 			return edited, fmt.Errorf("send the rest of an edit to %s: %w", sent.Chat, err)
 		}
@@ -237,7 +246,7 @@ func (c *Client) SendImage(ctx context.Context, recipient messaging.Address, ima
 		return err
 	}
 
-	caption, rest := "", split(image.Caption, maxCaption)
+	caption, rest := "", split(c.slashed(image.Caption), maxCaption)
 	if len(rest) > 0 {
 		caption, rest = format(rest[0]), rest[1:]
 	}
@@ -262,7 +271,7 @@ func (c *Client) SendImage(ctx context.Context, recipient messaging.Address, ima
 		return fmt.Errorf("send image to %s: %w", recipient, err)
 	}
 
-	err = c.sendParts(ctx, &messaging.Sent{Chat: recipient}, rest)
+	err = c.sendParts(ctx, &messaging.Sent{Chat: recipient}, rest, nil)
 	if err != nil {
 		return fmt.Errorf("send the rest of a caption to %s: %w", recipient, err)
 	}
@@ -416,19 +425,55 @@ func (c *Client) Download(ctx context.Context, media *messaging.Media) ([]byte, 
 	return data, nil
 }
 
-// sendParts sends each part to the chat of sent, and adds its ID.
-func (c *Client) sendParts(ctx context.Context, sent *messaging.Sent, parts []string) error {
+// sendText sends text in as many messages as it needs. finish, when set, changes
+// the last one.
+func (c *Client) sendText(
+	ctx context.Context, recipient messaging.Address, text string, finish func(last *telegram.SendMessageParams),
+) (messaging.Sent, error) {
+	sent := messaging.Sent{Chat: recipient}
+
+	parts := split(c.slashed(text), maxText)
+	if len(parts) == 0 {
+		return sent, fmt.Errorf("send text to %s: %w", recipient, ErrNoText)
+	}
+
+	err := c.sendParts(ctx, &sent, parts, finish)
+	if err != nil {
+		return sent, fmt.Errorf("send text to %s: %w", recipient, err)
+	}
+
+	return sent, nil
+}
+
+// slashed writes the commands in text the way people type them on Telegram.
+func (c *Client) slashed(text string) string {
+	running := c.session.Load()
+	if running == nil {
+		return text
+	}
+
+	return running.menu.slashes.Replace(text)
+}
+
+// sendParts sends each part to the chat of sent, and adds its ID. finish, when
+// set, changes the last one.
+func (c *Client) sendParts(
+	ctx context.Context, sent *messaging.Sent, parts []string, finish func(last *telegram.SendMessageParams),
+) error {
 	dest, api, err := c.reach(sent.Chat)
 	if err != nil {
 		return err
 	}
 
-	for _, part := range parts {
-		message, err := retry(ctx, func() (*models.Message, error) {
-			return api.SendMessage(ctx, &telegram.SendMessageParams{
-				ChatID: dest.chat, MessageThreadID: dest.topic, Text: format(part), ParseMode: models.ParseModeHTML,
-			})
-		})
+	for index, part := range parts {
+		params := &telegram.SendMessageParams{
+			ChatID: dest.chat, MessageThreadID: dest.topic, Text: format(part), ParseMode: models.ParseModeHTML,
+		}
+		if finish != nil && index == len(parts)-1 {
+			finish(params)
+		}
+
+		message, err := retry(ctx, func() (*models.Message, error) { return api.SendMessage(ctx, params) })
 		if err != nil {
 			return err
 		}

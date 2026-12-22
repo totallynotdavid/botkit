@@ -50,7 +50,11 @@ Nobody can warn, kick, or time out an admin. A kicked person can come back.
 ## What is different
 
 - **Commands** are also in the menu that opens with `/`. Telegram allows only
-  small letters, digits, and `_` in a name there.
+  small letters, digits, and `_` in a name there. The bot also writes a command
+  with `/` in its answers, so `!warn` shows as `/warn`.
+- **Questions** from `Chat.Ask` open a reply in the app of the person asked. If
+  they close it and write a plain message, a bot that does not read everything
+  in the group never gets the answer.
 - **Topics** of a group are chats of one community, as the channels of a Discord
   server are. The bot answers in the topic it was asked in.
 - **Usernames** lead to a person only when the bot saw them write or join.

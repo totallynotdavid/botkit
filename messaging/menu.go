@@ -22,6 +22,13 @@ type Replier interface {
 	ReplyImage(ctx context.Context, msg Message, img Image) error
 }
 
+// Asker is an optional Transport interface for a service where a bot does not
+// see every message, so a question must say that it wants an answer.
+type Asker interface {
+	// AskText is ReplyText for a question that the sender of msg answers.
+	AskText(ctx context.Context, msg Message, question string) (Sent, error)
+}
+
 // CommandSpec describes a command to a CommandMenu.
 type CommandSpec struct {
 	Name        string
@@ -78,6 +85,20 @@ func ReplyText(ctx context.Context, to Transport, msg Message, text string) (Sen
 	}
 
 	return service.SendText(ctx, msg.Chat, text) //nolint:wrapcheck // the caller names the operation.
+}
+
+// AskText is ReplyText for a question that the sender of msg answers.
+func AskText(ctx context.Context, to Transport, msg Message, question string) (Sent, error) {
+	service, err := ServiceFor(to, msg.Chat)
+	if err != nil {
+		return Sent{}, err
+	}
+
+	if asker, ok := service.(Asker); ok {
+		return asker.AskText(ctx, msg, question) //nolint:wrapcheck // the caller names the operation.
+	}
+
+	return ReplyText(ctx, service, msg, question)
 }
 
 // ReplyImage is ReplyText for an image.

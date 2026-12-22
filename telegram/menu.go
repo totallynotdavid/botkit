@@ -27,10 +27,16 @@ var commandName = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 type menu struct {
 	specs []messaging.CommandSpec
 	typed map[string]string
+
+	// slashes turns "!add-note" at the start of code into "/add_note". In a group,
+	// Telegram hides a command without a slash from a bot that is not an admin.
+	slashes *strings.Replacer
 }
 
 func newMenu(specs []messaging.CommandSpec) menu {
 	offered := menu{typed: map[string]string{}}
+
+	var slashes []string
 
 	for _, spec := range specs {
 		spec.Name = strings.ReplaceAll(strings.ToLower(spec.Name), "-", "_")
@@ -40,7 +46,15 @@ func newMenu(specs []messaging.CommandSpec) menu {
 
 		offered.specs = append(offered.specs, spec)
 		offered.typed[spec.Name] = spec.Typed
+
+		if spec.Typed != "" {
+			for _, after := range []string{"`", " "} {
+				slashes = append(slashes, "`"+spec.Typed+after, "`/"+spec.Name+after)
+			}
+		}
 	}
+
+	offered.slashes = strings.NewReplacer(slashes...)
 
 	if help, ok := offered.typed[helpCommand]; ok && offered.typed[startCommand] == "" {
 		offered.typed[startCommand] = help

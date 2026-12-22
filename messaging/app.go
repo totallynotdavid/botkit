@@ -82,7 +82,16 @@ func (c *Chat) Ask(ctx context.Context, question string, wait time.Duration) (Me
 		return Message{}, err
 	}
 
-	return c.runtime.Ask(ctx, func() error { return c.Send(ctx, question) }, wait)
+	send := func() error {
+		_, err := AskText(ctx, c.client, c.msg, question)
+		if err != nil {
+			return fmt.Errorf("send a question: %w", err)
+		}
+
+		return nil
+	}
+
+	return c.runtime.Ask(ctx, send, wait)
 }
 
 // Go runs work that outlasts the answer to the message, such as staying in a

@@ -182,6 +182,63 @@ func TestSendTextFormatsMarkdown(t *testing.T) {
 	}
 }
 
+func TestSendTextShowsCommandsWithASlash(t *testing.T) {
+	t.Parallel()
+
+	service := newService(t)
+	service.client.OfferCommands([]messaging.CommandSpec{
+		{Name: "add", Typed: "!add"}, {Name: "add-note", Typed: "!add-note"},
+	})
+
+	err := service.connect(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = service.client.SendText(t.Context(), group, "`!add` or `!add-note <text>`, not `!added`. Stop!add")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "<code>/add</code> or <code>/add_note &lt;text&gt;</code>, not <code>!added</code>. Stop!add"
+	if got := service.sent("sendMessage")[0].fields["text"]; got != want {
+		t.Errorf("sent %q, want %q", got, want)
+	}
+}
+
+// In a group, Telegram gives a bot only the messages that reply to it.
+func TestAskTextOpensAReplyInAGroup(t *testing.T) {
+	t.Parallel()
+
+	service := connected(t)
+	question := strings.Repeat("a", 4096) + "What?"
+
+	for _, asked := range []messaging.Message{{ID: "7", Chat: group, Group: true}, {ID: "8", Chat: ana}} {
+		_, err := messaging.AskText(t.Context(), service.client, asked, question)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	sent := service.sent("sendMessage")
+	if len(sent) != 4 {
+		t.Fatalf("sent %d messages, want two for each question", len(sent))
+	}
+
+	forced := sent[1].fields
+	if !strings.Contains(forced["reply_markup"], `"force_reply":true`) ||
+		!strings.Contains(forced["reply_markup"], `"selective":true`) ||
+		!strings.Contains(forced["reply_parameters"], `"message_id":7`) {
+		t.Errorf("the question in the group is %v, want a reply forced on whoever wrote message 7", forced)
+	}
+
+	for _, index := range []int{0, 2, 3} {
+		if markup := sent[index].fields["reply_markup"]; markup != "" {
+			t.Errorf("message %d has %q, want a plain message", index, markup)
+		}
+	}
+}
+
 // Telegram counts an emoji as two characters.
 func TestEditTextFitsTheMessagesToTheText(t *testing.T) {
 	t.Parallel()
