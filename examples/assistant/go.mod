@@ -39,7 +39,7 @@ require (
 	github.com/rs/zerolog v1.35.1 // indirect
 	github.com/sasha-s/go-csync v0.0.0-20240107134140-fcbab37b09ad // indirect
 	github.com/standard-webhooks/standard-webhooks/libraries v0.0.1 // indirect
-	github.com/thomas-vilte/dave-go v0.6.0 // indirect
+	github.com/thomas-vilte/dave-go v0.6.1 // indirect
 	github.com/thomas-vilte/mls-go v1.8.0 // indirect
 	github.com/tidwall/gjson v1.18.0 // indirect
 	github.com/tidwall/match v1.1.1 // indirect
