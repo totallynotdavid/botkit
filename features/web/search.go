@@ -56,10 +56,16 @@ type searcher struct {
 }
 
 func (s *searcher) tool() module.Tool {
+	places := "the news and Wikipedia"
+	if s.backup != nil {
+		places = "the news, Wikipedia and Google"
+	}
+
 	return module.Tool{
 		Name: "search_web",
-		Description: "Search the news and Wikipedia, and read the best pages. It costs almost nothing, " +
-			"so use it before any other web search, and another one only when this found too little.",
+		Description: "Search " + places + ", and read the best pages: for prices, rates, results, people in office and " +
+			"anything else that may have changed. It costs almost nothing, so use it before any other web search, " +
+			"and another one only when this found too little.",
 		Place: module.InBoth,
 		Run:   module.Takes(s.run),
 	}
