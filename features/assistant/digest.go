@@ -342,7 +342,7 @@ func (d digests) prepare(ctx context.Context, due digest, now time.Time) (order,
 	made := order{chat: due.chat, upto: heard.lines[0].id, text: heard.tell(zone)}
 
 	// The chat stands for the person, so no digest counts against someone.
-	made.hold, err = d.spending.reserve(ctx, messaging.Message{
+	allowed, err := d.spending.reserve(ctx, messaging.Message{
 		Chat: due.chat, User: due.chat, Community: due.community, Group: true, Time: now,
 	}, d.model.price.digest(len(made.text)))
 	if refusal, ok := errors.AsType[*messaging.RefusalError](err); ok {
@@ -350,6 +350,8 @@ func (d digests) prepare(ctx context.Context, due digest, now time.Time) (order,
 
 		return order{}, nil
 	}
+
+	made.hold = allowed.hold
 
 	return made, err
 }

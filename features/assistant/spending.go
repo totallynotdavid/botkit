@@ -132,12 +132,26 @@ type used struct {
 	community dollars
 }
 
-// reserve sets amount aside for msg and returns the ID to settle. It
-// refuses once a limit is reached, so the last answer may pass it.
-func (s spending) reserve(ctx context.Context, msg messaging.Message, amount dollars) (int64, error) {
-	var hold int64
+// allowance is what one question may spend.
+type allowance struct {
+	// hold is the ID of the amount set aside, to settle.
+	hold int64
+	// frugal is set once half of a limit is used. A web search costs as much as
+	// dozens of answers without one, so the other half is kept for those.
+	frugal bool
+}
 
-	err := s.database.QueryRowContext(ctx, `
+// reserve sets amount aside for msg. It refuses once a limit is reached, so the
+// last answer may pass it.
+func (s spending) reserve(ctx context.Context, msg messaging.Message, amount dollars) (allowance, error) {
+	before, err := s.used(ctx, msg)
+	if err != nil {
+		return allowance{}, err
+	}
+
+	allowed := allowance{frugal: 2*before.person >= s.person || 2*before.community >= s.community}
+
+	err = s.database.QueryRowContext(ctx, `
 INSERT INTO assistant_spending (person, community, chat, micros, at)
 SELECT :person, :community, :chat, :hold, :now
 WHERE (SELECT coalesce(sum(micros), 0) FROM assistant_spending WHERE person = :person AND at > :day) < :personal
@@ -145,16 +159,16 @@ WHERE (SELECT coalesce(sum(micros), 0) FROM assistant_spending WHERE person = :p
 RETURNING id`,
 		append(windows(msg), sql.Named("chat", msg.Chat), sql.Named("hold", amount),
 			sql.Named("now", msg.Time.Unix()), sql.Named("personal", s.person), sql.Named("shared", s.community),
-		)...).Scan(&hold)
+		)...).Scan(&allowed.hold)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, s.refuse(ctx, msg)
+		return allowance{}, s.refuse(ctx, msg)
 	}
 
 	if err != nil {
-		return 0, fmt.Errorf("set money aside: %w", err)
+		return allowance{}, fmt.Errorf("set money aside: %w", err)
 	}
 
-	return hold, nil
+	return allowed, nil
 }
 
 func (s spending) refuse(ctx context.Context, msg messaging.Message) error {

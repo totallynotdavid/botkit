@@ -44,6 +44,9 @@ type asked struct {
 			} `json:"source"`
 		} `json:"content"`
 	} `json:"messages"`
+	Tools []struct {
+		Name string `json:"name"`
+	} `json:"tools"`
 }
 
 // shown is what follows the PNG signature in a picture.
@@ -92,6 +95,17 @@ func (a asked) last() string {
 	return asked{Messages: a.Messages[len(a.Messages)-1:]}.String()
 }
 
+// canSearch reports whether the model may search the web.
+func (a asked) canSearch() bool {
+	for _, tool := range a.Tools {
+		if tool.Name == "web_search" {
+			return true
+		}
+	}
+
+	return false
+}
+
 // memories is what the model was told that the chat remembers, one numbered line
 // each.
 func (a asked) memories() string {
@@ -137,6 +151,18 @@ func toolFor(question asked) []block {
 	return nil
 }
 
+// search looks for news, or says what the model was told when it cannot.
+func search(question asked) (content []block, stop string) {
+	if !question.canSearch() {
+		return []block{text(question.System[1].Text)}, "end_turn"
+	}
+
+	return []block{
+		text("I will search."),
+		{"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": block{"query": "news"}},
+	}, "pause_turn"
+}
+
 // answerOf is what the made-up model does: it says back the whole conversation,
 // so an answer shows what the model knew. Some words make it do something else.
 func answerOf(question asked) (content []block, stop string, outputTokens int) {
@@ -159,10 +185,9 @@ func answerOf(question asked) (content []block, stop string, outputTokens int) {
 	case strings.Contains(last, "costly"):
 		return []block{text("done")}, "end_turn", 200 * cheap
 	case last == "user: news":
-		return []block{
-			text("I will search."),
-			{"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": block{"query": "news"}},
-		}, "pause_turn", cheap
+		content, stop = search(question)
+
+		return content, stop, cheap
 	case strings.Contains(last, "I will search."):
 		paper := cite("https://www.paper.example/a_(b)")
 
@@ -452,6 +477,34 @@ func TestNobodySpendsPastTheLimits(t *testing.T) {
 	room.SkipAhead(communityWindow + time.Minute)
 
 	expect(t, room.Write("luis", costly), "done")
+}
+
+func TestTheBotStopsSearchingAtHalfOfALimit(t *testing.T) {
+	t.Parallel()
+
+	const news = botkittest.Tag + " news"
+
+	for limit, writer := range map[string]string{
+		"ASSISTANT_PERSON_CENTS_PER_DAY":      "ana",
+		"ASSISTANT_COMMUNITY_CENTS_PER_MONTH": "luis",
+	} {
+		t.Run(limit, func(t *testing.T) {
+			t.Parallel()
+
+			room := newRoom(t, botkittest.Setting("ASSISTANT_PERSON_CENTS_PER_DAY", "1000"), botkittest.Setting(limit, "20"))
+
+			if got := room.Write(writer, news).Text(); !strings.HasPrefix(got, "It rained") {
+				t.Errorf("below half, the bot said %q", got)
+			}
+
+			expect(t, room.Write("ana", botkittest.Tag+" costly"), "done")
+			room.Advance(pause)
+
+			if got := room.Write(writer, news).Text(); !strings.HasSuffix(got, noSearch) {
+				t.Errorf("above half, the bot said %q", got)
+			}
+		})
+	}
 }
 
 func TestACostCountsEachKindOfToken(t *testing.T) {

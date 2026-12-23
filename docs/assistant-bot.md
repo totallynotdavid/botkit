@@ -101,6 +101,12 @@ and the web searches of the answer at the prices in
 limit is still given, so a person can pass it by the cost of one answer. All
 direct chats together count as one community.
 
+One web search costs as much as about 30 answers without one. Once half of
+either limit is used, the bot answers without searching, so a busy chat runs out
+of searches long before it runs out of answers. It says when an answer may be
+out of date. With the default limits, the second half still pays for about 170
+answers to one person, or 5,000 in one community.
+
 Set a monthly limit on the API key too. The bot counts what the API reports, and
 only the key's own limit holds if a price changes.
 

@@ -147,7 +147,7 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 		return err
 	}
 
-	hold, err := a.spending.reserve(ctx, msg, a.model.price.hold())
+	allowed, err := a.spending.reserve(ctx, msg, a.model.price.hold())
 	if refusal, ok := errors.AsType[*messaging.RefusalError](err); ok {
 		return chat.Send(ctx, refusal.Text)
 	}
@@ -156,8 +156,8 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 		return err
 	}
 
-	text, err := a.think(ctx, chat, hold, turn{
-		past: past.exchanges, asked: asked, msg: msg, chat: chat, known: known,
+	text, err := a.think(ctx, chat, allowed.hold, turn{
+		past: past.exchanges, asked: asked, msg: msg, chat: chat, known: known, frugal: allowed.frugal,
 	})
 	if err != nil {
 		sendErr := chat.Send(ctx, "I could not answer that. Try again later.")
