@@ -266,6 +266,22 @@ func (c *Chat) SendSticker(ctx context.Context, sticker Sticker) error {
 	return nil
 }
 
+// SendPoll answers the message with poll, or with its text on a service without
+// polls. A *RefusalError tells the user what is wrong with the poll.
+func (c *Chat) SendPoll(ctx context.Context, poll Poll) error {
+	err := c.check()
+	if err != nil {
+		return err
+	}
+
+	err = ReplyPoll(ctx, c.client, c.msg, poll)
+	if err != nil {
+		return fmt.Errorf("send poll: %w", err)
+	}
+
+	return nil
+}
+
 // SendAudio answers the message with audio.
 func (c *Chat) SendAudio(ctx context.Context, audio Audio) error {
 	err := c.check()

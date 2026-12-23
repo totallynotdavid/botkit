@@ -355,6 +355,32 @@ func TestASessionDiscordRefusesEndsWithItsRemedy(t *testing.T) {
 	}
 }
 
+func TestSendPoll(t *testing.T) {
+	t.Parallel()
+
+	service := serve(t)
+	client, _ := service.connect(t)
+
+	err := client.SendPoll(t.Context(), at(lobbyID),
+		messaging.Poll{Question: "When?", Options: []string{"Friday", "Saturday"}, Several: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	made := service.made()
+	if len(made) != 1 {
+		t.Fatalf("made %d calls, want 1", len(made))
+	}
+
+	for _, want := range []string{
+		`"question":{"text":"When?"`, `"text":"Friday"`, `"text":"Saturday"`, `"duration":168`, `"allow_multiselect":true`,
+	} {
+		if !strings.Contains(made[0].body, want) {
+			t.Errorf("sent %s, want %s in it", made[0].body, want)
+		}
+	}
+}
+
 func TestStickersAudioAndSelfAddress(t *testing.T) {
 	t.Parallel()
 

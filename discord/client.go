@@ -69,6 +69,8 @@ var (
 	_ messaging.StickerReplier = (*Client)(nil)
 	_ messaging.AudioSender    = (*Client)(nil)
 	_ messaging.AudioReplier   = (*Client)(nil)
+	_ messaging.Polls          = (*Client)(nil)
+	_ messaging.PollReplier    = (*Client)(nil)
 	_ messaging.Self           = (*Client)(nil)
 	_ messaging.Typist         = (*Client)(nil)
 )
@@ -271,6 +273,16 @@ func (c *Client) SendSticker(ctx context.Context, recipient messaging.Address, s
 	return nil
 }
 
+// SendPoll sends poll to the channel recipient.
+func (c *Client) SendPoll(ctx context.Context, recipient messaging.Address, poll messaging.Poll) error {
+	_, err := c.send(ctx, recipient, pollMessages(poll))
+	if err != nil {
+		return fmt.Errorf("send poll to %s: %w", recipient, err)
+	}
+
+	return nil
+}
+
 // SendAudio sends audio as an attachment to the channel recipient.
 func (c *Client) SendAudio(ctx context.Context, recipient messaging.Address, audio messaging.Audio) error {
 	_, err := c.send(ctx, recipient, audioMessages(audio))
@@ -326,6 +338,19 @@ func stickerMessages(sticker messaging.Sticker) []api.MessageCreate {
 	return []api.MessageCreate{{
 		Files: []*api.File{api.NewFile("sticker.webp", "", bytes.NewReader(sticker.Data))},
 	}}
+}
+
+// pollMessages ends the poll after a week, because Discord takes none without an
+// end.
+func pollMessages(poll messaging.Poll) []api.MessageCreate {
+	const week = 7 * 24
+
+	asked := api.NewPollCreate(poll.Question).WithDuration(week).WithAllowMultiselect(poll.Several)
+	for _, option := range poll.Options {
+		asked = asked.AddAnswer(option, nil)
+	}
+
+	return []api.MessageCreate{{Poll: &asked}}
 }
 
 func audioMessages(audio messaging.Audio) []api.MessageCreate {

@@ -21,10 +21,11 @@ To try the commands without an account, use the
 Commands start with `!`, or with `BOTKIT_PREFIX`. They work in a group, or in
 any channel the bot can read. The commands for
 [linked accounts](#linked-accounts) work only in a direct message,
-`!transcribe`, `!sticker`, `!say`, `!create`, and `!delete` work in both places,
-and the others never work in a direct message. `!help <command>` shows the usage
-and examples. The bot reacts ✅ to a command that worked and ❌ to one that did
-not, and ignores a command it does not know, since another bot may own it.
+`!transcribe`, `!sticker`, `!say`, `!poll`, `!create`, and `!delete` work in
+both places, and the others never work in a direct message. `!help <command>`
+shows the usage and examples. The bot reacts ✅ to a command that worked and ❌
+to one that did not, and ignores a command it does not know, since another bot
+may own it.
 
 On [Discord](discord.md#slash-commands) and Telegram, the same commands are also
 slash commands, such as `/warn`. In a Telegram group, `!warn` works only
@@ -95,6 +96,7 @@ depends on how the bot got it:
 | `!transcribe`, in reply to a voice message         | Writes down what it says.                              |
 | `!sticker`, with or replying to image/GIF/video    | Turns it into a WebP sticker.                          |
 | `!say <text>`                                      | Speaks text as a voice message.                        |
+| `!poll <question> \| <option> \| <option>`         | Asks the chat to vote.                                 |
 | `!listen`, `!hangup`                               | Writes down the call you are in, or stops.             |
 | `!link`, `!link <code>`, `!link confirm`           | Links two of your accounts.                            |
 | `!accounts`                                        | Lists the accounts you linked.                         |
@@ -356,6 +358,13 @@ Each sentence goes to the same
 without one these commands do not exist. If the server falls far behind or keeps
 failing, the bot says so and leaves. The bot needs
 [three permissions](discord.md#invite-the-bot-to-a-server) in the voice channel.
+
+## Polls
+
+`!poll When do we meet? | Friday | Saturday` sends a poll of the platform, which
+counts the votes and shows them. A poll takes 2 to 10 options of up to 55
+characters, the least that every platform allows, and a person chooses one. On
+Discord it ends after a week.
 
 ## Stickers
 

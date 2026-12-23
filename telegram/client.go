@@ -67,6 +67,7 @@ var (
 	_ messaging.Invites     = (*Client)(nil)
 	_ messaging.Stickers    = (*Client)(nil)
 	_ messaging.AudioSender = (*Client)(nil)
+	_ messaging.Polls       = (*Client)(nil)
 	_ messaging.Typist      = (*Client)(nil)
 )
 
@@ -301,6 +302,31 @@ func (c *Client) SendSticker(ctx context.Context, recipient messaging.Address, s
 	})
 	if err != nil {
 		return fmt.Errorf("send sticker to %s: %w", recipient, err)
+	}
+
+	return nil
+}
+
+// SendPoll sends a poll that shows who voted, as the polls of other services do.
+func (c *Client) SendPoll(ctx context.Context, recipient messaging.Address, poll messaging.Poll) error {
+	dest, api, err := c.reach(recipient)
+	if err != nil {
+		return err
+	}
+
+	options := make([]models.InputPollOption, 0, len(poll.Options))
+	for _, option := range poll.Options {
+		options = append(options, models.InputPollOption{Text: option})
+	}
+
+	_, err = retry(ctx, func() (*models.Message, error) {
+		return api.SendPoll(ctx, &telegram.SendPollParams{
+			ChatID: dest.chat, MessageThreadID: dest.topic, Question: poll.Question, Options: options,
+			IsAnonymous: new(false), AllowsMultipleAnswers: poll.Several,
+		})
+	})
+	if err != nil {
+		return fmt.Errorf("send poll to %s: %w", recipient, err)
 	}
 
 	return nil

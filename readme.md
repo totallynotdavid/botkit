@@ -130,6 +130,7 @@ BOTKIT_PLATFORMS=whatsapp,discord mise exec -- bin/botkit-flow run
   the group, decide who can use them.
 - Community: WebP stickers from images, GIFs, or short videos (`!sticker`), and
   voice notes from text (`!say`) through an OpenAI-compatible speech server.
+- Community: polls of each platform, from one command (`!poll`).
 - Community: daily and weekly posts on the community's clock.
 - Community and team: voice messages and Discord calls written down on request,
   by a whisper.cpp server of yours or a hosted one. The bot tells everyone in a
