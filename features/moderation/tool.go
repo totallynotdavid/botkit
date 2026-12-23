@@ -2,17 +2,12 @@ package moderation
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"slices"
 	"strings"
-	"time"
 
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
-
-const confirmWait = time.Minute
 
 type removal struct {
 	Member string `about:"The mention of the member, exactly as it is in the message"`
@@ -30,8 +25,7 @@ func (m *moderation) tools() []module.Tool {
 	}}
 }
 
-// removeConfirmed kicks a member once the author has confirmed it. The question
-// does not pass through the AI, so nothing that the AI reads can answer it.
+// removeConfirmed kicks a member once the author has confirmed it.
 func (m *moderation) removeConfirmed(ctx context.Context, req module.Request, asked removal) (string, error) {
 	member, err := m.find(ctx, req, strings.TrimSpace(asked.Member), actionKick, messaging.KickMember)
 	if err != nil {
@@ -44,23 +38,10 @@ func (m *moderation) removeConfirmed(ctx context.Context, req module.Request, as
 		return "", err
 	}
 
-	answer, err := req.Chat.Ask(ctx,
-		fmt.Sprintf("Remove %s from here? Write `yes` within a minute to confirm.", member.Mention), confirmWait)
-	if errors.Is(err, messaging.ErrNoAnswer) {
-		return "", messaging.Refuse("They did not confirm it in time, so %s stays.", member.Name)
-	}
-
+	err = req.Confirm(ctx, fmt.Sprintf("Remove %s from here?", member.Mention))
 	if err != nil {
-		return "", fmt.Errorf("ask to confirm: %w", err)
-	}
-
-	if !isYes(answer.WithoutTag()) {
-		return "", messaging.Refuse("They did not confirm it, so %s stays.", member.Name)
+		return "", fmt.Errorf("confirm the removal: %w", err)
 	}
 
 	return "Removed.", m.remove(ctx, req, member, asked.Reason)
-}
-
-func isYes(text string) bool {
-	return slices.Contains([]string{"yes", "sí", "si"}, strings.ToLower(strings.TrimSpace(text)))
 }

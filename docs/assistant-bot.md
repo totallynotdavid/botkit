@@ -23,6 +23,10 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
   JavaScript.
 - Ask it to remember or forget something. Each chat has its own memories, and
   anyone in the chat can change them.
+- Ask it for a YouTube video, or what is said in one. It can also
+  [send the file](#youtube).
+- Ask about a GitHub repository or its issues. It can [open issues](#github) in
+  the repositories that you name.
 - Ask it for a reminder, once, every day or every week. It mentions you when the
   time comes. It asks which city you are in when it needs the timezone and does
   not know it yet.
@@ -74,6 +78,35 @@ every chat, so the API reads them from its cache at a tenth of the price or
 less. A thread that goes on within five minutes is read from the cache too. The
 log line `asked the model` shows the tokens, the cached part, and the cost of
 each answer.
+
+## YouTube
+
+This needs `yt-dlp` on the `PATH` of the bot, and `ffmpeg` to send a video.
+Without `yt-dlp` the bot has none of it. Update `yt-dlp` when YouTube starts to
+refuse it.
+
+Finding videos costs no search fee. The bot reads what is said from the
+subtitles, up to 12,000 characters. It sends videos of up to 5 minutes and audio
+of up to 20, in files of up to 10 MB, and up to 6 an hour to each person.
+
+The terms of YouTube forbid downloads unless YouTube or the owner of the video
+allows them. Leave `youtube.New` out of the bot if that matters where you run
+it.
+
+## GitHub
+
+The bot reads any public repository without a setting. GitHub then allows 60
+requests an hour from one address.
+
+| Variable       | What it sets                                                          |
+| -------------- | --------------------------------------------------------------------- |
+| `GITHUB_REPOS` | The repositories where it may open issues: `owner/one, owner/two`.    |
+| `GITHUB_TOKEN` | A fine-grained token that can write the issues of those, and no more. |
+
+The token is used for the repositories in `GITHUB_REPOS` only. Anyone who can
+write to the bot can read those, so leave private ones out unless the chat may
+see them. The bot shows the issue and asks for a `yes` before it opens one, and
+opens up to 5 an hour for each person.
 
 ## Reminders
 

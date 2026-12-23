@@ -15,8 +15,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/risinghq/botkit/internal/program"
 )
 
 const (
@@ -38,9 +39,7 @@ const (
 	canvasFilter = "scale=512:512:force_original_aspect_ratio=decrease," +
 		"format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000,setsar=1"
 
-	defaultTimeout  = 30 * time.Second
-	waitDelay       = 2 * time.Second
-	stderrTailBytes = 4096
+	defaultTimeout = 30 * time.Second
 
 	dirMode  = 0o700
 	fileMode = 0o600
@@ -391,37 +390,16 @@ func (c *Converter) run(ctx context.Context, dir, bin string, args ...string) ([
 	// #nosec G204 -- bin is resolved by New via LookPath and args target temp files inside dir.
 	cmd := exec.CommandContext(runCtx, bin, args...)
 	cmd.Dir = dir
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error {
-		killErr := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		if errors.Is(killErr, syscall.ESRCH) {
-			return os.ErrProcessDone
-		}
 
-		if killErr != nil {
-			return fmt.Errorf("kill process group: %w", killErr)
-		}
-
-		return nil
-	}
-	cmd.WaitDelay = waitDelay
-
-	var stdout bytes.Buffer
-
-	stderr := &tailWriter{limit: stderrTailBytes}
-	cmd.Stdout = &stdout
-	cmd.Stderr = stderr
-
-	err := cmd.Run()
+	stdout, msg, err := program.Run(cmd)
 	if err == nil {
-		return stdout.Bytes(), nil
+		return stdout, nil
 	}
 
 	if runCtx.Err() != nil {
 		return nil, fmt.Errorf("%w: %w", ErrConvert, runCtx.Err())
 	}
 
-	msg := strings.TrimSpace(stderr.String())
 	if msg == "" {
 		return nil, fmt.Errorf("%w: %w", ErrConvert, err)
 	}
@@ -596,22 +574,4 @@ func parseInt(raw string) int {
 	}
 
 	return parsed
-}
-
-type tailWriter struct {
-	limit int
-	buf   []byte
-}
-
-func (t *tailWriter) Write(chunk []byte) (int, error) {
-	t.buf = append(t.buf, chunk...)
-	if extra := len(t.buf) - t.limit; extra > 0 {
-		t.buf = bytes.Clone(t.buf[extra:])
-	}
-
-	return len(chunk), nil
-}
-
-func (t *tailWriter) String() string {
-	return string(t.buf)
 }

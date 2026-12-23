@@ -39,7 +39,7 @@ func TestAnAIRemovesAMemberOnlyOnceItsUserConfirms(t *testing.T) {
 	stays("the question")
 	chat.says(t, fake.Ana, "yes")
 	stays("a yes of somebody else")
-	expectLast(t, chat.says(t, fake.Owner, "wait"), "They did not confirm it, so luis stays.")
+	expectLast(t, chat.says(t, fake.Owner, "wait"), "They did not confirm it, so nothing changed.")
 	stays("another answer")
 
 	chat.says(t, fake.Owner, removes)

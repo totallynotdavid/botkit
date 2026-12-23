@@ -153,3 +153,20 @@ type Audio struct {
 	Seconds   uint32
 	VoiceNote bool
 }
+
+// Extension is the one of a file that holds the audio, without the dot. Players
+// go by it.
+func (a Audio) Extension() string {
+	kind, _, _ := strings.Cut(a.MIME, ";")
+
+	switch kind = strings.TrimSpace(strings.TrimPrefix(kind, "audio/")); kind {
+	case "":
+		return "ogg"
+	case "mp4":
+		return "m4a"
+	case "mpeg":
+		return "mp3"
+	default:
+		return kind
+	}
+}

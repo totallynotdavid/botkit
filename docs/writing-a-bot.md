@@ -57,6 +57,7 @@ Each is a package under [`features`](../features).
 | `connect.New`    | One announcement for connected communities, on one platform or two, and for WhatsApp channels.          |
 | `events.New`     | Events, who goes to them, and a reminder. Needs `posts.New`, for its `!timezone`.                       |
 | `files.New`      | Text files that an AI writes, such as a CSV.                                                            |
+| `github.New`     | GitHub repositories and their issues, for an AI. [Settings](assistant-bot.md#github).                   |
 | `identity.New`   | Linked accounts: one person, several platforms.                                                         |
 | `moderation.New` | Warnings, timeouts, kicks, and a log of them.                                                           |
 | `places.New`     | Groups, channels, and WhatsApp communities, made and deleted from the chat.                             |
@@ -69,6 +70,7 @@ Each is a package under [`features`](../features).
 | `transcribe.New` | Voice messages and Discord calls as text, on request. Needs a [server](configuration.md#transcription). |
 | `web.New`        | Pages that people link, for an AI to read.                                                              |
 | `welcome.New`    | A greeting for whoever joins.                                                                           |
+| `youtube.New`    | YouTube videos, for an AI to find, read and send. Needs `yt-dlp`, and `ffmpeg` to send a video.         |
 
 [The community bot](community-bot.md) and [the team bot](team-bot.md) are lists
 of these, and describe their commands.
@@ -294,7 +296,7 @@ func newOrders(context.Context, module.Host) (module.Module, error) {
   refusal made with `messaging.Refuse`. Any other error ends the answer.
 - The `Request` is that of the person who wrote. Call `Authorize` before a tool
   does what not everyone may do, because anyone can ask the AI for it. Before
-  one that cannot be undone, ask the person with `req.Chat.Ask`. The AI does not
+  one that cannot be undone, ask the person with `req.Confirm`. The AI does not
   see that question, so no text that it reads can answer it.
 - Each tool makes every question cost a little more. Leave a module out of the
   list, and its tools are gone.
