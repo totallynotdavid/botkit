@@ -64,7 +64,7 @@ type Message struct {
 	// To is the channel, or the person for a direct message.
 	To   string
 	Text string
-	// Image is set when the bot sent a picture.
+	// Image is set when the message is a picture.
 	Image *messaging.Image
 }
 
@@ -106,13 +106,24 @@ func (r *Room) Write(from, text string) Answer {
 	return r.answer(func() { r.server.Deliver(written(from, text)) })
 }
 
-// Reply is Write, as an answer to the message to.
-func (r *Room) Reply(from string, to Message, text string) Answer {
+// WriteImage is Write for a picture, with its caption as the text.
+func (r *Room) WriteImage(from string, img messaging.Image) Answer {
+	r.t.Helper()
+
+	message := written(from, img.Caption)
+	message.Media = attached(&img)
+
+	return r.answer(func() { r.server.Deliver(message) })
+}
+
+// Reply is Write, as an answer to the message quoted.
+func (r *Room) Reply(from string, quoted Message, text string) Answer {
 	r.t.Helper()
 
 	message := written(from, text)
 	message.Quoted = &messaging.Quoted{
-		ID: to.ID, User: messaging.Address(to.From), FromBot: to.From == "", Text: to.Text,
+		ID: quoted.ID, User: messaging.Address(quoted.From), FromBot: quoted.From == "", Text: quoted.Text,
+		Media: attached(quoted.Image),
 	}
 
 	if message.Quoted.FromBot {
@@ -144,6 +155,15 @@ func written(from, text string) messaging.Message {
 		Chat: fake.General, Sender: messaging.Address(from), PushName: from,
 		Group: true, Community: fake.Community, Text: text,
 	}
+}
+
+// attached is img as the bot receives it, or nil without one.
+func attached(img *messaging.Image) *messaging.Media {
+	if img == nil {
+		return nil
+	}
+
+	return &messaging.Media{Kind: messaging.MediaImage, MIME: img.MIME, Raw: img.Data}
 }
 
 func (r *Room) answer(act func()) Answer {
