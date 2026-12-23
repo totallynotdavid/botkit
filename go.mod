@@ -16,6 +16,7 @@ require (
 	go.mau.fi/whatsmeow v0.0.0-20261209130540-c9d56b97bb4c
 	golang.org/x/net v0.65.0
 	golang.org/x/term v0.49.0
+	golang.org/x/text v0.45.0
 	google.golang.org/protobuf v1.36.12
 	modernc.org/sqlite v1.64.0
 )
@@ -61,7 +62,6 @@ require (
 	golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
-	golang.org/x/text v0.45.0 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect

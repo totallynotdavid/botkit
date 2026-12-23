@@ -17,7 +17,7 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
 - Tag it again within five minutes to go on with the last answer in the chat.
   Reply to an answer to go on with that one, for up to 30 days.
 - Tag it in a reply to ask about that message, or about the picture in it.
-- It searches the web when it needs to, and names its sources.
+- It [searches the web](#web-search) when it needs to, and names its sources.
 - Link a page and ask about it. That costs far less than a search. It reads up
   to three links of your message and of the one you reply to, without
   JavaScript.
@@ -68,16 +68,36 @@ These add to the settings
 
 ## What an answer costs
 
-With Claude Haiku, a short answer costs about $0.0003. One that searches the web
-costs about $0.012, and $0.01 of that is the search. The default limits then
-give a person about 8 searches or 300 short answers a day. Sonnet and Opus cost
-20 and 40 times as much for each token, so raise the limits with them.
+With Claude Haiku, a short answer costs about $0.0003. One that uses the web
+search of Claude costs about $0.012, and $0.01 of that is the search. The
+default limits then give a person about 8 of those searches or 300 short answers
+a day. Sonnet and Opus cost 20 and 40 times as much for each token, so raise the
+limits with them.
 
 The instructions and the tools come first in each request and are the same for
 every chat, so the API reads them from its cache at a tenth of the price or
 less. A thread that goes on within five minutes is read from the cache too. The
 log line `asked the model` shows the tokens, the cached part, and the cost of
 each answer.
+
+## Web search
+
+The bot has its own search, which takes no fee. It asks Wikipedia and an archive
+of the news feeds that you name, and reads the two best pages. The AI goes to
+the web search of Claude when that has too little, such as for shops or the
+price of a product.
+
+| Variable         | What it sets                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------- |
+| `SEARCH_FEEDS`   | The RSS or Atom feeds to keep, separated by commas. Without it, only Wikipedia is searched. |
+| `SERPER_API_KEY` | A key of [Serper](https://serper.dev), which searches Google when the rest has too little.  |
+
+The bot reads the feeds every 20 minutes, the first time 20 minutes after it
+starts, and keeps their articles for 60 days. Name feeds whose terms allow this:
+those of Google News and Bing do not.
+
+Serper takes a fee for each search, which the
+[spending limits](#spending-limits) do not count.
 
 ## YouTube
 
@@ -146,11 +166,11 @@ and the web searches of the answer at the prices in
 limit is still given, so a person can pass it by the cost of one answer. All
 direct chats together count as one community.
 
-One web search costs as much as about 30 answers without one. Once half of
-either limit is used, the bot answers without searching, so a busy chat runs out
-of searches long before it runs out of answers. It says when an answer may be
-out of date. With the default limits, the second half still pays for about 170
-answers to one person, or 5,000 in one community.
+One web search of Claude costs as much as about 30 answers without one. Once
+half of either limit is used, the bot has only [its own search](#web-search), so
+a busy chat runs out of paid searches long before it runs out of answers. It
+says when an answer may be out of date. With the default limits, the second half
+still pays for about 170 answers to one person, or 5,000 in one community.
 
 Set a monthly limit on the API key too. The bot counts what the API reports, and
 only the key's own limit holds if a price changes.

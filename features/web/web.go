@@ -1,4 +1,5 @@
-// Package web is the module that lets an AI read the pages that people link.
+// Package web is the module that lets an AI search the web and read the pages that
+// people link.
 package web
 
 import (
@@ -20,24 +21,50 @@ const (
 	timeout = 20 * time.Second
 )
 
-// New offers the tool read_links.
-func New(context.Context, module.Host) (module.Module, error) {
-	return reading(isPublic), nil
+// New offers the tools read_links and search_web. The search covers Wikipedia and
+// the feeds of SEARCH_FEEDS. With SERPER_API_KEY it asks Google, through
+// serper.dev, when those have too little.
+func New(ctx context.Context, host module.Host) (module.Module, error) {
+	return build(ctx, host, isPublic, "https://%s.wikipedia.org/w/api.php", "https://google.serper.dev/search")
 }
 
-// reading opens only the addresses that allowed accepts.
-func reading(allowed func(netip.AddrPort) bool) module.Module {
+// build opens only the addresses that allowed accepts.
+func build(
+	ctx context.Context, host module.Host, allowed func(netip.AddrPort) bool, wikipediaURL, serperURL string,
+) (module.Module, error) {
 	open := newBrowser(allowed)
+	search := &searcher{open: open, first: []source{wikipedia(open, wikipediaURL)}, log: host.Log}
 
-	return module.Module{Tools: []module.Tool{{
+	if key := host.Env.String("SERPER_API_KEY", ""); key != "" {
+		search.backup = serper(open, serperURL, key)
+	}
+
+	built := module.Module{Tools: []module.Tool{open.tool(), search.tool()}}
+
+	feeds := strings.FieldsFunc(host.Env.String("SEARCH_FEEDS", ""), func(char rune) bool { return char == ',' || char == ' ' })
+	if len(feeds) > 0 {
+		kept, err := newArchive(ctx, host, open, feeds)
+		if err != nil {
+			return module.Module{}, err
+		}
+
+		search.first = append(search.first, kept.search)
+		built.Jobs = []module.Job{{Name: "read the feeds", Every: refreshEvery, Run: kept.refresh}}
+	}
+
+	return built, nil
+}
+
+func (b browser) tool() module.Tool {
+	return module.Tool{
 		Name: "read_links",
 		Description: "Read the pages linked in this message and in the one it replies to. " +
 			"Use it when the answer depends on what a linked page says. It costs less than a web search.",
 		Place: module.InBoth,
 		Run: module.Takes(func(ctx context.Context, req module.Request, _ struct{}) (string, error) {
-			return open.read(ctx, linksOf(req.Message))
+			return b.read(ctx, linksOf(req.Message))
 		}),
-	}}}
+	}
 }
 
 var link = regexp.MustCompile(`https?://[^\s<>"]+`)
