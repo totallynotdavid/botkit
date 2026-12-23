@@ -25,6 +25,13 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
   not know it yet.
 - Tell it what to put on the list of the chat, and what is done.
 - Ask it for a poll, and people vote on it in the chat.
+- Send it an image, a GIF or a short video and ask for a sticker.
+- Ask it to say something aloud, and it sends a voice message. That needs a
+  [speech server](configuration.md#text-to-speech).
+- It can react to a message with an emoji.
+- Ask it to remove a member, if you may do that yourself. It asks you to
+  confirm. The [guardrails of `!kick`](community-bot.md#moderation-guardrails)
+  hold here too.
 - `!digest daily` makes it post what the chat decided, asked and shared.
 
 | Command      | Does                                                                                             |
@@ -32,6 +39,7 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
 | `!memories`  | Lists what it remembers in the chat.                                                             |
 | `!reminders` | Lists the reminders of the chat, the next one first.                                             |
 | `!list`      | Shows the list of the chat.                                                                      |
+| `!help`      | Lists the other commands, such as those of moderation and stickers.                              |
 | `!poll`      | Starts a poll without the AI.                                                                    |
 | `!digest`    | `daily`, `weekly` or `off`. Only those who manage the chat can change it.                        |
 | `!reset`     | Ends the conversations of the chat and keeps the rest. In a group, only for those who manage it. |

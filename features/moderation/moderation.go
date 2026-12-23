@@ -61,7 +61,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 
 	feature := &moderation{store: store, settings: settings, log: host.Log}
 
-	return module.Module{Commands: feature.commands(), OnMove: follow}, nil
+	return module.Module{Commands: feature.commands(), Tools: feature.tools(), OnMove: follow}, nil
 }
 
 func (m *moderation) commands() []module.Command {
@@ -299,7 +299,12 @@ func (m *moderation) kick(ctx context.Context, req module.Request) error {
 		return err
 	}
 
-	err = m.checkKickGuardrails(ctx, req, member)
+	return m.remove(ctx, req, member, reason)
+}
+
+// remove kicks a member whom the author may kick, unless a guardrail forbids it.
+func (m *moderation) remove(ctx context.Context, req module.Request, member messaging.Entity, reason string) error {
+	err := m.checkKickGuardrails(ctx, req, member)
 	if err != nil {
 		return err
 	}
@@ -590,9 +595,18 @@ func (m *moderation) target(
 		return messaging.Entity{}, "", req.Incomplete()
 	}
 
-	member, err = req.Member(ctx, ref)
+	member, err = m.find(ctx, req, ref, opName, action)
+
+	return member, rest, err
+}
+
+// find is target for a member named by ref.
+func (m *moderation) find(
+	ctx context.Context, req module.Request, ref, opName string, action messaging.Action,
+) (messaging.Entity, error) {
+	member, err := req.Member(ctx, ref)
 	if err != nil {
-		return messaging.Entity{}, "", err
+		return messaging.Entity{}, err
 	}
 
 	err = req.Authorize(ctx, action, member.Address)
@@ -601,28 +615,28 @@ func (m *moderation) target(
 			err = errors.Join(err, m.audit(ctx, req, opName, outcomeRefused, member.Address, err.Error()))
 		}
 
-		return messaging.Entity{}, "", err
+		return messaging.Entity{}, err
 	}
 
 	if member.Address == req.Message.User {
 		auditErr := m.audit(ctx, req, opName, outcomeRefused, member.Address, "self target")
 		if auditErr != nil {
-			return messaging.Entity{}, "", auditErr
+			return messaging.Entity{}, auditErr
 		}
 
-		return messaging.Entity{}, "", messaging.Deny("You can't moderate yourself.")
+		return messaging.Entity{}, messaging.Deny("You can't moderate yourself.")
 	}
 
 	if isSelfTarget(req.Server, member.Address) {
 		auditErr := m.audit(ctx, req, opName, outcomeRefused, member.Address, "bot target")
 		if auditErr != nil {
-			return messaging.Entity{}, "", auditErr
+			return messaging.Entity{}, auditErr
 		}
 
-		return messaging.Entity{}, "", messaging.Deny("I can't moderate myself.")
+		return messaging.Entity{}, messaging.Deny("I can't moderate myself.")
 	}
 
-	return member, rest, nil
+	return member, nil
 }
 
 func isSelfTarget(server messaging.Community, member messaging.Address) bool {

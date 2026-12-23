@@ -112,7 +112,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 			Place:       module.InBoth,
 			Run:         bot.reset,
 		}},
-		Tools:     slices.Concat(bot.memories.tools(), bot.zones.tools(), bot.reminders.tools(), bot.checklist.tools()),
+		Tools:     slices.Concat(bot.memories.tools(), bot.zones.tools(), bot.reminders.tools(), bot.checklist.tools(), reactionTools()),
 		Equip:     func(tools module.Toolbox) { bot.model = bot.model.with(tools) },
 		Wants:     messaging.Message.ForBot,
 		OnMessage: bot.answer,
@@ -160,12 +160,12 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 		past: past.exchanges, asked: asked, msg: msg, chat: chat, known: known, frugal: allowed.frugal,
 	})
 	if err != nil {
-		sendErr := chat.Send(ctx, "I could not answer that. Try again later.")
-		if sendErr != nil {
-			return fmt.Errorf("%w; and telling the user: %w", err, sendErr)
-		}
+		return errors.Join(err, chat.Send(ctx, "I could not answer that. Try again later."))
+	}
 
-		return err
+	// A tool gave the answer.
+	if text == "" {
+		return nil
 	}
 
 	sent, err := chat.Post(ctx, text)

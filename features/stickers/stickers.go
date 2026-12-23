@@ -46,6 +46,19 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		Usage:       commandName,
 		Examples:    []string{commandName},
 		Run:         feature.run,
+	}}, Tools: []module.Tool{{
+		Name: "make_sticker",
+		Description: "Turn the image, GIF or short video of this message, or of the one it replies to, into a sticker, " +
+			"when someone asks for it. The chat sees the sticker, so do not describe it.",
+		Place: module.InBoth,
+		Run: module.Takes(func(ctx context.Context, req module.Request, _ struct{}) (string, error) {
+			visual := visualOf(req.Message)
+			if visual == nil {
+				return "", messaging.Refuse("There is no image, GIF or short video in the message or in the one it replies to.")
+			}
+
+			return "Sent.", feature.send(ctx, req, visual)
+		}),
 	}}}, nil
 }
 
@@ -55,6 +68,11 @@ func (s *stickers) run(ctx context.Context, req module.Request) error {
 		return messaging.Refuse("Attach or reply to an image, GIF or short video with `%ssticker`.", req.Prefix)
 	}
 
+	return s.send(ctx, req, visual)
+}
+
+// send answers with the sticker of visual.
+func (s *stickers) send(ctx context.Context, req module.Request, visual *messaging.Media) error {
 	data, err := req.Chat.Download(ctx, visual)
 	if err != nil {
 		return fmt.Errorf("fetch media: %w", err)

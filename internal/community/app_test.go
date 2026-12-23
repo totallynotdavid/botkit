@@ -142,7 +142,7 @@ func startBotWithSpeech(
 		Owns: func(_ context.Context, user messaging.Address) (bool, error) { return user == fake.Owner, nil },
 	}
 
-	built, err := module.Build(t.Context(), host, community.Bot().Modules...)
+	built, err := module.Build(t.Context(), host, append(community.Bot().Modules, newPuppet)...)
 	if err != nil {
 		t.Fatal(err)
 	}

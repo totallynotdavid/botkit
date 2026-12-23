@@ -158,7 +158,7 @@ func (d digests) start(ctx context.Context, req module.Request, every string) er
 	}
 
 	wanted := digest{}
-	wanted.days, _ = daysOf(every)
+	wanted.days = daysOf(every)
 
 	_, err = module.Change(ctx, d.database,
 		`INSERT OR REPLACE INTO assistant_digests (chat, community, days, next_at) VALUES (?, ?, ?, ?)`,

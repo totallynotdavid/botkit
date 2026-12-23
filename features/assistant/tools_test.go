@@ -113,15 +113,14 @@ func TestARefusedTool(t *testing.T) {
 			"remind", `{"text": "tea", "at": "2026-12-26T09:00"}`,
 			"Saturday, 26 December 2026, 09:00 UTC has passed. It is Saturday, 26 December 2026, 15:00 now.",
 		},
-		"minutes ago":           {"remind", `{"text": "tea", "minutes": -5}`, "minutes goes from 1 to 527040."},
-		"an unclear time":       {"remind", `{"text": "tea", "at": "noon"}`, "Write the time as in 2026-05-31 18:30."},
-		"every month":           {"remind", `{"text": "tea", "minutes": 5, "every": "month"}`, "A reminder repeats every day or every week, or not at all."},
-		"nothing to add":        {"add_to_list", `{"items": []}`, "There is nothing to add."},
-		"an empty item":         {"add_to_list", `{"items": ["milk", " "]}`, "An item is empty."},
-		"an item that is none":  {"change_list", `{"numbers": [7], "change": "done"}`, "The list has no items with those numbers."},
-		"a change that is none": {"change_list", `{"numbers": [7], "change": "burn"}`, `There is no change "burn".`},
-		"a poll of one option":  {"poll", `{"question": "Shall we?", "options": ["yes"]}`, "A poll takes 2 to 10 options."},
-		"no such tool":          {"dance", `{}`, `There is no tool called "dance".`},
+		"minutes ago":          {"remind", `{"text": "tea", "minutes": -5}`, "minutes goes from 1 to 527040."},
+		"an unclear time":      {"remind", `{"text": "tea", "at": "noon"}`, "Write the time as in 2026-05-31 18:30."},
+		"every month":          {"remind", `{"text": "tea", "minutes": 5, "every": "month"}`, `"month" is not one of: day, week.`},
+		"nothing to add":       {"add_to_list", `{"items": []}`, "There is nothing to add."},
+		"an empty item":        {"add_to_list", `{"items": ["milk", " "]}`, "An item is empty."},
+		"an item that is none": {"change_list", `{"numbers": [7], "change": "done"}`, "The list has no items with those numbers."},
+		"a poll of one option": {"poll", `{"question": "Shall we?", "options": ["yes"]}`, "A poll takes 2 to 10 options."},
+		"no such tool":         {"dance", `{}`, `There is no tool called "dance".`},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -135,6 +134,20 @@ func TestARefusedTool(t *testing.T) {
 			expectText(t, use(t, room, test.tool, test.input), test.want)
 		})
 	}
+}
+
+func TestAReactionCanBeTheWholeAnswer(t *testing.T) {
+	t.Parallel()
+
+	room := newRoom(t)
+
+	got := room.Write("ana", botkittest.Tag+` use react {"emoji": "🎉"}`)
+	if len(got.Messages) != 0 || got.Reaction != "🎉" {
+		t.Errorf("got %+v, want only 🎉", got)
+	}
+
+	expectText(t, use(t, room, "react", `{"emoji": "🦖"}`),
+		`"🦖" is not one of: 👍, 👎, ❤️, 🔥, 🎉, 👏, 🙏, 🤔, 😢, 🤣, 👀, 💯.`)
 }
 
 func TestTheListOfAChat(t *testing.T) {

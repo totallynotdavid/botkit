@@ -49,13 +49,33 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		Examples:    []string{"say Good morning everyone"},
 		Params:      []messaging.Param{{Name: "text", Description: "What to say", Required: true}},
 		Run:         feature.run,
+	}}, Tools: []module.Tool{{
+		Name: "send_voice_message",
+		Description: "Speak a text in a voice message, when someone asks you to say something aloud or to answer by voice. " +
+			"The chat hears it, so do not repeat it in your answer.",
+		Place: module.InBoth,
+		Run: module.Takes(func(ctx context.Context, req module.Request, asked speech) (string, error) {
+			return "Sent.", feature.speak(ctx, req, asked.Text)
+		}),
 	}}}, nil
 }
 
+type speech struct {
+	Text string `about:"What to say, in up to 500 characters: plain words, without formatting, links or emoji"`
+}
+
 func (s *say) run(ctx context.Context, req module.Request) error {
-	text := strings.TrimSpace(req.Args)
-	if text == "" {
+	if strings.TrimSpace(req.Args) == "" {
 		return req.Incomplete()
+	}
+
+	return s.speak(ctx, req, req.Args)
+}
+
+func (s *say) speak(ctx context.Context, req module.Request, text string) error {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return messaging.Refuse("There is nothing to say.")
 	}
 
 	if utf8.RuneCountInString(text) > maxSpeechRunes {

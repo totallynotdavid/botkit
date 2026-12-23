@@ -151,6 +151,19 @@ func toolFor(question asked) []block {
 	return nil
 }
 
+// told is what the model was told besides the conversation, if the last message
+// asks for that.
+func told(question asked) string {
+	switch question.last() {
+	case "user: recall":
+		return "I know:\n" + question.memories()
+	case "user: tell":
+		return question.Messages[len(question.Messages)-1].Content[0].Text + "\n" + question.System[1].Text
+	default:
+		return ""
+	}
+}
+
 // search looks for news, or says what the model was told when it cannot.
 func search(question asked) (content []block, stop string) {
 	if !question.canSearch() {
@@ -175,11 +188,13 @@ func answerOf(question asked) (content []block, stop string, outputTokens int) {
 		return used, "tool_use", cheap
 	}
 
+	if said := told(question); said != "" {
+		return []block{text(said)}, "end_turn", cheap
+	}
+
 	switch {
-	case last == "user: recall":
-		return []block{text("I know:\n" + question.memories())}, "end_turn", cheap
-	case last == "user: tell":
-		return []block{text(question.Messages[len(question.Messages)-1].Content[0].Text + "\n" + question.System[1].Text)}, "end_turn", cheap
+	case last == "user: [Reacted.]":
+		return nil, "end_turn", cheap
 	case strings.Contains(last, "secret"):
 		return nil, "refusal", cheap
 	case strings.Contains(last, "costly"):

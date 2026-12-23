@@ -65,18 +65,16 @@ type reminder struct {
 }
 
 // daysOf is the days between two times of a reminder that repeats every so often.
-func daysOf(every string) (int, bool) {
+func daysOf(every string) int {
 	const week = 7
 
 	switch every {
-	case "":
-		return 0, true
 	case everyDay:
-		return 1, true
+		return 1
 	case everyWeek:
-		return week, true
+		return week
 	default:
-		return 0, false
+		return 0
 	}
 }
 
@@ -159,12 +157,7 @@ func (r reminders) add(ctx context.Context, msg messaging.Message, asked wanted)
 		return "", messaging.Refuse("That is too long. A reminder has up to %d characters.", maxReminder)
 	}
 
-	days, known := daysOf(asked.Every)
-	if !known {
-		return "", messaging.Refuse("A reminder repeats every day or every week, or not at all.")
-	}
-
-	planned.days = days
+	planned.days = daysOf(asked.Every)
 
 	err := r.date(ctx, &planned, msg.Time, asked)
 	if err != nil {
