@@ -41,6 +41,7 @@ type page struct {
 type query struct {
 	Words    string `about:"Only the words that matter, in the language of the pages to find"`
 	Language string `about:"The language of the words, as two letters such as es"`
+	Answer   string `about:"The language of the question that you answer now, as two letters such as es"`
 }
 
 // source finds pages about words.
@@ -73,17 +74,23 @@ func (s *searcher) tool() module.Tool {
 
 var languageCode = regexp.MustCompile(`^[a-z]{2,3}$`)
 
+// codeOf returns a code that can be a part of an address.
+func codeOf(language string) string {
+	language = strings.ToLower(language)
+	if !languageCode.MatchString(language) {
+		return english
+	}
+
+	return language
+}
+
 func (s *searcher) run(ctx context.Context, _ module.Request, asked query) (string, error) {
 	words := wordsOf(asked.Words)
 	if len(words) == 0 {
 		return "", messaging.Refuse("There are no words to search for.")
 	}
 
-	// The code becomes part of an address.
-	language := strings.ToLower(asked.Language)
-	if !languageCode.MatchString(language) {
-		language = english
-	}
+	language := codeOf(asked.Language)
 
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -97,7 +104,7 @@ func (s *searcher) run(ctx context.Context, _ module.Request, asked query) (stri
 		return "", messaging.Refuse("This search found nothing. Use another web search if you have one, or say that you do not know.")
 	}
 
-	return s.tell(ctx, found, words), nil
+	return s.tell(ctx, found, words) + "\n\nWrite your answer in the language " + codeOf(asked.Answer) + ".", nil
 }
 
 // ask returns what all the sources found. One that fails only leaves less to
