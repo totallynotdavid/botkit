@@ -14,6 +14,7 @@ import (
 	"github.com/risinghq/botkit/features/identity"
 	"github.com/risinghq/botkit/features/moderation"
 	"github.com/risinghq/botkit/features/places"
+	"github.com/risinghq/botkit/features/polls"
 	"github.com/risinghq/botkit/features/posts"
 	"github.com/risinghq/botkit/features/roles"
 	"github.com/risinghq/botkit/features/say"
@@ -33,7 +34,7 @@ func Bot() botkit.Bot {
 		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform(), telegram.Platform()},
 		Modules: []module.New{
 			roles.New, moderation.New, welcome.New, posts.New, places.New, connect.New, events.New,
-			transcribe.New, stickers.New, say.New, identity.New,
+			transcribe.New, stickers.New, say.New, polls.New, identity.New,
 		},
 	}
 }

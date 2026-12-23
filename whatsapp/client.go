@@ -33,6 +33,7 @@ var (
 	_ messaging.Transport   = (*Client)(nil)
 	_ messaging.Stickers    = (*Client)(nil)
 	_ messaging.AudioSender = (*Client)(nil)
+	_ messaging.Polls       = (*Client)(nil)
 	_ messaging.Self        = (*Client)(nil)
 )
 
@@ -308,6 +309,26 @@ func (c *Client) SendAudio(ctx context.Context, recipient messaging.Address, aud
 	_, err = c.wa.SendMessage(ctx, jid, &waE2E.Message{AudioMessage: msg})
 	if err != nil {
 		return fmt.Errorf("send audio to %s: %w", recipient, err)
+	}
+
+	return nil
+}
+
+// SendPoll sends a poll of WhatsApp.
+func (c *Client) SendPoll(ctx context.Context, recipient messaging.Address, poll messaging.Poll) error {
+	jid, err := parseJID(recipient)
+	if err != nil {
+		return err
+	}
+
+	choices := 1
+	if poll.Several {
+		choices = len(poll.Options)
+	}
+
+	_, err = c.wa.SendMessage(ctx, jid, c.wa.BuildPollCreation(poll.Question, poll.Options, choices))
+	if err != nil {
+		return fmt.Errorf("send poll to %s: %w", recipient, err)
 	}
 
 	return nil

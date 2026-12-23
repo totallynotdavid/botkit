@@ -245,9 +245,9 @@ what it does with other messages and when a member joins, its jobs, and its
 hooks. `module.Build` makes a bot of a list of them, so a new bot picks the
 features it needs and adds its own. `internal/community` is such a list:
 `roles`, `moderation`, `welcome`, `posts`, `places`, `connect`, `events`,
-`transcribe`, `stickers`, `say`, and `identity`. `internal/team` is another:
-`tasks`, `posts`, `transcribe`, and `identity`. The latex and the flow bot are
-one module each.
+`transcribe`, `stickers`, `say`, `polls`, and `identity`. `internal/team` is
+another: `tasks`, `posts`, `transcribe`, and `identity`. The latex and the flow
+bot are one module each.
 
 A module creates its own tables and reads no other module's. It asks the other
 package instead, as `tasks` asks `identity.People` which accounts are one

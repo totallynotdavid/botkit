@@ -195,6 +195,17 @@ func (c *Client) ReplySticker(ctx context.Context, msg messaging.Message, sticke
 	return err
 }
 
+func (c *Client) ReplyPoll(ctx context.Context, msg messaging.Message, poll messaging.Poll) error {
+	asked := c.interactions.get(msg.ID)
+	if asked == nil {
+		return c.SendPoll(ctx, msg.Chat, poll)
+	}
+
+	_, err := c.answer(ctx, asked, pollMessages(poll))
+
+	return err
+}
+
 func (c *Client) ReplyAudio(ctx context.Context, msg messaging.Message, audio messaging.Audio) error {
 	asked := c.interactions.get(msg.ID)
 	if asked == nil {

@@ -321,6 +321,30 @@ func TestSendImageTooLongForAPhoto(t *testing.T) {
 	}
 }
 
+func TestSendPoll(t *testing.T) {
+	t.Parallel()
+
+	service := connected(t)
+
+	err := service.client.SendPoll(t.Context(), group,
+		messaging.Poll{Question: "When?", Options: []string{"Friday", "Saturday"}, Several: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sent := service.sent("sendPoll")
+	if len(sent) != 1 {
+		t.Fatalf("sent %d polls, want 1", len(sent))
+	}
+
+	fields := sent[0].fields
+	if fields["question"] != "When?" || !strings.Contains(fields["options"], "Friday") ||
+		!strings.Contains(fields["options"], "Saturday") ||
+		fields["is_anonymous"] != "false" || fields["allows_multiple_answers"] != "true" {
+		t.Errorf("sent the poll %v", fields)
+	}
+}
+
 func TestReactUsesAnEmojiTelegramTakes(t *testing.T) {
 	t.Parallel()
 

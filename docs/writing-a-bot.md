@@ -59,6 +59,7 @@ Each is a package under [`features`](../features).
 | `identity.New`   | Linked accounts: one person, several platforms.                                                         |
 | `moderation.New` | Warnings, timeouts, kicks, and a log of them.                                                           |
 | `places.New`     | Groups, channels, and WhatsApp communities, made and deleted from the chat.                             |
+| `polls.New`      | Polls of the platform, with `!poll`.                                                                    |
 | `posts.New`      | Daily and weekly posts.                                                                                 |
 | `roles.New`      | Roles that members pick, and one for whoever joins.                                                     |
 | `say.New`        | Text as voice notes. Needs a [server](configuration.md#text-to-speech).                                 |
