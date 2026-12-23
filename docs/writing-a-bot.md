@@ -81,6 +81,7 @@ with the database, the log, and the command prefix, and returns a
 | ----------- | ---------------------------------------------------------------------------- |
 | `Commands`  | When somebody writes `!name`, or picks `/name` in the menu.                  |
 | `OnMessage` | On a message that is no command. `Wants` narrows which messages it gets.     |
+| `Overhear`  | On every message that is no command, to read it and not answer.              |
 | `OnJoin`    | When somebody joins a community, and again for each WhatsApp group in it.    |
 | `OnMove`    | When a WhatsApp group is linked to a community, or unlinked from it.         |
 | `OnDelete`  | When the bot deletes a place it made.                                        |
@@ -238,6 +239,11 @@ stop()
 ```
 
 Discord and Telegram show the sign. On WhatsApp it does nothing.
+
+`Overhear` reads what people write without tagging the bot, such as for a count
+or a summary. It gets one message at a time, in order, and has no chat to answer
+in, so it costs nobody their rate limit. Keep it short, because the next message
+waits for it. A bot that stores what it overhears should say so in the chat.
 
 [The assistant](../cmd/assistant) is a whole bot of this kind. It answers
 whoever tags it, with Claude, and a reply to an answer continues the thread.

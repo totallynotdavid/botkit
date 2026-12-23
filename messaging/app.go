@@ -37,6 +37,14 @@ type Commander interface {
 	IsCommand(m Message) bool
 }
 
+// Observer is an optional App interface for a bot that reads chats without
+// answering each message. The runtime gives it every message it accepts, wanted
+// or not, one at a time and in the order they came. It counts against nobody's
+// rate limit, because it has no Chat to answer with.
+type Observer interface {
+	Observe(ctx context.Context, m Message) error
+}
+
 // JoinHandler is an optional App interface for a bot that greets new members.
 // c sends to the community's lobby.
 type JoinHandler interface {

@@ -112,6 +112,12 @@ replies cannot take a handler slot from real work. `refusals` bounds concurrent
 refusal replies only. It does not bound aggregate outbound traffic, which can
 grow with the flood rate.
 
+An `App` that is a [`messaging.Observer`](../messaging/app.go) also reads every
+accepted message, wanted or not. One goroutine gives them to it in order from a
+queue of 1,000. When the queue is full, the message is not observed and
+`message_unobserved` is recorded, so a slow observer never holds up the
+connection.
+
 The runtime owns one lifetime context. A caller cancellation stops the run. A
 session end stops it and returns a [`SessionEndedError`](../messaging/event.go),
 which `internal/cli` turns into exit status 78.

@@ -178,7 +178,16 @@ func answerOf(question asked) (content []block, stop string, outputTokens int) {
 func newRoom(t *testing.T, opts ...botkittest.Option) *botkittest.Room {
 	t.Helper()
 
-	api := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+	return roomWith(t, &batches{}, opts...)
+}
+
+func roomWith(t *testing.T, digests *batches, opts ...botkittest.Option) *botkittest.Room {
+	t.Helper()
+
+	mux := http.NewServeMux()
+	digests.serve(t, mux)
+
+	mux.HandleFunc("POST /v1/messages", func(writer http.ResponseWriter, req *http.Request) {
 		var question asked
 
 		err := json.NewDecoder(req.Body).Decode(&question)
@@ -211,7 +220,9 @@ func newRoom(t *testing.T, opts ...botkittest.Option) *botkittest.Room {
 		if err != nil {
 			t.Errorf("write the answer: %v", err)
 		}
-	}))
+	})
+
+	api := httptest.NewServer(mux)
 	t.Cleanup(api.Close)
 
 	return botkittest.NewServer(t, newBot(), append(opts,

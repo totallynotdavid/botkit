@@ -207,7 +207,8 @@ func (b *broken) SendText(_ context.Context, _ messaging.Address, text string) (
 	return messaging.Sent{}, nil
 }
 
-func remindersOf(t *testing.T, one reminder) reminders {
+// databaseOf is a database with only the tables of schema.
+func databaseOf(t *testing.T, schema string) *sql.DB {
 	t.Helper()
 
 	database, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "test.db"))
@@ -222,14 +223,20 @@ func remindersOf(t *testing.T, one reminder) reminders {
 		}
 	})
 
-	_, err = database.ExecContext(t.Context(), remindersSchema)
+	_, err = database.ExecContext(t.Context(), schema)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	kept := reminders{database: database}
+	return database
+}
 
-	err = kept.putBack(t.Context(), &one)
+func remindersOf(t *testing.T, one reminder) reminders {
+	t.Helper()
+
+	kept := reminders{database: databaseOf(t, remindersSchema)}
+
+	err := kept.putBack(t.Context(), &one)
 	if err != nil {
 		t.Fatal(err)
 	}

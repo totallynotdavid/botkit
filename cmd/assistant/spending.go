@@ -122,7 +122,6 @@ func (p price) hold() dollars {
 
 type spending struct {
 	database *sql.DB
-	price    price
 	// person and community are the limits of each window.
 	person    dollars
 	community dollars
@@ -133,9 +132,9 @@ type used struct {
 	community dollars
 }
 
-// reserve sets money aside for the question msg and returns the ID to settle. It
+// reserve sets amount aside for msg and returns the ID to settle. It
 // refuses once a limit is reached, so the last answer may pass it.
-func (s spending) reserve(ctx context.Context, msg messaging.Message) (int64, error) {
+func (s spending) reserve(ctx context.Context, msg messaging.Message, amount dollars) (int64, error) {
 	var hold int64
 
 	err := s.database.QueryRowContext(ctx, `
@@ -144,7 +143,7 @@ SELECT :person, :community, :chat, :hold, :now
 WHERE (SELECT coalesce(sum(micros), 0) FROM assistant_spending WHERE person = :person AND at > :day) < :personal
   AND (SELECT coalesce(sum(micros), 0) FROM assistant_spending WHERE community = :community AND at > :month) < :shared
 RETURNING id`,
-		append(windows(msg), sql.Named("chat", msg.Chat), sql.Named("hold", s.price.hold()),
+		append(windows(msg), sql.Named("chat", msg.Chat), sql.Named("hold", amount),
 			sql.Named("now", msg.Time.Unix()), sql.Named("personal", s.person), sql.Named("shared", s.community),
 		)...).Scan(&hold)
 	if errors.Is(err, sql.ErrNoRows) {

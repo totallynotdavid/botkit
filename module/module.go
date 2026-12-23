@@ -77,6 +77,10 @@ type Module struct {
 	// direct chats and in communities. The bot drops a message that no command
 	// and no module wants before it counts against the sender's rate limit.
 	Wants func(msg messaging.Message) bool
+	// Overhear reads every message that is no command, in groups and in direct
+	// chats, whether or not Wants takes it. It gets them one at a time, in order,
+	// and cannot answer. Keep it short: the next message waits for it.
+	Overhear func(ctx context.Context, msg messaging.Message) error
 	// OnJoin runs when a member joins a community. The other modules' run even
 	// when it fails.
 	OnJoin func(ctx context.Context, join messaging.MemberJoined, chat *messaging.Chat) error
@@ -166,6 +170,10 @@ func (a *assembly) add(built Module) {
 		a.app.listeners = append(a.app.listeners, listener{wants: built.Wants, handle: built.OnMessage})
 	}
 
+	if built.Overhear != nil {
+		a.app.overhear = append(a.app.overhear, built.Overhear)
+	}
+
 	if built.OnJoin != nil {
 		a.app.onJoin = append(a.app.onJoin, built.OnJoin)
 	}
@@ -200,6 +208,7 @@ type app struct {
 	router    *command.Router
 	places    *places
 	listeners []listener
+	overhear  []func(ctx context.Context, msg messaging.Message) error
 	onJoin    []func(ctx context.Context, join messaging.MemberJoined, chat *messaging.Chat) error
 }
 
@@ -215,6 +224,7 @@ var (
 	_ messaging.App           = (*app)(nil)
 	_ messaging.Selective     = (*app)(nil)
 	_ messaging.CommandLister = (*app)(nil)
+	_ messaging.Observer      = (*app)(nil)
 	_ messaging.JoinHandler   = (*app)(nil)
 	_ messaging.Commander     = (*app)(nil)
 )
@@ -252,6 +262,27 @@ func (a *app) Handle(ctx context.Context, msg messaging.Message, chat *messaging
 		if l.takes(msg) {
 			failures = append(failures, l.handle(ctx, msg, chat))
 		}
+	}
+
+	return errors.Join(failures...)
+}
+
+// Observe implements messaging.Observer.
+func (a *app) Observe(ctx context.Context, msg messaging.Message) error {
+	if len(a.overhear) == 0 || a.IsCommand(msg) {
+		return nil
+	}
+
+	if msg.Group {
+		err := a.places.settle(ctx, msg.Chat, msg.Community)
+		if err != nil {
+			return err
+		}
+	}
+
+	failures := make([]error, 0, len(a.overhear))
+	for _, read := range a.overhear {
+		failures = append(failures, read(ctx, msg))
 	}
 
 	return errors.Join(failures...)
