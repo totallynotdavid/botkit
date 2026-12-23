@@ -182,7 +182,8 @@ the database what must survive a restart.
 
 Write text as Markdown on every platform. WhatsApp and Telegram get `**bold**`,
 `~~strikethrough~~`, headings, and links in the form they show. Use `**` for
-emphasis: a single `*` is italic on Discord and bold on WhatsApp.
+emphasis: a single `*` is italic on Discord and bold on WhatsApp. On Discord,
+`[label](address)` shows no preview of the page, and an address on its own does.
 
 What `Run` returns is what the user sees. `nil` is a ✅ reaction.
 `messaging.Refuse("You cannot thank yourself.")` shows that text and a ❌. Any
