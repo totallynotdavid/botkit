@@ -24,6 +24,8 @@ const (
 	microPerDollar = 1_000_000
 	microPerCent   = microPerDollar / 100
 	searchPrice    = microPerCent
+
+	longPrompt = 100_000
 )
 
 // A row is what one question cost. While the model works on it, it is an amount
@@ -42,48 +44,80 @@ CREATE INDEX IF NOT EXISTS assistant_spending_person ON assistant_spending (pers
 CREATE INDEX IF NOT EXISTS assistant_spending_community ON assistant_spending (community, at);
 `
 
-var errUnknownPrice = errors.New("its price is not known; use claude-opus-5-6 or claude-sonnet-5-6")
+var errUnknownPrice = errors.New("its price is not known; use claude-haiku-5-5, claude-sonnet-5-6 or claude-opus-5-6")
 
-// dollars counts millionths of a dollar. A price per million tokens is then the
-// price of one token.
+// dollars counts millionths of a dollar.
 type dollars int64
 
 func cents(count int) dollars { return dollars(count) * microPerCent }
 
-func (d dollars) String() string { return fmt.Sprintf("%.2f", float64(d)/microPerDollar) }
+// String shows whole cents as cents, and anything finer to a hundredth of one,
+// because many answers cost less than a cent.
+func (d dollars) String() string {
+	if d%microPerCent == 0 {
+		return fmt.Sprintf("%.2f", float64(d)/microPerDollar)
+	}
 
+	return fmt.Sprintf("%.4f", float64(d)/microPerDollar)
+}
+
+// price is what a thousand tokens cost.
 type price struct {
-	input  dollars
-	output dollars
+	// input is not cached. The API writes a part of it to the cache, for a quarter
+	// more, and reads that part for much less in the next request.
+	input, write, read dollars
+	output             dollars
+	// long multiplies all of them when a request has more than longPrompt tokens.
+	long dollars
 }
 
 func priceOf(model string) (price, error) {
 	switch model {
-	case "claude-opus-5-6":
-		return price{input: 4, output: 20}, nil //nolint:mnd // The case names it.
+	case "claude-haiku-5-5":
+		return price{input: 100, write: 125, read: 10, output: 500, long: 5}, nil //nolint:mnd // The case names it.
 	case "claude-sonnet-5-6":
-		return price{input: 2, output: 10}, nil //nolint:mnd // The case names it.
+		return price{input: 2000, write: 2500, read: 100, output: 10_000, long: 1}, nil //nolint:mnd // The same.
+	case "claude-opus-5-6":
+		return price{input: 4000, write: 5000, read: 200, output: 20_000, long: 1}, nil //nolint:mnd // The same.
 	default:
 		return price{}, fmt.Errorf("%q: %w", model, errUnknownPrice)
 	}
 }
 
-// of is the cost of one request. The bot asks for no caching. If the API reports
-// some, a write costs a quarter more, and a read is counted in full.
-func (p price) of(usage anthropic.Usage) dollars {
-	input := dollars(usage.InputTokens + usage.CacheReadInputTokens)
-	cached := dollars(usage.CacheCreationInputTokens)
-
-	return input*p.input + cached*p.input*5/4 + dollars(usage.OutputTokens)*p.output +
-		dollars(usage.ServerToolUse.WebSearchRequests)*searchPrice
+// usage is what one answer took, over all its requests.
+type usage struct {
+	// input counts every token that the model read, and cached those of them that
+	// came from the cache.
+	input, cached, output int64
+	searches              int64
+	cost                  dollars
 }
+
+func (u *usage) add(took anthropic.Usage, rates price) {
+	input := took.InputTokens + took.CacheCreationInputTokens + took.CacheReadInputTokens
+
+	tokens := dollars(took.InputTokens)*rates.input + dollars(took.CacheCreationInputTokens)*rates.write +
+		dollars(took.CacheReadInputTokens)*rates.read + dollars(took.OutputTokens)*rates.output
+	if input > longPrompt {
+		tokens *= rates.long
+	}
+
+	u.input += input
+	u.cached += took.CacheReadInputTokens
+	u.output += took.OutputTokens
+	u.searches += took.ServerToolUse.WebSearchRequests
+	u.cost += perThousand(tokens) + dollars(took.ServerToolUse.WebSearchRequests)*searchPrice
+}
+
+// perThousand rounds up, so that the bot never counts less than it spent.
+func perThousand(tokens dollars) dollars { return (tokens + 999) / 1000 } //nolint:mnd // The name says it.
 
 // hold is what a request with the longest answer and every search costs, with
 // the input of an ordinary question.
 func (p price) hold() dollars {
 	const input = 10_000
 
-	return input*p.input + maxTokens*p.output + maxSearches*searchPrice
+	return perThousand(input*p.write+maxTokens*p.output) + maxSearches*searchPrice
 }
 
 type spending struct {

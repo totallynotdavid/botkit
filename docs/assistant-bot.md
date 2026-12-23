@@ -31,13 +31,26 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
 These add to the settings
 [shared by the bots](configuration.md#shared-by-the-bots).
 
-| Variable                              | Default           | What it sets                                         |
-| ------------------------------------- | ----------------- | ---------------------------------------------------- |
-| `ASSISTANT_API_KEY`                   |                   | The Claude API key. Required.                        |
-| `ASSISTANT_MODEL`                     | `claude-opus-5-6` | The model: `claude-opus-5-6` or `claude-sonnet-5-6`. |
-| `ASSISTANT_TIMEOUT`                   | `3m`              | How long one answer may take.                        |
-| `ASSISTANT_PERSON_CENTS_PER_DAY`      | `50`              | What one person may spend in 24 hours, in US cents.  |
-| `ASSISTANT_COMMUNITY_CENTS_PER_MONTH` | `1000`            | What one community may spend in 30 days.             |
+| Variable                              | Default            | What it sets                                                             |
+| ------------------------------------- | ------------------ | ------------------------------------------------------------------------ |
+| `ASSISTANT_API_KEY`                   |                    | The Claude API key. Required.                                            |
+| `ASSISTANT_MODEL`                     | `claude-haiku-5-5` | The model: `claude-haiku-5-5`, `claude-sonnet-5-6` or `claude-opus-5-6`. |
+| `ASSISTANT_TIMEOUT`                   | `3m`               | How long one answer may take.                                            |
+| `ASSISTANT_PERSON_CENTS_PER_DAY`      | `10`               | What one person may spend in 24 hours, in US cents.                      |
+| `ASSISTANT_COMMUNITY_CENTS_PER_MONTH` | `300`              | What one community may spend in 30 days.                                 |
+
+## What an answer costs
+
+With Claude Haiku, a short answer costs about $0.0003. One that searches the web
+costs about $0.012, and $0.01 of that is the search. The default limits then
+give a person about 8 searches or 300 short answers a day. Sonnet and Opus cost
+20 and 40 times as much for each token, so raise the limits with them.
+
+The instructions and the tools come first in each request and are the same for
+every chat, so the API reads them from its cache at a tenth of the price or
+less. A thread that goes on within five minutes is read from the cache too. The
+log line `asked the model` shows the tokens, the cached part, and the cost of
+each answer.
 
 ## Spending limits
 
