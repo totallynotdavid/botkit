@@ -71,7 +71,7 @@ func newWeb(t *testing.T, now time.Time) string {
 }
 
 func search(room *botkittest.Room, words string) string {
-	return room.Write("ana", `use search_web {"words": "`+words+`", "language": "es"}`).Text()
+	return room.Write("ana", `use search_web {"words": "`+words+`", "language": "es", "answer": "en"}`).Text()
 }
 
 func TestASearchReadsTheBestPages(t *testing.T) {
@@ -100,13 +100,13 @@ func TestASearchFindsTheNewsOfTheFeeds(t *testing.T) {
 
 	got := search(room, "DOLAR cotizacion")
 	want := "\n\nEl dólar baja\n" + site + "/gone/2\nPublished 2026-03-02 11:00 UTC\nCotización de hoy." +
-		"\n\nEl dólar sube\n" + site + "/gone/1\nPublished 2026-03-01 12:00 UTC\nCotización de ayer."
+		"\n\nEl dólar sube\n" + site + "/gone/1\nPublished 2026-03-01 12:00 UTC\nCotización de ayer.\n\nWrite your answer in the language en."
 
 	if !strings.HasSuffix(got, want) || strings.Contains(got, web.Unsure) {
 		t.Errorf("got %q, want %q at the end", got, want)
 	}
 
-	if got := search(room, "go 1.26"); !strings.HasSuffix(got, "Published 2026-02-10 00:00 UTC\nFaster.") {
+	if got := search(room, "go 1.26"); !strings.HasSuffix(got, "Published 2026-02-10 00:00 UTC\nFaster.\n\nWrite your answer in the language en.") {
 		t.Errorf("the Atom feed gave %q", got)
 	}
 
@@ -128,7 +128,7 @@ func TestSerperIsAskedOnlyWhenTheRestHasTooLittle(t *testing.T) {
 	site := newWeb(t, time.Now())
 	room := roomWith(t, web.Near(site), botkittest.Setting("SERPER_API_KEY", "k"))
 
-	if got := search(room, "ceviche"); !strings.HasSuffix(got, "\n\nCeviche\n"+site+"/gone\nThe best ceviche.") {
+	if got := search(room, "ceviche"); !strings.HasSuffix(got, "\n\nCeviche\n"+site+"/gone\nThe best ceviche.\n\nWrite your answer in the language en.") {
 		t.Errorf("without other pages, the search gave %q", got)
 	}
 

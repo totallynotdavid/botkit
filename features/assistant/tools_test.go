@@ -59,7 +59,7 @@ func TestReminders(t *testing.T) {
 	expect(t, room.Write("luis", "!reminders"), "- Saturday, 26 December 2026, 11:00 America/Lima, every week: stretch\n"+
 		"- Saturday, 26 December 2026, 12:30 America/Lima: call @luis")
 	expect(t, room.Write("luis", botkittest.Tag+" tell"), "(Sent Saturday, 26 December 2026, 10:00)\n"+
-		"The person who writes to you now is called \"luis\". The times are in America/Lima.\n\n"+
+		"The person who writes to you now is called \"luis\". Answer in the language of their last message, even when the messages before it are in another one. The times are in America/Lima.\n\n"+
 		"The reminders of this chat:\n"+
 		"2. Saturday, 26 December 2026, 11:00 America/Lima, every week, for \"ana\": stretch\n"+
 		"1. Saturday, 26 December 2026, 12:30 America/Lima, for \"ana\": call @luis")
