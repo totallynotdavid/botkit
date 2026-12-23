@@ -18,6 +18,9 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
   Reply to an answer to go on with that one, for up to 30 days.
 - Tag it in a reply to ask about that message, or about the picture in it.
 - It searches the web when it needs to, and names its sources.
+- Link a page and ask about it. That costs far less than a search. It reads up
+  to three links of your message and of the one you reply to, without
+  JavaScript.
 - Ask it to remember or forget something. Each chat has its own memories, and
   anyone in the chat can change them.
 - Ask it for a reminder, once, every day or every week. It mentions you when the

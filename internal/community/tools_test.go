@@ -1,39 +1,13 @@
 package community_test
 
 import (
-	"context"
-	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/risinghq/botkit/internal/bot/fake"
 	"github.com/risinghq/botkit/messaging"
-	"github.com/risinghq/botkit/module"
 )
-
-const uses = "use "
-
-// newPuppet uses the tool that a message names, as an AI would, and says what
-// the tool answered.
-func newPuppet(context.Context, module.Host) (module.Module, error) {
-	var tools module.Toolbox
-
-	return module.Module{
-		Equip: func(all module.Toolbox) { tools = all },
-		Wants: func(msg messaging.Message) bool { return strings.HasPrefix(msg.Text, uses) },
-		OnMessage: func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
-			name, input := module.CutWord(strings.TrimPrefix(msg.Text, uses))
-
-			said, err := tools.Use(ctx, msg, chat, name, json.RawMessage(input))
-			if err != nil {
-				said = err.Error()
-			}
-
-			return chat.Send(ctx, said)
-		},
-	}, nil
-}
 
 func expectLast(t *testing.T, got answer, want string) {
 	t.Helper()

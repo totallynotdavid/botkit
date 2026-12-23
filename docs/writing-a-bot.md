@@ -325,6 +325,8 @@ Both take options, and a room does more than read commands:
   until then: each job runs once, at the end. It is quick for a long time.
 - `room.Write("ana", botkittest.Tag+" hello")` tags the bot.
 - `room.Reply("ana", got.Messages[0], "thanks")` replies to a message.
+- `botkittest.Puppet`, added to the modules of the bot, uses a tool as an AI
+  would: `room.Write("ana", "use find_order {\"number\": 5}")`.
 - `room.WriteImage("ana", messaging.Image{Data: png})` sends a picture. To reply
   to one, set `Image` in the `botkittest.Message`.
 
