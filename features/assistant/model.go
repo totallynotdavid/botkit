@@ -53,8 +53,9 @@ type model struct {
 	name   string
 	price  price
 	tools  module.Toolbox
-	// offered is what the API is told of tools.
-	offered []anthropic.ToolUnionParam
+	// offered is what the API is told of tools, and searching the same with the web
+	// search.
+	offered, searching []anthropic.ToolUnionParam
 }
 
 func newModel(key, address, name string, cost price) model {
@@ -80,7 +81,7 @@ func (m model) with(tools module.Toolbox) model {
 		}})
 	}
 
-	m.offered = append(m.offered, anthropic.ToolUnionParam{
+	m.searching = append(slices.Clone(m.offered), anthropic.ToolUnionParam{
 		OfWebSearchTool20260318: &anthropic.WebSearchTool20260318Param{
 			MaxUses: anthropic.Int(maxSearches),
 			// The model calls the search itself. Otherwise it writes code that does,
@@ -99,6 +100,8 @@ type turn struct {
 	msg   messaging.Message
 	chat  *messaging.Chat
 	known knowledge
+	// frugal is set when the answer has to do without the web search.
+	frugal bool
 }
 
 // run uses the tools that the model called, and returns what it reads of them.
@@ -131,6 +134,11 @@ func (m model) run(
 
 // complete returns the answer and what it took, which a failure may have too.
 func (m model) complete(ctx context.Context, now turn) (string, usage, error) {
+	situation, tools := now.known.tell(now.msg.PushName), m.searching
+	if now.frugal {
+		situation, tools = situation+noSearch, m.offered
+	}
+
 	request := anthropic.MessageNewParams{
 		Model:     m.name,
 		MaxTokens: maxTokens,
@@ -138,12 +146,12 @@ func (m model) complete(ctx context.Context, now turn) (string, usage, error) {
 		// the second one the thread.
 		System: []anthropic.TextBlockParam{
 			{Text: instructions, CacheControl: anthropic.NewCacheControlEphemeralParam()},
-			{Text: now.known.tell(now.msg.PushName)},
+			{Text: situation},
 		},
 		CacheControl: anthropic.NewCacheControlEphemeralParam(),
 		Messages:     conversation(now.past, now.asked, now.known.clock()),
 		OutputConfig: anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffortLow},
-		Tools:        m.offered,
+		Tools:        tools,
 	}
 
 	var (
