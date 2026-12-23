@@ -244,6 +244,23 @@ func TestAnEditedTextKeepsItsMessages(t *testing.T) {
 	}
 }
 
+func TestShowTyping(t *testing.T) {
+	t.Parallel()
+
+	service := serve(t)
+	client, _ := service.connect(t)
+
+	err := client.ShowTyping(t.Context(), at(lobbyID))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	made := service.made()
+	if len(made) != 1 || made[0].method != "POST" || made[0].path != "/channels/"+lobbyID+"/typing" {
+		t.Errorf("made %+v, want one typing sign in the channel", made)
+	}
+}
+
 func TestANewReactionReplacesTheOneBefore(t *testing.T) {
 	t.Parallel()
 

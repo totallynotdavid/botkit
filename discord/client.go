@@ -69,6 +69,7 @@ var (
 	_ messaging.AudioSender    = (*Client)(nil)
 	_ messaging.AudioReplier   = (*Client)(nil)
 	_ messaging.Self           = (*Client)(nil)
+	_ messaging.Typist         = (*Client)(nil)
 )
 
 // Client is a Discord bot user. Its only credential is the token, so it keeps
@@ -323,6 +324,26 @@ func audioMessages(audio messaging.Audio) []api.MessageCreate {
 	return []api.MessageCreate{{
 		Files: []*api.File{api.NewFile("voice-message."+ext, "", bytes.NewReader(audio.Data))},
 	}}
+}
+
+// ShowTyping shows for 10 seconds that the bot is writing.
+func (c *Client) ShowTyping(ctx context.Context, chat messaging.Address) error {
+	disgo, err := c.connected()
+	if err != nil {
+		return err
+	}
+
+	channel, err := parseID(chat)
+	if err != nil {
+		return err
+	}
+
+	err = disgo.Rest.SendTyping(channel, rest.WithCtx(ctx))
+	if err != nil {
+		return fmt.Errorf("show typing in %s: %w", chat, err)
+	}
+
+	return nil
 }
 
 // React replaces the bot's reaction. Discord keeps every reaction a user adds,

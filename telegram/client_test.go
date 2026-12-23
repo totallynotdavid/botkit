@@ -337,6 +337,22 @@ func TestReactUsesAnEmojiTelegramTakes(t *testing.T) {
 	}
 }
 
+func TestShowTyping(t *testing.T) {
+	t.Parallel()
+
+	service := connected(t)
+
+	err := service.client.ShowTyping(t.Context(), group)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sent := service.sent("sendChatAction")
+	if len(sent) != 1 || sent[0].fields["action"] != "typing" || sent[0].fields["chat_id"] != groupID {
+		t.Errorf("sent %v, want typing in the group", sent)
+	}
+}
+
 func TestConnectPublishesCommandsWhereTheyWork(t *testing.T) {
 	t.Parallel()
 
