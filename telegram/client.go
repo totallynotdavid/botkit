@@ -67,6 +67,7 @@ var (
 	_ messaging.Invites     = (*Client)(nil)
 	_ messaging.Stickers    = (*Client)(nil)
 	_ messaging.AudioSender = (*Client)(nil)
+	_ messaging.Typist      = (*Client)(nil)
 )
 
 // Client is one bot user on Telegram.
@@ -327,6 +328,23 @@ func (c *Client) SendAudio(ctx context.Context, recipient messaging.Address, aud
 	})
 	if err != nil {
 		return fmt.Errorf("send audio to %s: %w", recipient, err)
+	}
+
+	return nil
+}
+
+// ShowTyping shows for 5 seconds that the bot is writing.
+func (c *Client) ShowTyping(ctx context.Context, chat messaging.Address) error {
+	dest, api, err := c.reach(chat)
+	if err != nil {
+		return err
+	}
+
+	_, err = api.SendChatAction(ctx, &telegram.SendChatActionParams{
+		ChatID: dest.chat, MessageThreadID: dest.topic, Action: models.ChatActionTyping,
+	})
+	if err != nil {
+		return fmt.Errorf("show typing in %s: %w", chat, err)
 	}
 
 	return nil

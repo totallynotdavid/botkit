@@ -226,6 +226,17 @@ of its messages. On the `messaging.Message`:
 - `Quoted` is the message it replies to, or `nil`: its text, its author, and its
   media. `FromBot` says whether the bot wrote it.
 
+`ShowTyping` shows that the bot is writing while it works on a slow answer. Stop
+it before you send the answer:
+
+```go
+stop := chat.ShowTyping(ctx)
+answer, err := think(ctx, msg.WithoutTag())
+stop()
+```
+
+Discord and Telegram show the sign. On WhatsApp it does nothing.
+
 [The assistant example](../examples/assistant) is a whole bot of this kind. It
 answers whoever tags it, with Claude, and a reply to an answer continues the
 thread.
