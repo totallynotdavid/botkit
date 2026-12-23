@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/risinghq/botkit/messaging"
@@ -58,6 +59,11 @@ func Takes[T any](run func(ctx context.Context, req Request, input T) (string, e
 				return "", messaging.Refuse("The input does not match the tool: %v", err)
 			}
 
+			err = checkChoices(reflect.ValueOf(input))
+			if err != nil {
+				return "", err
+			}
+
 			return run(ctx, req, input)
 		},
 	}
@@ -82,6 +88,23 @@ func Takes[T any](run func(ctx context.Context, req Request, input T) (string, e
 // names of those that the AI must give.
 func (r ToolRun) Schema() (properties map[string]any, required []string) {
 	return r.properties, r.required
+}
+
+// checkChoices refuses a value that is not among the choices of its field. An AI
+// does not always keep to the schema.
+func checkChoices(input reflect.Value) error {
+	for field, value := range input.Fields() {
+		choices := field.Tag.Get("choices")
+		if choices == "" || value.Kind() != reflect.String || value.String() == "" && field.Tag.Get("optional") == "true" {
+			continue
+		}
+
+		if !slices.Contains(strings.Split(choices, ","), value.String()) {
+			return messaging.Refuse("%q is not one of: %s.", value, strings.ReplaceAll(choices, ",", ", "))
+		}
+	}
+
+	return nil
 }
 
 // describe returns the JSON schema of field.

@@ -120,7 +120,7 @@ func TestOnlyAudioIsTranscribed(t *testing.T) {
 
 	for name, media := range map[string]*messaging.Media{
 		"no reply":           nil,
-		"a reply to a photo": {Kind: messaging.MediaImage, MIME: "image/png", Raw: []byte("pixels")},
+		"a reply to a photo": {Kind: messaging.MediaImage, MIME: pngMIME, Raw: []byte("pixels")},
 	} {
 		got := chat.replies(t, "!transcribe", media)
 		if got.reaction != failed || len(got.replies) != 1 || !strings.Contains(got.replies[0].Text, "Reply to a voice message") {

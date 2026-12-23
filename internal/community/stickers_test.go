@@ -12,6 +12,8 @@ import (
 	"github.com/risinghq/botkit/messaging"
 )
 
+const pngMIME = "image/png"
+
 func buildMediaFixture(t *testing.T, args ...string) []byte {
 	t.Helper()
 
@@ -86,7 +88,7 @@ func TestStickerFromAttachedPNG(t *testing.T) {
 		Group:     true,
 		Community: fake.Community,
 		Text:      "!sticker",
-		Media:     &messaging.Media{Kind: messaging.MediaImage, MIME: "image/png", Raw: png},
+		Media:     &messaging.Media{Kind: messaging.MediaImage, MIME: pngMIME, Raw: png},
 	})
 
 	assertStickerReply(t, got, false, media.MaxStaticBytes)

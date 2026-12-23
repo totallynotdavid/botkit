@@ -147,14 +147,11 @@ ORDER BY key`, chat, string(all), maxItems)
 }
 
 func (c checklist) change(ctx context.Context, chat messaging.Address, numbers []int64, kind string) error {
-	query, known := map[string]string{
+	query := map[string]string{
 		markDone:   `UPDATE assistant_items SET done = 1`,
 		markOpen:   `UPDATE assistant_items SET done = 0`,
 		removeItem: `DELETE FROM assistant_items`,
 	}[kind]
-	if !known {
-		return messaging.Refuse("There is no change %q.", kind)
-	}
 
 	all, err := json.Marshal(numbers)
 	if err != nil {

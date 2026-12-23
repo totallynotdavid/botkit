@@ -5,7 +5,10 @@ import (
 	"github.com/risinghq/botkit"
 	"github.com/risinghq/botkit/discord"
 	"github.com/risinghq/botkit/features/assistant"
+	"github.com/risinghq/botkit/features/moderation"
 	"github.com/risinghq/botkit/features/polls"
+	"github.com/risinghq/botkit/features/say"
+	"github.com/risinghq/botkit/features/stickers"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 	"github.com/risinghq/botkit/telegram"
@@ -16,6 +19,6 @@ func main() {
 	botkit.Main(botkit.Bot{
 		Name:      "assistant",
 		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform(), telegram.Platform()},
-		Modules:   []module.New{assistant.New, polls.New},
+		Modules:   []module.New{assistant.New, polls.New, say.New, stickers.New, moderation.New},
 	})
 }

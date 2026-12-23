@@ -276,12 +276,15 @@ func newOrders(context.Context, module.Host) (module.Module, error) {
 ```
 
 - The AI reads the description to know when to use the tool, and the `about` of
-  each field to fill it in. `choices:"slow,fast"` limits a field, and
-  `optional:"true"` lets the AI leave it out.
+  each field to fill it in. `choices:"slow,fast"` limits a field: the AI is told
+  of any other value that it is not a choice. `optional:"true"` lets the AI
+  leave it out.
 - The AI reads what `Run` returns, and then writes its answer. It also reads a
   refusal made with `messaging.Refuse`. Any other error ends the answer.
 - The `Request` is that of the person who wrote. Call `Authorize` before a tool
-  does what not everyone may do, because anyone can ask the AI for it.
+  does what not everyone may do, because anyone can ask the AI for it. Before
+  one that cannot be undone, ask the person with `req.Chat.Ask`. The AI does not
+  see that question, so no text that it reads can answer it.
 - Each tool makes every question cost a little more. Leave a module out of the
   list, and its tools are gone.
 
