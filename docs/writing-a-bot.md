@@ -238,9 +238,8 @@ stop()
 
 Discord and Telegram show the sign. On WhatsApp it does nothing.
 
-[The assistant example](../examples/assistant) is a whole bot of this kind. It
-answers whoever tags it, with Claude, and a reply to an answer continues the
-thread.
+[The assistant](../cmd/assistant) is a whole bot of this kind. It answers
+whoever tags it, with Claude, and a reply to an answer continues the thread.
 
 ## Test it
 

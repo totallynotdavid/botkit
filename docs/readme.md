@@ -20,6 +20,8 @@ Read these documents in order when operating or changing botkit:
 10. [Flow format](flow-format.md) is the reference for the flow JSON file.
 11. [The latex bot](latex-bot.md) covers access, commands, rendering, and
     limits.
-12. [Architecture](architecture.md) maps the code and its boundaries.
+12. [The assistant bot](assistant-bot.md) covers its commands, its spending
+    limits, and what it stores.
+13. [Architecture](architecture.md) maps the code and its boundaries.
 
 To change botkit, read [contributing](../.github/contributing.md).

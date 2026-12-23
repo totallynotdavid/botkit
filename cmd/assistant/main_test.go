@@ -1,0 +1,438 @@
+package main
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/risinghq/botkit/botkittest"
+	"github.com/risinghq/botkit/messaging"
+)
+
+const (
+	png    = "\x89PNG\r\n\x1a\n"
+	failed = "I could not answer that. Try again later."
+)
+
+type asked struct {
+	System []struct {
+		Text string `json:"text"`
+	} `json:"system"`
+	Messages []struct {
+		Role    string `json:"role"`
+		Content []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+			// Content is what a tool said.
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+			Source struct {
+				MediaType string `json:"media_type"`
+				Data      string `json:"data"`
+			} `json:"source"`
+		} `json:"content"`
+	} `json:"messages"`
+}
+
+// shown is what follows the PNG signature in a picture.
+func shown(picture string) string {
+	data, err := base64.StdEncoding.DecodeString(picture)
+	if err != nil {
+		return "not base64: " + err.Error()
+	}
+
+	return strings.TrimPrefix(string(data), png)
+}
+
+// String is the whole conversation in one line. A picture reads as its type and
+// what follows the PNG signature.
+func (a asked) String() string {
+	turns := make([]string, 0, len(a.Messages))
+
+	for _, message := range a.Messages {
+		var turn strings.Builder
+
+		turn.WriteString(message.Role + ":")
+
+		for _, block := range message.Content {
+			if block.Type == "image" {
+				fmt.Fprintf(&turn, " <%s %s>", block.Source.MediaType, shown(block.Source.Data))
+			}
+
+			if block.Text != "" {
+				turn.WriteString(" " + block.Text)
+			}
+
+			for _, result := range block.Content {
+				fmt.Fprintf(&turn, " [%s]", result.Text)
+			}
+		}
+
+		turns = append(turns, turn.String())
+	}
+
+	return strings.Join(turns, " | ")
+}
+
+// memories is what the model was told that the chat remembers, one numbered line
+// each.
+func (a asked) memories() string {
+	_, list, _ := strings.Cut(a.System[0].Text, remembered+"\n")
+
+	return list
+}
+
+type block map[string]any
+
+func call(tool string, input block) []block {
+	return []block{{"type": "tool_use", "id": "toolu_1", "name": tool, "input": input}}
+}
+
+func text(text string, citations ...block) block {
+	return block{"type": "text", "text": text, "citations": citations}
+}
+
+func cite(url string) block {
+	return block{
+		"type": "web_search_result_location", "title": "A page", "url": url, "cited_text": "", "encrypted_index": "x",
+	}
+}
+
+// toolFor calls the tool that a first message asks for, if any.
+func toolFor(question asked) []block {
+	if len(question.Messages) != 1 {
+		return nil
+	}
+
+	known := question.String()
+
+	if fact, ok := strings.CutPrefix(known, "user: remember "); ok {
+		return call(rememberTool, block{"text": fact})
+	}
+
+	if number, ok := strings.CutPrefix(known, "user: forget "); ok {
+		return call(forgetTool, block{"id": json.Number(number)})
+	}
+
+	return nil
+}
+
+// answerOf is what the made-up model does: it says back the whole conversation,
+// so an answer shows what the model knew. Some words make it do something else.
+func answerOf(question asked) (content []block, stop string, outputTokens int) {
+	const cheap = 1000
+
+	known := question.String()
+	last := known[strings.LastIndex(known, " | ")+1:]
+
+	if used := toolFor(question); used != nil {
+		return used, "tool_use", cheap
+	}
+
+	switch {
+	case known == "user: recall":
+		return []block{text("I know:\n" + question.memories())}, "end_turn", cheap
+	case strings.Contains(last, "secret"):
+		return nil, "refusal", cheap
+	case strings.Contains(last, "costly"):
+		return []block{text("done")}, "end_turn", 25 * cheap
+	case strings.HasSuffix(known, "user: news"):
+		return []block{
+			text("I will search."),
+			{"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": block{"query": "news"}},
+		}, "pause_turn", cheap
+	case strings.Contains(last, "I will search."):
+		paper := cite("https://www.paper.example/a_(b)")
+
+		return []block{
+			{"type": "web_search_tool_result", "tool_use_id": "srvtoolu_1", "content": []block{}},
+			text("It rained"),
+			text(" a lot", paper, cite("https://rain.example")),
+			text(" today.", cite("https://paper.example/other"), cite("https://sky.example"), cite("https://sun.example")),
+		}, "end_turn", cheap
+	default:
+		return []block{text(known)}, "end_turn", cheap
+	}
+}
+
+// newRoom starts the bot with a made-up model. It fails on a question about
+// storms, and never finishes one that is slow.
+func newRoom(t *testing.T, opts ...botkittest.Option) *botkittest.Room {
+	t.Helper()
+
+	api := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		var question asked
+
+		err := json.NewDecoder(req.Body).Decode(&question)
+		if err != nil {
+			t.Errorf("read the request: %v", err)
+		}
+
+		known := question.String()
+
+		if strings.Contains(known, "storm") {
+			http.Error(writer, `{"type":"error","error":{"type":"invalid_request_error","message":"no"}}`, http.StatusBadRequest)
+
+			return
+		}
+
+		if strings.Contains(known, "slow") {
+			<-req.Context().Done()
+
+			return
+		}
+
+		content, stop, outputTokens := answerOf(question)
+
+		writer.Header().Set("Content-Type", "application/json")
+
+		err = json.NewEncoder(writer).Encode(block{
+			"type": "message", "role": "assistant", "content": content, "stop_reason": stop,
+			"usage": block{"input_tokens": 0, "output_tokens": outputTokens},
+		})
+		if err != nil {
+			t.Errorf("write the answer: %v", err)
+		}
+	}))
+	t.Cleanup(api.Close)
+
+	return botkittest.NewServer(t, newBot(), append(opts,
+		botkittest.Setting("ASSISTANT_API_KEY", "test-key"),
+		botkittest.Setting("ASSISTANT_API_URL", api.URL))...)
+}
+
+func pictureOf(what, caption string) messaging.Image {
+	return messaging.Image{Data: []byte(png + what), MIME: "image/jpeg", Caption: caption}
+}
+
+func expect(t *testing.T, got botkittest.Answer, want string) {
+	t.Helper()
+
+	if got.Text() != want {
+		t.Errorf("the bot said %q, want %q", got.Text(), want)
+	}
+}
+
+func TestAReplyToAnAnswerContinuesItsThread(t *testing.T) {
+	t.Parallel()
+
+	room := newRoom(t)
+
+	expect(t, room.Write("ana", "hello all"), "")
+
+	first := room.WriteImage("ana", pictureOf("cat", botkittest.Tag+" one"))
+	expect(t, first, "user: <image/png cat> one")
+
+	const thread = "user: <image/png cat> one | assistant: user: <image/png cat> one | user: two"
+
+	second := room.Reply("luis", first.Messages[0], "two")
+	expect(t, second, thread)
+	expect(t, room.Reply("ana", second.Messages[0], "three"), thread+" | assistant: "+thread+" | user: three")
+
+	room.Advance(keep + 2*cleanupEvery)
+
+	if got := room.Reply("ana", first.Messages[0], "four").Text(); strings.Contains(got, "assistant:") {
+		t.Errorf("an old thread was continued with %q", got)
+	}
+}
+
+func TestALongThreadShowsOnlyItsNewestPictures(t *testing.T) {
+	t.Parallel()
+
+	names := []string{"a", "b", "c", "d"}
+	past := make([]exchange, 0, len(names))
+
+	for _, name := range names {
+		past = append(past, exchange{question: question{picture: picture{mime: "image/png", data: []byte(name)}}, answer: name})
+	}
+
+	sent, err := json.Marshal(block{"messages": conversation(past, past[0].question)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got asked
+
+	err = json.Unmarshal(sent, &got)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const want = "user: (There was a picture here.) | assistant: a | user: <image/png b> | assistant: b | " +
+		"user: <image/png c> | assistant: c | user: <image/png d> | assistant: d | user: <image/png a>"
+	if got.String() != want {
+		t.Errorf("the model was sent %q, want %q", got, want)
+	}
+}
+
+func TestATagInAReplyAsksAboutThatMessage(t *testing.T) {
+	t.Parallel()
+
+	room := newRoom(t)
+	cat := pictureOf("cat", "")
+	question := botkittest.Message{From: "ana", Text: "is it 5?", Image: &cat}
+
+	expect(t, room.Reply("luis", question, botkittest.Tag+" check this"),
+		"user: <image/png cat> I am replying to this message:\nis it 5?\n\ncheck this")
+	expect(t, room.Reply("luis", botkittest.Message{From: "ana", Image: &cat}, botkittest.Tag), "user: <image/png cat>")
+}
+
+func TestAnAnswerFromTheWebNamesItsSources(t *testing.T) {
+	t.Parallel()
+
+	expect(t, newRoom(t).Write("ana", botkittest.Tag+" news"), "It rained a lot today.\n\n🔗 "+
+		"[paper.example](https://www.paper.example/a_%28b%29), [rain.example](https://rain.example), "+
+		"[sky.example](https://sky.example)")
+}
+
+func TestTheBotRemembersUntilItIsAskedToForget(t *testing.T) {
+	t.Parallel()
+
+	const (
+		recall  = botkittest.Tag + " recall"
+		nothing = "I remember nothing in this chat. Tag me and ask me to remember something."
+	)
+
+	room := newRoom(t)
+	expect(t, room.Write("ana", "!memories"), nothing)
+
+	expect(t, room.Write("ana", botkittest.Tag+" remember Ana likes\ntea"),
+		"user: remember Ana likes\ntea | assistant: | user: [Saved.]")
+	room.Write("luis", botkittest.Tag+" remember we meet on Friday")
+	room.Advance(2 * keep)
+
+	expect(t, room.Write("luis", recall), "I know:\n1. Ana likes tea\n2. we meet on Friday")
+	expect(t, room.Write("luis", "!memories"), "- Ana likes tea\n- we meet on Friday")
+	expect(t, room.WriteDirect("ana", "!memories"), nothing)
+
+	expect(t, room.WriteDirect("ana", "forget 1"), "user: forget 1 | assistant: | user: [There is no memory 1.]")
+	expect(t, room.Write("luis", botkittest.Tag+" forget 1"), "user: forget 1 | assistant: | user: [Forgotten.]")
+	expect(t, room.Write("ana", recall), "I know:\n2. we meet on Friday")
+}
+
+func TestMemoriesHaveALimit(t *testing.T) {
+	t.Parallel()
+
+	room := newRoom(t, botkittest.Setting("ASSISTANT_PERSON_CENTS_PER_DAY", "1000"))
+
+	long := botkittest.Tag + " remember " + strings.Repeat("ñ", maxMemory)
+	if got := room.Write("ana", long+"ñ").Text(); !strings.HasSuffix(got, "[That is too long. A memory has up to 300 characters.]") {
+		t.Errorf("a long memory was answered with %q", got)
+	}
+
+	for range maxMemories {
+		if got := room.Write("ana", long).Text(); !strings.HasSuffix(got, "[Saved.]") {
+			t.Fatalf("a memory was answered with %q", got)
+		}
+
+		room.Advance(time.Minute)
+	}
+
+	const full = "[This chat has 50 memories, which is the most. One has to be forgotten first.]"
+	if got := room.Write("ana", long).Text(); !strings.HasSuffix(got, full) {
+		t.Errorf("one memory too many was answered with %q", got)
+	}
+}
+
+func TestAResetEndsTheThreadsAndKeepsTheMemories(t *testing.T) {
+	t.Parallel()
+
+	room := newRoom(t)
+	room.Write("ana", botkittest.Tag+" remember tea")
+
+	first := room.Write("ana", botkittest.Tag+" one")
+
+	if got := room.Write("ana", "!reset").Text(); strings.HasPrefix(got, "I forgot") {
+		t.Errorf("a member reset the group: %q", got)
+	}
+
+	if got := room.Reply("ana", first.Messages[0], "two").Text(); !strings.Contains(got, "assistant:") {
+		t.Errorf("the thread ended without a reset: %q", got)
+	}
+
+	expect(t, room.Write("owner", "!reset"), "I forgot the conversations of this chat. I still have its memories.")
+
+	if got := room.Reply("ana", first.Messages[0], "two").Text(); strings.Contains(got, "assistant:") {
+		t.Errorf("the thread went on after a reset: %q", got)
+	}
+
+	expect(t, room.Write("ana", "!memories"), "- tea")
+}
+
+func TestTheUserLearnsThatThereIsNoAnswer(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		text    string
+		picture []byte
+		want    string
+	}{
+		"nothing asked":        {want: "Write your question next to my name."},
+		"the model refuses":    {text: " a secret", want: failed},
+		"the service fails":    {text: " a storm", want: failed},
+		"an unknown picture":   {picture: []byte("cat"), want: "I cannot open that picture. Send it as JPEG, PNG, GIF or WebP."},
+		"a picture is too big": {picture: make([]byte, maxPicture+1), want: "That picture is too big. I can look at one of up to 5 MB."},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			room := newRoom(t)
+
+			if test.picture != nil {
+				expect(t, room.WriteImage("ana", messaging.Image{Data: test.picture, Caption: botkittest.Tag}), test.want)
+
+				return
+			}
+
+			expect(t, room.Write("ana", botkittest.Tag+test.text), test.want)
+		})
+	}
+}
+
+func TestNobodySpendsPastTheLimits(t *testing.T) {
+	t.Parallel()
+
+	room := newRoom(t, botkittest.Setting("ASSISTANT_COMMUNITY_CENTS_PER_MONTH", "100"))
+
+	const (
+		costly    = botkittest.Tag + " costly"
+		personal  = "You have used your $0.50 of the last 24 hours. Ask me again later."
+		community = "This community has used its $1.00 of the last 30 days."
+	)
+
+	expect(t, room.Write("ana", costly), "done")
+	expect(t, room.Write("ana", costly), personal)
+	expect(t, room.Write("ana", "!spent"),
+		"You: $0.50 of $0.50 in the last 24 hours.\nThis community: $0.50 of $1.00 in the last 30 days.")
+
+	room.Advance(personWindow + time.Minute)
+
+	expect(t, room.Write("ana", costly), "done")
+	expect(t, room.Write("luis", costly), community)
+	expect(t, room.WriteDirect("luis", "costly"), "done")
+
+	room.Advance(communityWindow + time.Minute)
+
+	expect(t, room.Write("luis", costly), "done")
+}
+
+func TestAFailureCountsWhatItMayHaveCost(t *testing.T) {
+	t.Parallel()
+
+	room := newRoom(t, botkittest.Setting("ASSISTANT_TIMEOUT", "1s"))
+
+	const spent = "You: $%s of $0.50 in the last 24 hours.\nThis community: $%s of $10.00 in the last 30 days."
+
+	expect(t, room.Write("ana", botkittest.Tag+" a storm"), failed)
+	expect(t, room.Write("ana", "!spent"), fmt.Sprintf(spent, "0.00", "0.00"))
+
+	expect(t, room.Write("ana", botkittest.Tag+" slow"), failed)
+	expect(t, room.Write("ana", "!spent"), fmt.Sprintf(spent, "0.23", "0.23"))
+}
