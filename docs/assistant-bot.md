@@ -19,12 +19,19 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
 - It searches the web when it needs to, and names its sources.
 - Ask it to remember or forget something. Each chat has its own memories, and
   anyone in the chat can change them.
+- Ask it for a reminder, once, every day or every week. It mentions you when the
+  time comes. It asks which city you are in when it needs the timezone and does
+  not know it yet.
+- Tell it what to put on the list of the chat, and what is done.
+- Ask it for a poll, and people vote on it in the chat.
 
-| Command     | Does                                                                                                 |
-| ----------- | ---------------------------------------------------------------------------------------------------- |
-| `!memories` | Lists what it remembers in the chat.                                                                 |
-| `!reset`    | Ends the conversations of the chat and keeps its memories. In a group, only for those who manage it. |
-| `!spent`    | Shows how much of the spending limits is used.                                                       |
+| Command      | Does                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------ |
+| `!memories`  | Lists what it remembers in the chat.                                                             |
+| `!reminders` | Lists the reminders of the chat, the next one first.                                             |
+| `!list`      | Shows the list of the chat.                                                                      |
+| `!reset`     | Ends the conversations of the chat and keeps the rest. In a group, only for those who manage it. |
+| `!spent`     | Shows how much of the spending limits is used.                                                   |
 
 ## Settings
 
@@ -52,6 +59,17 @@ less. A thread that goes on within five minutes is read from the cache too. The
 log line `asked the model` shows the tokens, the cached part, and the cost of
 each answer.
 
+## Reminders
+
+The bot looks for due reminders every minute, and sending one asks no model. A
+reminder that could not be sent, or that came due while the bot was down, still
+goes out for 12 hours. It then says when it was due. After that it is dropped,
+and one that repeats waits for its next time. A crash while one is being sent
+loses it rather than sending it twice.
+
+A reminder that repeats keeps its hour when the clocks change. It also keeps the
+timezone that the chat had when it was made.
+
 ## Spending limits
 
 The bot checks both limits before it asks the model. It then counts the tokens
@@ -68,6 +86,12 @@ only the key's own limit holds if a price changes.
 For 30 days, the database holds each question, its picture, and its answer. It
 also holds what each question cost, with the address of the person who asked.
 
-It holds the memories of a chat until someone asks the bot to forget them. A
-chat has up to 50, of up to 300 characters each. The model reads all of them
-with each question, together with the name of the person who asks.
+It holds the rest until someone asks the bot to delete it, or until a reminder
+is sent. Each chat has its timezone and up to:
+
+- 50 memories of 300 characters
+- 25 reminders of 300 characters, with the name and the address of who asked
+- 50 items of 200 characters on its list
+
+The model reads all of them with each question, together with the name of the
+person who asks.

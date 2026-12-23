@@ -88,7 +88,7 @@ WITH RECURSIVE thread(id, parent, depth) AS (
     FROM assistant_exchanges e JOIN thread ON e.id = thread.parent
     WHERE depth < ?2
 )
-SELECT question, mime, picture, answer FROM thread JOIN assistant_exchanges USING (id) ORDER BY depth DESC`,
+SELECT question, mime, picture, answer, at FROM thread JOIN assistant_exchanges USING (id) ORDER BY depth DESC`,
 		last, maxExchanges)
 	if err != nil {
 		return nil, fmt.Errorf("read a thread: %w", err)
@@ -98,13 +98,17 @@ SELECT question, mime, picture, answer FROM thread JOIN assistant_exchanges USIN
 	var past []exchange
 
 	for rows.Next() {
-		var made exchange
+		var (
+			made  exchange
+			asked int64
+		)
 
-		err := rows.Scan(&made.question.text, &made.question.picture.mime, &made.question.picture.data, &made.answer)
+		err := rows.Scan(&made.question.text, &made.question.picture.mime, &made.question.picture.data, &made.answer, &asked)
 		if err != nil {
 			return nil, fmt.Errorf("read an exchange: %w", err)
 		}
 
+		made.question.at = time.Unix(asked, 0)
 		past = append(past, made)
 	}
 
@@ -132,7 +136,7 @@ func (t threads) save(
 INSERT INTO assistant_exchanges (chat, parent, question, mime, picture, answer, at)
 VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 		msg.Chat, parent, made.question.text, made.question.picture.mime, made.question.picture.data, made.answer,
-		msg.Time.Unix()).Scan(&saved)
+		made.question.at.Unix()).Scan(&saved)
 	if err != nil {
 		return fmt.Errorf("save an exchange: %w", err)
 	}

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/risinghq/botkit/messaging"
 )
@@ -25,6 +26,7 @@ type picture struct {
 // question is what the model reads for one message. A picture without text is
 // one too.
 type question struct {
+	at      time.Time
 	text    string
 	picture picture
 }
@@ -46,7 +48,7 @@ func ask(ctx context.Context, msg messaging.Message, chat *messaging.Chat, inThr
 	if attached != nil && attached.Kind == messaging.MediaImage {
 		shown, err := download(ctx, chat, attached)
 
-		return question{text: text, picture: shown}, err
+		return question{at: msg.Time, text: text, picture: shown}, err
 	}
 
 	if text == "" {
@@ -57,7 +59,7 @@ func ask(ctx context.Context, msg messaging.Message, chat *messaging.Chat, inThr
 		text += fmt.Sprintf("\n\n(There is a file of type %s with this, which you cannot open.)", attached.Kind)
 	}
 
-	return question{text: text}, nil
+	return question{at: msg.Time, text: text}, nil
 }
 
 func quote(text string) string {
