@@ -32,6 +32,7 @@ type assistant struct {
 	zones     zones
 	reminders reminders
 	checklist checklist
+	digests   digests
 	spending  spending
 	timeout   time.Duration
 	log       *slog.Logger
@@ -50,7 +51,6 @@ func newAssistant(ctx context.Context, host module.Host) (module.Module, error) 
 		checklist: checklist{database: host.Database},
 		spending: spending{
 			database:  host.Database,
-			price:     cost,
 			person:    cents(host.Env.Int("ASSISTANT_PERSON_CENTS_PER_DAY", defaultPersonCents, 1)),
 			community: cents(host.Env.Int("ASSISTANT_COMMUNITY_CENTS_PER_MONTH", defaultCommunityCents, 1)),
 		},
@@ -64,12 +64,16 @@ func newAssistant(ctx context.Context, host module.Host) (module.Module, error) 
 		slices.Concat(bot.memories.tools(), bot.zones.tools(), bot.reminders.tools(), bot.checklist.tools(), pollTools()),
 	)
 
+	bot.digests = digests{
+		database: host.Database, zones: bot.zones, spending: bot.spending, model: bot.model, log: host.Log,
+	}
+
 	// Only now, so that the bot names every other bad setting with this one.
 	if unknown != nil {
 		return module.Module{}, fmt.Errorf("ASSISTANT_MODEL: %w", unknown)
 	}
 
-	_, err := host.Database.ExecContext(ctx, threadsSchema+spendingSchema+memoriesSchema+zonesSchema+remindersSchema+checklistSchema)
+	_, err := host.Database.ExecContext(ctx, threadsSchema+spendingSchema+memoriesSchema+zonesSchema+remindersSchema+checklistSchema+digestsSchema)
 	if err != nil {
 		return module.Module{}, fmt.Errorf("create the tables: %w", err)
 	}
@@ -99,7 +103,7 @@ func newAssistant(ctx context.Context, host module.Host) (module.Module, error) 
 			Usage:       "list",
 			Place:       module.InBoth,
 			Run:         bot.list,
-		}, {
+		}, bot.digests.command(), {
 			Name:        "reset",
 			Description: "Forget the conversations of this chat, and keep the rest",
 			Usage:       "reset",
@@ -108,11 +112,13 @@ func newAssistant(ctx context.Context, host module.Host) (module.Module, error) 
 		}},
 		Wants:     messaging.Message.ForBot,
 		OnMessage: bot.answer,
+		Overhear:  bot.digests.hear,
 		OnMove:    moveChat,
 		OnDelete:  deleteChat,
 		Jobs: []module.Job{
 			{Name: "forget old threads", Every: cleanupEvery, Run: bot.forget},
 			{Name: "send reminders", Every: time.Minute, Run: bot.reminders.sendDue},
+			{Name: "write digests", Every: digestEvery, Run: bot.digests.run},
 		},
 	}, nil
 }
@@ -137,7 +143,7 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 		return err
 	}
 
-	hold, err := a.spending.reserve(ctx, msg)
+	hold, err := a.spending.reserve(ctx, msg, a.model.price.hold())
 	if refusal, ok := errors.AsType[*messaging.RefusalError](err); ok {
 		return chat.Send(ctx, refusal.Text)
 	}
@@ -288,11 +294,12 @@ func (a *assistant) forget(ctx context.Context, _ messaging.Transport, now time.
 	return errors.Join(
 		a.threads.forget(ctx, now.Add(-keep)),
 		a.spending.forget(ctx, now.Add(-communityWindow)),
+		a.digests.forget(ctx, now.Add(-keepHeard)),
 	)
 }
 
 func moveChat(ctx context.Context, change *sql.Tx, move module.Move) error {
-	return errors.Join(moveSpending(ctx, change, move), moveReminders(ctx, change, move))
+	return errors.Join(moveSpending(ctx, change, move), moveReminders(ctx, change, move), moveDigest(ctx, change, move))
 }
 
 func deleteChat(ctx context.Context, change *sql.Tx, place messaging.Address) error {
@@ -309,5 +316,5 @@ func deleteChat(ctx context.Context, change *sql.Tx, place messaging.Address) er
 		}
 	}
 
-	return nil
+	return dropDigest(ctx, change, place)
 }

@@ -25,12 +25,14 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
   not know it yet.
 - Tell it what to put on the list of the chat, and what is done.
 - Ask it for a poll, and people vote on it in the chat.
+- `!digest daily` makes it post what the chat decided, asked and shared.
 
 | Command      | Does                                                                                             |
 | ------------ | ------------------------------------------------------------------------------------------------ |
 | `!memories`  | Lists what it remembers in the chat.                                                             |
 | `!reminders` | Lists the reminders of the chat, the next one first.                                             |
 | `!list`      | Shows the list of the chat.                                                                      |
+| `!digest`    | `daily`, `weekly` or `off`. Only those who manage the chat can change it.                        |
 | `!reset`     | Ends the conversations of the chat and keeps the rest. In a group, only for those who manage it. |
 | `!spent`     | Shows how much of the spending limits is used.                                                   |
 
@@ -71,6 +73,25 @@ loses it rather than sending it twice.
 A reminder that repeats keeps its hour when the clocks change. It also keeps the
 timezone that the chat had when it was made.
 
+## Digests
+
+A digest is a summary of one chat, for those who did not read it. It comes after
+07:00 in the timezone of the chat, every day or every Monday. It mentions
+nobody.
+
+The bot keeps the messages of a chat only while the chat has a digest, and
+deletes them once they are in one. Fewer than 10 wait for the next digest, for
+up to 14 days. When the chat was only small talk, the bot posts nothing.
+
+Digests go to the API in one batch for all chats. That costs half as much as an
+answer, and most batches are done within an hour. The API may take up to a day.
+With Claude Haiku, the longest digest costs about $0.005. It counts against the
+limit of the community and of no person. The bot deletes the batch at the API
+once it has read it.
+
+When the API takes no batch, the bot tries again each hour. Any other digest
+that fails is not posted late: its messages go in the next one.
+
 ## Spending limits
 
 The bot checks both limits before it asks the model. It then counts the tokens
@@ -93,6 +114,10 @@ is sent. Each chat has its timezone and up to:
 - 50 memories of 300 characters
 - 25 reminders of 300 characters, with the name and the address of who asked
 - 50 items of 200 characters on its list
+
+In a chat with a digest, it also holds the messages that are not in one yet,
+with the name and the address of who wrote them. Each is cut at 1,000
+characters.
 
 The model reads all of them with each question, together with the name of the
 person who asks.

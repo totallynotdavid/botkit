@@ -275,9 +275,16 @@ func TestMaxInFlightHolds(t *testing.T) {
 	close(release)
 	eventually(t, "the held handlers", func() bool { return handled.Load() == limit })
 
-	// Freed slots take new messages.
-	env.client.Deliver(direct(alice, "!again"))
-	eventually(t, "a message after the slots freed", func() bool { return handled.Load() == limit+1 })
+	// Freed slots take new messages. A slot is free only some time after its
+	// handler is done, so the first of these may still be refused.
+	for sender := messages; handled.Load() == limit; sender++ {
+		if sender == 2*messages {
+			t.Fatal("no message was handled after the slots freed")
+		}
+
+		env.client.Deliver(direct(messaging.Address(fmt.Sprintf("519000010%02d@s.whatsapp.net", sender)), "!again"))
+		time.Sleep(10 * time.Millisecond)
+	}
 
 	if got := load.peak.Load(); got > limit {
 		t.Errorf("%d handlers ran at once, limit %d", got, limit)

@@ -36,6 +36,10 @@ const (
 	// MaxInFlight so a burst of joins leaves commands answered.
 	joinSlots = 4
 
+	// observeQueue is how many messages wait for a slow Observer. One that comes
+	// when it is full is not observed, so the connection never waits.
+	observeQueue = 1000
+
 	rateLimitReaction = "⚠️"
 	busyNotice        = "Too many concurrent requests. Please try again later."
 )
@@ -101,6 +105,8 @@ type Bot struct {
 	// joins holds one token per running HandleJoin. A join that finds it full
 	// waits, so none is lost.
 	joins chan struct{}
+	// observed holds the messages that wait for the Observer.
+	observed chan messaging.Message
 	// questions are the Chat.Ask that wait, guarded by mu.
 	questions map[asked]*question
 
@@ -155,6 +161,7 @@ func New(client messaging.Transport, app messaging.App, log *slog.Logger, opts O
 
 		refusals: make(chan struct{}, refusalSlots),
 		joins:    make(chan struct{}, joinSlots),
+		observed: make(chan messaging.Message, observeQueue),
 
 		questions: make(map[asked]*question),
 	}
@@ -182,6 +189,10 @@ func (b *Bot) Run(ctx context.Context) error {
 	b.ctx, b.cancel = runCtx, cancel
 
 	b.offerCommands()
+
+	if observer, ok := b.app.(messaging.Observer); ok {
+		b.spawn(func(ctx context.Context) { b.observeAll(ctx, observer) })
+	}
 
 	connectErr := b.client.Connect(runCtx, b.onEvent)
 	if end, ok := errors.AsType[*messaging.SessionEndedError](connectErr); ok {
@@ -252,6 +263,10 @@ func (b *Bot) onMessage(msg messaging.Message) {
 	b.beginWork()
 
 	reason := b.filter(msg)
+	if reason == "" {
+		b.observe(msg)
+	}
+
 	if reason == "" && b.answer(msg) {
 		return
 	}
@@ -268,6 +283,39 @@ func (b *Bot) onMessage(msg messaging.Message) {
 	}
 
 	b.serve(msg)
+}
+
+// observe leaves msg for the Observer.
+func (b *Bot) observe(msg messaging.Message) {
+	if _, ok := b.app.(messaging.Observer); !ok {
+		return
+	}
+
+	b.beginWork()
+
+	select {
+	case b.observed <- msg:
+	default:
+		b.endWork()
+		b.rec.Record(b.ctx, "message_unobserved", messageAttrs(msg)...)
+	}
+}
+
+// observeAll runs on one goroutine, which keeps the messages in order.
+func (b *Bot) observeAll(ctx context.Context, observer messaging.Observer) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case msg := <-b.observed:
+			err := b.guard(ctx, func() error { return observer.Observe(ctx, msg) })
+			if err != nil && ctx.Err() == nil {
+				b.log.ErrorContext(ctx, "observer failed", "id", msg.ID, "chat", msg.Chat, "error", err)
+			}
+
+			b.endWork()
+		}
+	}
 }
 
 // serve gives msg to a handler, within the limits on one user and on the bot.
