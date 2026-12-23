@@ -35,8 +35,13 @@ CREATE TABLE IF NOT EXISTS assistant_messages (
 CREATE INDEX IF NOT EXISTS assistant_messages_exchange ON assistant_messages (exchange);
 `
 
-// maxExchanges bounds what a long thread costs.
-const maxExchanges = 20
+const (
+	// maxExchanges bounds what a long thread costs.
+	maxExchanges = 20
+	// pause ends a conversation in which nobody replies to a message. The API
+	// caches a thread for as long, so to go on with one costs little.
+	pause = 5 * time.Minute
+)
 
 type exchange struct {
 	question question
@@ -56,16 +61,19 @@ type threads struct {
 	database *sql.DB
 }
 
-// behind is the thread that msg continues by replying to an answer.
+// behind is the thread that msg continues. A reply continues the one of its
+// answer. Any other message continues the last one of the chat, whoever asked,
+// because people answer a question of the bot without replying to it.
 func (t threads) behind(ctx context.Context, msg messaging.Message) (thread, error) {
-	if msg.Quoted == nil {
-		return thread{}, nil
+	query, args := `SELECT id FROM assistant_exchanges WHERE chat = ? AND at > ? ORDER BY id DESC LIMIT 1`,
+		[]any{msg.Chat, msg.Time.Add(-pause).Unix()}
+	if msg.Quoted != nil {
+		query, args = `SELECT exchange FROM assistant_messages WHERE chat = ? AND message = ?`, []any{msg.Chat, msg.Quoted.ID}
 	}
 
 	var past thread
 
-	err := t.database.QueryRowContext(ctx, `SELECT exchange FROM assistant_messages WHERE chat = ? AND message = ?`,
-		msg.Chat, msg.Quoted.ID).Scan(&past.last)
+	err := t.database.QueryRowContext(ctx, query, args...).Scan(&past.last)
 	if errors.Is(err, sql.ErrNoRows) {
 		return thread{}, nil
 	}
@@ -88,7 +96,7 @@ WITH RECURSIVE thread(id, parent, depth) AS (
     FROM assistant_exchanges e JOIN thread ON e.id = thread.parent
     WHERE depth < ?2
 )
-SELECT question, mime, picture, answer FROM thread JOIN assistant_exchanges USING (id) ORDER BY depth DESC`,
+SELECT question, mime, picture, answer, at FROM thread JOIN assistant_exchanges USING (id) ORDER BY depth DESC`,
 		last, maxExchanges)
 	if err != nil {
 		return nil, fmt.Errorf("read a thread: %w", err)
@@ -98,13 +106,17 @@ SELECT question, mime, picture, answer FROM thread JOIN assistant_exchanges USIN
 	var past []exchange
 
 	for rows.Next() {
-		var made exchange
+		var (
+			made  exchange
+			asked int64
+		)
 
-		err := rows.Scan(&made.question.text, &made.question.picture.mime, &made.question.picture.data, &made.answer)
+		err := rows.Scan(&made.question.text, &made.question.picture.mime, &made.question.picture.data, &made.answer, &asked)
 		if err != nil {
 			return nil, fmt.Errorf("read an exchange: %w", err)
 		}
 
+		made.question.at = time.Unix(asked, 0)
 		past = append(past, made)
 	}
 
@@ -132,7 +144,7 @@ func (t threads) save(
 INSERT INTO assistant_exchanges (chat, parent, question, mime, picture, answer, at)
 VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 		msg.Chat, parent, made.question.text, made.question.picture.mime, made.question.picture.data, made.answer,
-		msg.Time.Unix()).Scan(&saved)
+		made.question.at.Unix()).Scan(&saved)
 	if err != nil {
 		return fmt.Errorf("save an exchange: %w", err)
 	}

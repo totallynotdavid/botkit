@@ -67,7 +67,8 @@ func (a asked) String() string {
 				fmt.Fprintf(&turn, " <%s %s>", block.Source.MediaType, shown(block.Source.Data))
 			}
 
-			if block.Text != "" {
+			// The time differs in each run of a test.
+			if block.Text != "" && !strings.HasPrefix(block.Text, sentAt) {
 				turn.WriteString(" " + block.Text)
 			}
 
@@ -80,6 +81,11 @@ func (a asked) String() string {
 	}
 
 	return strings.Join(turns, " | ")
+}
+
+// last is the message that the model answers now.
+func (a asked) last() string {
+	return asked{Messages: a.Messages[len(a.Messages)-1:]}.String()
 }
 
 // memories is what the model was told that the chat remembers, one numbered line
@@ -106,20 +112,22 @@ func cite(url string) block {
 	}
 }
 
-// toolFor calls the tool that a first message asks for, if any.
+// toolFor calls the tool that the last message asks for, if any.
 func toolFor(question asked) []block {
-	if len(question.Messages) != 1 {
-		return nil
-	}
-
-	known := question.String()
+	known := question.last()
 
 	if fact, ok := strings.CutPrefix(known, "user: remember "); ok {
-		return call(rememberTool, block{"text": fact})
+		return call("remember", block{"text": fact})
+	}
+
+	if use, ok := strings.CutPrefix(known, "user: use "); ok {
+		name, input, _ := strings.Cut(use, " ")
+
+		return []block{{"type": "tool_use", "id": "toolu_1", "name": name, "input": json.RawMessage(input)}}
 	}
 
 	if number, ok := strings.CutPrefix(known, "user: forget "); ok {
-		return call(forgetTool, block{"id": json.Number(number)})
+		return call("forget", block{"id": json.Number(number)})
 	}
 
 	return nil
@@ -131,20 +139,22 @@ func answerOf(question asked) (content []block, stop string, outputTokens int) {
 	const cheap = 1000
 
 	known := question.String()
-	last := known[strings.LastIndex(known, " | ")+1:]
+	last := question.last()
 
 	if used := toolFor(question); used != nil {
 		return used, "tool_use", cheap
 	}
 
 	switch {
-	case known == "user: recall":
+	case last == "user: recall":
 		return []block{text("I know:\n" + question.memories())}, "end_turn", cheap
+	case last == "user: tell":
+		return []block{text(question.Messages[len(question.Messages)-1].Content[0].Text + "\n" + question.System[1].Text)}, "end_turn", cheap
 	case strings.Contains(last, "secret"):
 		return nil, "refusal", cheap
 	case strings.Contains(last, "costly"):
 		return []block{text("done")}, "end_turn", 200 * cheap
-	case strings.HasSuffix(known, "user: news"):
+	case last == "user: news":
 		return []block{
 			text("I will search."),
 			{"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": block{"query": "news"}},
@@ -254,7 +264,7 @@ func TestALongThreadShowsOnlyItsNewestPictures(t *testing.T) {
 		past = append(past, exchange{question: question{picture: picture{mime: "image/png", data: []byte(name)}}, answer: name})
 	}
 
-	sent, err := json.Marshal(block{"messages": conversation(past, past[0].question)})
+	sent, err := json.Marshal(block{"messages": conversation(past, past[0].question, time.UTC)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,14 +317,15 @@ func TestTheBotRemembersUntilItIsAskedToForget(t *testing.T) {
 	expect(t, room.Write("ana", botkittest.Tag+" remember Ana likes\ntea"),
 		"user: remember Ana likes\ntea | assistant: | user: [Saved.]")
 	room.Write("luis", botkittest.Tag+" remember we meet on Friday")
-	room.Advance(2 * keep)
+	room.Advance(keep + 2*cleanupEvery)
 
 	expect(t, room.Write("luis", recall), "I know:\n1. Ana likes tea\n2. we meet on Friday")
 	expect(t, room.Write("luis", "!memories"), "- Ana likes tea\n- we meet on Friday")
 	expect(t, room.WriteDirect("ana", "!memories"), nothing)
 
 	expect(t, room.WriteDirect("ana", "forget 1"), "user: forget 1 | assistant: | user: [There is no memory 1.]")
-	expect(t, room.Write("luis", botkittest.Tag+" forget 1"), "user: forget 1 | assistant: | user: [Forgotten.]")
+	expect(t, room.Write("luis", botkittest.Tag+" forget 1"), "user: recall | assistant: I know:\n1. Ana likes tea\n"+
+		"2. we meet on Friday | user: forget 1 | assistant: | user: [Forgotten.]")
 	expect(t, room.Write("ana", recall), "I know:\n2. we meet on Friday")
 }
 
@@ -333,7 +344,7 @@ func TestMemoriesHaveALimit(t *testing.T) {
 			t.Fatalf("a memory was answered with %q", got)
 		}
 
-		room.Advance(time.Minute)
+		room.Advance(pause)
 	}
 
 	const full = "[This chat has 50 memories, which is the most. One has to be forgotten first.]"
@@ -347,6 +358,7 @@ func TestAResetEndsTheThreadsAndKeepsTheMemories(t *testing.T) {
 
 	room := newRoom(t)
 	room.Write("ana", botkittest.Tag+" remember tea")
+	room.Advance(pause)
 
 	first := room.Write("ana", botkittest.Tag+" one")
 
@@ -358,7 +370,7 @@ func TestAResetEndsTheThreadsAndKeepsTheMemories(t *testing.T) {
 		t.Errorf("the thread ended without a reset: %q", got)
 	}
 
-	expect(t, room.Write("owner", "!reset"), "I forgot the conversations of this chat. I still have its memories.")
+	expect(t, room.Write("owner", "!reset"), "I forgot the conversations of this chat. I still have its memories, reminders and list.")
 
 	if got := room.Reply("ana", first.Messages[0], "two").Text(); strings.Contains(got, "assistant:") {
 		t.Errorf("the thread went on after a reset: %q", got)

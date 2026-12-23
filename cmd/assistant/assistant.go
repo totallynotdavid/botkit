@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,12 +26,15 @@ const (
 )
 
 type assistant struct {
-	model    model
-	threads  threads
-	memories memories
-	spending spending
-	timeout  time.Duration
-	log      *slog.Logger
+	model     model
+	threads   threads
+	memories  memories
+	zones     zones
+	reminders reminders
+	checklist checklist
+	spending  spending
+	timeout   time.Duration
+	log       *slog.Logger
 }
 
 func newAssistant(ctx context.Context, host module.Host) (module.Module, error) {
@@ -40,13 +43,11 @@ func newAssistant(ctx context.Context, host module.Host) (module.Module, error) 
 	cost, unknown := priceOf(name)
 
 	bot := &assistant{
-		model: newModel(
-			host.Env.Required("ASSISTANT_API_KEY"),
-			host.Env.String("ASSISTANT_API_URL", "https://api.anthropic.com"),
-			name, cost,
-		),
-		threads:  threads{database: host.Database},
-		memories: memories{database: host.Database},
+		threads:   threads{database: host.Database},
+		memories:  memories{database: host.Database},
+		zones:     zones{database: host.Database},
+		reminders: reminders{database: host.Database, zones: zones{database: host.Database}},
+		checklist: checklist{database: host.Database},
 		spending: spending{
 			database:  host.Database,
 			price:     cost,
@@ -56,13 +57,19 @@ func newAssistant(ctx context.Context, host module.Host) (module.Module, error) 
 		timeout: host.Env.Duration("ASSISTANT_TIMEOUT", defaultTimeout, time.Second),
 		log:     host.Log,
 	}
+	bot.model = newModel(
+		host.Env.Required("ASSISTANT_API_KEY"),
+		host.Env.String("ASSISTANT_API_URL", "https://api.anthropic.com"),
+		name, cost,
+		slices.Concat(bot.memories.tools(), bot.zones.tools(), bot.reminders.tools(), bot.checklist.tools(), pollTools()),
+	)
 
 	// Only now, so that the bot names every other bad setting with this one.
 	if unknown != nil {
 		return module.Module{}, fmt.Errorf("ASSISTANT_MODEL: %w", unknown)
 	}
 
-	_, err := host.Database.ExecContext(ctx, threadsSchema+spendingSchema+memoriesSchema)
+	_, err := host.Database.ExecContext(ctx, threadsSchema+spendingSchema+memoriesSchema+zonesSchema+remindersSchema+checklistSchema)
 	if err != nil {
 		return module.Module{}, fmt.Errorf("create the tables: %w", err)
 	}
@@ -81,17 +88,32 @@ func newAssistant(ctx context.Context, host module.Host) (module.Module, error) 
 			Place:       module.InBoth,
 			Run:         bot.recall,
 		}, {
+			Name:        "reminders",
+			Description: "Show the reminders of this chat",
+			Usage:       "reminders",
+			Place:       module.InBoth,
+			Run:         bot.upcoming,
+		}, {
+			Name:        "list",
+			Description: "Show the list of this chat",
+			Usage:       "list",
+			Place:       module.InBoth,
+			Run:         bot.list,
+		}, {
 			Name:        "reset",
-			Description: "Forget the conversations of this chat, and keep the memories",
+			Description: "Forget the conversations of this chat, and keep the rest",
 			Usage:       "reset",
 			Place:       module.InBoth,
 			Run:         bot.reset,
 		}},
 		Wants:     messaging.Message.ForBot,
 		OnMessage: bot.answer,
-		OnMove:    moveSpending,
+		OnMove:    moveChat,
 		OnDelete:  deleteChat,
-		Jobs:      []module.Job{{Name: "forget old threads", Every: cleanupEvery, Run: bot.forget}},
+		Jobs: []module.Job{
+			{Name: "forget old threads", Every: cleanupEvery, Run: bot.forget},
+			{Name: "send reminders", Every: time.Minute, Run: bot.reminders.sendDue},
+		},
 	}, nil
 }
 
@@ -110,7 +132,7 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 		return err
 	}
 
-	kept, err := a.memories.of(ctx, msg.Chat)
+	known, err := a.know(ctx, msg.Chat)
 	if err != nil {
 		return err
 	}
@@ -125,10 +147,7 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 	}
 
 	text, err := a.think(ctx, chat, hold, turn{
-		past: past.exchanges, asked: asked, person: msg.PushName, now: msg.Time, memories: kept,
-		use: func(ctx context.Context, tool string, input json.RawMessage) (string, error) {
-			return a.memories.use(ctx, msg, tool, input)
-		},
+		past: past.exchanges, asked: asked, from: caller{msg: msg, chat: chat}, known: known,
 	})
 	if err != nil {
 		sendErr := chat.Send(ctx, "I could not answer that. Try again later.")
@@ -164,7 +183,7 @@ func (a *assistant) think(ctx context.Context, chat *messaging.Chat, hold int64,
 
 	a.log.InfoContext(ctx, "asked the model",
 		"dollars", took.cost.String(), "input", took.input, "cached", took.cached, "output", took.output,
-		"searches", took.searches, "exchanges", len(now.past), "memories", len(now.memories), "answered", failure == nil)
+		"searches", took.searches, "exchanges", len(now.past), "memories", len(now.known.memories), "answered", failure == nil)
 
 	// The money is spent whether or not the bot is stopping.
 	saving, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
@@ -211,6 +230,42 @@ func (a *assistant) recall(ctx context.Context, req module.Request) error {
 	return req.Reply(ctx, "%s", strings.Join(lines, "\n"))
 }
 
+func (a *assistant) upcoming(ctx context.Context, req module.Request) error {
+	planned, err := a.reminders.of(ctx, req.Message.Chat)
+	if err != nil {
+		return err
+	}
+
+	if len(planned) == 0 {
+		return req.Reply(ctx, "There are no reminders in this chat. Tag me and ask for one.")
+	}
+
+	lines := make([]string, 0, len(planned))
+	for index := range planned {
+		lines = append(lines, "- "+planned[index].when()+": "+planned[index].text)
+	}
+
+	return req.Reply(ctx, "%s", strings.Join(lines, "\n"))
+}
+
+func (a *assistant) list(ctx context.Context, req module.Request) error {
+	items, err := a.checklist.of(ctx, req.Message.Chat)
+	if err != nil {
+		return err
+	}
+
+	if len(items) == 0 {
+		return req.Reply(ctx, "The list of this chat is empty. Tag me and tell me what to add.")
+	}
+
+	lines := make([]string, 0, len(items))
+	for _, one := range items {
+		lines = append(lines, one.String())
+	}
+
+	return req.Reply(ctx, "%s", strings.Join(lines, "\n"))
+}
+
 // reset ends the threads of everyone in the chat, so in a group it takes someone
 // who manages it.
 func (a *assistant) reset(ctx context.Context, req module.Request) error {
@@ -226,7 +281,7 @@ func (a *assistant) reset(ctx context.Context, req module.Request) error {
 		return err
 	}
 
-	return req.Reply(ctx, "I forgot the conversations of this chat. I still have its memories.")
+	return req.Reply(ctx, "I forgot the conversations of this chat. I still have its memories, reminders and list.")
 }
 
 func (a *assistant) forget(ctx context.Context, _ messaging.Transport, now time.Time) error {
@@ -236,15 +291,22 @@ func (a *assistant) forget(ctx context.Context, _ messaging.Transport, now time.
 	)
 }
 
-func deleteChat(ctx context.Context, change *sql.Tx, place messaging.Address) error {
-	_, err := change.ExecContext(ctx, `DELETE FROM assistant_exchanges WHERE chat = ?`, place)
-	if err != nil {
-		return fmt.Errorf("delete the threads of a chat: %w", err)
-	}
+func moveChat(ctx context.Context, change *sql.Tx, move module.Move) error {
+	return errors.Join(moveSpending(ctx, change, move), moveReminders(ctx, change, move))
+}
 
-	_, err = change.ExecContext(ctx, `DELETE FROM assistant_memories WHERE chat = ?`, place)
-	if err != nil {
-		return fmt.Errorf("delete the memories of a chat: %w", err)
+func deleteChat(ctx context.Context, change *sql.Tx, place messaging.Address) error {
+	for _, query := range []string{
+		`DELETE FROM assistant_exchanges WHERE chat = ?`,
+		`DELETE FROM assistant_memories WHERE chat = ?`,
+		`DELETE FROM assistant_zones WHERE chat = ?`,
+		`DELETE FROM assistant_reminders WHERE chat = ?`,
+		`DELETE FROM assistant_items WHERE chat = ?`,
+	} {
+		_, err := change.ExecContext(ctx, query, place)
+		if err != nil {
+			return fmt.Errorf("delete what the bot keeps about a chat: %w", err)
+		}
 	}
 
 	return nil
