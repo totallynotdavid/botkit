@@ -577,5 +577,5 @@ func TestAFailureCountsWhatItMayHaveCost(t *testing.T) {
 	expect(t, room.Write("ana", "!spent"), fmt.Sprintf(spent, "0.00", "0.00"))
 
 	expect(t, room.Write("ana", botkittest.Tag+" slow"), failed)
-	expect(t, room.Write("ana", "!spent"), fmt.Sprintf(spent, "0.0352", "0.0352"))
+	expect(t, room.Write("ana", "!spent"), fmt.Sprintf(spent, "0.0253", "0.0253"))
 }

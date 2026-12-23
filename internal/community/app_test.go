@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/risinghq/botkit/botkittest"
 	"github.com/risinghq/botkit/internal/bot"
 	"github.com/risinghq/botkit/internal/bot/fake"
 	"github.com/risinghq/botkit/internal/community"
@@ -142,7 +143,7 @@ func startBotWithSpeech(
 		Owns: func(_ context.Context, user messaging.Address) (bool, error) { return user == fake.Owner, nil },
 	}
 
-	built, err := module.Build(t.Context(), host, append(community.Bot().Modules, newPuppet)...)
+	built, err := module.Build(t.Context(), host, append(community.Bot().Modules, botkittest.Puppet)...)
 	if err != nil {
 		t.Fatal(err)
 	}

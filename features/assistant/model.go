@@ -21,7 +21,7 @@ const (
 	// maxTokens also covers what the model thinks before it answers.
 	maxTokens = 8000
 	// maxSearches bounds what one request may search.
-	maxSearches = 3
+	maxSearches = 2
 	// maxRequests bounds how often a turn goes on after a pause or a tool.
 	maxRequests = 6
 	// maxPictures is how many pictures of a thread the model sees again. Each one

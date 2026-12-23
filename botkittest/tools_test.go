@@ -12,26 +12,6 @@ import (
 	"github.com/risinghq/botkit/module"
 )
 
-// newPuppet uses the tool that a message to the bot names, as an AI would.
-func newPuppet(context.Context, module.Host) (module.Module, error) {
-	var tools module.Toolbox
-
-	return module.Module{
-		Equip: func(all module.Toolbox) { tools = all },
-		Wants: messaging.Message.ForBot,
-		OnMessage: func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
-			name, input := module.CutWord(msg.WithoutTag())
-
-			said, err := tools.Use(ctx, msg, chat, name, json.RawMessage(input))
-			if err != nil {
-				said = "error: " + err.Error()
-			}
-
-			return chat.Send(ctx, said)
-		},
-	}, nil
-}
-
 type parcel struct {
 	To     string   `about:"Who gets it"`
 	Things []string `about:"What is in it"`
@@ -57,7 +37,7 @@ func newPost(context.Context, module.Host) (module.Module, error) {
 func TestAToolActsForWhoeverWroteToTheBot(t *testing.T) {
 	t.Parallel()
 
-	room := botkittest.NewServer(t, botOf(newPuppet, newPost))
+	room := botkittest.NewServer(t, botOf(botkittest.Puppet, newPost))
 
 	for _, test := range []struct{ from, use, want string }{
 		{
@@ -69,13 +49,13 @@ func TestAToolActsForWhoeverWroteToTheBot(t *testing.T) {
 		{"owner", "close {}", "Closed."},
 		{ana, "dance {}", `error: There is no tool called "dance".`},
 	} {
-		got := room.Write(test.from, botkittest.Tag+" "+test.use).Text()
+		got := room.Write(test.from, botkittest.Tag+" use "+test.use).Text()
 		if !strings.HasPrefix(got, test.want) {
 			t.Errorf("%s: %s got %q, want %q", test.from, test.use, got, test.want)
 		}
 	}
 
-	if got, want := room.WriteDirect("owner", "close {}").Text(), "error: That only works inside a server or a group."; got != want {
+	if got, want := room.WriteDirect("owner", "use close {}").Text(), "error: That only works inside a server or a group."; got != want {
 		t.Errorf("in a direct chat the bot said %q, want %q", got, want)
 	}
 }
