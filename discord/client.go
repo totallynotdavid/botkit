@@ -371,17 +371,13 @@ func pollMessages(poll messaging.Poll) []api.MessageCreate {
 }
 
 func audioMessages(audio messaging.Audio) []api.MessageCreate {
-	ext := "ogg"
-
-	if _, sub, ok := strings.Cut(audio.MIME, "/"); ok {
-		base := strings.TrimSpace(strings.Split(sub, ";")[0])
-		if base != "" {
-			ext = base
-		}
+	name := "audio."
+	if audio.VoiceNote {
+		name = "voice-message."
 	}
 
 	return []api.MessageCreate{{
-		Files: []*api.File{api.NewFile("voice-message."+ext, "", bytes.NewReader(audio.Data))},
+		Files: []*api.File{api.NewFile(name+audio.Extension(), "", bytes.NewReader(audio.Data))},
 	}}
 }
 

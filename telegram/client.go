@@ -365,7 +365,7 @@ func (c *Client) SendAudio(ctx context.Context, recipient messaging.Address, aud
 	}
 
 	_, err = retry(ctx, func() (*models.Message, error) {
-		file := upload("audio", audio.MIME, audio.Data)
+		file := &models.InputFileUpload{Filename: "audio." + audio.Extension(), Data: bytes.NewReader(audio.Data)}
 
 		if audio.VoiceNote {
 			return api.SendVoice(ctx, &telegram.SendVoiceParams{
