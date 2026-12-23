@@ -245,8 +245,47 @@ or a summary. It gets one message at a time, in order, and has no chat to answer
 in, so it costs nobody their rate limit. Keep it short, because the next message
 waits for it. A bot that stores what it overhears should say so in the chat.
 
-[The assistant](../cmd/assistant) is a whole bot of this kind. It answers
-whoever tags it, with Claude, and a reply to an answer continues the thread.
+## Let an AI use it
+
+`assistant.New`, in [`features/assistant`](../features/assistant), makes any bot
+an AI assistant. It answers whoever tags the bot, with Claude. It takes its key
+from [`ASSISTANT_API_KEY`](assistant-bot.md).
+
+```go
+Modules: []module.New{assistant.New, polls.New, newOrders},
+```
+
+A module gives it an ability with a `Tool`. Here `newOrders` lets people ask for
+the state of an order in their own words:
+
+```go
+type order struct {
+	Number int `about:"The number of the order"`
+}
+
+func newOrders(context.Context, module.Host) (module.Module, error) {
+	return module.Module{Tools: []module.Tool{{
+		Name:        "find_order",
+		Description: "Look up where an order is, when someone asks for it.",
+		Place:       module.InBoth,
+		Run: module.Takes(func(ctx context.Context, req module.Request, asked order) (string, error) {
+			return findOrder(ctx, asked.Number)
+		}),
+	}}}, nil
+}
+```
+
+- The AI reads the description to know when to use the tool, and the `about` of
+  each field to fill it in. `choices:"slow,fast"` limits a field, and
+  `optional:"true"` lets the AI leave it out.
+- The AI reads what `Run` returns, and then writes its answer. It also reads a
+  refusal made with `messaging.Refuse`. Any other error ends the answer.
+- The `Request` is that of the person who wrote. Call `Authorize` before a tool
+  does what not everyone may do, because anyone can ask the AI for it.
+- Each tool makes every question cost a little more. Leave a module out of the
+  list, and its tools are gone.
+
+A module with an AI of its own gets the tools of the whole bot in `Equip`.
 
 ## Test it
 
@@ -279,6 +318,8 @@ Both take options, and a room does more than read commands:
 - `room.Advance(time.Hour)` moves the clock, runs each job that falls due, ends
   each `Ask` that got no answer in time, and returns what the bot sent. A job
   that fails, fails the test.
+- `room.SkipAhead(30 * 24 * time.Hour)` does the same as if the bot had been off
+  until then: each job runs once, at the end. It is quick for a long time.
 - `room.Write("ana", botkittest.Tag+" hello")` tags the bot.
 - `room.Reply("ana", got.Messages[0], "thanks")` replies to a message.
 - `room.WriteImage("ana", messaging.Image{Data: png})` sends a picture. To reply

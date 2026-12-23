@@ -1,4 +1,4 @@
-package main
+package assistant
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 
 	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 const (
@@ -51,29 +52,58 @@ type model struct {
 	client anthropic.Client
 	name   string
 	price  price
-	tools  tools
+	tools  module.Toolbox
+	// offered is what the API is told of tools.
+	offered []anthropic.ToolUnionParam
 }
 
-func newModel(key, address, name string, cost price, can tools) model {
+func newModel(key, address, name string, cost price) model {
 	return model{
 		client: anthropic.NewClient(option.WithAPIKey(key), option.WithBaseURL(address)),
 		name:   name,
 		price:  cost,
-		tools:  can,
 	}
+}
+
+// with is the model with the tools of the bot, besides the web search.
+func (m model) with(tools module.Toolbox) model {
+	m.tools = tools
+	m.offered = []anthropic.ToolUnionParam{}
+
+	for _, tool := range tools.Tools() {
+		properties, required := tool.Run.Schema()
+
+		m.offered = append(m.offered, anthropic.ToolUnionParam{OfTool: &anthropic.ToolParam{
+			Name:        tool.Name,
+			Description: anthropic.String(tool.Description),
+			InputSchema: anthropic.ToolInputSchemaParam{Properties: properties, Required: required},
+		}})
+	}
+
+	m.offered = append(m.offered, anthropic.ToolUnionParam{
+		OfWebSearchTool20260318: &anthropic.WebSearchTool20260318Param{
+			MaxUses: anthropic.Int(maxSearches),
+			// The model calls the search itself. Otherwise it writes code that does,
+			// which took more tokens and more searches when measured.
+			AllowedCallers: []string{"direct"},
+		},
+	})
+
+	return m
 }
 
 // turn is all that the model gets for one answer.
 type turn struct {
 	past  []exchange
 	asked question
-	from  caller
+	msg   messaging.Message
+	chat  *messaging.Chat
 	known knowledge
 }
 
 // run uses the tools that the model called, and returns what it reads of them.
 func (m model) run(
-	ctx context.Context, from caller, content []anthropic.ContentBlockUnion,
+	ctx context.Context, now *turn, content []anthropic.ContentBlockUnion,
 ) ([]anthropic.ContentBlockParamUnion, error) {
 	var results []anthropic.ContentBlockParamUnion
 
@@ -84,7 +114,7 @@ func (m model) run(
 		}
 
 		// Any error but a refusal ends the turn.
-		result, err := m.tools.use(ctx, from, call.Name, call.Input)
+		result, err := m.tools.Use(ctx, now.msg, now.chat, call.Name, call.Input)
 
 		refusal, refused := errors.AsType[*messaging.RefusalError](err)
 		if refused {
@@ -108,19 +138,12 @@ func (m model) complete(ctx context.Context, now turn) (string, usage, error) {
 		// the second one the thread.
 		System: []anthropic.TextBlockParam{
 			{Text: instructions, CacheControl: anthropic.NewCacheControlEphemeralParam()},
-			{Text: now.known.tell(now.from.msg.PushName)},
+			{Text: now.known.tell(now.msg.PushName)},
 		},
 		CacheControl: anthropic.NewCacheControlEphemeralParam(),
 		Messages:     conversation(now.past, now.asked, now.known.clock()),
 		OutputConfig: anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffortLow},
-		Tools: append(m.tools.definitions(), anthropic.ToolUnionParam{
-			OfWebSearchTool20260318: &anthropic.WebSearchTool20260318Param{
-				MaxUses: anthropic.Int(maxSearches),
-				// The model calls the search itself. Otherwise it writes code that does,
-				// which took more tokens and more searches when measured.
-				AllowedCallers: []string{"direct"},
-			},
-		}),
+		Tools:        m.offered,
 	}
 
 	var (
@@ -147,7 +170,7 @@ func (m model) complete(ctx context.Context, now turn) (string, usage, error) {
 		}
 
 		if reply.StopReason == anthropic.StopReasonToolUse {
-			results, err := m.run(ctx, now.from, reply.Content)
+			results, err := m.run(ctx, &now, reply.Content)
 			if err != nil {
 				return "", total, err
 			}

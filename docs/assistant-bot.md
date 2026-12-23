@@ -32,6 +32,7 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
 | `!memories`  | Lists what it remembers in the chat.                                                             |
 | `!reminders` | Lists the reminders of the chat, the next one first.                                             |
 | `!list`      | Shows the list of the chat.                                                                      |
+| `!poll`      | Starts a poll without the AI.                                                                    |
 | `!digest`    | `daily`, `weekly` or `off`. Only those who manage the chat can change it.                        |
 | `!reset`     | Ends the conversations of the chat and keeps the rest. In a group, only for those who manage it. |
 | `!spent`     | Shows how much of the spending limits is used.                                                   |
@@ -96,9 +97,9 @@ that fails is not posted late: its messages go in the next one.
 
 The bot checks both limits before it asks the model. It then counts the tokens
 and the web searches of the answer at the prices in
-[`spending.go`](../cmd/assistant/spending.go). The answer that reaches a limit
-is still given, so a person can pass it by the cost of one answer. All direct
-chats together count as one community.
+[`spending.go`](../features/assistant/spending.go). The answer that reaches a
+limit is still given, so a person can pass it by the cost of one answer. All
+direct chats together count as one community.
 
 Set a monthly limit on the API key too. The bot counts what the API reports, and
 only the key's own limit holds if a price changes.

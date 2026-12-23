@@ -1,4 +1,6 @@
-package main
+// Package assistant is the module that answers whoever tags the bot, with Claude.
+// It can use the tools of all modules in the bot.
+package assistant
 
 import (
 	"context"
@@ -38,7 +40,8 @@ type assistant struct {
 	log       *slog.Logger
 }
 
-func newAssistant(ctx context.Context, host module.Host) (module.Module, error) {
+// New is a module.New.
+func New(ctx context.Context, host module.Host) (module.Module, error) {
 	name := host.Env.String("ASSISTANT_MODEL", "claude-haiku-5-5")
 
 	cost, unknown := priceOf(name)
@@ -61,7 +64,6 @@ func newAssistant(ctx context.Context, host module.Host) (module.Module, error) 
 		host.Env.Required("ASSISTANT_API_KEY"),
 		host.Env.String("ASSISTANT_API_URL", "https://api.anthropic.com"),
 		name, cost,
-		slices.Concat(bot.memories.tools(), bot.zones.tools(), bot.reminders.tools(), bot.checklist.tools(), pollTools()),
 	)
 
 	bot.digests = digests{
@@ -110,6 +112,8 @@ func newAssistant(ctx context.Context, host module.Host) (module.Module, error) 
 			Place:       module.InBoth,
 			Run:         bot.reset,
 		}},
+		Tools:     slices.Concat(bot.memories.tools(), bot.zones.tools(), bot.reminders.tools(), bot.checklist.tools()),
+		Equip:     func(tools module.Toolbox) { bot.model = bot.model.with(tools) },
 		Wants:     messaging.Message.ForBot,
 		OnMessage: bot.answer,
 		Overhear:  bot.digests.hear,
@@ -153,7 +157,7 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 	}
 
 	text, err := a.think(ctx, chat, hold, turn{
-		past: past.exchanges, asked: asked, from: caller{msg: msg, chat: chat}, known: known,
+		past: past.exchanges, asked: asked, msg: msg, chat: chat, known: known,
 	})
 	if err != nil {
 		sendErr := chat.Send(ctx, "I could not answer that. Try again later.")

@@ -1,4 +1,4 @@
-package main
+package assistant
 
 import (
 	"encoding/base64"
@@ -12,8 +12,12 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 
+	"github.com/risinghq/botkit"
 	"github.com/risinghq/botkit/botkittest"
+	"github.com/risinghq/botkit/discord"
+	"github.com/risinghq/botkit/features/polls"
 	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 const (
@@ -225,7 +229,9 @@ func roomWith(t *testing.T, digests *batches, opts ...botkittest.Option) *botkit
 	api := httptest.NewServer(mux)
 	t.Cleanup(api.Close)
 
-	return botkittest.NewServer(t, newBot(), append(opts,
+	return botkittest.NewServer(t, botkit.Bot{
+		Name: "assistant", Platforms: []messaging.Platform{discord.Platform()}, Modules: []module.New{New, polls.New},
+	}, append(opts,
 		botkittest.Setting("ASSISTANT_API_KEY", "test-key"),
 		botkittest.Setting("ASSISTANT_API_URL", api.URL))...)
 }
@@ -258,7 +264,7 @@ func TestAReplyToAnAnswerContinuesItsThread(t *testing.T) {
 	expect(t, second, thread)
 	expect(t, room.Reply("ana", second.Messages[0], "three"), thread+" | assistant: "+thread+" | user: three")
 
-	room.Advance(keep + 2*cleanupEvery)
+	room.SkipAhead(keep + 2*cleanupEvery)
 
 	if got := room.Reply("ana", first.Messages[0], "four").Text(); strings.Contains(got, "assistant:") {
 		t.Errorf("an old thread was continued with %q", got)
@@ -328,7 +334,7 @@ func TestTheBotRemembersUntilItIsAskedToForget(t *testing.T) {
 	expect(t, room.Write("ana", botkittest.Tag+" remember Ana likes\ntea"),
 		"user: remember Ana likes\ntea | assistant: | user: [Saved.]")
 	room.Write("luis", botkittest.Tag+" remember we meet on Friday")
-	room.Advance(keep + 2*cleanupEvery)
+	room.SkipAhead(keep + 2*cleanupEvery)
 
 	expect(t, room.Write("luis", recall), "I know:\n1. Ana likes tea\n2. we meet on Friday")
 	expect(t, room.Write("luis", "!memories"), "- Ana likes tea\n- we meet on Friday")
@@ -437,13 +443,13 @@ func TestNobodySpendsPastTheLimits(t *testing.T) {
 	expect(t, room.Write("ana", "!spent"),
 		"You: $0.10 of $0.10 in the last 24 hours.\nThis community: $0.10 of $0.20 in the last 30 days.")
 
-	room.Advance(personWindow + time.Minute)
+	room.SkipAhead(personWindow + time.Minute)
 
 	expect(t, room.Write("ana", costly), "done")
 	expect(t, room.Write("luis", costly), community)
 	expect(t, room.WriteDirect("luis", "costly"), "done")
 
-	room.Advance(communityWindow + time.Minute)
+	room.SkipAhead(communityWindow + time.Minute)
 
 	expect(t, room.Write("luis", costly), "done")
 }

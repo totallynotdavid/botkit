@@ -28,7 +28,8 @@ go run . --repl
 ```
 
 [Writing a bot](docs/writing-a-bot.md) goes on from there, and
-[the assistant](cmd/assistant) is a whole bot made with the public packages.
+[the assistant](cmd/assistant/main.go) is a bot made of a list of modules. Any
+bot becomes one with [`assistant.New`](docs/writing-a-bot.md#let-an-ai-use-it).
 
 Five bots are ready to run:
 

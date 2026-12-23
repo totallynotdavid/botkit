@@ -1,4 +1,4 @@
-package main
+package assistant
 
 import (
 	"context"
@@ -47,14 +47,19 @@ func (z zones) of(ctx context.Context, chat messaging.Address) (*time.Location, 
 	return zone, nil
 }
 
-func (z zones) tools() tools {
-	type place struct{ Zone string }
+func (z zones) tools() []module.Tool {
+	type place struct {
+		Zone string `about:"An IANA name, such as America/Lima"`
+	}
 
-	return tools{newTool("set_timezone", "Set the timezone of this chat, once someone says where they are.",
-		[]field{{name: "zone", takes: aString("An IANA name, such as America/Lima")}},
-		func(ctx context.Context, from caller, asked place) (string, error) {
-			return z.set(ctx, from.msg, asked.Zone)
-		})}
+	return []module.Tool{{
+		Name:        "set_timezone",
+		Description: "Set the timezone of this chat, once someone says where they are.",
+		Place:       module.InBoth,
+		Run: module.Takes(func(ctx context.Context, req module.Request, asked place) (string, error) {
+			return z.set(ctx, req.Message, asked.Zone)
+		}),
+	}}
 }
 
 func (z zones) set(ctx context.Context, msg messaging.Message, name string) (string, error) {

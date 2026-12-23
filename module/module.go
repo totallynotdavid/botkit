@@ -20,6 +20,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 
@@ -70,6 +71,12 @@ func (h Host) IsOwner(ctx context.Context, user messaging.Address) (bool, error)
 // Module is one feature of a bot. Every field is optional.
 type Module struct {
 	Commands []Command
+	// Tools are what the module lets an AI do. Two of a bot with the same name are
+	// a programming error, and Build panics.
+	Tools []Tool
+	// Equip gives a module that has an AI the tools of all modules, its own too,
+	// once they are all built. Nothing else of the module runs before it.
+	Equip func(tools Toolbox)
 	// OnMessage answers a message that is no command of the bot. The other
 	// modules' run even when it fails.
 	OnMessage func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error
@@ -125,6 +132,7 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 	}
 
 	all := &assembly{host: host, app: &app{places: places}}
+	all.toolbox.request = Request{Prefix: host.Prefix, isOwner: host.IsOwner, forget: places.forget}
 
 	for _, part := range parts {
 		built, err := part(ctx, host)
@@ -138,6 +146,10 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 	err = host.Env.err()
 	if err != nil {
 		return Built{}, errors.Join(err, all.close())
+	}
+
+	for _, equip := range all.equip {
+		equip(all.toolbox)
 	}
 
 	// A bot without commands has no help either, and every message is for its
@@ -154,6 +166,8 @@ type assembly struct {
 	host     Host
 	app      *app
 	commands []command.Command
+	toolbox  Toolbox
+	equip    []func(Toolbox)
 	jobs     []Job
 	hooks    []Hook
 	closers  []func() error
@@ -164,6 +178,12 @@ func (a *assembly) add(built Module) {
 		a.commands = append(a.commands, &routed{
 			Command: built.Commands[i], prefix: a.host.Prefix, isOwner: a.host.IsOwner, forget: a.app.places.forget,
 		})
+	}
+
+	a.addTools(built.Tools)
+
+	if built.Equip != nil {
+		a.equip = append(a.equip, built.Equip)
 	}
 
 	if built.OnMessage != nil {
@@ -192,6 +212,16 @@ func (a *assembly) add(built Module) {
 
 	a.jobs = append(a.jobs, built.Jobs...)
 	a.hooks = append(a.hooks, built.Hooks...)
+}
+
+func (a *assembly) addTools(tools []Tool) {
+	for _, tool := range tools {
+		if slices.ContainsFunc(a.toolbox.tools, func(other Tool) bool { return other.Name == tool.Name }) {
+			panic(fmt.Sprintf("module: tool %q registered twice", tool.Name))
+		}
+
+		a.toolbox.tools = append(a.toolbox.tools, tool)
+	}
 }
 
 func (a *assembly) close() error {

@@ -1,4 +1,4 @@
-package main
+package assistant
 
 import (
 	"context"
@@ -113,35 +113,34 @@ type reminders struct {
 }
 
 type wanted struct {
-	Text    string
-	At      string
-	Minutes int
-	Every   string
+	Text    string `about:"What to say, in their language. Their name goes before it. Copy a mention of someone else as written."`
+	At      string `about:"The date and time in the timezone of the chat, such as 2026-05-31 18:30"                               optional:"true"`
+	Minutes int    `about:"Minutes from now, such as 120 for \"in two hours\""                                                    optional:"true"`
+	Every   string `choices:"day,week"                                                                                            optional:"true"`
 }
 
-func (r reminders) tools() tools {
-	type number struct{ ID int64 }
-
-	return tools{
-		newTool("remind", "Send a message to this chat later. It mentions the person who writes to you. "+
-			"Use it only when that person asks for a reminder. Give either at or minutes, and every only for one that repeats. "+
-			"Then tell them the day and time that the tool returns.",
-			[]field{
-				{name: "text", takes: aString("What to say, in their language and without their name, which goes before it. " +
-					"Copy a mention of someone else as it is written.")},
-				{name: "at", takes: aString("The date and time in the timezone of the chat, such as 2026-05-31 18:30"), optional: true},
-				{name: "minutes", takes: aNumber("Minutes from now, such as 120 for \"in two hours\""), optional: true},
-				{name: "every", takes: oneOf(everyDay, everyWeek), optional: true},
-			},
-			func(ctx context.Context, from caller, asked wanted) (string, error) {
-				return r.add(ctx, from.msg, asked)
-			}),
-		newTool("cancel_reminder", "Delete a reminder of this chat, when someone asks for that.",
-			[]field{{name: "id", takes: aNumber("The number of the reminder")}},
-			func(ctx context.Context, from caller, asked number) (string, error) {
-				return "Deleted.", r.cancel(ctx, from.msg.Chat, asked.ID)
-			}),
+func (r reminders) tools() []module.Tool {
+	type number struct {
+		ID int64 `about:"The number of the reminder"`
 	}
+
+	return []module.Tool{{
+		Name: "remind",
+		Description: "Send a message to this chat later. It mentions the person who writes to you. " +
+			"Use it only when that person asks for a reminder. Give either at or minutes, and every only for one that repeats. " +
+			"Then tell them the day and time that the tool returns.",
+		Place: module.InBoth,
+		Run: module.Takes(func(ctx context.Context, req module.Request, asked wanted) (string, error) {
+			return r.add(ctx, req.Message, asked)
+		}),
+	}, {
+		Name:        "cancel_reminder",
+		Description: "Delete a reminder of this chat, when someone asks for that.",
+		Place:       module.InBoth,
+		Run: module.Takes(func(ctx context.Context, req module.Request, asked number) (string, error) {
+			return "Deleted.", r.cancel(ctx, req.Message.Chat, asked.ID)
+		}),
+	}}
 }
 
 func (r reminders) add(ctx context.Context, msg messaging.Message, asked wanted) (string, error) {

@@ -14,6 +14,9 @@ import (
 	"github.com/risinghq/botkit/module"
 )
 
+// ana is a member of the room.
+const ana = "ana"
+
 func botOf(modules ...module.New) botkit.Bot {
 	return botkit.Bot{Name: "tested", Platforms: []messaging.Platform{discord.Platform()}, Modules: modules}
 }
@@ -48,11 +51,11 @@ func TestMembersTagTheBotAndReplyToMessages(t *testing.T) {
 
 	room := botkittest.NewGroup(t, botOf(newEcho), botkittest.Setting("ECHO_SIGN", "!"))
 
-	if got := room.Write("ana", "hello"); len(got.Messages) != 0 {
+	if got := room.Write(ana, "hello"); len(got.Messages) != 0 {
 		t.Errorf("a message for nobody was answered with %+v", got)
 	}
 
-	tagged := room.Write("ana", botkittest.Tag+" hello")
+	tagged := room.Write(ana, botkittest.Tag+" hello")
 	if tagged.Text() != "hello!" {
 		t.Fatalf("a tag was answered with %q, want %q", tagged.Text(), "hello!")
 	}
@@ -62,7 +65,7 @@ func TestMembersTagTheBotAndReplyToMessages(t *testing.T) {
 		t.Errorf("a reply to the bot was answered with %q", followed.Text())
 	}
 
-	question := botkittest.Message{From: "ana", Text: "anyone?"}
+	question := botkittest.Message{From: ana, Text: "anyone?"}
 	if got := room.Reply("luis", question, "me"); len(got.Messages) != 0 {
 		t.Errorf("a reply to ana was answered with %+v", got)
 	}
@@ -95,11 +98,11 @@ func TestMembersSendPicturesAndReplyToThem(t *testing.T) {
 	}))
 	cat := messaging.Image{Data: []byte("cat"), MIME: "image/png", Caption: botkittest.Tag + " look"}
 
-	if got := room.WriteImage("ana", cat).Text(); got != "image/png cat look" {
+	if got := room.WriteImage(ana, cat).Text(); got != "image/png cat look" {
 		t.Errorf("a picture was answered with %q", got)
 	}
 
-	sent := botkittest.Message{From: "ana", Image: &cat}
+	sent := botkittest.Message{From: ana, Image: &cat}
 	if got := room.Reply("luis", sent, botkittest.Tag+" what?").Text(); got != "image/png cat what?" {
 		t.Errorf("a reply to a picture was answered with %q", got)
 	}
@@ -135,6 +138,10 @@ func TestAdvanceRunsEachJobAtItsTurn(t *testing.T) {
 	if got := room.Now(); !got.Equal(start.Add(2 * time.Hour)) {
 		t.Errorf("the clock says %s, want two hours after the start", got)
 	}
+
+	if got, want := room.SkipAhead(5*time.Hour).Text(), "slow Sat 06:00\nquick Sat 06:00"; got != want {
+		t.Errorf("after five hours at once the jobs sent %q, want %q", got, want)
+	}
 }
 
 // newOrder is a command that asks what to bring.
@@ -168,14 +175,14 @@ func TestACommandAsksItsUser(t *testing.T) {
 		}
 	}
 
-	expect("the command", room.Write("ana", "!order"), "What do you drink?")
+	expect("the command", room.Write(ana, "!order"), "What do you drink?")
 	expect("a message of somebody else", room.Write("luis", "tea"), "")
-	expect("a command meanwhile", room.Write("ana", "!help order"), room.Write("luis", "!help order").Text())
-	expect("the answer", room.Write("ana", "coffee"), "One coffee.")
-	expect("a message after the answer", room.Write("ana", "coffee"), "")
+	expect("a command meanwhile", room.Write(ana, "!help order"), room.Write("luis", "!help order").Text())
+	expect("the answer", room.Write(ana, "coffee"), "One coffee.")
+	expect("a message after the answer", room.Write(ana, "coffee"), "")
 
-	room.Write("ana", "!order")
+	room.Write(ana, "!order")
 	expect("59 seconds of silence", room.Advance(59*time.Second), "")
 	expect("a minute of silence", room.Advance(time.Second), "The bar has closed.")
-	expect("a late answer", room.Write("ana", "coffee"), "")
+	expect("a late answer", room.Write(ana, "coffee"), "")
 }

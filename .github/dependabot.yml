@@ -3,7 +3,6 @@ updates:
   - package-ecosystem: gomod
     directories:
       - /
-      - /cmd/assistant
     schedule:
       interval: weekly
     cooldown:

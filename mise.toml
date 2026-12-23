@@ -13,7 +13,7 @@ oxfmt = "0.82.0"
 
 [tasks.install]
 description = "Download the Go modules in each go.sum"
-run = ["go mod download", "go mod download -C cmd/assistant"]
+run = "go mod download"
 
 [tasks."install:bin"]
 description = "Install the bots into $PREFIX/bin (default /usr/local)"
@@ -50,7 +50,7 @@ run = "go run ./cmd/team"
 
 [tasks."dev:assistant"]
 description = "Start the assistant bot locally"
-run = "go run -C cmd/assistant ."
+run = "go run ./cmd/assistant"
 
 [tasks."env:example"]
 description = "Rewrite .env.example from the settings the bots read"
@@ -71,7 +71,7 @@ description = "Run all tests"
 # By default zig builds for the CPU it runs on, and the build cache of CI moves
 # between runners with different ones.
 env = { CGO_ENABLED = "1", CC = "zig cc -mcpu=baseline" }
-run = ["go test -race ./...", "go test -C cmd/assistant -race ./..."]
+run = "go test -race ./..."
 
 [tasks."test:discord"]
 description = "Make, read back and delete channels in the Discord server DISCORD_TEST_SERVER"
@@ -116,7 +116,7 @@ run = "go build -o bin/botkit-team ./cmd/team"
 
 [tasks."build:assistant"]
 description = "Build the assistant bot into bin/"
-run = "go build -C cmd/assistant -o ../../bin/botkit-assistant ."
+run = "go build -o bin/botkit-assistant ./cmd/assistant"
 
 [tasks.build]
 description = "Build the bots into bin/"
@@ -132,7 +132,6 @@ run = [
   "golangci-lint config verify",
   "golangci-lint fmt --diff",
   "golangci-lint run",
-  "cd cmd/assistant && golangci-lint run",
 ]
 
 [tasks."lint:oxfmt"]
@@ -144,7 +143,6 @@ description = "Format the code and the documents, and apply safe lint fixes"
 run = [
   "golangci-lint fmt",
   "golangci-lint run --fix",
-  "cd cmd/assistant && golangci-lint run --fix",
   "oxfmt .",
 ]
 
