@@ -25,6 +25,7 @@ var (
 	errImageInChannel   = errors.New("images in a WhatsApp channel are not supported")
 	errStickerInChannel = errors.New("stickers in a WhatsApp channel are not supported")
 	errAudioInChannel   = errors.New("audio in a WhatsApp channel are not supported")
+	errFileInChannel    = errors.New("files in a WhatsApp channel are not supported")
 )
 
 // channelLink matches what "Copy link" gives for a channel. The group is the

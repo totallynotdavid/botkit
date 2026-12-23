@@ -33,6 +33,7 @@ var (
 	_ messaging.Transport   = (*Client)(nil)
 	_ messaging.Stickers    = (*Client)(nil)
 	_ messaging.AudioSender = (*Client)(nil)
+	_ messaging.FileSender  = (*Client)(nil)
 	_ messaging.Polls       = (*Client)(nil)
 	_ messaging.Self        = (*Client)(nil)
 )
@@ -312,6 +313,74 @@ func (c *Client) SendAudio(ctx context.Context, recipient messaging.Address, aud
 	}
 
 	return nil
+}
+
+// SendFile sends a video or a document.
+func (c *Client) SendFile(ctx context.Context, recipient messaging.Address, file messaging.File) error {
+	jid, err := parseJID(recipient)
+	if err != nil {
+		return err
+	}
+
+	if jid.Server == types.NewsletterServer {
+		return errFileInChannel
+	}
+
+	kind := whatsmeow.MediaDocument
+	if file.Plays() {
+		kind = whatsmeow.MediaVideo
+	}
+
+	uploaded, err := c.wa.Upload(ctx, file.Data, kind)
+	if err != nil {
+		return fmt.Errorf("upload file for %s: %w", recipient, err)
+	}
+
+	_, err = c.wa.SendMessage(ctx, jid, fileMessage(file, &uploaded))
+	if err != nil {
+		return fmt.Errorf("send file to %s: %w", recipient, err)
+	}
+
+	return nil
+}
+
+func fileMessage(file messaging.File, uploaded *whatsmeow.UploadResponse) *waE2E.Message {
+	var caption *string
+	if file.Caption != "" {
+		caption = new(format(file.Caption))
+	}
+
+	if file.Plays() {
+		return &waE2E.Message{VideoMessage: &waE2E.VideoMessage{
+			Mimetype:      new(file.MIME),
+			Caption:       caption,
+			URL:           &uploaded.URL,
+			DirectPath:    &uploaded.DirectPath,
+			MediaKey:      uploaded.MediaKey,
+			FileEncSHA256: uploaded.FileEncSHA256,
+			FileSHA256:    uploaded.FileSHA256,
+			FileLength:    new(uint64(len(file.Data))),
+		}}
+	}
+
+	document := &waE2E.Message{DocumentMessage: &waE2E.DocumentMessage{
+		Mimetype:      new(file.MIME),
+		FileName:      new(file.Name),
+		Title:         new(file.Name),
+		Caption:       caption,
+		URL:           &uploaded.URL,
+		DirectPath:    &uploaded.DirectPath,
+		MediaKey:      uploaded.MediaKey,
+		FileEncSHA256: uploaded.FileEncSHA256,
+		FileSHA256:    uploaded.FileSHA256,
+		FileLength:    new(uint64(len(file.Data))),
+	}}
+	if caption == nil {
+		return document
+	}
+
+	// WhatsApp shows the caption of a document only in this wrapper.
+	return &waE2E.Message{DocumentWithCaptionMessage: &waE2E.FutureProofMessage{Message: document}}
 }
 
 // SendPoll sends a poll of WhatsApp.

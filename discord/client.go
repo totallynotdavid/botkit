@@ -69,6 +69,8 @@ var (
 	_ messaging.StickerReplier = (*Client)(nil)
 	_ messaging.AudioSender    = (*Client)(nil)
 	_ messaging.AudioReplier   = (*Client)(nil)
+	_ messaging.FileSender     = (*Client)(nil)
+	_ messaging.FileReplier    = (*Client)(nil)
 	_ messaging.Polls          = (*Client)(nil)
 	_ messaging.PollReplier    = (*Client)(nil)
 	_ messaging.Self           = (*Client)(nil)
@@ -293,6 +295,16 @@ func (c *Client) SendAudio(ctx context.Context, recipient messaging.Address, aud
 	return nil
 }
 
+// SendFile sends file as an attachment to the channel recipient.
+func (c *Client) SendFile(ctx context.Context, recipient messaging.Address, file messaging.File) error {
+	_, err := c.send(ctx, recipient, fileMessages(file))
+	if err != nil {
+		return fmt.Errorf("send file to %s: %w", recipient, err)
+	}
+
+	return nil
+}
+
 // labelledLink also matches code, without its groups, so that code stays as written.
 var labelledLink = regexp.MustCompile("(?s:```.*?```)|`[^`\n]+`|" + `(\[[^\]\n]+\]\()(https?://[^)\s]+)\)`)
 
@@ -320,16 +332,21 @@ func textMessages(text string) []api.MessageCreate {
 	return messages
 }
 
-// imageMessages puts the image in the first message, with as much of the caption
-// as fits.
 func imageMessages(img messaging.Image) []api.MessageCreate {
-	messages := textMessages(img.Caption)
+	_, extension, _ := strings.Cut(img.MIME, "/")
+
+	return fileMessages(messaging.File{Name: "image." + extension, Data: img.Data, Caption: img.Caption})
+}
+
+// fileMessages puts the file in the first message, with as much of the caption
+// as fits.
+func fileMessages(file messaging.File) []api.MessageCreate {
+	messages := textMessages(file.Caption)
 	if len(messages) == 0 {
 		messages = make([]api.MessageCreate, 1)
 	}
 
-	_, extension, _ := strings.Cut(img.MIME, "/")
-	messages[0].Files = []*api.File{api.NewFile("image."+extension, "", bytes.NewReader(img.Data))}
+	messages[0].Files = []*api.File{api.NewFile(file.Name, "", bytes.NewReader(file.Data))}
 
 	return messages
 }

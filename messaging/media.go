@@ -5,8 +5,15 @@ import (
 	"errors"
 )
 
-// ErrNoAudio is returned when a transport does not support sending audio.
-var ErrNoAudio = errors.New("the transport cannot send audio")
+// MaxFile is the size in bytes of the largest File that every service takes.
+const MaxFile = 10 << 20
+
+var (
+	// ErrNoAudio is returned when a transport does not support sending audio.
+	ErrNoAudio = errors.New("the transport cannot send audio")
+	// ErrNoFiles is returned when a transport does not support sending files.
+	ErrNoFiles = errors.New("the transport cannot send files")
+)
 
 // Stickers is an optional Transport interface for a service that sends WebP
 // stickers natively, such as WhatsApp.
@@ -30,6 +37,40 @@ type AudioSender interface {
 // interaction or message with audio.
 type AudioReplier interface {
 	ReplyAudio(ctx context.Context, msg Message, audio Audio) error
+}
+
+// FileSender is an optional Transport interface for sending videos and documents.
+type FileSender interface {
+	SendFile(ctx context.Context, recipient Address, file File) error
+}
+
+// FileReplier is an optional Transport interface for replying to an
+// interaction or message with a file.
+type FileReplier interface {
+	ReplyFile(ctx context.Context, msg Message, file File) error
+}
+
+// ReplyFile answers msg with file. It returns a *RefusalError for one larger than
+// MaxFile, and ErrNoFiles when the transport does not support sending files.
+func ReplyFile(ctx context.Context, client Transport, msg Message, file File) error {
+	if len(file.Data) > MaxFile {
+		return Refuse("The file is too large. It can have up to %d MB.", MaxFile>>20) //nolint:mnd // bytes in a MB.
+	}
+
+	service, err := ServiceFor(client, msg.Chat)
+	if err != nil {
+		return err
+	}
+
+	if replier, ok := service.(FileReplier); ok {
+		return replier.ReplyFile(ctx, msg, file) //nolint:wrapcheck // the caller names the operation.
+	}
+
+	if sender, ok := service.(FileSender); ok {
+		return sender.SendFile(ctx, msg.Chat, file) //nolint:wrapcheck // the caller names the operation.
+	}
+
+	return ErrNoFiles
 }
 
 // ReplySticker answers msg with sticker, falling back to sending an image

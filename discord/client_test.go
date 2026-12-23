@@ -381,7 +381,7 @@ func TestSendPoll(t *testing.T) {
 	}
 }
 
-func TestStickersAudioAndSelfAddress(t *testing.T) {
+func TestStickersAudioFilesAndSelfAddress(t *testing.T) {
 	t.Parallel()
 
 	service := serve(t)
@@ -403,9 +403,20 @@ func TestStickersAudioAndSelfAddress(t *testing.T) {
 		t.Fatalf("SendAudio() error = %v", err)
 	}
 
+	err = client.SendFile(t.Context(), at(lobbyID), messaging.File{
+		Name: "report.pdf", Data: []byte("pdf"), MIME: "application/pdf", Caption: "Here it is",
+	})
+	if err != nil {
+		t.Fatalf("SendFile() error = %v", err)
+	}
+
 	made := service.made()
-	if len(made) != 2 {
-		t.Fatalf("made %d calls, want 2", len(made))
+	if len(made) != 3 {
+		t.Fatalf("made %d calls, want 3", len(made))
+	}
+
+	if !strings.Contains(made[2].body, "report.pdf") || !strings.Contains(made[2].body, "Here it is") {
+		t.Errorf("file call sent %s, want report.pdf and its caption", made[2].body)
 	}
 
 	if !strings.Contains(made[0].body, "sticker.webp") {

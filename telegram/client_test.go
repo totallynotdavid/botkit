@@ -297,6 +297,28 @@ func TestSendWaitsWhenTelegramAsks(t *testing.T) {
 	}
 }
 
+func TestSendFile(t *testing.T) {
+	t.Parallel()
+
+	service := connected(t)
+
+	for method, file := range map[string]messaging.File{
+		"sendVideo":    {Name: "cat.mp4", Data: []byte("mp4"), MIME: "video/mp4", Caption: "A **cat**"},
+		"sendDocument": {Name: "cat.csv", Data: []byte("a,b"), MIME: "text/csv", Caption: "A **cat**"},
+	} {
+		err := service.client.SendFile(t.Context(), group, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		sent := service.sent(method)
+		if len(sent) != 1 || sent[0].file != file.Name+": "+string(file.Data) ||
+			sent[0].fields["caption"] != "A <b>cat</b>" {
+			t.Errorf("%s got %v, want %s", method, sent, file.Name)
+		}
+	}
+}
+
 func TestSendImageTooLongForAPhoto(t *testing.T) {
 	t.Parallel()
 

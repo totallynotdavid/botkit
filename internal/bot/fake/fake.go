@@ -42,15 +42,17 @@ var (
 	_ messaging.WorkTracker = (*Client)(nil)
 	_ messaging.Stickers    = (*Client)(nil)
 	_ messaging.AudioSender = (*Client)(nil)
+	_ messaging.FileSender  = (*Client)(nil)
 )
 
-// Sent is one message the bot sent. Exactly one of Text, Image, Sticker and Audio is set.
+// Sent is one message the bot sent. Exactly one of its other fields is set.
 type Sent struct {
 	To      messaging.Address
 	Text    string
 	Image   *messaging.Image
 	Sticker *messaging.Sticker
 	Audio   *messaging.Audio
+	File    *messaging.File
 }
 
 // Reaction is one reaction the bot set.
@@ -312,6 +314,10 @@ func (c *Client) SendSticker(_ context.Context, recipient messaging.Address, sti
 
 func (c *Client) SendAudio(_ context.Context, recipient messaging.Address, audio messaging.Audio) error {
 	return c.record(func() { c.sent = append(c.sent, Sent{To: recipient, Audio: &audio}) })
+}
+
+func (c *Client) SendFile(_ context.Context, recipient messaging.Address, file messaging.File) error {
+	return c.record(func() { c.sent = append(c.sent, Sent{To: recipient, File: &file}) })
 }
 
 func (c *Client) React(_ context.Context, msg messaging.Message, emoji string) error {
