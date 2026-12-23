@@ -217,6 +217,17 @@ func (c *Client) ReplyAudio(ctx context.Context, msg messaging.Message, audio me
 	return err
 }
 
+func (c *Client) ReplyFile(ctx context.Context, msg messaging.Message, file messaging.File) error {
+	asked := c.interactions.get(msg.ID)
+	if asked == nil {
+		return c.SendFile(ctx, msg.Chat, file)
+	}
+
+	_, err := c.answer(ctx, asked, fileMessages(file))
+
+	return err
+}
+
 // answer sends messages as the answer to asked. The first replaces the
 // "thinking" notice and the others follow it. It returns the messages it
 // created, also when a later one failed.

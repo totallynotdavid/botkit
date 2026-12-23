@@ -127,6 +127,19 @@ type Image struct {
 	Caption string
 }
 
+// File is a video or a document to send.
+type File struct {
+	// Name is what the reader sees, with its extension, such as "report.pdf".
+	Name    string
+	Data    []byte
+	MIME    string
+	Caption string
+}
+
+// Plays reports whether every service plays the file in the chat, as a video. The
+// others are documents.
+func (f File) Plays() bool { return f.MIME == "video/mp4" }
+
 // Sticker is a WebP sticker to send.
 type Sticker struct {
 	Data     []byte

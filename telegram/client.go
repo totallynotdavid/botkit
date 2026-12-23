@@ -67,6 +67,7 @@ var (
 	_ messaging.Invites     = (*Client)(nil)
 	_ messaging.Stickers    = (*Client)(nil)
 	_ messaging.AudioSender = (*Client)(nil)
+	_ messaging.FileSender  = (*Client)(nil)
 	_ messaging.Polls       = (*Client)(nil)
 	_ messaging.Typist      = (*Client)(nil)
 )
@@ -255,10 +256,7 @@ func (c *Client) SendImage(ctx context.Context, recipient messaging.Address, ima
 		return err
 	}
 
-	caption, rest := "", split(c.slashed(image.Caption), maxCaption)
-	if len(rest) > 0 {
-		caption, rest = format(rest[0]), rest[1:]
-	}
+	caption, rest := c.caption(image.Caption)
 
 	_, err = retry(ctx, func() (*models.Message, error) {
 		return api.SendPhoto(ctx, &telegram.SendPhotoParams{
@@ -280,12 +278,39 @@ func (c *Client) SendImage(ctx context.Context, recipient messaging.Address, ima
 		return fmt.Errorf("send image to %s: %w", recipient, err)
 	}
 
-	err = c.sendParts(ctx, &messaging.Sent{Chat: recipient}, rest, nil)
+	return c.sendRest(ctx, recipient, rest)
+}
+
+// SendFile sends a video or a document, and the part of a caption that does not
+// fit under it as text.
+func (c *Client) SendFile(ctx context.Context, recipient messaging.Address, file messaging.File) error {
+	dest, api, err := c.reach(recipient)
 	if err != nil {
-		return fmt.Errorf("send the rest of a caption to %s: %w", recipient, err)
+		return err
 	}
 
-	return nil
+	caption, rest := c.caption(file.Caption)
+
+	_, err = retry(ctx, func() (*models.Message, error) {
+		data := &models.InputFileUpload{Filename: file.Name, Data: bytes.NewReader(file.Data)}
+
+		if file.Plays() {
+			return api.SendVideo(ctx, &telegram.SendVideoParams{
+				ChatID: dest.chat, MessageThreadID: dest.topic, Video: data,
+				Caption: caption, ParseMode: models.ParseModeHTML, SupportsStreaming: true,
+			})
+		}
+
+		return api.SendDocument(ctx, &telegram.SendDocumentParams{
+			ChatID: dest.chat, MessageThreadID: dest.topic, Document: data,
+			Caption: caption, ParseMode: models.ParseModeHTML,
+		})
+	})
+	if err != nil {
+		return fmt.Errorf("send file to %s: %w", recipient, err)
+	}
+
+	return c.sendRest(ctx, recipient, rest)
 }
 
 // SendSticker sends a WebP sticker.
@@ -505,6 +530,25 @@ func (c *Client) slashed(text string) string {
 	}
 
 	return running.menu.slashes.Replace(text)
+}
+
+// caption returns what fits under a file, formatted, and the parts that do not.
+func (c *Client) caption(text string) (caption string, rest []string) {
+	parts := split(c.slashed(text), maxCaption)
+	if len(parts) == 0 {
+		return "", nil
+	}
+
+	return format(parts[0]), parts[1:]
+}
+
+func (c *Client) sendRest(ctx context.Context, recipient messaging.Address, rest []string) error {
+	err := c.sendParts(ctx, &messaging.Sent{Chat: recipient}, rest, nil)
+	if err != nil {
+		return fmt.Errorf("send the rest of a caption to %s: %w", recipient, err)
+	}
+
+	return nil
 }
 
 // sendParts sends each part to the chat of sent, and adds its ID. finish, when

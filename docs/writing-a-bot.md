@@ -56,6 +56,7 @@ Each is a package under [`features`](../features).
 | ---------------- | ------------------------------------------------------------------------------------------------------- |
 | `connect.New`    | One announcement for connected communities, on one platform or two, and for WhatsApp channels.          |
 | `events.New`     | Events, who goes to them, and a reminder. Needs `posts.New`, for its `!timezone`.                       |
+| `files.New`      | Text files that an AI writes, such as a CSV.                                                            |
 | `identity.New`   | Linked accounts: one person, several platforms.                                                         |
 | `moderation.New` | Warnings, timeouts, kicks, and a log of them.                                                           |
 | `places.New`     | Groups, channels, and WhatsApp communities, made and deleted from the chat.                             |
@@ -66,6 +67,7 @@ Each is a package under [`features`](../features).
 | `stickers.New`   | Stickers from images, GIFs, and short videos. Needs `ffmpeg`.                                           |
 | `tasks.New`      | Tasks for members, from the chat or over HTTP. Set `HTTP` in the bot.                                   |
 | `transcribe.New` | Voice messages and Discord calls as text, on request. Needs a [server](configuration.md#transcription). |
+| `web.New`        | Pages that people link, for an AI to read.                                                              |
 | `welcome.New`    | A greeting for whoever joins.                                                                           |
 
 [The community bot](community-bot.md) and [the team bot](team-bot.md) are lists
@@ -161,6 +163,15 @@ _, err = req.Chat.Edit(ctx, sent, answer)
 
 return err
 ```
+
+`SendFile` sends a video or a document of up to `messaging.MaxFile`, which every
+platform takes. Anything but an MP4 arrives as a document:
+
+```go
+err := req.Chat.SendFile(ctx, messaging.File{Name: "orders.csv", MIME: "text/csv", Data: table})
+```
+
+`SendImage`, `SendAudio`, and `SendSticker` send the rest.
 
 `Ask` sends a question and waits for the next message of the same user in that
 chat:

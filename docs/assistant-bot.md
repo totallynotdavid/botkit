@@ -29,6 +29,7 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
 - Tell it what to put on the list of the chat, and what is done.
 - Ask it for a poll, and people vote on it in the chat.
 - Send it an image, a GIF or a short video and ask for a sticker.
+- Ask for a table or a text as a file, such as a CSV.
 - Ask it to say something aloud, and it sends a voice message. That needs a
   [speech server](configuration.md#text-to-speech).
 - It can react to a message with an emoji.

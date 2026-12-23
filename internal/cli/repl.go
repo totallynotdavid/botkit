@@ -232,6 +232,8 @@ func printReply(out io.Writer, chat messaging.Address, reply fake.Sent) error {
 		body = fmt.Sprintf("[%s, %d bytes]", kind, len(reply.Sticker.Data))
 	case reply.Audio != nil:
 		body = fmt.Sprintf("[audio %s, %d bytes]", reply.Audio.MIME, len(reply.Audio.Data))
+	case reply.File != nil:
+		body = strings.TrimSpace(fmt.Sprintf("[file %s, %d bytes] %s", reply.File.Name, len(reply.File.Data), reply.File.Caption))
 	}
 
 	if reply.To != chat {

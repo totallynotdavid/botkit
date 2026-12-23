@@ -301,7 +301,7 @@ func (s *service) result(made call) object {
 		return ok(object{"file_id": made.fields["file_id"], "file_path": "photos/" + made.fields["file_id"]})
 	case "createChatInviteLink":
 		return ok(object{"invite_link": "https://t.me/+abc"})
-	case "sendMessage", "sendPhoto", "sendDocument", "sendSticker", "sendVoice", "sendAudio", "sendPoll",
+	case "sendMessage", "sendPhoto", "sendVideo", "sendDocument", "sendSticker", "sendVoice", "sendAudio", "sendPoll",
 		"editMessageText":
 		s.next++
 

@@ -305,6 +305,22 @@ func (c *Chat) SendAudio(ctx context.Context, audio Audio) error {
 	return nil
 }
 
+// SendFile answers the message with a video or a document. A *RefusalError tells
+// the user that it is larger than MaxFile.
+func (c *Chat) SendFile(ctx context.Context, file File) error {
+	err := c.check()
+	if err != nil {
+		return err
+	}
+
+	err = ReplyFile(ctx, c.client, c.msg, file)
+	if err != nil {
+		return fmt.Errorf("send file: %w", err)
+	}
+
+	return nil
+}
+
 // React sets emoji as the bot's reaction to the message being handled. An
 // empty emoji removes it.
 func (c *Chat) React(ctx context.Context, emoji string) error {

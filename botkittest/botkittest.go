@@ -66,6 +66,8 @@ type Message struct {
 	Text string
 	// Image is set when the message is a picture.
 	Image *messaging.Image
+	// File is set when the message is a video or a document of the bot.
+	File *messaging.File
 }
 
 // Text joins the texts the bot sent, one per line.
@@ -185,6 +187,7 @@ func (r *Room) answer(act func()) Answer {
 	for i, message := range r.server.Sent()[sent:] {
 		answer.Messages = append(answer.Messages, Message{
 			ID: ids[sent+i], To: string(message.To), Text: message.Text, Image: message.Image,
+			File: message.File,
 		})
 	}
 
