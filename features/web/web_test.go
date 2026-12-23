@@ -1,7 +1,6 @@
 package web_test
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -18,12 +17,12 @@ import (
 
 const reads = "use read_links {} "
 
-func roomWith(t *testing.T, reader module.New) *botkittest.Room {
+func roomWith(t *testing.T, reader module.New, opts ...botkittest.Option) *botkittest.Room {
 	t.Helper()
 
 	return botkittest.NewServer(t, botkit.Bot{
 		Name: "reader", Platforms: []messaging.Platform{discord.Platform()}, Modules: []module.New{botkittest.Puppet, reader},
-	})
+	}, opts...)
 }
 
 // newSite serves the pages of the tests.
@@ -64,9 +63,7 @@ func TestALinkIsRead(t *testing.T) {
 	t.Parallel()
 
 	site := newSite(t)
-	room := roomWith(t, func(context.Context, module.Host) (module.Module, error) {
-		return web.Reading(func(netip.AddrPort) bool { return true }), nil
-	})
+	room := roomWith(t, web.Near(site))
 
 	for path, want := range map[string]string{
 		"/news":                   "News\nOf today\nRain\nIt rained a lot.",
