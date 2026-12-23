@@ -1,0 +1,167 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
+)
+
+// An exchange is a question and its answer, and its parent is the one before it
+// in the thread. A long answer takes several messages, and a user may reply to
+// any of them. Times are Unix seconds.
+const threadsSchema = `
+CREATE TABLE IF NOT EXISTS assistant_exchanges (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat TEXT NOT NULL,
+    parent INTEGER NOT NULL,
+    question TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    picture BLOB,
+    answer TEXT NOT NULL,
+    at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS assistant_exchanges_at ON assistant_exchanges (at);
+CREATE TABLE IF NOT EXISTS assistant_messages (
+    chat TEXT NOT NULL,
+    message TEXT NOT NULL,
+    exchange INTEGER NOT NULL REFERENCES assistant_exchanges (id) ON DELETE CASCADE,
+    PRIMARY KEY (chat, message)
+);
+CREATE INDEX IF NOT EXISTS assistant_messages_exchange ON assistant_messages (exchange);
+`
+
+// maxExchanges bounds what a long thread costs.
+const maxExchanges = 20
+
+type exchange struct {
+	question question
+	answer   string
+}
+
+// thread is what was said before a message, oldest first. last is the ID of its
+// newest exchange, or 0 without one.
+type thread struct {
+	exchanges []exchange
+	last      int64
+}
+
+func (t thread) found() bool { return t.last != 0 }
+
+type threads struct {
+	database *sql.DB
+}
+
+// behind is the thread that msg continues by replying to an answer.
+func (t threads) behind(ctx context.Context, msg messaging.Message) (thread, error) {
+	if msg.Quoted == nil {
+		return thread{}, nil
+	}
+
+	var past thread
+
+	err := t.database.QueryRowContext(ctx, `SELECT exchange FROM assistant_messages WHERE chat = ? AND message = ?`,
+		msg.Chat, msg.Quoted.ID).Scan(&past.last)
+	if errors.Is(err, sql.ErrNoRows) {
+		return thread{}, nil
+	}
+
+	if err != nil {
+		return thread{}, fmt.Errorf("find a thread: %w", err)
+	}
+
+	past.exchanges, err = t.upTo(ctx, past.last)
+
+	return past, err
+}
+
+func (t threads) upTo(ctx context.Context, last int64) ([]exchange, error) {
+	rows, err := t.database.QueryContext(ctx, `
+WITH RECURSIVE thread(id, parent, depth) AS (
+    SELECT id, parent, 1 FROM assistant_exchanges WHERE id = ?1
+    UNION ALL
+    SELECT e.id, e.parent, depth + 1
+    FROM assistant_exchanges e JOIN thread ON e.id = thread.parent
+    WHERE depth < ?2
+)
+SELECT question, mime, picture, answer FROM thread JOIN assistant_exchanges USING (id) ORDER BY depth DESC`,
+		last, maxExchanges)
+	if err != nil {
+		return nil, fmt.Errorf("read a thread: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
+
+	var past []exchange
+
+	for rows.Next() {
+		var made exchange
+
+		err := rows.Scan(&made.question.text, &made.question.picture.mime, &made.question.picture.data, &made.answer)
+		if err != nil {
+			return nil, fmt.Errorf("read an exchange: %w", err)
+		}
+
+		past = append(past, made)
+	}
+
+	err = rows.Err()
+	if err != nil {
+		return nil, fmt.Errorf("read a thread: %w", err)
+	}
+
+	return past, nil
+}
+
+// save keeps the exchange that msg started and sent answered, after parent.
+func (t threads) save(
+	ctx context.Context, msg messaging.Message, sent messaging.Sent, parent int64, made exchange,
+) error {
+	change, err := t.database.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("save an exchange: %w", err)
+	}
+	defer change.Rollback() //nolint:errcheck // It does nothing after Commit.
+
+	var saved int64
+
+	err = change.QueryRowContext(ctx, `
+INSERT INTO assistant_exchanges (chat, parent, question, mime, picture, answer, at)
+VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		msg.Chat, parent, made.question.text, made.question.picture.mime, made.question.picture.data, made.answer,
+		msg.Time.Unix()).Scan(&saved)
+	if err != nil {
+		return fmt.Errorf("save an exchange: %w", err)
+	}
+
+	// Telegram counts messages from the start again in a group that it upgrades.
+	for _, message := range sent.IDs {
+		_, err = change.ExecContext(ctx,
+			`INSERT OR REPLACE INTO assistant_messages (chat, message, exchange) VALUES (?, ?, ?)`, msg.Chat, message, saved)
+		if err != nil {
+			return fmt.Errorf("save a message of an answer: %w", err)
+		}
+	}
+
+	err = change.Commit()
+	if err != nil {
+		return fmt.Errorf("save an exchange: %w", err)
+	}
+
+	return nil
+}
+
+func (t threads) reset(ctx context.Context, chat messaging.Address) error {
+	_, err := module.Change(ctx, t.database, `DELETE FROM assistant_exchanges WHERE chat = ?`, chat)
+
+	return err
+}
+
+func (t threads) forget(ctx context.Context, before time.Time) error {
+	_, err := module.Change(ctx, t.database, `DELETE FROM assistant_exchanges WHERE at < ?`, before.Unix())
+
+	return err
+}

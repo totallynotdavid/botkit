@@ -28,16 +28,17 @@ go run . --repl
 ```
 
 [Writing a bot](docs/writing-a-bot.md) goes on from there, and
-[the assistant example](examples/assistant) is a bot that answers whoever tags
-it, with Claude.
+[the assistant](cmd/assistant) is a whole bot made with the public packages.
 
-Four bots are ready to run:
+Five bots are ready to run:
 
 - **community** helps run a Discord server, or a group on WhatsApp or Telegram:
   it greets members, helps moderators, and posts on a schedule. On Discord it
   also lets members pick roles.
 - **team** tells people what they have to do, from the chat or from another
   program over HTTP, and they mark it done.
+- **assistant** answers whoever tags it, with Claude. It searches the web and
+  remembers what a chat asks it to.
 - **flow** walks everyone who messages it through a conversation that you write
   as a JSON file.
 - **latex** answers `!latex <equation>` with the equation rendered as a PNG. It
@@ -60,9 +61,10 @@ mise install
 mise run build
 ```
 
-The build writes `bin/botkit-community`, `bin/botkit-team`, `bin/botkit-flow`,
-and `bin/botkit-latex`. `mise install` installs Go, Typst, and the other tools
-pinned in [`mise.toml`](mise.toml).
+The build writes `bin/botkit-community`, `bin/botkit-team`,
+`bin/botkit-assistant`, `bin/botkit-flow`, and `bin/botkit-latex`.
+`mise install` installs Go, Typst, and the other tools pinned in
+[`mise.toml`](mise.toml).
 
 ## Try a bot
 

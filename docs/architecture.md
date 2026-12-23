@@ -1,12 +1,13 @@
 # Architecture
 
-botkit has four bot binaries, two utilities, and one shared runtime. A bot
+botkit has five bot binaries, two utilities, and one shared runtime. A bot
 binary describes its bot and lists the platforms it can run on. One utility
 generates `.env.example`, and the other starts a new bot. The runtime owns the
 connection, message filtering, concurrency, shutdown, and exit status. This
 document maps the code. For what the bots do, read
 [the community bot](community-bot.md), [the team bot](team-bot.md),
-[the flow bot](flow-bot.md), and [the latex bot](latex-bot.md).
+[the flow bot](flow-bot.md), [the latex bot](latex-bot.md), and
+[the assistant bot](assistant-bot.md).
 
 The code, not this document, says which package imports which. Print each
 package with its imports:
@@ -27,6 +28,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`features`](../features)                       | The ready modules, one package each.                                                                                                            |
 | [`cmd/community`](../cmd/community/main.go)     | Starting the community bot.                                                                                                                     |
 | [`cmd/team`](../cmd/team/main.go)               | Starting the team bot.                                                                                                                          |
+| [`cmd/assistant`](../cmd/assistant)             | The assistant bot, whole. It imports only the public packages.                                                                                  |
 | [`cmd/latex`](../cmd/latex/main.go)             | Starting the latex bot.                                                                                                                         |
 | [`cmd/flow`](../cmd/flow/main.go)               | Starting the flow bot, and its `handoff` subcommand.                                                                                            |
 | [`internal/cli`](../internal/cli)               | The subcommands `run`, `pair`, and `--repl`, the assembly of a bot, and the exit status. A bot adds its own subcommands, as `handoff` for flow. |
@@ -67,10 +69,10 @@ does, over the in-memory transport. The templates of `cmd/new` are code that
 uses the API, and its test builds them against the checkout, so a change that
 breaks a new bot fails there.
 
-[`examples/assistant`](../examples/assistant) is a Go module of its own, built
-against the checkout. The compiler refuses it the internal packages, so it shows
-that the public API is enough for a whole bot, and its dependencies stay out of
-the `go.mod` of botkit.
+[`cmd/assistant`](../cmd/assistant) is a Go module of its own, built against the
+checkout. Its module path is not under `github.com/risinghq/botkit`, so the
+compiler refuses it the internal packages. It shows that the public API is
+enough for a whole bot, and its dependencies stay out of the `go.mod` of botkit.
 
 How to use it is in [writing a bot](writing-a-bot.md).
 

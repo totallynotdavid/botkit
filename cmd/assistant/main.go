@@ -1,4 +1,4 @@
-// Command assistant is a bot that answers whoever tags it, with Claude.
+// Command assistant answers whoever tags it in a group chat, with Claude.
 package main
 
 import (
