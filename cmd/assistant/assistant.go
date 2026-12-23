@@ -21,8 +21,8 @@ const (
 	saveTimeout  = 5 * time.Second
 
 	defaultTimeout        = 3 * time.Minute
-	defaultPersonCents    = 50
-	defaultCommunityCents = 1000
+	defaultPersonCents    = 10
+	defaultCommunityCents = 300
 )
 
 type assistant struct {
@@ -35,7 +35,7 @@ type assistant struct {
 }
 
 func newAssistant(ctx context.Context, host module.Host) (module.Module, error) {
-	name := host.Env.String("ASSISTANT_MODEL", "claude-opus-5-6")
+	name := host.Env.String("ASSISTANT_MODEL", "claude-haiku-5-5")
 
 	cost, unknown := priceOf(name)
 
@@ -160,16 +160,17 @@ func (a *assistant) think(ctx context.Context, chat *messaging.Chat, hold int64,
 	thinking, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
 
-	text, cost, failure := a.model.complete(thinking, now)
+	text, took, failure := a.model.complete(thinking, now)
 
 	a.log.InfoContext(ctx, "asked the model",
-		"dollars", cost.String(), "exchanges", len(now.past), "memories", len(now.memories), "answered", failure == nil)
+		"dollars", took.cost.String(), "input", took.input, "cached", took.cached, "output", took.output,
+		"searches", took.searches, "exchanges", len(now.past), "memories", len(now.memories), "answered", failure == nil)
 
 	// The money is spent whether or not the bot is stopping.
 	saving, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
 	defer cancelSave()
 
-	err := a.spending.settle(saving, hold, cost)
+	err := a.spending.settle(saving, hold, took.cost)
 	if err != nil {
 		return "", errors.Join(failure, err)
 	}

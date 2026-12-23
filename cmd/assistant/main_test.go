@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/anthropics/anthropic-sdk-go/v2"
+
 	"github.com/risinghq/botkit/botkittest"
 	"github.com/risinghq/botkit/messaging"
 )
@@ -83,7 +85,7 @@ func (a asked) String() string {
 // memories is what the model was told that the chat remembers, one numbered line
 // each.
 func (a asked) memories() string {
-	_, list, _ := strings.Cut(a.System[0].Text, remembered+"\n")
+	_, list, _ := strings.Cut(a.System[1].Text, remembered+"\n")
 
 	return list
 }
@@ -141,7 +143,7 @@ func answerOf(question asked) (content []block, stop string, outputTokens int) {
 	case strings.Contains(last, "secret"):
 		return nil, "refusal", cheap
 	case strings.Contains(last, "costly"):
-		return []block{text("done")}, "end_turn", 25 * cheap
+		return []block{text("done")}, "end_turn", 200 * cheap
 	case strings.HasSuffix(known, "user: news"):
 		return []block{
 			text("I will search."),
@@ -399,18 +401,18 @@ func TestTheUserLearnsThatThereIsNoAnswer(t *testing.T) {
 func TestNobodySpendsPastTheLimits(t *testing.T) {
 	t.Parallel()
 
-	room := newRoom(t, botkittest.Setting("ASSISTANT_COMMUNITY_CENTS_PER_MONTH", "100"))
+	room := newRoom(t, botkittest.Setting("ASSISTANT_COMMUNITY_CENTS_PER_MONTH", "20"))
 
 	const (
 		costly    = botkittest.Tag + " costly"
-		personal  = "You have used your $0.50 of the last 24 hours. Ask me again later."
-		community = "This community has used its $1.00 of the last 30 days."
+		personal  = "You have used your $0.10 of the last 24 hours. Ask me again later."
+		community = "This community has used its $0.20 of the last 30 days."
 	)
 
 	expect(t, room.Write("ana", costly), "done")
 	expect(t, room.Write("ana", costly), personal)
 	expect(t, room.Write("ana", "!spent"),
-		"You: $0.50 of $0.50 in the last 24 hours.\nThis community: $0.50 of $1.00 in the last 30 days.")
+		"You: $0.10 of $0.10 in the last 24 hours.\nThis community: $0.10 of $0.20 in the last 30 days.")
 
 	room.Advance(personWindow + time.Minute)
 
@@ -423,16 +425,60 @@ func TestNobodySpendsPastTheLimits(t *testing.T) {
 	expect(t, room.Write("luis", costly), "done")
 }
 
+func TestACostCountsEachKindOfToken(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		model string
+		took  anthropic.Usage
+		want  dollars
+	}{
+		"each kind": {
+			model: "claude-haiku-5-5",
+			took: anthropic.Usage{
+				InputTokens: 10_000, CacheCreationInputTokens: 10_000, CacheReadInputTokens: 10_000, OutputTokens: 1000,
+				ServerToolUse: anthropic.ServerToolUsage{WebSearchRequests: 2},
+			},
+			want: 1000 + 1250 + 100 + 500 + 2*searchPrice,
+		},
+		"a part of a millionth": {model: "claude-haiku-5-5", took: anthropic.Usage{InputTokens: 1}, want: 1},
+		"a long prompt": {
+			model: "claude-haiku-5-5", took: anthropic.Usage{InputTokens: 1000, CacheReadInputTokens: longPrompt}, want: 5500,
+		},
+		"a long prompt at one price": {
+			model: "claude-opus-5-6", took: anthropic.Usage{InputTokens: 2 * longPrompt}, want: 800_000,
+		},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			rates, err := priceOf(test.model)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var total usage
+
+			total.add(test.took, rates)
+
+			if total.cost != test.want {
+				t.Errorf("it cost %d, want %d", total.cost, test.want)
+			}
+		})
+	}
+}
+
 func TestAFailureCountsWhatItMayHaveCost(t *testing.T) {
 	t.Parallel()
 
 	room := newRoom(t, botkittest.Setting("ASSISTANT_TIMEOUT", "1s"))
 
-	const spent = "You: $%s of $0.50 in the last 24 hours.\nThis community: $%s of $10.00 in the last 30 days."
+	const spent = "You: $%s of $0.10 in the last 24 hours.\nThis community: $%s of $3.00 in the last 30 days."
 
 	expect(t, room.Write("ana", botkittest.Tag+" a storm"), failed)
 	expect(t, room.Write("ana", "!spent"), fmt.Sprintf(spent, "0.00", "0.00"))
 
 	expect(t, room.Write("ana", botkittest.Tag+" slow"), failed)
-	expect(t, room.Write("ana", "!spent"), fmt.Sprintf(spent, "0.23", "0.23"))
+	expect(t, room.Write("ana", "!spent"), fmt.Sprintf(spent, "0.0352", "0.0352"))
 }
