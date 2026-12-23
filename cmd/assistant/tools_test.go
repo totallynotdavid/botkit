@@ -22,12 +22,14 @@ func use(t *testing.T, room *botkittest.Room, tool, input string) string {
 
 	got := room.Write("ana", botkittest.Tag+" use "+tool+" "+input).Text()
 
-	_, result, found := strings.Cut(got, " | assistant: | user: [")
-	if !found {
+	const before = " | assistant: | user: ["
+
+	index := strings.LastIndex(got, before)
+	if index < 0 {
 		t.Fatalf("the tool %s was answered with %q", tool, got)
 	}
 
-	return strings.TrimSuffix(result, "]")
+	return strings.TrimSuffix(got[index+len(before):], "]")
 }
 
 func expectText(t *testing.T, got, want string) {
@@ -80,6 +82,22 @@ func TestAReminderCountedFromNowNeedsNoTimezone(t *testing.T) {
 	expect(t, room.WriteDirect("ana", `use remind {"text": "tea", "minutes": 5}`),
 		`user: use remind {"text": "tea", "minutes": 5} | assistant: | user: [Set for Saturday, 26 December 2026, 15:05 UTC.]`)
 	expect(t, room.Advance(6*time.Minute), "⏰ tea")
+}
+
+func TestATagSoonAfterAnAnswerContinuesItsThread(t *testing.T) {
+	t.Parallel()
+
+	room := newRoom(t)
+
+	room.Write("ana", botkittest.Tag+" one")
+	room.Advance(pause - time.Second)
+	expect(t, room.Write("luis", botkittest.Tag+" two"), "user: one | assistant: user: one | user: two")
+	expect(t, room.WriteDirect("ana", "three"), "user: three")
+	expect(t, room.Reply("ana", botkittest.Message{From: "luis", Text: "hm"}, botkittest.Tag+" four"),
+		"user: I am replying to this message:\nhm\n\nfour")
+
+	room.Advance(pause)
+	expect(t, room.Write("luis", botkittest.Tag+" five"), "user: five")
 }
 
 func TestARefusedTool(t *testing.T) {

@@ -14,7 +14,8 @@ mise exec -- bin/botkit-assistant --repl
 To run it on Discord, [create its Discord user](discord.md), then start it with
 `mise exec -- bin/botkit-assistant run`.
 
-- Reply to an answer to go on with it. A thread is kept for 30 days.
+- Tag it again within five minutes to go on with the last answer in the chat.
+  Reply to an answer to go on with that one, for up to 30 days.
 - Tag it in a reply to ask about that message, or about the picture in it.
 - It searches the web when it needs to, and names its sources.
 - Ask it to remember or forget something. Each chat has its own memories, and

@@ -127,7 +127,8 @@ func (r reminders) tools() tools {
 			"Use it only when that person asks for a reminder. Give either at or minutes, and every only for one that repeats. "+
 			"Then tell them the day and time that the tool returns.",
 			[]field{
-				{name: "text", takes: aString("What to say, in their language. Copy a mention of someone else as it is written.")},
+				{name: "text", takes: aString("What to say, in their language and without their name, which goes before it. " +
+					"Copy a mention of someone else as it is written.")},
 				{name: "at", takes: aString("The date and time in the timezone of the chat, such as 2026-05-31 18:30"), optional: true},
 				{name: "minutes", takes: aNumber("Minutes from now, such as 120 for \"in two hours\""), optional: true},
 				{name: "every", takes: oneOf(everyDay, everyWeek), optional: true},
