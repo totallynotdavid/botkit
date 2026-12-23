@@ -146,6 +146,33 @@ func TestADroppedConnectionIsReportedAndComesBack(t *testing.T) {
 	await[messaging.Connected](t, received)
 }
 
+func TestOnlyAnAddressOnItsOwnShowsAPreview(t *testing.T) {
+	t.Parallel()
+
+	service := serve(t)
+	client, _ := service.connect(t)
+
+	_, err := client.SendText(t.Context(), at(lobbyID),
+		"[a](https://a.example/x) https://b.example `[c](https://c.example)`\n```\n[d](https://d.example)\n```")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var sent struct {
+		Content string `json:"content"`
+	}
+
+	err = json.Unmarshal([]byte(service.made()[0].body), &sent)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "[a](<https://a.example/x>) https://b.example `[c](https://c.example)`\n```\n[d](https://d.example)\n```"
+	if sent.Content != want {
+		t.Errorf("sent %q, want %q", sent.Content, want)
+	}
+}
+
 func TestLongTextIsSentInPartsThatPingOnlyUsers(t *testing.T) {
 	t.Parallel()
 

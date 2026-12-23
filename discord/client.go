@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -280,8 +281,24 @@ func (c *Client) SendAudio(ctx context.Context, recipient messaging.Address, aud
 	return nil
 }
 
+// labelledLink also matches code, without its groups, so that code stays as written.
+var labelledLink = regexp.MustCompile("(?s:```.*?```)|`[^`\n]+`|" + `(\[[^\]\n]+\]\()(https?://[^)\s]+)\)`)
+
+// hidePreviews keeps Discord from showing the page behind each link that has a
+// label. An address on its own keeps its preview.
+func hidePreviews(text string) string {
+	return labelledLink.ReplaceAllStringFunc(text, func(found string) string {
+		link := labelledLink.FindStringSubmatch(found)
+		if link[1] == "" {
+			return found
+		}
+
+		return link[1] + "<" + link[2] + ">)"
+	})
+}
+
 func textMessages(text string) []api.MessageCreate {
-	parts := split(text, maxText)
+	parts := split(hidePreviews(text), maxText)
 	messages := make([]api.MessageCreate, 0, len(parts))
 
 	for _, part := range parts {
