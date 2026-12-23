@@ -274,6 +274,8 @@ Both take options, and a room does more than read commands:
   that fails, fails the test.
 - `room.Write("ana", botkittest.Tag+" hello")` tags the bot.
 - `room.Reply("ana", got.Messages[0], "thanks")` replies to a message.
+- `room.WriteImage("ana", messaging.Image{Data: png})` sends a picture. To reply
+  to one, set `Image` in the `botkittest.Message`.
 
 ## What differs between platforms
 

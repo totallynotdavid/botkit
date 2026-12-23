@@ -72,6 +72,39 @@ func TestMembersTagTheBotAndReplyToMessages(t *testing.T) {
 	}
 }
 
+func TestMembersSendPicturesAndReplyToThem(t *testing.T) {
+	t.Parallel()
+
+	room := botkittest.NewServer(t, botOf(func(context.Context, module.Host) (module.Module, error) {
+		return module.Module{
+			Wants: messaging.Message.ForBot,
+			OnMessage: func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
+				media := msg.Media
+				if media == nil {
+					media = msg.QuotedMedia()
+				}
+
+				data, err := chat.Download(ctx, media)
+				if err != nil {
+					return err
+				}
+
+				return chat.Send(ctx, media.MIME+" "+string(data)+" "+msg.WithoutTag())
+			},
+		}, nil
+	}))
+	cat := messaging.Image{Data: []byte("cat"), MIME: "image/png", Caption: botkittest.Tag + " look"}
+
+	if got := room.WriteImage("ana", cat).Text(); got != "image/png cat look" {
+		t.Errorf("a picture was answered with %q", got)
+	}
+
+	sent := botkittest.Message{From: "ana", Image: &cat}
+	if got := room.Reply("luis", sent, botkittest.Tag+" what?").Text(); got != "image/png cat what?" {
+		t.Errorf("a reply to a picture was answered with %q", got)
+	}
+}
+
 func TestAdvanceRunsEachJobAtItsTurn(t *testing.T) {
 	t.Parallel()
 
