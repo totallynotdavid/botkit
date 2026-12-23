@@ -45,7 +45,6 @@ type call struct {
 // service is a made-up Telegram.
 type service struct {
 	t        *testing.T
-	url      string
 	database *sql.DB
 	client   *telegram.Client
 	events   chan messaging.Event
@@ -75,7 +74,7 @@ func newService(t *testing.T) *service {
 	t.Helper()
 
 	made := &service{
-		t: t, events: make(chan messaging.Event, 20), updates: make(chan object, 20),
+		t: t, events: make(chan messaging.Event, 20),
 		answers: map[string]func(call) object{}, kind: "supergroup", next: 100,
 		members: map[string]object{
 			"11": {"status": "member", "user": person(11, "Ana", "ana_p")},
@@ -89,9 +88,6 @@ func newService(t *testing.T) *service {
 		},
 	}
 
-	server := httptest.NewServer(made)
-	t.Cleanup(server.Close)
-
 	database, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "bot.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +100,7 @@ func newService(t *testing.T) *service {
 		}
 	})
 
-	made.url, made.database = server.URL, database
+	made.database = database
 	made.start()
 
 	return made
@@ -128,7 +124,7 @@ func connected(t *testing.T) *service {
 	return made
 }
 
-func (s *service) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
+func (s *service) serve(writer http.ResponseWriter, request *http.Request, updates <-chan object) {
 	if path, isFile := strings.CutPrefix(request.URL.Path, "/file/bot"+token+"/"); isFile {
 		writer.Header().Set("Content-Type", "application/octet-stream")
 
@@ -173,7 +169,7 @@ func (s *service) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	}
 
 	if method == "getUpdates" {
-		s.poll(writer, request)
+		s.poll(writer, request, updates)
 
 		return
 	}
@@ -197,19 +193,26 @@ func (s *service) content(file *multipart.FileHeader) string {
 	return string(data)
 }
 
-// start gives the service a new client, as after a restart of the bot.
+// start gives the service a new client, as after a restart of the bot. Each
+// client has its own updates, or the last poll of the one before could take one.
 func (s *service) start() {
 	s.t.Helper()
+
+	updates := make(chan object, 20)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		s.serve(writer, request, updates)
+	}))
+	s.t.Cleanup(server.Close)
 
 	client, err := telegram.New(s.t.Context(), token, s.database, slog.New(slog.DiscardHandler))
 	if err != nil {
 		s.t.Fatal(err)
 	}
 
-	client.UseServer(s.url)
+	client.UseServer(server.URL)
 	s.t.Cleanup(client.Disconnect)
 
-	s.client = client
+	s.client, s.updates = client, updates
 }
 
 func (s *service) connect(ctx context.Context) error {
@@ -262,9 +265,9 @@ func (s *service) sent(method string) []call {
 	return found
 }
 
-func (s *service) poll(writer http.ResponseWriter, request *http.Request) {
+func (s *service) poll(writer http.ResponseWriter, request *http.Request, updates <-chan object) {
 	select {
-	case msg := <-s.updates:
+	case msg := <-updates:
 		s.mu.Lock()
 		s.next++
 		id := s.next
