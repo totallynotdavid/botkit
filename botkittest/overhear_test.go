@@ -36,13 +36,13 @@ func TestOverhearReadsWhatNobodyAskedTheBot(t *testing.T) {
 	}), botkittest.Setting("ECHO_SIGN", "!"))
 
 	for _, text := range []string{"one", "bad", "two", botkittest.Tag + " three"} {
-		room.Write("ana", text)
+		room.Write(ana, text)
 	}
 
 	room.WriteDirect("luis", "four")
 
 	for range 2 {
-		if got, want := room.Write("ana", "!heard").Text(), "ana: one|ana: two|ana: three|luis: four"; got != want {
+		if got, want := room.Write(ana, "!heard").Text(), "ana: one|ana: two|ana: three|luis: four"; got != want {
 			t.Errorf("the module heard %q, want %q", got, want)
 		}
 	}

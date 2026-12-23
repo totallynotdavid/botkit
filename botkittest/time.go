@@ -120,6 +120,15 @@ func (j *jobs) next(end time.Time) *turn {
 	return first
 }
 
+// postpone moves the turns before end to end.
+func (j *jobs) postpone(end time.Time) {
+	for i := range j.turns {
+		if j.turns[i].at.Before(end) {
+			j.turns[i].at = end
+		}
+	}
+}
+
 // Now is the time in the room, which dates the messages of the members.
 func (r *Room) Now() time.Time { return r.clock.read() }
 
@@ -142,6 +151,17 @@ func (r *Room) Advance(d time.Duration) Answer {
 
 		r.clock.set(end)
 	})
+}
+
+// SkipAhead moves the clock by d as if the bot had been busy or off until then:
+// each job that came due runs once, at the end. It takes no longer for a month
+// than for a minute, which Advance does when a job runs often.
+func (r *Room) SkipAhead(d time.Duration) Answer {
+	r.t.Helper()
+
+	r.jobs.postpone(r.Now().Add(d))
+
+	return r.Advance(d)
 }
 
 // step runs what comes first, a question that ends or a job, and reports false

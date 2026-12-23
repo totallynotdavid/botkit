@@ -1,4 +1,4 @@
-package main
+package assistant
 
 import (
 	"context"
@@ -51,30 +51,32 @@ type checklist struct {
 	database *sql.DB
 }
 
-func (c checklist) tools() tools {
-	type added struct{ Items []string }
+func (c checklist) tools() []module.Tool {
+	type added struct {
+		Items []string `about:"A short text for each"`
+	}
 
 	type chosen struct {
-		Numbers []int64
-		Change  string
+		Numbers []int64 `about:"The numbers of the items"`
+		Change  string  `choices:"done,not done,remove"`
 	}
 
-	return tools{
-		newTool("add_to_list", "Add items to the list of this chat, such as what to buy or to do, when someone asks for that.",
-			[]field{{name: "items", takes: listOf(aString("A short text"))}},
-			func(ctx context.Context, from caller, asked added) (string, error) {
-				return "Added.", c.add(ctx, from.msg.Chat, asked.Items)
-			}),
-		newTool("change_list", "Change items of the list of this chat, when someone says that they are done, "+
+	return []module.Tool{{
+		Name:        "add_to_list",
+		Description: "Add items to the list of this chat, such as what to buy or to do, when someone asks for that.",
+		Place:       module.InBoth,
+		Run: module.Takes(func(ctx context.Context, req module.Request, asked added) (string, error) {
+			return "Added.", c.add(ctx, req.Message.Chat, asked.Items)
+		}),
+	}, {
+		Name: "change_list",
+		Description: "Change items of the list of this chat, when someone says that they are done, " +
 			"are not done after all, or have to go.",
-			[]field{
-				{name: "numbers", takes: listOf(aNumber("The number of an item"))},
-				{name: "change", takes: oneOf(markDone, markOpen, removeItem)},
-			},
-			func(ctx context.Context, from caller, asked chosen) (string, error) {
-				return "Changed.", c.change(ctx, from.msg.Chat, asked.Numbers, asked.Change)
-			}),
-	}
+		Place: module.InBoth,
+		Run: module.Takes(func(ctx context.Context, req module.Request, asked chosen) (string, error) {
+			return "Changed.", c.change(ctx, req.Message.Chat, asked.Numbers, asked.Change)
+		}),
+	}}
 }
 
 func (c checklist) of(ctx context.Context, chat messaging.Address) ([]item, error) {

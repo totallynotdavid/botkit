@@ -1,4 +1,4 @@
-package main
+package assistant
 
 import (
 	"encoding/json"
@@ -239,7 +239,7 @@ func digestsOf(t *testing.T, api *batches) (kept digests, spent func() dollars) 
 	kept = digests{
 		database: database, zones: zones{database: database},
 		spending: spending{database: database, person: cents(1), community: cents(1)},
-		model:    newModel("test-key", server.URL, "claude-haiku-5-5", cost, nil), log: slog.New(slog.DiscardHandler),
+		model:    newModel("test-key", server.URL, "claude-haiku-5-5", cost), log: slog.New(slog.DiscardHandler),
 	}
 
 	_, err = database.ExecContext(t.Context(),

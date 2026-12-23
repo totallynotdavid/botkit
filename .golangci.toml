@@ -93,16 +93,15 @@ version = "2"
       path = "^botkittest/.*_test\\.go$"
       linters = ["wrapcheck"]
 
-    # The assistant is a module of its own, built against the kit next to it. Errors
-    # of a chat already say what failed.
+    # Errors of a chat already say what failed.
     [[linters.exclusions.rules]]
-      path = "cmd/assistant/.*"
-      linters = ["gomoddirectives", "wrapcheck"]
+      path = "features/assistant/.*"
+      linters = ["wrapcheck"]
 
     # The made-up model answers in JSON.
     [[linters.exclusions.rules]]
-      path = "cmd/assistant/.*_test\\.go$"
-      linters = ["goconst", "tagliatelle"]
+      path = "features/assistant/.*_test\\.go$"
+      linters = ["goconst", "tagliatelle", "testpackage"]
 
     # This test writes a Go module in its own temporary directory and runs go on
     # it. No path or argument comes from outside.

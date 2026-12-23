@@ -108,28 +108,10 @@ func (c *routed) Run(ctx context.Context, msg messaging.Message, args string, ch
 		command: c.Command.Name, params: c.Params, isOwner: c.isOwner, forget: c.forget,
 	}
 
-	if c.Place == InDirect && msg.Group {
-		return messaging.Refuse("Write me that in a direct message, not here.")
-	}
-
-	if c.Place != InCommunity && !msg.Group {
-		return c.start(ctx, req)
-	}
-
-	if msg.Community == "" && msg.Group {
-		return messaging.Refuse("I can't tell which community this group is in right now. Try again in a minute.")
-	}
-
-	if msg.Community == "" {
-		return messaging.Refuse("That only works inside a server or a group.")
-	}
-
-	server, err := chat.Community()
+	req, err := req.in(c.Place)
 	if err != nil {
-		return fmt.Errorf("reach the community: %w", err)
+		return err
 	}
-
-	req.Server = server
 
 	return c.start(ctx, req)
 }
@@ -386,6 +368,34 @@ func (r Request) Reply(ctx context.Context, format string, args ...any) error {
 // Incomplete refuses a request that lacks an argument.
 func (r Request) Incomplete() error {
 	return messaging.Refuse("Something is missing there. See `%shelp %s`.", r.Prefix, r.command)
+}
+
+// in is the request with its Server, or a refusal where place does not allow it.
+func (r Request) in(place Place) (Request, error) {
+	if place == InDirect && r.Message.Group {
+		return r, messaging.Refuse("Write me that in a direct message, not here.")
+	}
+
+	if place != InCommunity && !r.Message.Group {
+		return r, nil
+	}
+
+	if r.Message.Community == "" && r.Message.Group {
+		return r, messaging.Refuse("I can't tell which community this group is in right now. Try again in a minute.")
+	}
+
+	if r.Message.Community == "" {
+		return r, messaging.Refuse("That only works inside a server or a group.")
+	}
+
+	server, err := r.Chat.Community()
+	if err != nil {
+		return r, fmt.Errorf("reach the community: %w", err)
+	}
+
+	r.Server = server
+
+	return r, nil
 }
 
 // capability returns the community as a T, or refuses with the given text where
