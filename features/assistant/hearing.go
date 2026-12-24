@@ -31,7 +31,7 @@ func (h hearing) read(ctx context.Context, chat *messaging.Chat, text string, me
 		return "", nil, err
 	}
 
-	said = "(A voice message, written down by a program that can mistake a word:)\n" + said
+	said = "(Voice message, transcribed:)\n" + said
 	if text != "" {
 		said += "\n\n" + text
 	}

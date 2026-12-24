@@ -95,6 +95,9 @@ depends on how the bot got it:
 | `!announce <text>`                                 | Posts news here and everywhere that is connected.      |
 | `!transcribe`, in reply to a voice message         | Writes down what it says.                              |
 | `!sticker`, with or replying to image/GIF/video    | Turns it into a WebP sticker.                          |
+| `!sticker <name>`                                  | Sends a kept sticker.                                  |
+| `!stickers`, `!stickers keep <name>`               | Lists the kept stickers, or keeps one.                 |
+| `!stickers remove <name>`                          | Removes a kept sticker.                                |
 | `!say <text>`                                      | Speaks text as a voice message.                        |
 | `!poll <question> \| <option> \| <option>`         | Asks the chat to vote.                                 |
 | `!listen`, `!hangup`                               | Writes down the call you are in, or stops.             |
@@ -371,8 +374,14 @@ Discord it ends after a week.
 Attach or reply to an image, GIF, or short video with `!sticker`. The bot crops
 or pads it onto a transparent 512×512 WebP canvas and steps quality/frame rate
 down to stay within WhatsApp sticker size caps (100 KB static, 500 KB and up to
-6 seconds animated). Needs `ffmpeg` on `PATH`; without it `!sticker` does not
-exist.
+6 seconds animated).
+
+Reply to a sticker or to any of those with `!stickers keep <name>`, and anyone
+in the community can send it with `!sticker <name>`. A community keeps up to 50.
+The person who kept a sticker can remove it, and so can those who manage the
+community.
+
+Both commands need `ffmpeg` on `PATH`. Without it they do not exist.
 
 ## Text to speech
 
