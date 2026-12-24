@@ -82,6 +82,16 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		return module.Module{}, fmt.Errorf("create the tables: %w", err)
 	}
 
+	err = module.AddColumn(ctx, host.Database, "assistant_exchanges", "asker", "TEXT NOT NULL DEFAULT ''")
+	if err != nil {
+		return module.Module{}, fmt.Errorf("update the table of exchanges: %w", err)
+	}
+
+	err = module.AddColumn(ctx, host.Database, "assistant_exchanges", "used", "TEXT NOT NULL DEFAULT '[]'")
+	if err != nil {
+		return module.Module{}, fmt.Errorf("update the table of exchanges: %w", err)
+	}
+
 	return module.Module{
 		Commands: []module.Command{{
 			Name:        "spent",
@@ -158,40 +168,40 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 		return err
 	}
 
-	text, err := a.think(ctx, chat, allowed.hold, turn{
+	made, err := a.think(ctx, chat, allowed.hold, turn{
 		past: past.exchanges, asked: asked, msg: msg, chat: chat, known: known, frugal: allowed.frugal,
 	})
 	if err != nil {
 		return errors.Join(err, chat.Send(ctx, "I could not answer that. Try again later."))
 	}
 
-	// A tool gave the answer.
-	if text == "" {
-		return nil
-	}
+	var sent messaging.Sent
 
-	sent, err := chat.Post(ctx, text)
-	if err != nil {
-		return err
+	// Without text, a tool gave the answer.
+	if made.answer != "" {
+		sent, err = chat.Post(ctx, made.answer)
+		if err != nil {
+			return err
+		}
 	}
 
 	// The user has the answer by now, so a stopping bot still saves it.
 	saving, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
 	defer cancel()
 
-	return a.threads.save(saving, msg, sent, past.last, exchange{question: asked, answer: text})
+	return a.threads.save(saving, msg, sent, past.last, made)
 }
 
 // think asks the model while the chat shows that the bot is writing, and puts
 // what that cost in place of hold.
-func (a *assistant) think(ctx context.Context, chat *messaging.Chat, hold int64, now turn) (string, error) {
+func (a *assistant) think(ctx context.Context, chat *messaging.Chat, hold int64, now turn) (exchange, error) {
 	stop := chat.ShowTyping(ctx)
 	defer stop()
 
 	thinking, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
 
-	text, took, failure := a.model.complete(thinking, now)
+	made, took, failure := a.model.complete(thinking, now)
 
 	a.log.InfoContext(ctx, "asked the model",
 		"dollars", took.cost.String(), "input", took.input, "cached", took.cached, "output", took.output,
@@ -203,10 +213,10 @@ func (a *assistant) think(ctx context.Context, chat *messaging.Chat, hold int64,
 
 	err := a.spending.settle(saving, hold, took.cost)
 	if err != nil {
-		return "", errors.Join(failure, err)
+		return exchange{}, errors.Join(failure, err)
 	}
 
-	return text, failure
+	return made, failure
 }
 
 func (a *assistant) spent(ctx context.Context, req module.Request) error {

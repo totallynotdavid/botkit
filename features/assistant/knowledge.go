@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	situation = `The person who writes to you now is called %q. Answer in the language of their last message, even when the messages before it are in another one. `
+	situation = `Answer in the language of the last message, even when the messages before it are in another one. `
 
 	noSearch = "\n\nWhen the answer may have changed, such as a price or the weather, look it up with the tools that you have " +
 		"before you say that you cannot. Only when they do not find it, answer from what you know, and say that it may be out of date."
@@ -65,10 +65,10 @@ func (k *knowledge) clock() *time.Location {
 }
 
 // tell describes the chat to the model, for a question of person.
-func (k *knowledge) tell(person string) string {
+func (k *knowledge) tell() string {
 	var text strings.Builder
 
-	fmt.Fprintf(&text, situation, person)
+	text.WriteString(situation)
 
 	if k.zone == nil {
 		text.WriteString("The timezone of this chat is not known, so the times are in UTC.")

@@ -157,6 +157,17 @@ func told(question asked) string {
 	switch question.last() {
 	case "user: recall":
 		return "I know:\n" + question.memories()
+	case "user: who?":
+		var stamps []string
+
+		for _, message := range question.Messages {
+			if message.Role == "user" {
+				_, name, _ := strings.Cut(message.Content[0].Text, " by ")
+				stamps = append(stamps, name)
+			}
+		}
+
+		return strings.Join(stamps, " ")
 	case "user: tell":
 		return question.Messages[len(question.Messages)-1].Content[0].Text + "\n" + question.System[1].Text
 	default:

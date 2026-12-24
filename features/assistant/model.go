@@ -38,7 +38,7 @@ const (
 Answer in the language of the question, in a few short sentences. Give more only when they ask for it.
 Your training data ends well before today. Records, office holders, prices, versions, rules, and anything "latest" may have changed since then, so search the web for those before you answer, even when you feel sure.
 Answer from what you know when time does not change the answer: how something works, what a word means, a comparison, advice, maths, code, history. A search there only costs time and money.
-Each question starts with the day and time when it was sent. Count "today", "tomorrow" and "in an hour" from the last one.
+Each question starts with the day and time when it was sent, and the name of the person who asks. Different people ask in one conversation. Count "today", "tomorrow" and "in an hour" from the last one.
 Say so when you do not know. Format with bold, lists, links and code only: no tables and no LaTeX.
 Do not list what web_search found: those links are added below your answer.
 When a voice message, a sticker or a reaction is the whole answer, write nothing more.
@@ -103,8 +103,13 @@ type turn struct {
 	known knowledge
 	// frugal is set when the answer has to do without the web search.
 	frugal bool
-	// acted is set once a tool did something, which can be the whole answer.
-	acted bool
+	// used are the tools that the model called for the answer so far.
+	used []toolUse
+}
+
+// acted reports whether a tool did something, which can be the whole answer.
+func (t turn) acted() bool {
+	return slices.ContainsFunc(t.used, func(made toolUse) bool { return !made.Refused })
 }
 
 // run uses the tools that the model called, and returns what it reads of them.
@@ -129,18 +134,17 @@ func (m model) run(
 			return nil, fmt.Errorf("use the tool %q: %w", call.Name, err)
 		}
 
-		now.acted = now.acted || !refused
-
+		now.used = append(now.used, toolUse{ID: call.ID, Tool: call.Name, Input: call.Input, Result: result, Refused: refused})
 		results = append(results, anthropic.NewToolResultBlock(call.ID, result, refused))
 	}
 
 	return results, nil
 }
 
-// complete returns the answer and what it took, which a failure may have too. The
-// answer is empty when a tool gave it.
-func (m model) complete(ctx context.Context, now turn) (string, usage, error) {
-	situation, tools := now.known.tell(now.msg.PushName), m.searching
+// complete returns the exchange and what it took, which a failure may have too.
+// Its answer is empty when a tool gave it.
+func (m model) complete(ctx context.Context, now turn) (exchange, usage, error) {
+	situation, tools := now.known.tell(), m.searching
 	if now.frugal {
 		situation, tools = situation+noSearch, m.offered
 	}
@@ -170,7 +174,7 @@ func (m model) complete(ctx context.Context, now turn) (string, usage, error) {
 		if err != nil {
 			total.cost += m.lost(err)
 
-			return "", total, fmt.Errorf("ask the model: %w", err)
+			return exchange{}, total, fmt.Errorf("ask the model: %w", err)
 		}
 
 		total.add(reply.Usage, m.price)
@@ -186,7 +190,7 @@ func (m model) complete(ctx context.Context, now turn) (string, usage, error) {
 		if reply.StopReason == anthropic.StopReasonToolUse {
 			results, err := m.run(ctx, &now, reply.Content)
 			if err != nil {
-				return "", total, err
+				return exchange{}, total, err
 			}
 
 			request.Messages = append(request.Messages, reply.ToParam(), anthropic.NewUserMessage(results...))
@@ -195,14 +199,14 @@ func (m model) complete(ctx context.Context, now turn) (string, usage, error) {
 		}
 
 		text := answer.String()
-		if text == "" && !now.acted || reply.StopReason == anthropic.StopReasonRefusal {
-			return "", total, fmt.Errorf("%w: it stopped with %q", errNoAnswer, reply.StopReason)
+		if text == "" && !now.acted() || reply.StopReason == anthropic.StopReasonRefusal {
+			return exchange{}, total, fmt.Errorf("%w: it stopped with %q", errNoAnswer, reply.StopReason)
 		}
 
-		return text, total, nil
+		return exchange{question: now.asked, used: now.used, answer: text}, total, nil
 	}
 
-	return "", total, fmt.Errorf("%w: it did not finish in %d requests", errNoAnswer, maxRequests)
+	return exchange{}, total, fmt.Errorf("%w: it did not finish in %d requests", errNoAnswer, maxRequests)
 }
 
 // lost is what to count for a request that failed. The API charges nothing for
@@ -217,7 +221,7 @@ func (m model) lost(err error) dollars {
 }
 
 func conversation(past []exchange, asked question, clock *time.Location) []anthropic.MessageParam {
-	turns := make([]anthropic.MessageParam, 0, 2*len(past)+1)
+	past = slices.Clone(past)
 	pictures := 0
 
 	if asked.picture.data != nil {
@@ -225,7 +229,8 @@ func conversation(past []exchange, asked question, clock *time.Location) []anthr
 	}
 
 	// Newest first, so that the newest pictures are the ones shown.
-	for _, made := range slices.Backward(past) {
+	for index := range slices.Backward(past) {
+		made := &past[index]
 		if made.question.picture.data != nil {
 			pictures++
 		}
@@ -233,11 +238,19 @@ func conversation(past []exchange, asked question, clock *time.Location) []anthr
 		if pictures > maxPictures {
 			made.question = made.question.withoutPicture()
 		}
-
-		turns = append(turns, anthropic.NewAssistantMessage(anthropic.NewTextBlock(made.answer)), made.question.turn(clock))
 	}
 
-	slices.Reverse(turns)
+	var turns []anthropic.MessageParam
+
+	for index := range past {
+		made := &past[index]
+		turns = append(turns, made.question.turn(clock))
+		turns = append(turns, usesTurns(made.used)...)
+
+		if made.answer != "" {
+			turns = append(turns, anthropic.NewAssistantMessage(anthropic.NewTextBlock(made.answer)))
+		}
+	}
 
 	return append(turns, asked.turn(clock))
 }
@@ -247,15 +260,21 @@ func (q question) withoutPicture() question {
 		return q
 	}
 
-	return question{at: q.at, text: strings.TrimSpace("(There was a picture here.)\n\n" + q.text)}
+	q.text = strings.TrimSpace("(There was a picture here.)\n\n" + q.text)
+	q.picture = picture{}
+
+	return q
 }
 
-// turn starts with the time of the question, which stays the same when the thread
+// turn starts with the time of the question and who asked it, which stay the same when the thread
 // goes on, so that the API reads the thread from its cache.
 func (q question) turn(clock *time.Location) anthropic.MessageParam {
-	blocks := []anthropic.ContentBlockParamUnion{
-		anthropic.NewTextBlock(sentAt + q.at.In(clock).Format(momentLayout) + ")"),
+	stamp := sentAt + q.at.In(clock).Format(momentLayout)
+	if q.from != "" {
+		stamp += fmt.Sprintf(" by %q", q.from)
 	}
+
+	blocks := []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(stamp + ")")}
 
 	if q.picture.data != nil {
 		blocks = append(blocks,
