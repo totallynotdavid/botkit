@@ -95,13 +95,21 @@ func (r *reminder) after(now time.Time) time.Time {
 func (r *reminder) when() string {
 	next := r.next.In(r.zone).Format(momentLayout) + " " + r.zone.String()
 
+	if r.days == 0 {
+		return next
+	}
+
+	return next + ", " + r.often()
+}
+
+func (r *reminder) often() string {
 	switch r.days {
 	case 0:
-		return next
+		return "once"
 	case 1:
-		return next + ", every " + everyDay
+		return "every " + everyDay
 	default:
-		return next + ", every " + everyWeek
+		return "every " + everyWeek
 	}
 }
 
@@ -255,8 +263,8 @@ func (r reminders) of(ctx context.Context, chat messaging.Address) ([]reminder, 
 	return r.query(ctx, selectReminders+`WHERE chat = ? ORDER BY next_at, id`, chat)
 }
 
-func (r reminders) query(ctx context.Context, query string, arg any) ([]reminder, error) {
-	rows, err := r.database.QueryContext(ctx, query, arg)
+func (r reminders) query(ctx context.Context, query string, args ...any) ([]reminder, error) {
+	rows, err := r.database.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read the reminders: %w", err)
 	}

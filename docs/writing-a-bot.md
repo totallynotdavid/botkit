@@ -161,7 +161,8 @@ Page: []module.Section{{
   for each day. A section with a `Picture` shows its rows as pictures.
 - `module.Submits` makes the form of an action from the fields of a struct, as
   `module.Takes` does for a command.
-- `visit.Chat` and `visit.Person` turn addresses into names.
+- `visit.Chat` and `visit.Person` turn addresses into names, and `visit.Now` is
+  the time.
 - An error made with `messaging.Refuse` is shown to the operator. The cause of
   any other is only in the log.
 
@@ -405,6 +406,10 @@ Both take options, and a room does more than read commands:
 - `room.WriteImage("ana", messaging.Image{Data: png})` sends a picture, and
   `room.SpeakDirect("ana", messaging.Audio{Data: ogg})` a voice message in
   private. To reply to one, set `Image` or `Audio` in the `botkittest.Message`.
+
+- `room.Page("notes", "Notes")` is what a section of the website shows, and
+  `room.Press("notes", "Notes", "Delete", row, "{}")` presses a button there.
+  Neither needs the website to be on.
 
 ## What differs between platforms
 

@@ -122,9 +122,10 @@ func (s *site) page(request *http.Request) (any, error) {
 	}
 
 	view := pageView{Sections: make([]sectionView, 0, len(sections))}
+	visit := s.bot.Visit()
 
 	for _, section := range sections {
-		content, err := section.Read(request.Context(), s.bot.Visit)
+		content, err := section.Read(request.Context(), visit)
 		if err != nil {
 			return nil, fmt.Errorf("read %q: %w", section.Title, err)
 		}
@@ -133,7 +134,7 @@ func (s *site) page(request *http.Request) (any, error) {
 	}
 
 	if slices.ContainsFunc(view.Sections, asksForChat) {
-		chats, err := s.bot.Visit.Chats(request.Context())
+		chats, err := visit.Chats(request.Context())
 		if err != nil {
 			return nil, fmt.Errorf("list the chats: %w", err)
 		}
@@ -219,7 +220,7 @@ func (s *site) act(request *http.Request) (any, error) {
 		return nil, errNotFound
 	}
 
-	said, err := actions[index].Run.Submit(request.Context(), s.bot.Visit, row, form.Input)
+	said, err := actions[index].Run.Submit(request.Context(), s.bot.Visit(), row, form.Input)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", label, err)
 	}

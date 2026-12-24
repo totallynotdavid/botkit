@@ -64,7 +64,21 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
 ## Website
 
 The bot has a [website](configuration.md#website) where you turn its features
-off and on.
+off and on. The page of each feature shows what it keeps, in every chat:
+
+| Page        | Shows                                                     | Changes                                     |
+| ----------- | --------------------------------------------------------- | ------------------------------------------- |
+| `assistant` | What the answers cost, by day, by community and by person |                                             |
+| `memory`    | What people asked it to remember                          | Adds a memory, or forgets one               |
+| `reminders` | The reminders, the next one first                         | Deletes a reminder                          |
+| `list`      | The items of each list                                    | Adds, marks and removes items               |
+| `tone`      | How it sounds in the chats that chose it                  | Chooses, changes or ends the tone of a chat |
+| `digests`   | The chats with a digest                                   | Stops a digest and deletes its messages     |
+| `stickers`  | The stickers that each community keeps                    | Removes a sticker                           |
+
+Whoever has the password also sees the memories and reminders of direct chats,
+so tell the people who use the bot. A digest starts only in its chat, where the
+bot says that it keeps the messages.
 
 ## Settings
 

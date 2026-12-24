@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS module_people (
 // module keeps into names.
 type Visit struct {
 	Transport messaging.Transport
+	// Now is when the operator looks.
+	Now time.Time
 
 	directory *directory
 }

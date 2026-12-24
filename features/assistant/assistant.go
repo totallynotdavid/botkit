@@ -119,6 +119,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		OnMessage: bot.answer,
 		OnMove:    moveChat,
 		OnDelete:  deleteChat,
+		Page:      bot.spending.page(),
 		Jobs:      []module.Job{{Name: "forget old threads", Every: cleanupEvery, Always: true, Run: bot.forget}},
 		Parts:     bot.parts(),
 	}, nil
@@ -137,6 +138,7 @@ func (a *assistant) parts() []module.Module {
 			Run:         a.recall,
 		}},
 		Tools: a.memories.tools(),
+		Page:  a.memories.page(),
 	}, {
 		Name:  remindersName,
 		About: "Reminds people at the time they chose, once or again and again.",
@@ -148,6 +150,7 @@ func (a *assistant) parts() []module.Module {
 			Run:         a.upcoming,
 		}},
 		Tools: a.reminders.tools(),
+		Page:  a.reminders.page(),
 		Jobs:  []module.Job{{Name: "send reminders", Every: time.Minute, Run: a.reminders.sendDue}},
 	}, {
 		Name:  listName,
@@ -160,16 +163,19 @@ func (a *assistant) parts() []module.Module {
 			Run:         a.list,
 		}},
 		Tools: a.checklist.tools(),
+		Page:  a.checklist.page(),
 	}, {
 		Name:     toneName,
 		About:    "Lets each chat choose how the bot sounds.",
 		Commands: []module.Command{a.tones.command()},
 		Tools:    a.tones.tools(),
+		Page:     a.tones.page(),
 	}, {
 		Name:     "digests",
 		About:    "Posts a daily or weekly summary in the chats that ask for one.",
 		Commands: []module.Command{a.digests.command()},
 		Overhear: a.digests.hear,
+		Page:     a.digests.page(),
 		Jobs:     []module.Job{{Name: "write digests", Every: digestEvery, Run: a.digests.run}},
 	}, {
 		Name:  "reactions",

@@ -99,8 +99,7 @@ func (t tones) tools() []module.Tool {
 	}}
 }
 
-// change sets the tone for everyone in the chat, so in a group it takes someone
-// who manages it.
+// change is for everyone in the chat, so in a group it takes someone who manages it.
 func (t tones) change(ctx context.Context, req module.Request, tone string) (string, error) {
 	if req.Message.Group {
 		err := req.Authorize(ctx, messaging.ManageCommunity, "")
@@ -109,19 +108,23 @@ func (t tones) change(ctx context.Context, req module.Request, tone string) (str
 		}
 	}
 
+	return t.set(ctx, req.Message.Chat, tone)
+}
+
+// set makes tone the one of chat, or ends it when tone is empty.
+func (t tones) set(ctx context.Context, chat messaging.Address, tone string) (string, error) {
 	tone = strings.Join(strings.Fields(tone), " ")
 	if utf8.RuneCountInString(tone) > maxTone {
 		return "", messaging.Refuse("A tone has at most %d characters.", maxTone)
 	}
 
 	if tone == "" {
-		_, err := module.Change(ctx, t.database, `DELETE FROM assistant_tones WHERE chat = ?`, req.Message.Chat)
+		_, err := module.Change(ctx, t.database, `DELETE FROM assistant_tones WHERE chat = ?`, chat)
 
 		return usualTone, err
 	}
 
-	_, err := module.Change(ctx, t.database, `INSERT OR REPLACE INTO assistant_tones (chat, tone) VALUES (?, ?)`,
-		req.Message.Chat, tone)
+	_, err := module.Change(ctx, t.database, `INSERT OR REPLACE INTO assistant_tones (chat, tone) VALUES (?, ?)`, chat, tone)
 
 	return "From now on I sound like this here: " + tone, err
 }
