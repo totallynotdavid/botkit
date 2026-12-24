@@ -55,8 +55,13 @@ func assertTTSRequest(t *testing.T, req *http.Request) {
 		return
 	}
 
+	// OpenAI may refuse a field it does not know, so none goes to a server without languages.
+	if bytes.Contains(body, []byte("language")) {
+		t.Errorf("body = %s, want no language", body)
+	}
+
 	if payload.Model != testTTSModel || payload.Input != "hello world" ||
-		payload.Voice != "nova" || payload.ResponseFormat != "opus" {
+		payload.Voice != "nova" || payload.ResponseFormat != "wav" {
 		t.Errorf("payload = %+v, unexpected fields", payload)
 	}
 }
@@ -80,7 +85,7 @@ func TestSynthesizeRequestAndResponse(t *testing.T) {
 		URL: server.URL + "/v1/", Key: "tts-secret", Model: testTTSModel, Voice: "nova",
 	})
 
-	got, err := client.Synthesize(t.Context(), "hello world")
+	got, err := client.Synthesize(t.Context(), "hello world", "en")
 	if err != nil {
 		t.Fatalf("Synthesize() error = %v", err)
 	}
@@ -115,7 +120,7 @@ func TestSynthesizeErrors(t *testing.T) {
 
 			client := speech.NewTTS(config.TTS{URL: server.URL, Model: testTTSModel, Voice: "alloy"})
 
-			_, err := client.Synthesize(t.Context(), "hello")
+			_, err := client.Synthesize(t.Context(), "hello", "")
 			if !errors.Is(err, speech.ErrTTSServer) {
 				t.Errorf("err = %v, want ErrTTSServer", err)
 			}

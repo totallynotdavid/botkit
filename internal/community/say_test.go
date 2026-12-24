@@ -1,6 +1,7 @@
 package community_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -77,6 +78,50 @@ func TestSaySynthesizesAndEncodesOggOpusVoiceNote(t *testing.T) {
 	)
 	chat := openSpeaking(t, http.StatusOK, wav)
 	assertVoiceNote(t, chat.says(t, fake.Ana, "!say Good morning everyone"))
+}
+
+func TestASpeechServerIsToldTheLanguageOfEachText(t *testing.T) {
+	t.Parallel()
+
+	wav := buildMediaFixture(t, "-f", "lavfi", "-i", "sine=frequency=520:duration=1", "-ac", "1", "-ar", "22050", "tts.wav")
+	asked := make(chan string, 1)
+	service := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		var body struct {
+			Language string `json:"language"`
+		}
+
+		err := json.NewDecoder(req.Body).Decode(&body)
+		if err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+
+		asked <- body.Language
+
+		_, err = writer.Write(wav)
+		if err != nil {
+			t.Errorf("write audio: %v", err)
+		}
+	}))
+	t.Cleanup(service.Close)
+
+	chat := runTTS(t, fake.NewServer(), speech.NewTTS(config.TTS{
+		URL: service.URL, Languages: []config.Language{{Code: "es", Name: "es"}, {Code: "en", Name: "en_us"}},
+	}))
+
+	for message, want := range map[string]string{
+		`use send_voice_message {"text": "Good morning", "language": "en"}`: "en_us",
+		`use send_voice_message {"text": "Buenos días", "language": "ES"}`:  "es",
+		"!say Buenos días": "es",
+	} {
+		chat.says(t, fake.Ana, message)
+
+		if got := <-asked; got != want {
+			t.Errorf("%s asked for the language %q, want %q", message, got, want)
+		}
+	}
+
+	expectLast(t, chat.says(t, fake.Ana, `use send_voice_message {"text": "Bonjour", "language": "fr"}`),
+		"I can't speak that language.")
 }
 
 func TestSayValidationAndUpstreamFailure(t *testing.T) {

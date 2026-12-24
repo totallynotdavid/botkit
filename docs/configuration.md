@@ -46,6 +46,7 @@ status 1.
 | `BOTKIT_TTS_KEY`             | none                                            | API key of that speech synthesis server. A local one needs none.                                                |
 | `BOTKIT_TTS_MODEL`           | `tts-1`                                         | Model that speech synthesis server runs.                                                                        |
 | `BOTKIT_TTS_VOICE`           | `alloy`                                         | Voice name that speech synthesis server uses.                                                                   |
+| `BOTKIT_TTS_LANGUAGES`       | none                                            | Languages to tell that server about, such as `es,en=en_us` ([below](#text-to-speech)).                          |
 
 A user over the rate limit gets a ⚠️ reaction, and a text notice at most once
 per cooldown.
@@ -126,7 +127,16 @@ down.
 
 `!say` needs a server that speaks the OpenAI audio speech API (`/audio/speech`).
 Without `BOTKIT_TTS_URL`, bots do not offer `!say`. `ffmpeg` converts the
-synthesized audio into a mono 48 kHz Ogg/Opus voice message.
+synthesized audio, which it asks for as WAV, into a mono 48 kHz Ogg/Opus voice
+message.
+
+A server that speaks several languages may have to be told which one a text is
+in. List the ones your voice speaks in `BOTKIT_TTS_LANGUAGES`, such as
+`es,en=en_us`: short codes, each with the name your server gives it after an
+equals sign when that is another one. The bot then sends a `language` with each
+text. An AI names the language of what it says, and `!say` uses the first of the
+list. Leave the setting empty for a server that has no such field, like
+OpenAI's.
 
 ## Community bot
 

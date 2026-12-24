@@ -56,14 +56,14 @@ func TestAnAISpeaks(t *testing.T) {
 	wav := buildMediaFixture(t, "-f", "lavfi", "-i", "sine=frequency=520:duration=1", "-ac", "1", "-ar", "22050", "tts.wav")
 	chat := openSpeaking(t, http.StatusOK, wav)
 
-	got := chat.says(t, fake.Ana, `use send_voice_message {"text": "Good morning"}`)
+	got := chat.says(t, fake.Ana, `use send_voice_message {"text": "Good morning", "language": "en"}`)
 	expectLast(t, got, "Sent.")
 
 	if len(got.replies) != 2 || got.replies[0].Audio == nil || !got.replies[0].Audio.VoiceNote {
 		t.Errorf("got %+v, want a voice message first", got)
 	}
 
-	expectLast(t, chat.says(t, fake.Ana, `use send_voice_message {"text": " "}`), "There is nothing to say.")
+	expectLast(t, chat.says(t, fake.Ana, `use send_voice_message {"text": " ", "language": "en"}`), "There is nothing to say.")
 	expectLast(t, open(t).says(t, fake.Ana, `use send_voice_message {"text": "Hi"}`), "There is no tool")
 }
 

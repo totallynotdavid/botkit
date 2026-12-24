@@ -3,6 +3,8 @@ package config
 import (
 	"errors"
 	"net/url"
+	"regexp"
+	"strings"
 )
 
 // Environment keys of a bot that transcribes or synthesizes speech.
@@ -15,6 +17,8 @@ const (
 	KeyTTSKey   = "BOTKIT_TTS_KEY"
 	KeyTTSModel = "BOTKIT_TTS_MODEL"
 	KeyTTSVoice = "BOTKIT_TTS_VOICE"
+
+	KeyTTSLanguages = "BOTKIT_TTS_LANGUAGES"
 )
 
 const (
@@ -25,6 +29,11 @@ const (
 	defaultTTSModel = "tts-1"
 	defaultTTSVoice = "alloy"
 )
+
+// ErrNotLanguage is wrapped by errors for a language that is not two or three letters.
+var ErrNotLanguage = errors.New("not a language code such as en, or en=en_us")
+
+var languageCode = regexp.MustCompile(`^[a-z]{2,3}$`)
 
 // ErrNotHTTP is wrapped by errors for a URL that is not an http or https one.
 var ErrNotHTTP = errors.New("not an http or https URL")
@@ -47,6 +56,17 @@ type TTS struct {
 	Key   string
 	Model string
 	Voice string
+	// Languages are those the voice speaks, the one to use for a text of unknown
+	// language first. Empty leaves the language to the server.
+	Languages []Language
+}
+
+// Language is one that a speech synthesis server has to be told about.
+type Language struct {
+	// Code is two or three letters, such as "en".
+	Code string
+	// Name is what the server calls it, such as "en_us".
+	Name string
 }
 
 // Speech reads the transcription server's settings.
@@ -69,11 +89,41 @@ func (e *Env) TTS() TTS {
 		Key:   e.String(KeyTTSKey, ""),
 		Model: e.String(KeyTTSModel, defaultTTSModel),
 		Voice: e.String(KeyTTSVoice, defaultTTSVoice),
+
+		Languages: e.languages(KeyTTSLanguages),
 	}
 
 	e.checkHTTPURL(KeyTTSURL, cfg.URL)
 
 	return cfg
+}
+
+// languages reads comma-separated codes, each with the name the server gives it
+// after an equals sign when that is another one.
+func (e *Env) languages(key string) []Language {
+	raw := e.String(key, "")
+	if raw == "" {
+		return nil
+	}
+
+	var languages []Language
+
+	for part := range strings.SplitSeq(raw, ",") {
+		code, name, renamed := strings.Cut(strings.TrimSpace(part), "=")
+		if !renamed {
+			name = code
+		}
+
+		if !languageCode.MatchString(code) || name == "" {
+			e.fail(key, raw, ErrNotLanguage)
+
+			return nil
+		}
+
+		languages = append(languages, Language{Code: code, Name: name})
+	}
+
+	return languages
 }
 
 func (e *Env) checkHTTPURL(key, rawURL string) {
