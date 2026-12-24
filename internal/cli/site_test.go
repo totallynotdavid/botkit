@@ -115,7 +115,8 @@ func siteBot() cli.Command {
 func TestTheWebsiteLetsOnlyItsOperatorSeeAndChangeTheBot(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	// The race detector makes the key of a password take seconds.
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
 	url, done := listening(ctx, t, siteBot(), fake.New())
