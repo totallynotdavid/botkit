@@ -32,6 +32,8 @@ const (
 	lostBatch = 48 * time.Hour
 	// maxDigests bounds what one batch holds. The next run takes the others.
 	maxDigests = 100
+
+	digestEnded = "There is no digest here any more, and I deleted the messages that I kept for it."
 )
 
 // A message is heard until it is in a digest. A row of assistant_batches is a
@@ -174,13 +176,23 @@ func (d digests) start(ctx context.Context, req module.Request, every string) er
 }
 
 func (d digests) stop(ctx context.Context, req module.Request) error {
+	err := d.end(ctx, req.Message.Chat)
+	if err != nil {
+		return err
+	}
+
+	return req.Reply(ctx, digestEnded)
+}
+
+// end stops the digest of chat, and deletes the messages kept for it.
+func (d digests) end(ctx context.Context, chat messaging.Address) error {
 	change, err := d.database.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
 	}
 	defer change.Rollback() //nolint:errcheck // it does nothing after the commit.
 
-	err = dropDigest(ctx, change, req.Message.Chat)
+	err = dropDigest(ctx, change, chat)
 	if err != nil {
 		return err
 	}
@@ -190,7 +202,7 @@ func (d digests) stop(ctx context.Context, req module.Request) error {
 		return fmt.Errorf("commit: %w", err)
 	}
 
-	return req.Reply(ctx, "There is no digest here any more, and I deleted the messages that I kept for it.")
+	return nil
 }
 
 // dropDigest leaves the row of a digest that the model is writing, because its

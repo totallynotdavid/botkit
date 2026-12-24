@@ -59,9 +59,10 @@ type Command struct {
 	// Store changes how every subcommand opens the store. Nil for a bot that
 	// runs; tests set sqlite.WithoutSync.
 	Store []sqlite.Option
-	// StartJobs runs the jobs of the modules until ctx is done, and returns how to
-	// wait for them. Nil runs each on its own ticker; tests run them by hand.
-	StartJobs func(ctx context.Context, client messaging.Transport, jobs []module.Job, log *slog.Logger) (wait func())
+	// StartJobs runs the jobs of built until ctx is done, and returns how to wait
+	// for them. Nil runs each on its own ticker; tests run them by hand, and open
+	// the pages.
+	StartJobs func(ctx context.Context, client messaging.Transport, built module.Built, log *slog.Logger) (wait func())
 	// AfterFunc is the timer of the questions a module asks, as bot.Options has
 	// it. Nil is time.AfterFunc.
 	AfterFunc func(d time.Duration, f func()) (stop func() bool)
@@ -93,7 +94,7 @@ type settings struct {
 	site      bool
 	http      config.HTTP
 	setup     Setup
-	startJobs func(context.Context, messaging.Transport, []module.Job, *slog.Logger) (wait func())
+	startJobs func(context.Context, messaging.Transport, module.Built, *slog.Logger) (wait func())
 	afterFunc func(time.Duration, func()) (stop func() bool)
 	// lookup is the environment itself, for the settings of the modules.
 	lookup func(key string) (string, bool)

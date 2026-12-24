@@ -79,12 +79,13 @@ func (c *clock) set(now time.Time) {
 	c.now = now
 }
 
-// jobs are those of the bot. The bot hands them over before it connects, and
-// the room uses them only after that.
+// jobs are those of the bot, with its pages. The bot hands them over before it
+// connects, and the room uses them only after that.
 type jobs struct {
 	ctx       context.Context //nolint:containedctx // the bot ends it when it stops.
 	transport messaging.Transport
 	turns     []turn
+	built     module.Built
 }
 
 // turn is the next run of a job.
@@ -94,11 +95,11 @@ type turn struct {
 }
 
 // take returns what the bot starts its jobs with.
-func (j *jobs) take(start time.Time) func(context.Context, messaging.Transport, []module.Job, *slog.Logger) func() {
-	return func(ctx context.Context, transport messaging.Transport, all []module.Job, _ *slog.Logger) func() {
-		j.ctx, j.transport = ctx, transport
+func (j *jobs) take(start time.Time) func(context.Context, messaging.Transport, module.Built, *slog.Logger) func() {
+	return func(ctx context.Context, transport messaging.Transport, built module.Built, _ *slog.Logger) func() {
+		j.ctx, j.transport, j.built = ctx, transport, built
 
-		for _, job := range all {
+		for _, job := range built.Jobs {
 			j.turns = append(j.turns, turn{job: job, at: start.Add(job.Every)})
 		}
 

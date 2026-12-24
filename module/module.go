@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"time"
 
 	"github.com/risinghq/botkit/internal/command"
 	"github.com/risinghq/botkit/messaging"
@@ -139,7 +140,7 @@ type Built struct {
 	Switches *Switches
 	// Pages are what the website shows, and Visit is the operator looking at it.
 	Pages []Page
-	Visit func(transport messaging.Transport) Visit
+	Visit func(transport messaging.Transport, now time.Time) Visit
 	// Close releases what the modules hold.
 	Close func() error
 }
@@ -197,7 +198,9 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 
 	return Built{
 		App: all.app, Jobs: all.jobs, Hooks: all.hooks, Switches: switches, Pages: all.pages, Close: all.close,
-		Visit: func(transport messaging.Transport) Visit { return Visit{Transport: transport, directory: directory} },
+		Visit: func(transport messaging.Transport, now time.Time) Visit {
+			return Visit{Transport: transport, Now: now, directory: directory}
+		},
 	}, nil
 }
 

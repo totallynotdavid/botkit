@@ -52,6 +52,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		About:    "Turns pictures and short videos into stickers, and keeps those of each chat.",
 		Commands: feature.commands(),
 		Tools:    feature.tools(),
+		Page:     feature.library.page(),
 		OnMove:   moveLibrary,
 		OnDelete: dropLibrary,
 	}, nil

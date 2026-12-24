@@ -117,7 +117,8 @@ func requestHandler(client messaging.Transport, built module.Built, cfg settings
 	}
 
 	mux.Handle("/", site.New(site.Bot{
-		Name: cfg.name, Password: cfg.http.Password, Switches: built.Switches, Pages: built.Pages, Visit: built.Visit(client),
+		Name: cfg.name, Password: cfg.http.Password, Switches: built.Switches, Pages: built.Pages,
+		Visit: func() module.Visit { return built.Visit(client, time.Now()) },
 	}, log))
 
 	return mux

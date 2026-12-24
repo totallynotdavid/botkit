@@ -40,7 +40,7 @@ type Bot struct {
 	Password string
 	Switches *module.Switches
 	Pages    []module.Page
-	Visit    module.Visit
+	Visit    func() module.Visit
 }
 
 type site struct {

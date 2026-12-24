@@ -34,6 +34,7 @@ CREATE INDEX IF NOT EXISTS assistant_items_chat ON assistant_items (chat);
 
 type item struct {
 	id   int64
+	chat messaging.Address
 	text string
 	done bool
 }
@@ -80,7 +81,13 @@ func (c checklist) tools() []module.Tool {
 }
 
 func (c checklist) of(ctx context.Context, chat messaging.Address) ([]item, error) {
-	rows, err := c.database.QueryContext(ctx, `SELECT id, text, done FROM assistant_items WHERE chat = ? ORDER BY id`, chat)
+	return c.query(ctx, selectItems+`WHERE chat = ? ORDER BY id`, chat)
+}
+
+const selectItems = `SELECT id, chat, text, done FROM assistant_items `
+
+func (c checklist) query(ctx context.Context, query string, args ...any) ([]item, error) {
+	rows, err := c.database.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read the list: %w", err)
 	}
@@ -91,7 +98,7 @@ func (c checklist) of(ctx context.Context, chat messaging.Address) ([]item, erro
 	for rows.Next() {
 		var one item
 
-		err := rows.Scan(&one.id, &one.text, &one.done)
+		err := rows.Scan(&one.id, &one.chat, &one.text, &one.done)
 		if err != nil {
 			return nil, fmt.Errorf("read an item: %w", err)
 		}

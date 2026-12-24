@@ -173,7 +173,11 @@ func (l library) remove(ctx context.Context, req module.Request, name string) er
 		}
 	}
 
-	_, err = module.Change(ctx, l.database, `DELETE FROM stickers WHERE community = ? AND name = ?`, shelf, name)
+	return l.drop(ctx, shelf, name)
+}
+
+func (l library) drop(ctx context.Context, shelf messaging.Address, name string) error {
+	_, err := module.Change(ctx, l.database, `DELETE FROM stickers WHERE community = ? AND name = ?`, shelf, name)
 
 	return err
 }
