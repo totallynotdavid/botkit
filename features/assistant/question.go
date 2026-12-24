@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 // maxPicture is in bytes. It keeps a request with maxPictures of them, in base64,
@@ -27,7 +28,9 @@ type picture struct {
 // question is what the model reads for one message. A picture without text is
 // one too.
 type question struct {
-	at      time.Time
+	at time.Time
+	// from is the name of who asked, which many people in a group do.
+	from    string
 	text    string
 	picture picture
 }
@@ -54,7 +57,7 @@ func (h hearing) ask(ctx context.Context, msg messaging.Message, chat *messaging
 		}
 	}
 
-	asked := question{at: msg.Time, text: text}
+	asked := question{at: msg.Time, from: module.Preview(msg.PushName), text: text}
 
 	switch {
 	case attached == nil && text == "":

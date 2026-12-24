@@ -19,9 +19,11 @@ CREATE TABLE IF NOT EXISTS assistant_exchanges (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     chat TEXT NOT NULL,
     parent INTEGER NOT NULL,
+    asker TEXT NOT NULL DEFAULT '',
     question TEXT NOT NULL,
     mime TEXT NOT NULL,
     picture BLOB,
+    used TEXT NOT NULL DEFAULT '[]',
     answer TEXT NOT NULL,
     at INTEGER NOT NULL
 );
@@ -43,8 +45,10 @@ const (
 	pause = 5 * time.Minute
 )
 
+// exchange has an empty answer when a tool gave it, such as a sticker.
 type exchange struct {
 	question question
+	used     []toolUse
 	answer   string
 }
 
@@ -96,7 +100,7 @@ WITH RECURSIVE thread(id, parent, depth) AS (
     FROM assistant_exchanges e JOIN thread ON e.id = thread.parent
     WHERE depth < ?2
 )
-SELECT question, mime, picture, answer, at FROM thread JOIN assistant_exchanges USING (id) ORDER BY depth DESC`,
+SELECT asker, question, mime, picture, used, answer, at FROM thread JOIN assistant_exchanges USING (id) ORDER BY depth DESC`,
 		last, maxExchanges)
 	if err != nil {
 		return nil, fmt.Errorf("read a thread: %w", err)
@@ -108,12 +112,18 @@ SELECT question, mime, picture, answer, at FROM thread JOIN assistant_exchanges 
 	for rows.Next() {
 		var (
 			made  exchange
+			used  string
 			asked int64
 		)
 
-		err := rows.Scan(&made.question.text, &made.question.picture.mime, &made.question.picture.data, &made.answer, &asked)
+		err := rows.Scan(&made.question.from, &made.question.text, &made.question.picture.mime, &made.question.picture.data, &used, &made.answer, &asked)
 		if err != nil {
 			return nil, fmt.Errorf("read an exchange: %w", err)
+		}
+
+		made.used, err = decodeUses(used)
+		if err != nil {
+			return nil, err
 		}
 
 		made.question.at = time.Unix(asked, 0)
@@ -132,6 +142,11 @@ SELECT question, mime, picture, answer, at FROM thread JOIN assistant_exchanges 
 func (t threads) save(
 	ctx context.Context, msg messaging.Message, sent messaging.Sent, parent int64, made exchange,
 ) error {
+	used, err := encodeUses(made.used)
+	if err != nil {
+		return err
+	}
+
 	change, err := t.database.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("save an exchange: %w", err)
@@ -141,9 +156,9 @@ func (t threads) save(
 	var saved int64
 
 	err = change.QueryRowContext(ctx, `
-INSERT INTO assistant_exchanges (chat, parent, question, mime, picture, answer, at)
-VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		msg.Chat, parent, made.question.text, made.question.picture.mime, made.question.picture.data, made.answer,
+INSERT INTO assistant_exchanges (chat, parent, asker, question, mime, picture, used, answer, at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		msg.Chat, parent, made.question.from, made.question.text, made.question.picture.mime, made.question.picture.data, used, made.answer,
 		made.question.at.Unix()).Scan(&saved)
 	if err != nil {
 		return fmt.Errorf("save an exchange: %w", err)

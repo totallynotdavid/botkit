@@ -181,9 +181,10 @@ only the key's own limit holds if a price changes.
 
 ## What it stores
 
-For 30 days, the database holds each question, its picture, and its answer. Of a
-voice message it holds the words, and not the sound. It also holds what each
-question cost, with the address of the person who asked.
+For 30 days, the database holds each question, the name of who asked, its
+picture, its answer, and the start of what each tool did for it. Of a voice
+message it holds the words, and not the sound. It also holds what each question
+cost, with the address of the person who asked.
 
 It holds the rest until someone asks the bot to delete it, or until a reminder
 is sent. Each chat has its timezone and up to:
