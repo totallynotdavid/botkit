@@ -17,6 +17,9 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
 - Tag it again within five minutes to go on with the last answer in the chat.
   Reply to an answer to go on with that one, for up to 30 days.
 - Tag it in a reply to ask about that message, or about the picture in it.
+- Send it a voice message in a direct chat or as a reply to its answer. Tag it
+  in a reply to a voice message to ask about that one. This needs a
+  [transcription server](configuration.md#transcription).
 - It [searches the web](#web-search) when it needs to, and names its sources.
 - Link a page and ask about it. That costs far less than a search. It reads up
   to three links of your message and of the one you reply to, without
@@ -177,8 +180,9 @@ only the key's own limit holds if a price changes.
 
 ## What it stores
 
-For 30 days, the database holds each question, its picture, and its answer. It
-also holds what each question cost, with the address of the person who asked.
+For 30 days, the database holds each question, its picture, and its answer. Of a
+voice message it holds the words, and not the sound. It also holds what each
+question cost, with the address of the person who asked.
 
 It holds the rest until someone asks the bot to delete it, or until a reminder
 is sent. Each chat has its timezone and up to:

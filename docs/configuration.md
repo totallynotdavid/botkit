@@ -101,9 +101,10 @@ The bot only posts in a channel. It reads no commands there and greets nobody.
 
 ### Transcription
 
-`!transcribe` and `!listen` need a server that speaks the OpenAI transcription
-API. Without one, the bots do not offer them. `BOTKIT_TRANSCRIBE_URL` is the
-part of the address before `/audio/transcriptions`.
+`!transcribe`, `!listen` and an assistant that understands voice messages need a
+server that speaks the OpenAI transcription API. Without one, the bots do not
+offer them. `BOTKIT_TRANSCRIBE_URL` is the part of the address before
+`/audio/transcriptions`.
 
 [whisper.cpp](https://github.com/ggml-org/whisper.cpp) runs on your own machine,
 so the audio stays there. It needs `ffmpeg` to read the recordings:

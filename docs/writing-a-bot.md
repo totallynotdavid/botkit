@@ -340,8 +340,9 @@ Both take options, and a room does more than read commands:
 - `room.Reply("ana", got.Messages[0], "thanks")` replies to a message.
 - `botkittest.Puppet`, added to the modules of the bot, uses a tool as an AI
   would: `room.Write("ana", "use find_order {\"number\": 5}")`.
-- `room.WriteImage("ana", messaging.Image{Data: png})` sends a picture. To reply
-  to one, set `Image` in the `botkittest.Message`.
+- `room.WriteImage("ana", messaging.Image{Data: png})` sends a picture, and
+  `room.SpeakDirect("ana", messaging.Audio{Data: ogg})` a voice message in
+  private. To reply to one, set `Image` or `Audio` in the `botkittest.Message`.
 
 ## What differs between platforms
 

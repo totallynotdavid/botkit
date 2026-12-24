@@ -36,6 +36,7 @@ type assistant struct {
 	checklist checklist
 	digests   digests
 	spending  spending
+	hearing   hearing
 	timeout   time.Duration
 	log       *slog.Logger
 }
@@ -57,6 +58,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 			person:    cents(host.Env.Int("ASSISTANT_PERSON_CENTS_PER_DAY", defaultPersonCents, 1)),
 			community: cents(host.Env.Int("ASSISTANT_COMMUNITY_CENTS_PER_MONTH", defaultCommunityCents, 1)),
 		},
+		hearing: hearing{speech: host.Speech},
 		timeout: host.Env.Duration("ASSISTANT_TIMEOUT", defaultTimeout, time.Second),
 		log:     host.Log,
 	}
@@ -133,7 +135,7 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 		return err
 	}
 
-	asked, err := ask(ctx, msg, chat, past.found())
+	asked, err := a.hearing.ask(ctx, msg, chat, past.found())
 	if refusal, ok := errors.AsType[*messaging.RefusalError](err); ok {
 		return chat.Send(ctx, refusal.Text)
 	}

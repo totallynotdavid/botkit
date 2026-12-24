@@ -8,17 +8,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/risinghq/botkit/internal/config"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
-)
-
-const (
-	megabyte = 1 << 20
-	// maxAudio is the largest file OpenAI takes, in megabytes.
-	maxAudio = 25
 )
 
 type transcribe struct {
@@ -58,8 +51,8 @@ func (t *transcribe) run(ctx context.Context, req module.Request) error {
 		return fmt.Errorf("fetch the audio: %w", err)
 	}
 
-	if len(data) > maxAudio*megabyte {
-		return messaging.Refuse("That audio is too long for me. I take up to %d MB.", maxAudio)
+	if len(data) > module.MaxRecordingMB<<20 {
+		return messaging.Refuse("That audio is too long for me. I take up to %d MB.", module.MaxRecordingMB)
 	}
 
 	text, err := t.speech.Transcribe(ctx, data, recording.MIME)
@@ -77,7 +70,7 @@ func (t *transcribe) run(ctx context.Context, req module.Request) error {
 // audioOf returns the audio msg carries, or the one it replies to.
 func audioOf(msg messaging.Message) *messaging.Media {
 	for _, media := range []*messaging.Media{msg.Media, msg.QuotedMedia()} {
-		if media != nil && (media.Kind == messaging.MediaAudio || strings.HasPrefix(media.MIME, "audio/")) {
+		if media != nil && media.IsAudio() {
 			return media
 		}
 	}
