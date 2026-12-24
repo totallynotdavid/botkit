@@ -24,6 +24,8 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
 - Link a page and ask about it. That costs far less than a search. It reads up
   to three links of your message and of the one you reply to, without
   JavaScript.
+- Link a page and ask for a [screenshot](#screenshots), as a computer or a phone
+  shows it. `!screenshot LINK` does it without the AI.
 - Ask it to remember or forget something. Each chat has its own memories, and
   anyone in the chat can change them.
 - Ask it for a YouTube video, or what is said in one. It can also
@@ -148,6 +150,16 @@ it.
 This needs `typst` and `prlimit` on the `PATH` of the bot, and it draws with the
 fonts of the machine: Noto Sans, or DejaVu Sans, and Noto Color Emoji. Without
 the programs the bot sends no tables. A table has up to 6 columns and 20 rows.
+
+## Screenshots
+
+This needs Chrome or Chromium on the `PATH` of the bot. Without it the bot takes
+no screenshots. It opens the page in a new browser without logins, so a page
+that needs one shows its sign-in. Neither the page nor anything in it can reach
+a private address, such as another machine of your network.
+
+A picture shows up to 4,000 pixels of the height of a page. One is taken at a
+time, and up to 10 an hour for each person.
 
 ## GitHub
 

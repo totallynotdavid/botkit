@@ -21,5 +21,3 @@ func Near(site string) module.New {
 		return build(ctx, host, func(netip.AddrPort) bool { return true }, site+"/wikipedia/%s", site+"/serper")
 	}
 }
-
-func IsPublic(target netip.AddrPort) bool { return isPublic(target) }

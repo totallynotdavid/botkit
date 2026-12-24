@@ -2,16 +2,15 @@ package web
 
 import (
 	"context"
-	"errors"
 	"io"
 	"mime"
-	"net"
 	"net/http"
 	"net/netip"
 	"strings"
-	"syscall"
 
 	"golang.org/x/net/html/charset"
+
+	"github.com/risinghq/botkit/internal/openweb"
 )
 
 const (
@@ -20,51 +19,14 @@ const (
 	unreachable = "(The page could not be opened.)"
 )
 
-var errNotPublic = errors.New("the address is not public")
-
 type browser struct {
 	http *http.Client
 }
 
 func newBrowser(allowed func(netip.AddrPort) bool) browser {
-	// Control sees the address after the name is resolved, for each redirect too, so
-	// no name can lead to a machine near the bot.
-	dialer := net.Dialer{Control: func(_, address string, _ syscall.RawConn) error {
-		target, err := netip.ParseAddrPort(address)
-		if err != nil || !allowed(target) {
-			return errNotPublic
-		}
-
-		return nil
-	}}
-
-	// No proxy, because the proxy would open the connection instead.
 	return browser{http: &http.Client{Transport: &http.Transport{
-		DialContext: dialer.DialContext, DisableKeepAlives: true, ForceAttemptHTTP2: true,
+		DialContext: openweb.Dialer(allowed).DialContext, DisableKeepAlives: true, ForceAttemptHTTP2: true,
 	}}}
-}
-
-// isPublic refuses the machines that only the host of the bot can reach: its own
-// services, its network, a VPN, and the metadata service of a cloud.
-func isPublic(target netip.AddrPort) bool {
-	const web, secureWeb = 80, 443
-
-	address := target.Addr().Unmap()
-	if target.Port() != web && target.Port() != secureWeb || !address.IsGlobalUnicast() || address.IsPrivate() {
-		return false
-	}
-
-	for _, reserved := range []string{
-		"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "198.18.0.0/15", "240.0.0.0/4",
-		// These IPv6 addresses hold an IPv4 address, which can be a private one.
-		"64:ff9b::/32", "2001::/32", "2002::/16",
-	} {
-		if netip.MustParsePrefix(reserved).Contains(address) {
-			return false
-		}
-	}
-
-	return true
 }
 
 // open returns the text of a page, or in parentheses why there is none.

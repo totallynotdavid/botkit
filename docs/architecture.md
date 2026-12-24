@@ -51,6 +51,8 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`internal/ratelimit`](../internal/ratelimit)   | The per-user sliding-window limiter.                                                                                                            |
 | [`internal/command`](../internal/command)       | Routing `!name args` to commands, reactions, and `help`.                                                                                        |
 | [`internal/latex`](../internal/latex)           | The latex module: the `latex` command, its limits, the embedded Mitex package, and the welcome.                                                 |
+| [`internal/chrome`](../internal/chrome)         | Taking a picture of a web page with Chrome, whose connections all pass through a proxy that refuses private addresses.                          |
+| [`internal/openweb`](../internal/openweb)       | The links of a message, and a dialer that opens public addresses only.                                                                          |
 | [`internal/typst`](../internal/typst)           | Running the `typst` binary under resource limits in a private directory.                                                                        |
 | [`internal/flow`](../internal/flow)             | The flow module: user state, conversation history, actions, templates, and replies.                                                             |
 | [`internal/flow/fsm`](../internal/flow/fsm)     | Parsing and validating a flow, and choosing the next node.                                                                                      |
