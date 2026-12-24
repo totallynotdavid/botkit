@@ -48,6 +48,8 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	feature := &stickers{converter: converter, library: library{database: host.Database}}
 
 	return module.Module{
+		Name:     "stickers",
+		About:    "Turns pictures and short videos into stickers, and keeps those of each chat.",
 		Commands: feature.commands(),
 		Tools:    feature.tools(),
 		OnMove:   moveLibrary,

@@ -36,7 +36,7 @@ func (h *help) Run(ctx context.Context, _ messaging.Message, args string, chat *
 		name := fields[0]
 
 		cmd, found := h.all[name]
-		if found {
+		if found && !cmd.Info().Hidden {
 			text = h.describe(cmd)
 		} else {
 			text = fmt.Sprintf("Command %#q not found. Use `%shelp` to see available commands.", name, h.prefix)
@@ -57,7 +57,10 @@ func (h *help) list() string {
 	out.WriteString("Available commands:\n\n")
 
 	for _, cmd := range h.listed {
-		fmt.Fprintf(&out, "• `%s%s` - %s\n", h.prefix, cmd.Name(), cmd.Info().Description)
+		info := cmd.Info()
+		if !info.Hidden {
+			fmt.Fprintf(&out, "• `%s%s` - %s\n", h.prefix, cmd.Name(), info.Description)
+		}
 	}
 
 	fmt.Fprintf(&out, "\nUse `%shelp <command>` for detailed usage.", h.prefix)

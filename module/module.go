@@ -44,6 +44,8 @@ type Host struct {
 	// Owns reports whether user is one of the people who run the bot, whom the
 	// operator names in BOTKIT_OWNERS. It is nil in a bot that has none.
 	Owns func(ctx context.Context, user messaging.Address) (bool, error)
+	// Switches turn the modules of the bot off and on. Build sets it.
+	Switches *Switches
 	// Env reads the settings that the module takes from the operator. Build gives
 	// a Host without one an empty Env, where every setting is unset.
 	Env *Env
@@ -75,6 +77,15 @@ func (h Host) IsOwner(ctx context.Context, user messaging.Address) (bool, error)
 
 // Module is one feature of a bot. Every field is optional.
 type Module struct {
+	// Name lets the operator switch the module off, such as "polls". It is unique in
+	// the bot. While it is off, only OnMove, OnDelete, Close and the jobs that are
+	// Always run. A module without a name has no switch.
+	Name string
+	// About tells the operator in one sentence what the module does.
+	About string
+	// Parts are modules inside this one, each with a switch of its own. They are off
+	// while this one is.
+	Parts    []Module
 	Commands []Command
 	// Tools are what the module lets an AI do. Two of a bot with the same name are
 	// a programming error, and Build panics.
@@ -119,6 +130,8 @@ type Built struct {
 	App   messaging.App
 	Jobs  []Job
 	Hooks []Hook
+	// Switches turn the named modules off and on.
+	Switches *Switches
 	// Close releases what the modules hold.
 	Close func() error
 }
@@ -136,7 +149,13 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 		return Built{}, err
 	}
 
-	all := &assembly{host: host, app: &app{places: places}}
+	switches, err := openSwitches(ctx, host.Database)
+	if err != nil {
+		return Built{}, err
+	}
+
+	host.Switches = switches
+	all := &assembly{host: host, app: &app{places: places}, switches: switches}
 	all.toolbox.request = Request{Prefix: host.Prefix, isOwner: host.IsOwner, forget: places.forget}
 
 	for _, part := range parts {
@@ -145,7 +164,7 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 			return Built{}, errors.Join(host.Env.err(), err, all.close())
 		}
 
-		all.add(built)
+		all.add(&built, "", always)
 	}
 
 	err = host.Env.err()
@@ -163,13 +182,14 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 		all.app.router = command.NewRouter(host.Prefix, all.commands...)
 	}
 
-	return Built{App: all.app, Jobs: all.jobs, Hooks: all.hooks, Close: all.close}, nil
+	return Built{App: all.app, Jobs: all.jobs, Hooks: all.hooks, Switches: switches, Close: all.close}, nil
 }
 
 // assembly is what the modules built so far add up to.
 type assembly struct {
 	host     Host
 	app      *app
+	switches *Switches
 	commands []command.Command
 	toolbox  Toolbox
 	equip    []func(Toolbox)
@@ -178,31 +198,51 @@ type assembly struct {
 	closers  []func() error
 }
 
-func (a *assembly) add(built Module) {
+// add takes a module that is a part of whole and runs while open does.
+func (a *assembly) add(built *Module, whole string, open gate) {
+	isOn := a.switches.gate(built, whole, open)
+
 	for i := range built.Commands {
 		a.commands = append(a.commands, &routed{
-			Command: built.Commands[i], prefix: a.host.Prefix, isOwner: a.host.IsOwner, forget: a.app.places.forget,
+			Command: built.Commands[i], isOn: isOn, prefix: a.host.Prefix, isOwner: a.host.IsOwner, forget: a.app.places.forget,
 		})
 	}
 
-	a.addTools(built.Tools)
+	a.addTools(built.Tools, isOn)
 
 	if built.Equip != nil {
 		a.equip = append(a.equip, built.Equip)
 	}
 
 	if built.OnMessage != nil {
-		a.app.listeners = append(a.app.listeners, listener{wants: built.Wants, handle: built.OnMessage})
+		a.app.listeners = append(a.app.listeners, isOn.listener(built))
 	}
 
 	if built.Overhear != nil {
-		a.app.overhear = append(a.app.overhear, built.Overhear)
+		a.app.overhear = append(a.app.overhear, isOn.overhear(built.Overhear))
 	}
 
 	if built.OnJoin != nil {
-		a.app.onJoin = append(a.app.onJoin, built.OnJoin)
+		a.app.onJoin = append(a.app.onJoin, isOn.onJoin(built.OnJoin))
 	}
 
+	a.addUpkeep(built)
+
+	for _, job := range built.Jobs {
+		a.jobs = append(a.jobs, isOn.job(job))
+	}
+
+	for _, hook := range built.Hooks {
+		a.hooks = append(a.hooks, isOn.hook(hook))
+	}
+
+	for i := range built.Parts {
+		a.add(&built.Parts[i], built.Name, isOn)
+	}
+}
+
+// addUpkeep takes what runs while the module is off too.
+func (a *assembly) addUpkeep(built *Module) {
 	if built.OnMove != nil {
 		a.app.places.onMove = append(a.app.places.onMove, built.OnMove)
 	}
@@ -214,17 +254,15 @@ func (a *assembly) add(built Module) {
 	if built.Close != nil {
 		a.closers = append(a.closers, built.Close)
 	}
-
-	a.jobs = append(a.jobs, built.Jobs...)
-	a.hooks = append(a.hooks, built.Hooks...)
 }
 
-func (a *assembly) addTools(tools []Tool) {
+func (a *assembly) addTools(tools []Tool, isOn gate) {
 	for _, tool := range tools {
 		if slices.ContainsFunc(a.toolbox.tools, func(other Tool) bool { return other.Name == tool.Name }) {
 			panic(fmt.Sprintf("module: tool %q registered twice", tool.Name))
 		}
 
+		tool.isOn = isOn
 		a.toolbox.tools = append(a.toolbox.tools, tool)
 	}
 }
@@ -253,7 +291,7 @@ type listener struct {
 	handle func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error
 }
 
-func (l listener) takes(msg messaging.Message) bool { return l.wants == nil || l.wants(msg) }
+func (l listener) takes(msg messaging.Message) bool { return l.wants(msg) }
 
 var (
 	_ messaging.App           = (*app)(nil)

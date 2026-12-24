@@ -46,6 +46,8 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	feature := &welcome{settings: settings, greeted: map[arrival]time.Time{}}
 
 	return module.Module{
+		Name:  "welcome",
+		About: "Greets new members.",
 		Commands: []module.Command{{
 			Name:        "welcome",
 			Description: "Greet new members",

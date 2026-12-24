@@ -41,7 +41,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 
 	feature := &identity{store: store, log: host.Log}
 
-	return module.Module{Commands: feature.commands()}, nil
+	return module.Module{Name: "identity", About: "Links the accounts that a person has on several services.", Commands: feature.commands()}, nil
 }
 
 // People tells another module which accounts are one person's.

@@ -22,6 +22,8 @@ import (
 )
 
 const (
+	moduleName = "connect"
+
 	// codeLength makes codes of 40 random bits, too many to guess one in its
 	// lifetime at the rate the bot answers.
 	codeLength   = 8
@@ -45,17 +47,17 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 
 	feature := &connect{store: store, network: &Network{store: store, log: host.Log}, log: host.Log}
 
-	return module.Module{Commands: feature.commands(), OnMove: follow, OnDelete: end}, nil
+	return module.Module{Name: moduleName, About: "Connects communities, to announce in all of them.", Commands: feature.commands(), OnMove: follow, OnDelete: end}, nil
 }
 
 func (c *connect) commands() []module.Command {
 	return []module.Command{
 		{
-			Name:        "connect",
+			Name:        moduleName,
 			Description: "Connect this community to another one or to a channel, to announce there too",
 			Usage:       "connect [<code> | confirm | <channel link>]",
 			Examples: []string{
-				"connect", "connect 7KQ2M4XD", "connect confirm", "connect https://whatsapp.com/channel/0029Va...",
+				moduleName, "connect 7KQ2M4XD", "connect confirm", "connect https://whatsapp.com/channel/0029Va...",
 			},
 			Params: []messaging.Param{
 				{Name: "code", Description: "The code from the other community, confirm, or the link of a channel"},

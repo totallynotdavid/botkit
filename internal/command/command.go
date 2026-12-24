@@ -31,6 +31,8 @@ type Info struct {
 	Params []messaging.Param
 	// Does is as in messaging.CommandSpec.
 	Does []messaging.Action
+	// Hidden leaves the command out of the help.
+	Hidden bool
 }
 
 // Command is one "!name" a user can run.

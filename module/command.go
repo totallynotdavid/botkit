@@ -82,6 +82,7 @@ type Command struct {
 type routed struct {
 	Command
 
+	isOn    gate
 	prefix  string
 	isOwner func(ctx context.Context, user messaging.Address) (bool, error)
 	forget  func(ctx context.Context, place messaging.Address) error
@@ -92,7 +93,7 @@ func (c *routed) Name() string { return c.Command.Name }
 func (c *routed) Info() command.Info {
 	info := command.Info{
 		Description: c.Description, Usage: c.prefix + c.Usage, Scope: c.Place.scope(), Params: c.Params,
-		Does: c.Does,
+		Does: c.Does, Hidden: !c.isOn(),
 	}
 
 	for _, example := range c.Examples {
@@ -103,6 +104,12 @@ func (c *routed) Info() command.Info {
 }
 
 func (c *routed) Run(ctx context.Context, msg messaging.Message, args string, chat *messaging.Chat) error {
+	// The command still answers, because the menu of a service shows it until the
+	// bot starts again.
+	if !c.isOn() {
+		return messaging.Refuse("%#q is switched off.", c.prefix+c.Command.Name)
+	}
+
 	req := Request{
 		Message: msg, Args: args, Chat: chat, Prefix: c.prefix,
 		command: c.Command.Name, params: c.Params, isOwner: c.isOwner, forget: c.forget,

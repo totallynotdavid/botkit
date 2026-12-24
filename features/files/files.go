@@ -14,7 +14,7 @@ const maxName = 60
 
 // New is a module.New.
 func New(context.Context, module.Host) (module.Module, error) {
-	return module.Module{Tools: []module.Tool{{
+	return module.Module{Name: "files", About: "Sends what the AI writes as a text file, such as a CSV.", Tools: []module.Tool{{
 		Name: "send_text_file",
 		Description: "Send a text file that you write, when someone asks for a file, a table to open in a " +
 			"spreadsheet, or a text to keep. The chat shows the file, so do not repeat what is in it.",

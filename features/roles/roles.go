@@ -13,6 +13,8 @@ import (
 	"github.com/risinghq/botkit/module"
 )
 
+const moduleName = "roles"
+
 // autoKey is the role every new member gets.
 const autoKey = "auto"
 
@@ -26,7 +28,7 @@ type roles struct {
 
 // New is a module.New.
 func New(ctx context.Context, host module.Host) (module.Module, error) {
-	settings, err := module.OpenSettings(ctx, host, "roles")
+	settings, err := module.OpenSettings(ctx, host, moduleName)
 	if err != nil {
 		return module.Module{}, fmt.Errorf("set up roles: %w", err)
 	}
@@ -38,7 +40,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 
 	feature := &roles{store: store, settings: settings}
 
-	return module.Module{Commands: feature.commands(), OnJoin: feature.giveAutomatic}, nil
+	return module.Module{Name: moduleName, About: "Lets members pick their roles.", Commands: feature.commands(), OnJoin: feature.giveAutomatic}, nil
 }
 
 func (r *roles) commands() []module.Command {
@@ -46,10 +48,10 @@ func (r *roles) commands() []module.Command {
 
 	return []module.Command{
 		{
-			Name:        "roles",
+			Name:        moduleName,
 			Description: "Show the roles you can pick, or change the list",
 			Usage:       "roles [add <@role> | remove <@role>]",
-			Examples:    []string{"roles", "roles add @Gamers", "roles remove @Gamers"},
+			Examples:    []string{moduleName, "roles add @Gamers", "roles remove @Gamers"},
 			Params: []messaging.Param{
 				{Name: "change", Description: "What to do with the role", Choices: []string{"add", "remove"}},
 				{Name: roleParam, Description: "The role to add or remove", Kind: messaging.Role},

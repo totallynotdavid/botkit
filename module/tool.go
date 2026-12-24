@@ -22,6 +22,8 @@ type Tool struct {
 	Place Place
 	// Run does it. Takes makes one.
 	Run ToolRun
+
+	isOn gate
 }
 
 // ToolRun is what a Tool does, and the input it takes.
@@ -145,15 +147,30 @@ type Toolbox struct {
 	request Request
 }
 
-// Tools lists the tools, for the AI to choose from. The list stays the same while
-// the bot runs.
-func (t Toolbox) Tools() []Tool { return t.tools }
+// Tools lists the tools, for the AI to choose from. The list changes when the
+// operator switches a module, so read it again for each answer.
+func (t Toolbox) Tools() []Tool {
+	tools := make([]Tool, 0, len(t.tools))
+
+	for _, tool := range t.tools {
+		if tool.isOn() {
+			tools = append(tools, tool)
+		}
+	}
+
+	return tools
+}
+
+// Has reports whether the AI can use the tool called name now.
+func (t Toolbox) Has(name string) bool {
+	return slices.ContainsFunc(t.tools, func(tool Tool) bool { return tool.Name == name && tool.isOn() })
+}
 
 // Use runs the tool called name for the sender of msg, in the chat of msg.
 func (t Toolbox) Use(
 	ctx context.Context, msg messaging.Message, chat *messaging.Chat, name string, input json.RawMessage,
 ) (string, error) {
-	for _, tool := range t.tools {
+	for _, tool := range t.Tools() {
 		if tool.Name != name {
 			continue
 		}

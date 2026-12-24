@@ -2,11 +2,13 @@ package assistant
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 const (
@@ -44,24 +46,30 @@ func (a *assistant) know(ctx context.Context, chat messaging.Address) (knowledge
 		return known, err
 	}
 
-	known.tone, err = a.tones.of(ctx, chat)
-	if err != nil {
-		return known, err
+	// What belongs to a part that is off stays in the database, unread.
+	tools := a.model.tools
+
+	return known, errors.Join(
+		readFor(ctx, tools, "set_tone", chat, a.tones.of, &known.tone),
+		readFor(ctx, tools, "remember", chat, a.memories.of, &known.memories),
+		readFor(ctx, tools, "remind", chat, a.reminders.of, &known.reminders),
+		readFor(ctx, tools, "add_to_list", chat, a.checklist.of, &known.items),
+	)
+}
+
+// readFor reads what a part of the assistant keeps about chat, if its tool is on.
+func readFor[T any](
+	ctx context.Context, tools module.Toolbox, tool string, chat messaging.Address,
+	read func(context.Context, messaging.Address) (T, error), into *T,
+) error {
+	if !tools.Has(tool) {
+		return nil
 	}
 
-	known.memories, err = a.memories.of(ctx, chat)
-	if err != nil {
-		return known, err
-	}
+	kept, err := read(ctx, chat)
+	*into = kept
 
-	known.reminders, err = a.reminders.of(ctx, chat)
-	if err != nil {
-		return known, err
-	}
-
-	known.items, err = a.checklist.of(ctx, chat)
-
-	return known, err
+	return err
 }
 
 func (k *knowledge) clock() *time.Location {
