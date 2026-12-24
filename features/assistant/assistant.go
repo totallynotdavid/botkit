@@ -32,6 +32,7 @@ type assistant struct {
 	threads   threads
 	memories  memories
 	zones     zones
+	tones     tones
 	reminders reminders
 	checklist checklist
 	digests   digests
@@ -51,6 +52,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		threads:   threads{database: host.Database},
 		memories:  memories{database: host.Database},
 		zones:     zones{database: host.Database},
+		tones:     tones{database: host.Database},
 		reminders: reminders{database: host.Database, zones: zones{database: host.Database}},
 		checklist: checklist{database: host.Database},
 		spending: spending{
@@ -77,7 +79,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		return module.Module{}, fmt.Errorf("ASSISTANT_MODEL: %w", unknown)
 	}
 
-	_, err := host.Database.ExecContext(ctx, threadsSchema+spendingSchema+memoriesSchema+zonesSchema+remindersSchema+checklistSchema+digestsSchema)
+	_, err := host.Database.ExecContext(ctx, threadsSchema+spendingSchema+memoriesSchema+zonesSchema+tonesSchema+remindersSchema+checklistSchema+digestsSchema)
 	if err != nil {
 		return module.Module{}, fmt.Errorf("create the tables: %w", err)
 	}
@@ -117,14 +119,14 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 			Usage:       "list",
 			Place:       module.InBoth,
 			Run:         bot.list,
-		}, bot.digests.command(), {
+		}, bot.digests.command(), bot.tones.command(), {
 			Name:        "reset",
 			Description: "Forget the conversations of this chat, and keep the rest",
 			Usage:       "reset",
 			Place:       module.InBoth,
 			Run:         bot.reset,
 		}},
-		Tools:     slices.Concat(bot.memories.tools(), bot.zones.tools(), bot.reminders.tools(), bot.checklist.tools(), reactionTools()),
+		Tools:     slices.Concat(bot.memories.tools(), bot.zones.tools(), bot.tones.tools(), bot.reminders.tools(), bot.checklist.tools(), reactionTools()),
 		Equip:     func(tools module.Toolbox) { bot.model = bot.model.with(tools) },
 		Wants:     messaging.Message.ForBot,
 		OnMessage: bot.answer,
@@ -323,6 +325,7 @@ func deleteChat(ctx context.Context, change *sql.Tx, place messaging.Address) er
 		`DELETE FROM assistant_exchanges WHERE chat = ?`,
 		`DELETE FROM assistant_memories WHERE chat = ?`,
 		`DELETE FROM assistant_zones WHERE chat = ?`,
+		`DELETE FROM assistant_tones WHERE chat = ?`,
 		`DELETE FROM assistant_reminders WHERE chat = ?`,
 		`DELETE FROM assistant_items WHERE chat = ?`,
 	} {

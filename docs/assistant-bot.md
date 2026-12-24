@@ -45,6 +45,8 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
 - Ask it to remove a member, if you may do that yourself. It asks you to
   confirm. The [guardrails of `!kick`](community-bot.md#moderation-guardrails)
   hold here too.
+- Choose how it sounds in the chat: `!tone informal, with dry humour`, or ask it
+  to talk that way from now on. In a group, only those who manage it can.
 - `!digest daily` makes it post what the chat decided, asked and shared.
 
 | Command      | Does                                                                                             |
@@ -54,6 +56,7 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
 | `!list`      | Shows the list of the chat.                                                                      |
 | `!help`      | Lists the other commands, such as those of moderation and stickers.                              |
 | `!poll`      | Starts a poll without the AI.                                                                    |
+| `!tone`      | Shows how it sounds in the chat, or changes it. `!tone off` ends it.                             |
 | `!digest`    | `daily`, `weekly` or `off`. Only those who manage the chat can change it.                        |
 | `!reset`     | Ends the conversations of the chat and keeps the rest. In a group, only for those who manage it. |
 | `!spent`     | Shows how much of the spending limits is used.                                                   |
@@ -194,7 +197,7 @@ message it holds the words, and not the sound. It also holds what each question
 cost, with the address of the person who asked.
 
 It holds the rest until someone asks the bot to delete it, or until a reminder
-is sent. Each chat has its timezone and up to:
+is sent. Each chat has its timezone, a tone of up to 300 characters, and up to:
 
 - 50 memories of 300 characters
 - 25 reminders of 300 characters, with the name and the address of who asked
