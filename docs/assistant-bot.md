@@ -37,8 +37,11 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
   not know it yet.
 - Tell it what to put on the list of the chat, and what is done.
 - Ask it for a poll, and people vote on it in the chat.
-- Send it an image, a GIF or a short video and ask for a sticker. Ask it to keep
-  a sticker under a name, and anyone in the chat can ask for it later.
+- Send it an image, a GIF or a short video and ask for a sticker, or ask it to
+  draw one. Ask it to keep a sticker under a name, and anyone in the chat can
+  ask for it later.
+- Ask for a sticker with sound: that of the video, that of a voice message you
+  reply to, or words it speaks. Only recent versions of WhatsApp play it.
 - Ask it to compare things, and it sends the table as a [picture](#tables).
 - Ask for a table or a text as a file, such as a CSV.
 - Ask it to say something aloud, and it sends a voice message. That needs a

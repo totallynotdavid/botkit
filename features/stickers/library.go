@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/risinghq/botkit/internal/media"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -25,6 +26,8 @@ CREATE TABLE IF NOT EXISTS stickers (
     person TEXT NOT NULL,
     animated INTEGER NOT NULL,
     data BLOB NOT NULL,
+    sound BLOB,
+    sound_seconds INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (community, name)
 );
 `
@@ -33,6 +36,23 @@ CREATE TABLE IF NOT EXISTS stickers (
 // until someone removes them.
 type library struct {
 	database *sql.DB
+}
+
+func openLibrary(ctx context.Context, database *sql.DB) (library, error) {
+	_, err := database.ExecContext(ctx, librarySchema)
+	if err != nil {
+		return library{}, fmt.Errorf("create the table of stickers: %w", err)
+	}
+
+	err = errors.Join(
+		module.AddColumn(ctx, database, "stickers", "sound", "BLOB"),
+		module.AddColumn(ctx, database, "stickers", "sound_seconds", "INTEGER NOT NULL DEFAULT 0"),
+	)
+	if err != nil {
+		return library{}, fmt.Errorf("give the stickers a sound: %w", err)
+	}
+
+	return library{database: database}, nil
 }
 
 // shelfOf is whose stickers msg is about. A direct chat has its own.
@@ -84,7 +104,10 @@ func (l library) names(ctx context.Context, shelf messaging.Address) ([]string, 
 }
 
 func (l library) find(ctx context.Context, shelf messaging.Address, name string) (messaging.Sticker, error) {
-	var found messaging.Sticker
+	var (
+		found messaging.Sticker
+		sound messaging.Audio
+	)
 
 	name, err := named(name)
 	if err != nil {
@@ -92,13 +115,19 @@ func (l library) find(ctx context.Context, shelf messaging.Address, name string)
 	}
 
 	err = l.database.QueryRowContext(ctx,
-		`SELECT data, animated FROM stickers WHERE community = ? AND name = ?`, shelf, name).Scan(&found.Data, &found.Animated)
+		`SELECT data, animated, sound, sound_seconds FROM stickers WHERE community = ? AND name = ?`, shelf, name).
+		Scan(&found.Data, &found.Animated, &sound.Data, &sound.Seconds)
 	if errors.Is(err, sql.ErrNoRows) {
 		return found, l.missing(ctx, shelf, name)
 	}
 
 	if err != nil {
 		return found, fmt.Errorf("read a sticker: %w", err)
+	}
+
+	if len(sound.Data) > 0 {
+		sound.MIME = media.OpusMIME
+		found.Sound = &sound
 	}
 
 	return found, nil
@@ -130,9 +159,14 @@ func (l library) keep(ctx context.Context, msg messaging.Message, name string, s
 		return messaging.Refuse("There are %d stickers here, which is the most. One has to be removed first.", maxKept)
 	}
 
+	var sound messaging.Audio
+	if sticker.Sound != nil {
+		sound = *sticker.Sound
+	}
+
 	kept, err := module.Change(ctx, l.database,
-		`INSERT OR IGNORE INTO stickers (community, name, person, animated, data) VALUES (?, ?, ?, ?, ?)`,
-		shelf, name, msg.User, sticker.Animated, sticker.Data)
+		`INSERT OR IGNORE INTO stickers (community, name, person, animated, data, sound, sound_seconds) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		shelf, name, msg.User, sticker.Animated, sticker.Data, sound.Data, sound.Seconds)
 	if err != nil {
 		return err
 	}
