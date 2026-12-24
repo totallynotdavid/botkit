@@ -74,7 +74,7 @@ func (s *stickers) commands() []module.Command {
 }
 
 type choice struct {
-	Name string `json:"name" jsonschema:"The name of the sticker, such as happy cat"`
+	Name string `about:"The name of the sticker, such as happy cat"`
 }
 
 func (s *stickers) tools() []module.Tool {

@@ -66,6 +66,7 @@ Each is a package under [`features`](../features).
 | `roles.New`      | Roles that members pick, and one for whoever joins.                                                       |
 | `say.New`        | Text as voice notes. Needs a [server](configuration.md#text-to-speech).                                   |
 | `stickers.New`   | Stickers from images, GIFs, and short videos, kept by name. Needs `ffmpeg`.                               |
+| `tables.New`     | Tables as pictures, for an AI to send. Needs `typst` and `prlimit`.                                       |
 | `tasks.New`      | Tasks for members, from the chat or over HTTP. Set `HTTP` in the bot.                                     |
 | `transcribe.New` | Voice messages and Discord calls as text, on request. Needs a [server](configuration.md#transcription).   |
 | `web.New`        | A web search, and the pages that people link, for an AI to read. [Settings](assistant-bot.md#web-search). |
