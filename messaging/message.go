@@ -120,6 +120,11 @@ type Media struct {
 	Raw any
 }
 
+// IsAudio reports whether the media is a recording, sent as one or as a file.
+func (m *Media) IsAudio() bool {
+	return m.Kind == MediaAudio || strings.HasPrefix(m.MIME, "audio/")
+}
+
 // Image is an image to send.
 type Image struct {
 	Data    []byte

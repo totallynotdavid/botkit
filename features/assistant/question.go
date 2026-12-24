@@ -34,14 +34,22 @@ type question struct {
 // ask makes the question of msg. The message it replies to is part of it, unless
 // the thread has it already. A *messaging.RefusalError tells the user why there
 // is no question.
-func ask(ctx context.Context, msg messaging.Message, chat *messaging.Chat, inThread bool) (question, error) {
-	text, attached := msg.WithoutTag(), msg.Media
+func (h hearing) ask(ctx context.Context, msg messaging.Message, chat *messaging.Chat, inThread bool) (question, error) {
+	text, attached, err := h.read(ctx, chat, msg.WithoutTag(), msg.Media)
+	if err != nil {
+		return question{}, err
+	}
 
 	if msg.Quoted != nil && !inThread {
-		text = strings.TrimSpace(quote(msg.Quoted.Text) + text)
+		quoted, shown, err := h.read(ctx, chat, msg.Quoted.Text, msg.Quoted.Media)
+		if err != nil {
+			return question{}, err
+		}
+
+		text = strings.TrimSpace(quote(quoted) + text)
 
 		if attached == nil {
-			attached = msg.Quoted.Media
+			attached = shown
 		}
 	}
 

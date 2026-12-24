@@ -49,6 +49,10 @@ type Host struct {
 	Env *Env
 }
 
+// MaxRecordingMB is the largest recording for a Transcriber, in megabytes. OpenAI
+// takes no larger one.
+const MaxRecordingMB = 25
+
 // Transcriber writes down what is said in audio of the given MIME type.
 type Transcriber interface {
 	Transcribe(ctx context.Context, audio []byte, mimeType string) (string, error)

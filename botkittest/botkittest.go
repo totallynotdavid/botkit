@@ -66,6 +66,8 @@ type Message struct {
 	Text string
 	// Image is set when the message is a picture.
 	Image *messaging.Image
+	// Audio is set when the message is a voice message or another recording.
+	Audio *messaging.Audio
 	// File is set when the message is a video or a document of the bot.
 	File *messaging.File
 }
@@ -113,7 +115,7 @@ func (r *Room) WriteImage(from string, img messaging.Image) Answer {
 	r.t.Helper()
 
 	message := written(from, img.Caption)
-	message.Media = attached(&img)
+	message.Media = attached(Message{Image: &img})
 
 	return r.answer(func() { r.server.Deliver(message) })
 }
@@ -125,7 +127,7 @@ func (r *Room) Reply(from string, quoted Message, text string) Answer {
 	message := written(from, text)
 	message.Quoted = &messaging.Quoted{
 		ID: quoted.ID, User: messaging.Address(quoted.From), FromBot: quoted.From == "", Text: quoted.Text,
-		Media: attached(quoted.Image),
+		Media: attached(quoted),
 	}
 
 	if message.Quoted.FromBot {
@@ -144,6 +146,17 @@ func (r *Room) WriteDirect(from, text string) Answer {
 	})
 }
 
+// SpeakDirect sends a voice message to the bot in private, as from.
+func (r *Room) SpeakDirect(from string, audio messaging.Audio) Answer {
+	r.t.Helper()
+
+	return r.answer(func() {
+		r.server.Deliver(messaging.Message{
+			Sender: messaging.Address(from), PushName: from, Media: attached(Message{Audio: &audio}),
+		})
+	})
+}
+
 // Join adds a member to the community.
 func (r *Room) Join(name string) Answer {
 	r.t.Helper()
@@ -159,13 +172,17 @@ func written(from, text string) messaging.Message {
 	}
 }
 
-// attached is img as the bot receives it, or nil without one.
-func attached(img *messaging.Image) *messaging.Media {
-	if img == nil {
+// attached is the picture or the recording of message as the bot receives it, or
+// nil without one.
+func attached(message Message) *messaging.Media {
+	switch {
+	case message.Image != nil:
+		return &messaging.Media{Kind: messaging.MediaImage, MIME: message.Image.MIME, Raw: message.Image.Data}
+	case message.Audio != nil:
+		return &messaging.Media{Kind: messaging.MediaAudio, MIME: message.Audio.MIME, Raw: message.Audio.Data}
+	default:
 		return nil
 	}
-
-	return &messaging.Media{Kind: messaging.MediaImage, MIME: img.MIME, Raw: img.Data}
 }
 
 func (r *Room) answer(act func()) Answer {
@@ -187,7 +204,7 @@ func (r *Room) answer(act func()) Answer {
 	for i, message := range r.server.Sent()[sent:] {
 		answer.Messages = append(answer.Messages, Message{
 			ID: ids[sent+i], To: string(message.To), Text: message.Text, Image: message.Image,
-			File: message.File,
+			Audio: message.Audio, File: message.File,
 		})
 	}
 
