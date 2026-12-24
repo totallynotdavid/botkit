@@ -119,6 +119,24 @@ func TestAReplyCarriesTheVoiceMessageItAnswers(t *testing.T) {
 	}
 }
 
+func TestAStickerIsReceivedAsMedia(t *testing.T) {
+	t.Parallel()
+
+	service := serve(t)
+	_, received := service.connect(t)
+
+	for format, mime := range map[int]string{1: "image/png", 3: "application/json", 4: "image/gif"} {
+		sent := message("7", "")
+		sent["sticker_items"] = []object{{"id": "5", "name": "wave", "format_type": format}}
+		service.dispatch("MESSAGE_CREATE", sent)
+
+		got := await[messaging.MessageReceived](t, received).Message.Media
+		if got == nil || got.Kind != messaging.MediaSticker || got.MIME != mime {
+			t.Errorf("format %d: media = %+v, want a sticker of type %s", format, got, mime)
+		}
+	}
+}
+
 func TestPeopleWhoJoinAreReportedAndBotsAreNot(t *testing.T) {
 	t.Parallel()
 

@@ -35,7 +35,8 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
   not know it yet.
 - Tell it what to put on the list of the chat, and what is done.
 - Ask it for a poll, and people vote on it in the chat.
-- Send it an image, a GIF or a short video and ask for a sticker.
+- Send it an image, a GIF or a short video and ask for a sticker. Ask it to keep
+  a sticker under a name, and anyone in the chat can ask for it later.
 - Ask for a table or a text as a file, such as a CSV.
 - Ask it to say something aloud, and it sends a voice message. That needs a
   [speech server](configuration.md#text-to-speech).
@@ -190,6 +191,9 @@ is sent. Each chat has its timezone and up to:
 - 50 memories of 300 characters
 - 25 reminders of 300 characters, with the name and the address of who asked
 - 50 items of 200 characters on its list
+
+It also holds up to 50 stickers of up to 500 KB, with the address of who kept
+each. The channels of a Discord server share them.
 
 In a chat with a digest, it also holds the messages that are not in one yet,
 with the name and the address of who wrote them. Each is cut at 1,000

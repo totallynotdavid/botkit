@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -53,21 +54,50 @@ func (h hearing) ask(ctx context.Context, msg messaging.Message, chat *messaging
 		}
 	}
 
-	if attached != nil && attached.Kind == messaging.MediaImage {
-		shown, err := download(ctx, chat, attached)
+	asked := question{at: msg.Time, text: text}
 
-		return question{at: msg.Time, text: text, picture: shown}, err
+	switch {
+	case attached == nil && text == "":
+		return question{}, messaging.Refuse("Write your question next to my name.")
+	case attached == nil:
+		return asked, nil
+	default:
+		return asked.with(ctx, chat, attached)
+	}
+}
+
+// with adds an attachment to the question, or a note about one that the model
+// cannot open.
+func (q question) with(ctx context.Context, chat *messaging.Chat, attached *messaging.Media) (question, error) {
+	var (
+		err        error
+		unreadable *messaging.RefusalError
+	)
+
+	switch attached.Kind {
+	case messaging.MediaImage:
+		q.picture, err = download(ctx, chat, attached)
+
+		return q, err
+	case messaging.MediaSticker:
+		q.picture, err = download(ctx, chat, attached)
+		if errors.As(err, &unreadable) {
+			q.text = strings.TrimSpace(q.text + "\n\n(There is a sticker with this, which you cannot see.)")
+
+			return q, nil
+		}
+
+		return q, err
+	case messaging.MediaVideo, messaging.MediaAudio, messaging.MediaDocument:
 	}
 
-	if text == "" {
+	if q.text == "" {
 		return question{}, messaging.Refuse("Write your question next to my name.")
 	}
 
-	if attached != nil {
-		text += fmt.Sprintf("\n\n(There is a file of type %s with this, which you cannot open.)", attached.Kind)
-	}
+	q.text += fmt.Sprintf("\n\n(There is a file of type %s with this, which you cannot open.)", attached.Kind)
 
-	return question{at: msg.Time, text: text}, nil
+	return q, nil
 }
 
 func quote(text string) string {

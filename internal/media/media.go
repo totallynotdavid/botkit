@@ -153,6 +153,11 @@ func (c *Converter) ToSticker(ctx context.Context, input []byte, mimeType string
 
 	animated := isAnimated(input, kind)
 
+	// Not every ffmpeg reads an animated WebP, and this one is a sticker already.
+	if animated && kind == StickerMIME && len(input) <= MaxAnimatedBytes {
+		return Sticker{Data: input, MIME: StickerMIME, Animated: true}, nil
+	}
+
 	dir, inPath, err := writeInputTemp("botkit-media-", "input"+extensionForMIME(kind), input)
 	if err != nil {
 		return Sticker{}, err

@@ -20,7 +20,7 @@ func (s *session) onMessage(event *events.MessageCreate) {
 		return
 	}
 
-	media := attached(message.Attachments)
+	media := attached(message.Attachments, message.StickerItems)
 	if message.Content == "" && media == nil {
 		return
 	}
@@ -94,14 +94,37 @@ func quoted(answered *api.Message, bot snowflake.ID) *messaging.Quoted {
 		User:    address(answered.Author.ID),
 		FromBot: answered.Author.ID == bot,
 		Text:    answered.Content,
-		Media:   attached(answered.Attachments),
+		Media:   attached(answered.Attachments, answered.StickerItems),
 	}
 }
 
-// attached returns the first attachment. The bots read one per message.
-func attached(attachments []api.Attachment) *messaging.Media {
-	if len(attachments) == 0 {
+// stickerOf returns the sticker as an attachment, which Download fetches. Discord
+// sends one sticker per message.
+func stickerOf(stickers []api.MessageSticker) *messaging.Media {
+	if len(stickers) == 0 {
 		return nil
+	}
+
+	first := api.Sticker{ID: stickers[0].ID, FormatType: stickers[0].FormatType}
+
+	mime := "image/png"
+
+	switch first.FormatType {
+	case api.StickerFormatTypeGIF:
+		mime = "image/gif"
+	case api.StickerFormatTypeLottie:
+		mime = "application/json"
+	case api.StickerFormatTypePNG, api.StickerFormatTypeAPNG:
+	}
+
+	return &messaging.Media{Kind: messaging.MediaSticker, MIME: mime, Raw: api.Attachment{URL: first.URL()}}
+}
+
+// attached returns the first attachment, or else the sticker. The bots read one
+// per message.
+func attached(attachments []api.Attachment, stickers []api.MessageSticker) *messaging.Media {
+	if len(attachments) == 0 {
+		return stickerOf(stickers)
 	}
 
 	first := attachments[0]

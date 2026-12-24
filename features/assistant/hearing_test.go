@@ -12,7 +12,7 @@ import (
 	"github.com/risinghq/botkit/messaging"
 )
 
-const writtenDown = "(A voice message, written down by a program that can mistake a word:)\n"
+const writtenDown = "(Voice message, transcribed:)\n"
 
 // speechServer hears the bytes of a recording as its words, and fails on "noise".
 func speechServer(t *testing.T) botkittest.Option {

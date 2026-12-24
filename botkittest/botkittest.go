@@ -68,6 +68,8 @@ type Message struct {
 	Image *messaging.Image
 	// Audio is set when the message is a voice message or another recording.
 	Audio *messaging.Audio
+	// Sticker is set when the message is a sticker.
+	Sticker *messaging.Sticker
 	// File is set when the message is a video or a document of the bot.
 	File *messaging.File
 }
@@ -180,6 +182,8 @@ func attached(message Message) *messaging.Media {
 		return &messaging.Media{Kind: messaging.MediaImage, MIME: message.Image.MIME, Raw: message.Image.Data}
 	case message.Audio != nil:
 		return &messaging.Media{Kind: messaging.MediaAudio, MIME: message.Audio.MIME, Raw: message.Audio.Data}
+	case message.Sticker != nil:
+		return &messaging.Media{Kind: messaging.MediaSticker, MIME: "image/webp", Raw: message.Sticker.Data}
 	default:
 		return nil
 	}
@@ -204,7 +208,7 @@ func (r *Room) answer(act func()) Answer {
 	for i, message := range r.server.Sent()[sent:] {
 		answer.Messages = append(answer.Messages, Message{
 			ID: ids[sent+i], To: string(message.To), Text: message.Text, Image: message.Image,
-			Audio: message.Audio, File: message.File,
+			Audio: message.Audio, Sticker: message.Sticker, File: message.File,
 		})
 	}
 
