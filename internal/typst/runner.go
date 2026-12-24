@@ -123,6 +123,7 @@ type Runner struct {
 	packagePath string
 	typst       string
 	prlimit     string
+	systemFonts bool
 }
 
 // New finds prlimit (util-linux) on PATH and resolves bin to the typst
@@ -153,6 +154,15 @@ func New(bin, packagePath string, limits Limits) (*Runner, error) {
 	}
 
 	return &Runner{limits: limits, packagePath: packagePath, typst: typst, prlimit: prlimit}, nil
+}
+
+// WithSystemFonts returns a Runner that also draws with the fonts of the
+// machine. Typst brings no sans-serif font and no emoji.
+func (r *Runner) WithSystemFonts() *Runner {
+	wider := *r
+	wider.systemFonts = true
+
+	return &wider
 }
 
 // Render compiles document to a PNG. files are extra files the document can
@@ -225,11 +235,14 @@ func (r *Runner) compile(ctx context.Context, dir, cacheDir string) error {
 		"compile",
 		"--root", dir,
 		"--package-cache-path", cacheDir,
-		"--ignore-system-fonts",
 		"--jobs", "1",
 		"--format", "png",
 		"--ppi", ppi,
 	}
+	if !r.systemFonts {
+		args = append(args, "--ignore-system-fonts")
+	}
+
 	if r.packagePath != "" {
 		args = append(args, "--package-path", r.packagePath)
 	}

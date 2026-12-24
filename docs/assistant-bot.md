@@ -37,6 +37,7 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
 - Ask it for a poll, and people vote on it in the chat.
 - Send it an image, a GIF or a short video and ask for a sticker. Ask it to keep
   a sticker under a name, and anyone in the chat can ask for it later.
+- Ask it to compare things, and it sends the table as a [picture](#tables).
 - Ask for a table or a text as a file, such as a CSV.
 - Ask it to say something aloud, and it sends a voice message. That needs a
   [speech server](configuration.md#text-to-speech).
@@ -116,6 +117,12 @@ of up to 20, in files of up to 10 MB, and up to 6 an hour to each person.
 The terms of YouTube forbid downloads unless YouTube or the owner of the video
 allows them. Leave `youtube.New` out of the bot if that matters where you run
 it.
+
+## Tables
+
+This needs `typst` and `prlimit` on the `PATH` of the bot, and it draws with the
+fonts of the machine: Noto Sans, or DejaVu Sans, and Noto Color Emoji. Without
+the programs the bot sends no tables. A table has up to 6 columns and 20 rows.
 
 ## GitHub
 
