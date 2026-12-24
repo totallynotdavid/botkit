@@ -345,7 +345,8 @@ func (s spending) payers(query, column string, window time.Duration, limit dolla
 	}
 }
 
-// nameOf is who paid. A digest is paid by its chat, in the place of a person.
+// nameOf is who paid. A digest is paid by its chat, in the place of a person, and
+// so is what the bot says without a tag.
 func nameOf(ctx context.Context, visit module.Visit, payer, community, chat messaging.Address) string {
 	switch {
 	case payer == directChats:
@@ -353,7 +354,7 @@ func nameOf(ctx context.Context, visit module.Visit, payer, community, chat mess
 	case payer == community:
 		return visit.Chat(ctx, payer)
 	case payer == chat && community != directChats:
-		return "Digests of " + visit.Chat(ctx, payer)
+		return "Unasked in " + visit.Chat(ctx, payer)
 	default:
 		return visit.Person(ctx, payer)
 	}

@@ -107,8 +107,8 @@ type turn struct {
 }
 
 // acted reports whether a tool did something, which can be the whole answer.
-func (t turn) acted() bool {
-	return slices.ContainsFunc(t.used, func(made toolUse) bool { return !made.Refused })
+func acted(used []toolUse) bool {
+	return slices.ContainsFunc(used, func(made toolUse) bool { return !made.Refused })
 }
 
 // run uses the tools that the model called, and returns what it reads of them.
@@ -198,7 +198,7 @@ func (m model) complete(ctx context.Context, now turn) (exchange, usage, error) 
 		}
 
 		text := answer.String()
-		if text == "" && !now.acted() || reply.StopReason == anthropic.StopReasonRefusal {
+		if text == "" && !acted(now.used) || reply.StopReason == anthropic.StopReasonRefusal {
 			return exchange{}, total, fmt.Errorf("%w: it stopped with %q", errNoAnswer, reply.StopReason)
 		}
 

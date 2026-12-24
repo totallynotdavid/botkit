@@ -154,6 +154,10 @@ func toolFor(question asked) []block {
 // told is what the model was told besides the conversation, if the last message
 // asks for that.
 func told(question asked) string {
+	if strings.Contains(question.last(), "write only "+nothing) {
+		return joinIn(question)
+	}
+
 	switch question.last() {
 	case "user: recall":
 		return "I know:\n" + question.memories()
@@ -281,7 +285,7 @@ func roomWith(t *testing.T, digests *batches, opts ...botkittest.Option) *botkit
 	t.Cleanup(api.Close)
 
 	return botkittest.NewServer(t, botkit.Bot{
-		Name: "assistant", Platforms: []messaging.Platform{discord.Platform()}, Modules: []module.New{New, polls.New},
+		Name: "assistant", Platforms: []messaging.Platform{discord.Platform()}, Modules: []module.New{New, polls.New, newTides},
 	}, append(opts,
 		botkittest.Setting("ASSISTANT_API_KEY", "test-key"),
 		botkittest.Setting("ASSISTANT_API_URL", api.URL))...)

@@ -63,7 +63,8 @@ func (s *searcher) tool() module.Tool {
 	}
 
 	return module.Tool{
-		Name: "search_web",
+		Name:    "search_web",
+		Unasked: true,
 		Description: "Search " + places + ", and read the best pages: for prices, rates, results, people in office and " +
 			"anything else that may have changed. It costs almost nothing, so use it before any other web search, " +
 			"and another one only when this found too little.",

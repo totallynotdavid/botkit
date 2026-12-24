@@ -20,6 +20,10 @@ type Tool struct {
 	Description string
 	// Place is where it works, as for a Command.
 	Place Place
+	// Unasked is set when the AI may use the tool on its own, when it says
+	// something that nobody asked for. There is then no person to act for, so it is
+	// only for a tool that looks something up or posts to the chat.
+	Unasked bool
 	// Run does it. Takes makes one.
 	Run ToolRun
 
@@ -159,6 +163,13 @@ func (t Toolbox) Tools() []Tool {
 	}
 
 	return tools
+}
+
+// Unasked is the toolbox for when nobody asked the AI for anything.
+func (t Toolbox) Unasked() Toolbox {
+	t.tools = slices.DeleteFunc(slices.Clone(t.tools), func(tool Tool) bool { return !tool.Unasked })
+
+	return t
 }
 
 // Has reports whether the AI can use the tool called name now.

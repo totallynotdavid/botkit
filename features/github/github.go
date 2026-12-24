@@ -53,11 +53,13 @@ func New(_ context.Context, host module.Host) (module.Module, error) {
 
 	tools := []module.Tool{{
 		Name:        "read_github_repo",
+		Unasked:     true,
 		Description: "Read what a GitHub repository is, its numbers, its last release and its readme.",
 		Place:       module.InBoth,
 		Run:         module.Takes(feature.read),
 	}, {
 		Name:        "list_github_issues",
+		Unasked:     true,
 		Description: "List the issues of a GitHub repository, the last changed first.",
 		Place:       module.InBoth,
 		Run:         module.Takes(feature.list),

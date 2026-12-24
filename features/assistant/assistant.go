@@ -39,6 +39,7 @@ type assistant struct {
 	reminders reminders
 	checklist checklist
 	digests   digests
+	joining   joining
 	spending  spending
 	hearing   hearing
 	timeout   time.Duration
@@ -77,12 +78,17 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		database: host.Database, zones: bot.zones, spending: bot.spending, model: bot.model, log: host.Log,
 	}
 
+	bot.joining = joining{
+		database: host.Database, zones: bot.zones, recent: newRecent(), log: host.Log,
+		think: bot.thinkUnasked, save: bot.threads.save,
+	}
+
 	// Only now, so that the bot names every other bad setting with this one.
 	if unknown != nil {
 		return module.Module{}, fmt.Errorf("ASSISTANT_MODEL: %w", unknown)
 	}
 
-	_, err := host.Database.ExecContext(ctx, threadsSchema+spendingSchema+memoriesSchema+zonesSchema+tonesSchema+remindersSchema+checklistSchema+digestsSchema)
+	_, err := host.Database.ExecContext(ctx, threadsSchema+spendingSchema+memoriesSchema+zonesSchema+tonesSchema+remindersSchema+checklistSchema+digestsSchema+joiningSchema)
 	if err != nil {
 		return module.Module{}, fmt.Errorf("create the tables: %w", err)
 	}
@@ -178,6 +184,13 @@ func (a *assistant) parts() []module.Module {
 		Page:     a.digests.page(),
 		Jobs:     []module.Job{{Name: "write digests", Every: digestEvery, Run: a.digests.run}},
 	}, {
+		Name:     joiningName,
+		About:    "Joins in without a tag, in the groups that ask for it.",
+		Commands: []module.Command{a.joining.command()},
+		Overhear: a.joining.hear,
+		Page:     a.joining.page(),
+		Jobs:     []module.Job{{Name: "join in", Every: joinEvery, Run: a.joining.run}},
+	}, {
 		Name:  "reactions",
 		About: "Reacts to messages with an emoji.",
 		Tools: reactionTools(),
@@ -213,9 +226,13 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 		return err
 	}
 
-	made, err := a.think(ctx, chat, allowed.hold, turn{
+	stop := chat.ShowTyping(ctx)
+	made, err := a.think(ctx, a.model, allowed.hold, turn{
 		past: past.exchanges, asked: asked, msg: msg, chat: chat, known: known, frugal: allowed.frugal,
 	})
+
+	stop()
+
 	if err != nil {
 		return errors.Join(err, chat.Send(ctx, "I could not answer that. Try again later."))
 	}
@@ -237,16 +254,37 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 	return a.threads.save(saving, msg, sent, past.last, made)
 }
 
-// think asks the model while the chat shows that the bot is writing, and puts
-// what that cost in place of hold.
-func (a *assistant) think(ctx context.Context, chat *messaging.Chat, hold int64, now turn) (exchange, error) {
-	stop := chat.ShowTyping(ctx)
-	defer stop()
+// thinkUnasked answers text, which nobody wrote. The chat pays in the place of a
+// person, and the paid web search is only for those who ask.
+func (a *assistant) thinkUnasked(
+	ctx context.Context, transport messaging.Transport, due restraint, text string, now time.Time,
+) (exchange, error) {
+	known, err := a.know(ctx, due.chat)
+	if err != nil {
+		return exchange{}, err
+	}
 
+	place := messaging.Message{Chat: due.chat, User: due.chat, Community: due.community, Group: true, Time: now}
+
+	allowed, err := a.spending.reserve(ctx, place, a.model.price.hold())
+	if err != nil {
+		return exchange{}, err
+	}
+
+	harmless := a.model
+	harmless.tools = a.model.tools.Unasked()
+
+	return a.think(ctx, harmless, allowed.hold, turn{
+		asked: question{at: now, text: text}, msg: place, chat: messaging.NewUnaskedChat(transport, place), known: known, frugal: true,
+	})
+}
+
+// think asks the model, and puts what that cost in place of hold.
+func (a *assistant) think(ctx context.Context, asked model, hold int64, now turn) (exchange, error) {
 	thinking, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
 
-	made, took, failure := a.model.complete(thinking, now)
+	made, took, failure := asked.complete(thinking, now)
 
 	a.log.InfoContext(ctx, "asked the model",
 		"dollars", took.cost.String(), "input", took.input, "cached", took.cached, "output", took.output,
@@ -360,7 +398,8 @@ func (a *assistant) forget(ctx context.Context, _ messaging.Transport, now time.
 }
 
 func moveChat(ctx context.Context, change *sql.Tx, move module.Move) error {
-	return errors.Join(moveSpending(ctx, change, move), moveReminders(ctx, change, move), moveDigest(ctx, change, move))
+	return errors.Join(moveSpending(ctx, change, move), moveReminders(ctx, change, move), moveDigest(ctx, change, move),
+		moveJoining(ctx, change, move))
 }
 
 func deleteChat(ctx context.Context, change *sql.Tx, place messaging.Address) error {
@@ -371,6 +410,7 @@ func deleteChat(ctx context.Context, change *sql.Tx, place messaging.Address) er
 		`DELETE FROM assistant_tones WHERE chat = ?`,
 		`DELETE FROM assistant_reminders WHERE chat = ?`,
 		`DELETE FROM assistant_items WHERE chat = ?`,
+		`DELETE FROM assistant_joining WHERE chat = ?`,
 	} {
 		_, err := change.ExecContext(ctx, query, place)
 		if err != nil {

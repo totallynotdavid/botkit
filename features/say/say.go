@@ -51,7 +51,8 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		Params:      []messaging.Param{{Name: "text", Description: "What to say", Required: true}},
 		Run:         feature.run,
 	}}, Tools: []module.Tool{{
-		Name: "send_voice_message",
+		Name:    "send_voice_message",
+		Unasked: true,
 		Description: "Speak a text in a voice message, when someone asks you to say something aloud or to answer by voice. " +
 			"The chat hears it, so do not repeat it in your answer.",
 		Place: module.InBoth,

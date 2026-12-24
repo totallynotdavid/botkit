@@ -53,13 +53,15 @@ func using(path string, host module.Host) (module.Module, error) {
 	feature := &youtube{ytdlp: ytdlp{path: path, log: host.Log, turns: make(chan struct{}, atOnce)}, limit: limit}
 
 	return module.Module{Name: "youtube", About: "Finds YouTube videos, reads them and sends them.", Tools: []module.Tool{{
-		Name: "search_youtube",
+		Name:    "search_youtube",
+		Unasked: true,
 		Description: "Find videos on YouTube. It is free, so use it instead of a web search for anything about a video. " +
 			"Give the links exactly as they are.",
 		Place: module.InBoth,
 		Run:   module.Takes(feature.find),
 	}, {
 		Name:        "read_youtube_video",
+		Unasked:     true,
 		Description: "Read what a YouTube video is about and what is said in it, to answer a question or to sum it up.",
 		Place:       module.InBoth,
 		Run:         module.Takes(feature.read),
