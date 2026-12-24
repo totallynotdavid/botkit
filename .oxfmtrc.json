@@ -1,5 +1,9 @@
 {
   "printWidth": 80,
   "proseWrap": "always",
-  "ignorePatterns": ["**/*.toml", "internal/latex/mitex/**"]
+  "ignorePatterns": [
+    "**/*.toml",
+    "internal/latex/mitex/**",
+    "internal/site/dist/**"
+  ]
 }

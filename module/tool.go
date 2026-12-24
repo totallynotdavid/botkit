@@ -78,7 +78,7 @@ func Takes[T any](run func(ctx context.Context, req Request, input T) (string, e
 
 		takes.properties[name] = describe(field)
 
-		if field.Tag.Get("optional") != "true" {
+		if !isOptional(field) {
 			takes.required = append(takes.required, name)
 		}
 	}

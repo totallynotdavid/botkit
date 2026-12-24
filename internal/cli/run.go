@@ -88,6 +88,7 @@ func host(cfg settings, database *sql.DB, log *slog.Logger) module.Host {
 		Prefix:   cmp.Or(cfg.setup.Prefix, defaultPrefix),
 		Speech:   cfg.setup.Speech,
 		TTS:      cfg.setup.TTS,
+		Site:     cfg.site,
 		Env:      module.NewEnv(cfg.lookup),
 		Owns: func(_ context.Context, user messaging.Address) (bool, error) {
 			return slices.Contains(cfg.shared.Owners, user), nil
@@ -107,7 +108,7 @@ func runBot(ctx context.Context, client messaging.Transport, built module.Built,
 		AfterFunc:   cfg.afterFunc,
 	})
 
-	stopHooks, err := startHooks(ctx, client, built.Hooks, cfg.http, log)
+	stopListening, err := listen(ctx, cfg.http, requestHandler(client, built, cfg, log), log)
 	if err != nil {
 		return err
 	}
@@ -119,7 +120,7 @@ func runBot(ctx context.Context, client messaging.Transport, built module.Built,
 
 	err = runtime.Run(ctx)
 
-	stopHooks()
+	stopListening()
 	stopJobs()
 	waitForJobs()
 

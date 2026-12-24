@@ -61,6 +61,11 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
 | `!reset`     | Ends the conversations of the chat and keeps the rest. In a group, only for those who manage it. |
 | `!spent`     | Shows how much of the spending limits is used.                                                   |
 
+## Website
+
+The bot has a [website](configuration.md#website) where you turn its features
+off and on.
+
 ## Settings
 
 These add to the settings

@@ -1,0 +1,92 @@
+.features-head {
+  margin-block: var(--space-8) var(--space-8);
+
+  & h1 {
+    font-size: clamp(2.5rem, 8vw, 3.5rem);
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+  }
+
+  & p {
+    margin-block-start: var(--space-2);
+    color: var(--fg-muted);
+  }
+}
+
+.features {
+  padding: 0;
+  list-style: none;
+
+  & > li {
+    border-block-start: 1px solid var(--border);
+    padding-block: var(--space-2);
+  }
+
+  & ul {
+    padding: 0;
+    padding-inline-start: var(--space-6);
+    list-style: none;
+  }
+}
+
+.feature {
+  --name: 11rem;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 3.25rem;
+  padding-block: var(--space-2);
+
+  & > div {
+    display: grid;
+    grid-template-columns: var(--name) minmax(0, 1fr);
+    align-items: baseline;
+    column-gap: var(--space-4);
+  }
+
+  & h2 {
+    font-size: var(--text-base);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  /* The indent of a part comes off its name, so every description lines up. */
+  .features ul & {
+    --name: calc(11rem - var(--space-6));
+
+    & h2 {
+      font-weight: 450;
+    }
+  }
+
+  & p {
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+
+  &[data-off] h2,
+  &[data-off] h2 a {
+    color: var(--fg-muted);
+  }
+
+  /* The switch is small to look at and large to press. */
+  & [data-slot="switch"]::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: 4.5rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  .feature > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .features ul {
+    padding-inline-start: var(--space-4);
+  }
+}

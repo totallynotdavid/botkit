@@ -36,5 +36,6 @@ func Bot() botkit.Bot {
 			roles.New, moderation.New, welcome.New, posts.New, places.New, connect.New, events.New,
 			transcribe.New, stickers.New, say.New, polls.New, identity.New,
 		},
+		Site: true,
 	}
 }

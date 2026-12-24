@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/internal/site"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -103,16 +104,35 @@ func respond(ctx context.Context, writer http.ResponseWriter, response module.Re
 	}
 }
 
-// startHooks listens for requests at cfg. It returns once the port is open, and
-// stop waits for the requests in progress. Without an address it does nothing.
-func startHooks(ctx context.Context, client messaging.Transport, hooks []module.Hook, cfg config.HTTP, log *slog.Logger) (stop func(), err error) {
+// requestHandler answers for the hooks, and for the website if the bot has one.
+func requestHandler(client messaging.Transport, built module.Built, cfg settings, log *slog.Logger) http.Handler {
+	hooks := HookHandler(built.Hooks, cfg.http.Token, client, log)
+	if !cfg.site {
+		return hooks
+	}
+
+	mux := http.NewServeMux()
+	for _, hook := range built.Hooks {
+		mux.Handle(hook.Pattern, hooks)
+	}
+
+	mux.Handle("/", site.New(site.Bot{
+		Name: cfg.name, Password: cfg.http.Password, Switches: built.Switches, Pages: built.Pages, Visit: built.Visit(client),
+	}, log))
+
+	return mux
+}
+
+// listen answers requests at cfg with handler. It returns once the port is open,
+// and stop waits for the requests in progress. Without an address it does nothing.
+func listen(ctx context.Context, cfg config.HTTP, handler http.Handler, log *slog.Logger) (stop func(), err error) {
 	if cfg.Addr == "" {
 		return func() {}, nil
 	}
 
-	var listen net.ListenConfig
+	var open net.ListenConfig
 
-	listener, err := listen.Listen(ctx, "tcp", cfg.Addr)
+	listener, err := open.Listen(ctx, "tcp", cfg.Addr)
 	if err != nil {
 		return nil, fmt.Errorf("listen at %s: %w", config.KeyHTTPAddr, err)
 	}
@@ -124,7 +144,6 @@ func startHooks(ctx context.Context, client messaging.Transport, hooks []module.
 
 	var running sync.WaitGroup
 
-	handler := HookHandler(hooks, cfg.Token, client, log)
 	server := &http.Server{
 		Handler: http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			running.Add(1)
