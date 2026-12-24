@@ -14,6 +14,7 @@ import (
 
 	"github.com/risinghq/botkit/internal/config"
 	"github.com/risinghq/botkit/internal/media"
+	synthesis "github.com/risinghq/botkit/internal/speech"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -55,13 +56,14 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 			"The chat hears it, so do not repeat it in your answer.",
 		Place: module.InBoth,
 		Run: module.Takes(func(ctx context.Context, req module.Request, asked speech) (string, error) {
-			return "Sent.", feature.speak(ctx, req, asked.Text)
+			return "Sent.", feature.speak(ctx, req, asked)
 		}),
 	}}}, nil
 }
 
 type speech struct {
-	Text string `about:"What to say, in up to 500 characters: plain words, without formatting, links or emoji"`
+	Text     string `about:"What to say, in up to 500 characters: plain words, without formatting, links or emoji"`
+	Language string `about:"The language of the text, as two letters such as es"`
 }
 
 func (s *say) run(ctx context.Context, req module.Request) error {
@@ -69,11 +71,11 @@ func (s *say) run(ctx context.Context, req module.Request) error {
 		return req.Incomplete()
 	}
 
-	return s.speak(ctx, req, req.Args)
+	return s.speak(ctx, req, speech{Text: req.Args})
 }
 
-func (s *say) speak(ctx context.Context, req module.Request, text string) error {
-	text = strings.TrimSpace(text)
+func (s *say) speak(ctx context.Context, req module.Request, asked speech) error {
+	text := strings.TrimSpace(asked.Text)
 	if text == "" {
 		return messaging.Refuse("There is nothing to say.")
 	}
@@ -82,7 +84,11 @@ func (s *say) speak(ctx context.Context, req module.Request, text string) error 
 		return messaging.Refuse("That text is too long to speak. Keep it under %d characters.", maxSpeechRunes)
 	}
 
-	rawAudio, err := s.tts.Synthesize(ctx, text)
+	rawAudio, err := s.tts.Synthesize(ctx, text, asked.Language)
+	if errors.Is(err, synthesis.ErrLanguage) {
+		return messaging.Refuse("I can't speak that language.")
+	}
+
 	if err != nil {
 		return fmt.Errorf("synthesize speech: %w", err)
 	}

@@ -128,6 +128,8 @@ var docs = []doc{
 	{config.KeyTTSKey, "API key of a hosted speech synthesis server. A local one needs none."},
 	{config.KeyTTSModel, "Model the speech synthesis server runs."},
 	{config.KeyTTSVoice, "Voice name the speech synthesis server uses."},
+	{config.KeyTTSLanguages, "Languages the voice speaks, such as es,en=en_us, for a server that must be told " +
+		"which one a text is in. The name the server gives a language goes after the equals sign. Empty tells it none."},
 
 	{latex.KeyTypst, "The typst executable, as a path or a name looked up on PATH. Set the path of the " +
 		"binary itself where PATH holds only a version-manager shim, such as under a service manager."},

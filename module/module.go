@@ -54,9 +54,10 @@ type Transcriber interface {
 	Transcribe(ctx context.Context, audio []byte, mimeType string) (string, error)
 }
 
-// Synthesizer speaks text, as audio.
+// Synthesizer speaks text, as audio. The language is two letters, or empty when
+// it is unknown.
 type Synthesizer interface {
-	Synthesize(ctx context.Context, text string) ([]byte, error)
+	Synthesize(ctx context.Context, text, language string) ([]byte, error)
 }
 
 // IsOwner reports whether user is one of the people who run the bot.

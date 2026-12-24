@@ -104,6 +104,7 @@ func TestMalformedValuesAreAllReported(t *testing.T) {
 
 		config.KeyTranscribeURL: "localhost:8080/v1", // no scheme
 		config.KeyTTSURL:        "ftp://example.com/v1",
+		config.KeyTTSLanguages:  "es,english",
 	})
 
 	if got := env.Int("COUNT", 5, 1); got != 5 {
@@ -130,6 +131,7 @@ func TestMalformedValuesAreAllReported(t *testing.T) {
 		`CHOICE="whatsapp,telegram": "telegram" is not one of whatsapp, discord`,
 		`BOTKIT_TRANSCRIBE_URL="localhost:8080/v1"`,
 		`BOTKIT_TTS_URL="ftp://example.com/v1"`,
+		`BOTKIT_TTS_LANGUAGES="es,english": not a language code`,
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("Err() does not mention %s:\n%v", want, err)
