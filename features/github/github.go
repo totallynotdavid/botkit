@@ -73,7 +73,7 @@ func New(_ context.Context, host module.Host) (module.Module, error) {
 		})
 	}
 
-	return module.Module{Tools: tools}, nil
+	return module.Module{Name: "github", About: "Reads GitHub repositories, and opens issues in those that you name.", Tools: tools}, nil
 }
 
 type lookup struct {

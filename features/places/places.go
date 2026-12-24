@@ -17,6 +17,8 @@ import (
 )
 
 const (
+	moduleName = "places"
+
 	group         = "group"
 	channel       = "channel"
 	announcements = "announcements"
@@ -50,6 +52,8 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	}
 
 	return module.Module{
+		Name:   moduleName,
+		About:  "Makes groups, channels and communities.",
 		OnMove: follow,
 		Commands: []module.Command{{
 			Name:        "create",
@@ -79,10 +83,10 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 			Does:        []messaging.Action{messaging.ArrangeChats},
 			Run:         feature.discard,
 		}, {
-			Name:        "places",
+			Name:        moduleName,
 			Description: "Lists the groups or channels here, or adds or removes a group",
 			Usage:       "places [add <group> | remove <group>]",
-			Examples:    []string{"places", "places add Book club", "places remove Book club"},
+			Examples:    []string{moduleName, "places add Book club", "places remove Book club"},
 			Params: []messaging.Param{
 				{Name: "change", Description: "What to do with a group", Choices: []string{add, remove}},
 				{Name: "group", Description: "Its name"},

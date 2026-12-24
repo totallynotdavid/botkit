@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +20,10 @@ const (
 	keep         = 30 * 24 * time.Hour
 	cleanupEvery = 24 * time.Hour
 	saveTimeout  = 5 * time.Second
+
+	remindersName = "reminders"
+	listName      = "list"
+	toneName      = "tone"
 
 	defaultTimeout        = 3 * time.Minute
 	defaultPersonCents    = 10
@@ -95,6 +98,8 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	}
 
 	return module.Module{
+		Name:  "assistant",
+		About: "Answers whoever tags the bot, with AI.",
 		Commands: []module.Command{{
 			Name:        "spent",
 			Description: "Show how much of the limits you and this community have used",
@@ -102,43 +107,75 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 			Place:       module.InBoth,
 			Run:         bot.spent,
 		}, {
-			Name:        "memories",
-			Description: "Show what I remember in this chat",
-			Usage:       "memories",
-			Place:       module.InBoth,
-			Run:         bot.recall,
-		}, {
-			Name:        "reminders",
-			Description: "Show the reminders of this chat",
-			Usage:       "reminders",
-			Place:       module.InBoth,
-			Run:         bot.upcoming,
-		}, {
-			Name:        "list",
-			Description: "Show the list of this chat",
-			Usage:       "list",
-			Place:       module.InBoth,
-			Run:         bot.list,
-		}, bot.digests.command(), bot.tones.command(), {
 			Name:        "reset",
 			Description: "Forget the conversations of this chat, and keep the rest",
 			Usage:       "reset",
 			Place:       module.InBoth,
 			Run:         bot.reset,
 		}},
-		Tools:     slices.Concat(bot.memories.tools(), bot.zones.tools(), bot.tones.tools(), bot.reminders.tools(), bot.checklist.tools(), reactionTools()),
-		Equip:     func(tools module.Toolbox) { bot.model = bot.model.with(tools) },
+		Tools:     bot.zones.tools(),
+		Equip:     func(tools module.Toolbox) { bot.model.tools = tools },
 		Wants:     messaging.Message.ForBot,
 		OnMessage: bot.answer,
-		Overhear:  bot.digests.hear,
 		OnMove:    moveChat,
 		OnDelete:  deleteChat,
-		Jobs: []module.Job{
-			{Name: "forget old threads", Every: cleanupEvery, Run: bot.forget},
-			{Name: "send reminders", Every: time.Minute, Run: bot.reminders.sendDue},
-			{Name: "write digests", Every: digestEvery, Run: bot.digests.run},
-		},
+		Jobs:      []module.Job{{Name: "forget old threads", Every: cleanupEvery, Always: true, Run: bot.forget}},
+		Parts:     bot.parts(),
 	}, nil
+}
+
+// parts are what the operator can switch off while the bot still answers.
+func (a *assistant) parts() []module.Module {
+	return []module.Module{{
+		Name:  "memory",
+		About: "Remembers facts about a chat when someone asks for it.",
+		Commands: []module.Command{{
+			Name:        "memories",
+			Description: "Show what I remember in this chat",
+			Usage:       "memories",
+			Place:       module.InBoth,
+			Run:         a.recall,
+		}},
+		Tools: a.memories.tools(),
+	}, {
+		Name:  remindersName,
+		About: "Reminds people at the time they chose, once or again and again.",
+		Commands: []module.Command{{
+			Name:        remindersName,
+			Description: "Show the reminders of this chat",
+			Usage:       remindersName,
+			Place:       module.InBoth,
+			Run:         a.upcoming,
+		}},
+		Tools: a.reminders.tools(),
+		Jobs:  []module.Job{{Name: "send reminders", Every: time.Minute, Run: a.reminders.sendDue}},
+	}, {
+		Name:  listName,
+		About: "Keeps one list for each chat, such as for shopping.",
+		Commands: []module.Command{{
+			Name:        listName,
+			Description: "Show the list of this chat",
+			Usage:       listName,
+			Place:       module.InBoth,
+			Run:         a.list,
+		}},
+		Tools: a.checklist.tools(),
+	}, {
+		Name:     toneName,
+		About:    "Lets each chat choose how the bot sounds.",
+		Commands: []module.Command{a.tones.command()},
+		Tools:    a.tones.tools(),
+	}, {
+		Name:     "digests",
+		About:    "Posts a daily or weekly summary in the chats that ask for one.",
+		Commands: []module.Command{a.digests.command()},
+		Overhear: a.digests.hear,
+		Jobs:     []module.Job{{Name: "write digests", Every: digestEvery, Run: a.digests.run}},
+	}, {
+		Name:  "reactions",
+		About: "Reacts to messages with an emoji.",
+		Tools: reactionTools(),
+	}}
 }
 
 func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {

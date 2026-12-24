@@ -53,10 +53,8 @@ type model struct {
 	client anthropic.Client
 	name   string
 	price  price
-	tools  module.Toolbox
-	// offered is what the API is told of tools, and searching the same with the web
-	// search.
-	offered, searching []anthropic.ToolUnionParam
+	// tools are those of the bot, besides the web search.
+	tools module.Toolbox
 }
 
 func newModel(key, address, name string, cost price) model {
@@ -67,22 +65,25 @@ func newModel(key, address, name string, cost price) model {
 	}
 }
 
-// with is the model with the tools of the bot, besides the web search.
-func (m model) with(tools module.Toolbox) model {
-	m.tools = tools
-	m.offered = []anthropic.ToolUnionParam{}
+// offered is what the API is told of the tools that are on now.
+func (m model) offered(frugal bool) []anthropic.ToolUnionParam {
+	offered := []anthropic.ToolUnionParam{}
 
-	for _, tool := range tools.Tools() {
+	for _, tool := range m.tools.Tools() {
 		properties, required := tool.Run.Schema()
 
-		m.offered = append(m.offered, anthropic.ToolUnionParam{OfTool: &anthropic.ToolParam{
+		offered = append(offered, anthropic.ToolUnionParam{OfTool: &anthropic.ToolParam{
 			Name:        tool.Name,
 			Description: anthropic.String(tool.Description),
 			InputSchema: anthropic.ToolInputSchemaParam{Properties: properties, Required: required},
 		}})
 	}
 
-	m.searching = append(slices.Clone(m.offered), anthropic.ToolUnionParam{
+	if frugal {
+		return offered
+	}
+
+	return append(offered, anthropic.ToolUnionParam{
 		OfWebSearchTool20260318: &anthropic.WebSearchTool20260318Param{
 			MaxUses: anthropic.Int(maxSearches),
 			// The model calls the search itself. Otherwise it writes code that does,
@@ -90,8 +91,6 @@ func (m model) with(tools module.Toolbox) model {
 			AllowedCallers: []string{"direct"},
 		},
 	})
-
-	return m
 }
 
 // turn is all that the model gets for one answer.
@@ -144,9 +143,9 @@ func (m model) run(
 // complete returns the exchange and what it took, which a failure may have too.
 // Its answer is empty when a tool gave it.
 func (m model) complete(ctx context.Context, now turn) (exchange, usage, error) {
-	situation, tools := now.known.tell(), m.searching
+	situation := now.known.tell()
 	if now.frugal {
-		situation, tools = situation+noSearch, m.offered
+		situation += noSearch
 	}
 
 	request := anthropic.MessageNewParams{
@@ -161,7 +160,7 @@ func (m model) complete(ctx context.Context, now turn) (exchange, usage, error) 
 		CacheControl: anthropic.NewCacheControlEphemeralParam(),
 		Messages:     conversation(now.past, now.asked, now.known.clock()),
 		OutputConfig: anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffortLow},
-		Tools:        tools,
+		Tools:        m.offered(now.frugal),
 	}
 
 	var (

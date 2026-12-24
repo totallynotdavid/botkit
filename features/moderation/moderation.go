@@ -61,7 +61,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 
 	feature := &moderation{store: store, settings: settings, log: host.Log}
 
-	return module.Module{Commands: feature.commands(), Tools: feature.tools(), OnMove: follow}, nil
+	return module.Module{Name: "moderation", About: "Warns members, times them out and removes them.", Commands: feature.commands(), Tools: feature.tools(), OnMove: follow}, nil
 }
 
 func (m *moderation) commands() []module.Command {

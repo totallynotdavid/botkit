@@ -41,6 +41,8 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	feature := &posts{store: store, log: host.Log}
 
 	return module.Module{
+		Name:     "posts",
+		About:    "Posts messages at the times that managers choose.",
 		Commands: feature.commands(),
 		OnMove:   follow,
 		OnDelete: unplan,

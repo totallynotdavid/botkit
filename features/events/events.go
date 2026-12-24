@@ -63,6 +63,8 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	feature := &events{store: store, clock: clock, network: network, people: people, log: host.Log}
 
 	return module.Module{
+		Name:     "events",
+		About:    "Plans events and reminds those who go.",
 		Commands: feature.commands(),
 		OnMove:   follow,
 		Jobs:     []module.Job{{Name: "event-reminders", Every: time.Minute, Run: feature.remindDue}},

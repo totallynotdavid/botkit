@@ -43,10 +43,10 @@ func (t tones) of(ctx context.Context, chat messaging.Address) (string, error) {
 
 func (t tones) command() module.Command {
 	return module.Command{
-		Name:        "tone",
+		Name:        toneName,
 		Description: "Show or choose how I sound in this chat",
 		Usage:       "tone [how | " + off + "]",
-		Examples:    []string{"tone", "tone informal, with dry humour", "tone " + off},
+		Examples:    []string{toneName, "tone informal, with dry humour", "tone " + off},
 		Place:       module.InBoth,
 		Run:         t.run,
 	}

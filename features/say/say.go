@@ -42,7 +42,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 
 	feature := &say{tts: host.TTS, converter: converter}
 
-	return module.Module{Commands: []module.Command{{
+	return module.Module{Name: "say", About: "Speaks in voice messages.", Commands: []module.Command{{
 		Name:        "say",
 		Description: "Turn text into a voice message",
 		Place:       module.InBoth,

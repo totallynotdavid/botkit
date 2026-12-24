@@ -39,7 +39,7 @@ func build(
 		search.backup = serper(open, serperURL, key)
 	}
 
-	built := module.Module{Tools: []module.Tool{open.tool(), search.tool()}}
+	built := module.Module{Name: "web", About: "Searches the web and reads the pages that people link.", Tools: []module.Tool{open.tool(), search.tool()}}
 
 	feeds := strings.FieldsFunc(host.Env.String("SEARCH_FEEDS", ""), func(char rune) bool { return char == ',' || char == ' ' })
 	if len(feeds) > 0 {

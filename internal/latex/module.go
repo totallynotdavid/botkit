@@ -35,6 +35,8 @@ func Module(cfg Config) module.New {
 		greeter := greeter{prefix: host.Prefix, database: host.Database}
 
 		return module.Module{
+			Name:      "latex",
+			About:     "Draws formulas and documents written in LaTeX or Typst.",
 			Commands:  []module.Command{renderer.command()},
 			OnMessage: greeter.greet,
 			Wants:     greeter.wants,

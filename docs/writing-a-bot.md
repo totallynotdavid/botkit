@@ -93,6 +93,9 @@ with the database, the log, and the command prefix, and returns a
 | `Jobs`      | Every so often, with no message to answer. The REPL runs none.               |
 | `Hooks`     | When another program sends an HTTP request. Needs `HTTP: true` in the `Bot`. |
 
+Give it a `Name` and an `About`, one sentence on what it does, and the operator
+can [switch it off](#switches).
+
 A module keeps its data in tables that it creates in `host.Database`, which is
 SQLite. The modules share the database, so start the names of your tables with
 the name of your module. For a value that each community changes from the chat,
@@ -111,6 +114,25 @@ setting whose value is that address is unset by itself.
 
 [`example_test.go`](../example_test.go) is a whole module: a command that counts
 thanks in its own table.
+
+### Switches
+
+`host.Switches` lists the named modules of the bot and turns them off and on, in
+all chats and from the next message. While a module is off:
+
+- its commands answer that they are switched off, and `!help` leaves them out
+- an AI in the bot does not see its tools
+- it gets no messages, joins or jobs, and its hooks answer 404
+
+Its data stays. `OnMove`, `OnDelete` and `Close` still run, and so does a job
+with `Always: true`. Set that on a job that deletes what you promised not to
+keep.
+
+A module with several abilities can list them as `Parts`, which are modules with
+a switch of their own. They are off while the whole is off.
+
+An AI module reads `Toolbox.Tools()` again for each answer, because the list
+changes with the switches.
 
 ### Settings of a module
 

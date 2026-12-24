@@ -16,6 +16,9 @@ type Job struct {
 	// Every is the time between two runs. The first run is one Every after the
 	// bot starts.
 	Every time.Duration
+	// Always runs the job while its module is switched off too, for one that deletes
+	// what the bot must not keep any longer.
+	Always bool
 	// Run does the work due at now. An error is logged and the job runs again at
 	// its next turn. A run that takes longer than Every delays the next one.
 	Run func(ctx context.Context, transport messaging.Transport, now time.Time) error

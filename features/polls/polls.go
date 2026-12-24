@@ -17,7 +17,7 @@ const (
 
 // New is a module.New.
 func New(context.Context, module.Host) (module.Module, error) {
-	return module.Module{Commands: []module.Command{{
+	return module.Module{Name: "polls", About: "Asks a chat to vote.", Commands: []module.Command{{
 		Name:        name,
 		Description: "Ask this chat to vote",
 		Place:       module.InBoth,

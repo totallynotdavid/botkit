@@ -255,6 +255,10 @@ features it needs and adds its own. `internal/community` is such a list:
 another: `tasks`, `posts`, `transcribe`, and `identity`. The latex and the flow
 bot are one module each.
 
+[`module.Switches`](../module/switches.go) keeps which named modules are off, in
+the table `module_switches`. `module.Build` puts the check in front of all that
+a module runs, so no module checks its own switch.
+
 A module creates its own tables and reads no other module's. It asks the other
 package instead, as `tasks` asks `identity.People` which accounts are one
 person's. `module.Settings` keeps the values a community changes from the chat,
