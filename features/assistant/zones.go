@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS assistant_zones (
 );
 `
 
+const zoneUnknown = "I do not know the timezone of this chat. Tag me and say which city you are in, then try again."
+
 // momentLayout has the weekday, because the model can get it wrong.
 const momentLayout = "Monday, 2 January 2006, 15:04"
 

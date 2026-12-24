@@ -156,7 +156,7 @@ func (d digests) start(ctx context.Context, req module.Request, every string) er
 	}
 
 	if zone == nil {
-		return messaging.Refuse("I do not know the timezone of this chat. Tag me and say which city you are in, then try again.")
+		return messaging.Refuse(zoneUnknown)
 	}
 
 	wanted := digest{}

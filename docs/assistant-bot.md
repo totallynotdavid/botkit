@@ -48,6 +48,7 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
 - Choose how it sounds in the chat: `!tone informal, with dry humour`, or ask it
   to talk that way from now on. In a group, only those who manage it can.
 - `!digest daily` makes it post what the chat decided, asked and shared.
+- `!joining on` lets it [join in](#joining-in) now and then without a tag.
 
 | Command      | Does                                                                                             |
 | ------------ | ------------------------------------------------------------------------------------------------ |
@@ -58,6 +59,7 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
 | `!poll`      | Starts a poll without the AI.                                                                    |
 | `!tone`      | Shows how it sounds in the chat, or changes it. `!tone off` ends it.                             |
 | `!digest`    | `daily`, `weekly` or `off`. Only those who manage the chat can change it.                        |
+| `!joining`   | `on` or `off`. Only those who manage the chat can change it.                                     |
 | `!reset`     | Ends the conversations of the chat and keeps the rest. In a group, only for those who manage it. |
 | `!spent`     | Shows how much of the spending limits is used.                                                   |
 
@@ -74,11 +76,12 @@ off and on. The page of each feature shows what it keeps, in every chat:
 | `list`      | The items of each list                                    | Adds, marks and removes items               |
 | `tone`      | How it sounds in the chats that chose it                  | Chooses, changes or ends the tone of a chat |
 | `digests`   | The chats with a digest                                   | Stops a digest and deletes its messages     |
+| `joining`   | The chats where it joins in                               | Changes how often, and stops it             |
 | `stickers`  | The stickers that each community keeps                    | Removes a sticker                           |
 
 Whoever has the password also sees the memories and reminders of direct chats,
-so tell the people who use the bot. A digest starts only in its chat, where the
-bot says that it keeps the messages.
+so tell the people who use the bot. A digest and joining in start only in their
+chat, where the bot says that it reads the messages.
 
 ## Settings
 
@@ -191,6 +194,27 @@ once it has read it.
 When the API takes no batch, the bot tries again each hour. Any other digest
 that fails is not posted late: its messages go in the next one.
 
+## Joining in
+
+After `!joining on`, the bot reads along in a group and now and then says
+something that nobody asked for. Most of the time it stays silent. It looks at a
+chat when all of these hold, and the website changes each number for one chat:
+
+- 90 minutes have passed since it last looked.
+- There are 8 new messages, and the last one is at most 25 minutes old.
+- It is not between 23:00 and 08:00 in the timezone of the chat.
+- It joined in fewer than 4 times that day.
+
+The website also takes a text about the chat, such as what its members like.
+
+Nobody asked for what it says, so it gets only the tools that look something up
+or post to the chat, and never the paid web search. It mentions nobody. A reply
+to what it said continues the conversation. Each look costs about as much as a
+short answer. It counts against the limit of the community and of no person.
+
+The bot holds up to 100 messages of the last two hours, and only in memory. It
+lets go of them when it has looked.
+
 ## Spending limits
 
 The bot checks both limits before it asks the model. It then counts the tokens
@@ -229,5 +253,8 @@ In a chat with a digest, it also holds the messages that are not in one yet,
 with the name and the address of who wrote them. Each is cut at 1,000
 characters.
 
-The model reads all of them with each question, together with the name of the
-person who asks.
+When it joins in, it holds the messages that it read together with what it said,
+for the same 30 days.
+
+The model reads the memories, reminders, list and tone with each question,
+together with the name of the person who asks.

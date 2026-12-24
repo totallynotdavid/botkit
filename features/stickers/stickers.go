@@ -103,7 +103,8 @@ func (s *stickers) tools() []module.Tool {
 			return "Kept.", s.keep(ctx, req, chosen.Name)
 		}),
 	}, {
-		Name: "send_sticker",
+		Name:    "send_sticker",
+		Unasked: true,
 		Description: "Send a sticker that this chat kept, when someone asks for it by name. " +
 			"A name that is not kept returns the names that are, which also answers which stickers there are. " +
 			"The chat sees the sticker, so do not describe it.",

@@ -361,6 +361,9 @@ func newOrders(context.Context, module.Host) (module.Module, error) {
   does what not everyone may do, because anyone can ask the AI for it. Before
   one that cannot be undone, ask the person with `req.Confirm`. The AI does not
   see that question, so no text that it reads can answer it.
+- Set `Unasked` on a tool that only looks something up or posts to the chat. The
+  AI may then use it when it [joins in](assistant-bot.md#joining-in), where no
+  person asked and `Confirm` refuses.
 - Each tool makes every question cost a little more. Leave a module out of the
   list, and its tools are gone.
 

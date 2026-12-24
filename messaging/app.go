@@ -12,6 +12,8 @@ var (
 	ErrStopping = errors.New("the bot is stopping")
 	// ErrNoAnswer is returned by Chat.Ask when the user did not answer in time.
 	ErrNoAnswer = errors.New("no answer")
+	// ErrUnasked is returned by Chat.Go in a chat of NewUnaskedChat.
+	ErrUnasked = errors.New("nobody asked for this work")
 )
 
 // App handles messages the runtime accepted. Apps are built in cmd with their
@@ -74,6 +76,20 @@ type Runtime struct {
 // runtime calls it.
 func NewChat(transport Transport, msg Message, runtime Runtime) *Chat {
 	return &Chat{client: transport, msg: msg, runtime: runtime}
+}
+
+// NewUnaskedChat returns the Chat for something that the bot says on its own, such
+// as in a job. The place is a Message with the chat, its community and the time.
+// Nobody is there to answer, so Ask sends no question and fails with ErrNoAnswer,
+// and Go starts nothing.
+func NewUnaskedChat(transport Transport, place Message) *Chat {
+	return NewChat(transport, place, Runtime{
+		Ended: func() *SessionEndedError { return nil },
+		Go:    func(string, func(context.Context) error) error { return ErrUnasked },
+		Ask: func(context.Context, func() error, time.Duration) (Message, error) {
+			return Message{}, ErrNoAnswer
+		},
+	})
 }
 
 // Ask sends question and returns the next message the same user writes in the
