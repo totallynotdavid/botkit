@@ -22,11 +22,12 @@ func newBot() botkit.Bot {
 		Name:      "<<.Name>>",
 		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform(), telegram.Platform()},
 		Modules:   []module.New{hello, welcome.New},
+		Site:      true,
 	}
 }
 
 func hello(context.Context, module.Host) (module.Module, error) {
-	return module.Module{Commands: []module.Command{{
+	return module.Module{Name: "hello", About: "Says hello.", Commands: []module.Command{{
 		Name:        "hello",
 		Description: "Say hello",
 		Usage:       "hello",

@@ -32,6 +32,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`cmd/latex`](../cmd/latex/main.go)             | Starting the latex bot.                                                                                                                         |
 | [`cmd/flow`](../cmd/flow/main.go)               | Starting the flow bot, and its `handoff` subcommand.                                                                                            |
 | [`internal/cli`](../internal/cli)               | The subcommands `run`, `pair`, and `--repl`, the assembly of a bot, and the exit status. A bot adds its own subcommands, as `handoff` for flow. |
+| [`internal/site`](../internal/site)             | The website of a bot: the sign-in, the switches and the pages of the modules.                                                                   |
 | [`internal/config`](../internal/config)         | Typed environment settings. It collects every malformed value before anything is opened.                                                        |
 | [`internal/envfile`](../internal/envfile)       | `.env.example`, generated from the settings the bots read.                                                                                      |
 | [`messaging`](../messaging)                     | The public contract: addresses, events, `Chat`, `Transport`, what a community can do, and what a platform and a subcommand are.                 |
@@ -101,6 +102,14 @@ the limits, and the statuses, and a hook sees only requests that carry the
 token. The port opens before the bot connects, so a request that comes too early
 fails and can be sent again. It closes before the app does, and the requests in
 progress get 5 seconds to finish.
+
+[`internal/site`](../internal/site/site.go) is the website, at the same address.
+It checks its own password and session, never the token of the hooks. It knows
+no module: it shows the switches and the pages that `module.Build` collected.
+Its browser side is in `internal/site/web`, and the build of it in
+`internal/site/dist` is committed, so a Go program that imports botkit has the
+website without a JavaScript tool. After a change there run `mise run site`;
+`mise run check` fails when the two differ.
 
 ## Runtime boundary
 

@@ -1,0 +1,23 @@
+.action-form {
+  display: grid;
+  gap: var(--space-4);
+
+  & > p[role="alert"] {
+    color: var(--danger);
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  & > footer {
+    display: flex;
+    justify-content: end;
+    gap: var(--space-2);
+  }
+}
+
+.action-hint {
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}

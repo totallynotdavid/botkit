@@ -22,6 +22,7 @@ func newBot() botkit.Bot {
 		Name:      "greeter",
 		Platforms: []messaging.Platform{discord.Platform(), whatsapp.Platform(), telegram.Platform()},
 		Modules:   []module.New{hello, welcome.New},
+		Site:      true,
 	}
 }
 ```
@@ -127,6 +128,44 @@ all chats and from the next message. While a module is off:
 Its data stays. `OnMove`, `OnDelete` and `Close` still run, and so does a job
 with `Always: true`. Set that on a job that deletes what you promised not to
 keep.
+
+### The website
+
+Set `Site: true` in the `Bot`, and it has a website where its operator turns the
+modules off and on. Nothing else is needed: the website is in the binary. It
+opens once `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD` are set
+([how](configuration.md#website)).
+
+A module can show what it keeps there, and let the operator change it. It
+describes its page as data, and brings no HTML:
+
+```go
+Page: []module.Section{{
+	Title: "Notes",
+	About: "What people asked the bot to note.",
+	Read: func(ctx context.Context, visit module.Visit) (module.Content, error) {
+		// Rows with an ID, the cells to show and, if any, the values of a form.
+		return module.Content{Columns: []string{"Note", "Chat"}, Rows: rows, Empty: "No notes yet."}, nil
+	},
+	RowActions: []module.Action{{
+		Label:   "Delete",
+		Confirm: "Delete this note?",
+		Run: module.Submits(func(ctx context.Context, visit module.Visit, id string, _ struct{}) (string, error) {
+			return "Deleted.", store.drop(ctx, id)
+		}),
+	}},
+}},
+```
+
+- `Content` also takes figures, with how much of a limit is used, and one bar
+  for each day. A section with a `Picture` shows its rows as pictures.
+- `module.Submits` makes the form of an action from the fields of a struct, as
+  `module.Takes` does for a command.
+- `visit.Chat` and `visit.Person` turn addresses into names.
+- An error made with `messaging.Refuse` is shown to the operator. The cause of
+  any other is only in the log.
+
+The page works while the module is off.
 
 A module with several abilities can list them as `Parts`, which are modules with
 a switch of their own. They are off while the whole is off.

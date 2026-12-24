@@ -46,6 +46,9 @@ type Host struct {
 	Owns func(ctx context.Context, user messaging.Address) (bool, error)
 	// Switches turn the modules of the bot off and on. Build sets it.
 	Switches *Switches
+	// Site is set in a bot whose website is open. The kit then keeps the names of the
+	// people who write to the bot, to show them there.
+	Site bool
 	// Env reads the settings that the module takes from the operator. Build gives
 	// a Host without one an empty Env, where every setting is unset.
 	Env *Env
@@ -116,6 +119,8 @@ type Module struct {
 	OnDelete func(ctx context.Context, change *sql.Tx, place messaging.Address) error
 	Jobs     []Job
 	Hooks    []Hook
+	// Page is what the website of the bot shows about the module, under its switch.
+	Page []Section
 	// Close releases what the module holds, after its last use. Nil when it
 	// holds nothing.
 	Close func() error
@@ -132,6 +137,9 @@ type Built struct {
 	Hooks []Hook
 	// Switches turn the named modules off and on.
 	Switches *Switches
+	// Pages are what the website shows, and Visit is the operator looking at it.
+	Pages []Page
+	Visit func(transport messaging.Transport) Visit
 	// Close releases what the modules hold.
 	Close func() error
 }
@@ -154,8 +162,13 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 		return Built{}, err
 	}
 
+	directory, err := openDirectory(ctx, host.Database, host.Site)
+	if err != nil {
+		return Built{}, err
+	}
+
 	host.Switches = switches
-	all := &assembly{host: host, app: &app{places: places}, switches: switches}
+	all := &assembly{host: host, app: &app{places: places, directory: directory}, switches: switches}
 	all.toolbox.request = Request{Prefix: host.Prefix, isOwner: host.IsOwner, forget: places.forget}
 
 	for _, part := range parts {
@@ -182,7 +195,10 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 		all.app.router = command.NewRouter(host.Prefix, all.commands...)
 	}
 
-	return Built{App: all.app, Jobs: all.jobs, Hooks: all.hooks, Switches: switches, Close: all.close}, nil
+	return Built{
+		App: all.app, Jobs: all.jobs, Hooks: all.hooks, Switches: switches, Pages: all.pages, Close: all.close,
+		Visit: func(transport messaging.Transport) Visit { return Visit{Transport: transport, directory: directory} },
+	}, nil
 }
 
 // assembly is what the modules built so far add up to.
@@ -195,6 +211,7 @@ type assembly struct {
 	equip    []func(Toolbox)
 	jobs     []Job
 	hooks    []Hook
+	pages    []Page
 	closers  []func() error
 }
 
@@ -227,6 +244,7 @@ func (a *assembly) add(built *Module, whole string, open gate) {
 	}
 
 	a.addUpkeep(built)
+	a.page(built)
 
 	for _, job := range built.Jobs {
 		a.jobs = append(a.jobs, isOn.job(job))
@@ -280,6 +298,7 @@ func (a *assembly) close() error {
 type app struct {
 	router    *command.Router
 	places    *places
+	directory *directory
 	listeners []listener
 	overhear  []func(ctx context.Context, msg messaging.Message) error
 	onJoin    []func(ctx context.Context, join messaging.MemberJoined, chat *messaging.Chat) error
@@ -323,6 +342,11 @@ func (a *app) Handle(ctx context.Context, msg messaging.Message, chat *messaging
 		if err != nil {
 			return err
 		}
+	}
+
+	err := a.directory.meet(ctx, msg)
+	if err != nil {
+		return err
 	}
 
 	if a.IsCommand(msg) {

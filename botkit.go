@@ -32,6 +32,9 @@ type Bot struct {
 	// HTTP lets other programs reach the modules' hooks, once the operator sets
 	// BOTKIT_HTTP_ADDR.
 	HTTP bool
+	// Site gives the bot a website, where its operator switches the modules off and
+	// on and sees what they keep. It opens once the operator sets BOTKIT_HTTP_ADDR.
+	Site bool
 }
 
 // Main runs the command line of b and exits. The exit status is 0 after SIGINT

@@ -139,6 +139,25 @@ text. An AI names the language of what it says, and `!say` uses the first of the
 list. Leave the setting empty for a server that has no such field, like
 OpenAI's.
 
+## Website
+
+The assistant and the community bot have a website, and so does each bot of
+yours [with `Site: true`](writing-a-bot.md#the-website). Its operator signs in
+with one password, turns features off and on, and sees and changes what they
+keep.
+
+| Variable               | Default | Meaning                                                                            |
+| ---------------------- | ------- | ---------------------------------------------------------------------------------- |
+| `BOTKIT_HTTP_ADDR`     | none    | Address to open it at, such as `127.0.0.1:8080`. Empty opens none.                 |
+| `BOTKIT_SITE_PASSWORD` | none    | The password, at least 16 characters. The bot does not start with only an address. |
+
+The connection is not encrypted, so keep the address on `127.0.0.1`. To reach it
+from elsewhere, put a proxy or a tunnel that adds TLS in front. A new password
+signs everybody out.
+
+While the website is on, the bot keeps the names of the people who write to it,
+to show them there.
+
 ## Community bot
 
 It has no settings of its own here. They are set from the chat, per server or

@@ -46,7 +46,7 @@ func listening(ctx context.Context, t *testing.T, cmd cli.Command, client *fake.
 
 	go func() {
 		err := cli.Run(ctx, cmd, runEnvironment(t, map[string]string{
-			config.KeyHTTPAddr: anyPort, config.KeyHTTPToken: hookToken,
+			config.KeyHTTPAddr: anyPort, config.KeyHTTPToken: hookToken, config.KeySitePassword: sitePassword,
 		}), log, using(client))
 
 		ended <- errors.Join(err, output.Close())
@@ -231,17 +231,17 @@ func TestRunFinishesARequestBeforeItStops(t *testing.T) {
 	}
 }
 
-func TestRunRefusesToListenWithoutASafeToken(t *testing.T) {
+func TestRunRefusesToListenWithoutSafeSecrets(t *testing.T) {
 	t.Parallel()
 
 	const short = "hunter2"
 
-	for _, token := range []string{"", short} {
-		err := cli.Run(t.Context(), hookBot(), runEnvironment(t, map[string]string{
-			config.KeyHTTPAddr: anyPort, config.KeyHTTPToken: token,
+	for _, secrets := range [][2]string{{"", sitePassword}, {short, sitePassword}, {hookToken, ""}, {hookToken, short}} {
+		err := cli.Run(t.Context(), siteBot(), runEnvironment(t, map[string]string{
+			config.KeyHTTPAddr: anyPort, config.KeyHTTPToken: secrets[0], config.KeySitePassword: secrets[1],
 		}), slog.New(slog.DiscardHandler), using(fake.New()))
 		if !errors.Is(err, config.ErrWeakToken) || strings.Contains(err.Error(), short) {
-			t.Errorf("token %q: Run() = %v, want ErrWeakToken without the token", token, err)
+			t.Errorf("token and password %q: Run() = %v, want ErrWeakToken without the secret", secrets, err)
 		}
 	}
 }

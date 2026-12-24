@@ -22,6 +22,7 @@ type ModuleBot struct {
 	Platforms []messaging.Platform
 	Modules   []module.New
 	HTTP      bool
+	Site      bool
 }
 
 // Command is the command line of the bot's binary.
@@ -31,6 +32,7 @@ func (b ModuleBot) Command() Command {
 		Platforms: b.Platforms,
 		Community: true,
 		HTTP:      b.HTTP,
+		Site:      b.Site,
 		RateLimit: config.RateLimit{Requests: requestsPerMinute, Period: time.Minute, Cooldown: time.Minute},
 		Configure: b.configure,
 	}

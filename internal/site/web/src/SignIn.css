@@ -1,0 +1,9 @@
+.sign-in {
+  display: grid;
+  gap: var(--space-5);
+  width: min(22rem, 100vw - 2rem);
+
+  & > h1 {
+    font-size: var(--text-2xl);
+  }
+}

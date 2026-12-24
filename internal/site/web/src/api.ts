@@ -1,0 +1,108 @@
+// What the bot answers under /site/. The types mirror internal/site/pages.go.
+
+export type Feature = {
+  name: string;
+  about: string;
+  /** The feature that this one is a part of. */
+  of?: string;
+  on: boolean;
+  page: boolean;
+};
+
+export type Bot = { name: string; features: Feature[] };
+
+export type Figure = {
+  label: string;
+  value: string;
+  of?: string;
+  used?: number;
+};
+
+export type Day = { day: string; amount: number; text: string };
+
+export type Cell = string | number | { at: string };
+
+export type Row = {
+  id: string;
+  cells: Cell[];
+  values?: Record<string, FieldValue>;
+};
+
+export type FieldValue = string | number | boolean | null;
+
+export type Field = {
+  name: string;
+  label: string;
+  hint?: string;
+  kind: "text" | "number" | "switch" | "choice" | "chat";
+  choices?: string[];
+  optional?: boolean;
+};
+
+export type Action = { label: string; confirm?: string; fields: Field[] };
+
+export type Section = {
+  title: string;
+  about?: string;
+  figures?: Figure[];
+  days?: Day[];
+  columns?: string[];
+  rows: Row[];
+  empty?: string;
+  pictures?: boolean;
+  actions?: Action[];
+  rowActions?: Action[];
+};
+
+export type Chat = { address: string; name: string };
+
+export type Page = { sections: Section[]; chats?: Chat[] };
+
+/** The password is missing or no longer the bot's. */
+export class SignedOut extends Error {}
+
+async function ask<T>(method: string, path: string, body?: unknown) {
+  const response = await fetch(`/site/${path}`, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch(() => {
+    throw new Error("The bot does not answer. It may be restarting.");
+  });
+  const answer = await response.json().catch(() => ({}));
+
+  if (response.status === 401) throw new SignedOut(answer.error);
+  if (!response.ok) {
+    throw new Error(answer.error ?? "The bot could not do that.");
+  }
+
+  return answer as T;
+}
+
+const part = encodeURIComponent;
+
+export const getBot = () => ask<Bot>("GET", "bot");
+
+export const getPage = (feature: string) =>
+  ask<Page>("GET", `pages/${part(feature)}`);
+
+export const signIn = (password: string) =>
+  ask("POST", "session", { password });
+
+export const signOut = () => ask("DELETE", "session");
+
+export const turn = (feature: string, on: boolean) =>
+  ask<Bot>("PUT", `features/${part(feature)}`, { on });
+
+export const act = (
+  target: { feature: string; section: string; action: string; row?: string },
+  input: Record<string, FieldValue>,
+) =>
+  ask<{ said: string }>(
+    "POST",
+    `pages/${part(target.feature)}/${part(target.section)}/${part(target.action)}`,
+    { row: target.row, input },
+  );
+
+export const pictureOf = (feature: string, section: string, row: string) =>
+  `/site/pictures/${part(feature)}/${part(section)}?row=${part(row)}`;

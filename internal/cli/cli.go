@@ -47,6 +47,8 @@ type Command struct {
 	// HTTP lets the bot answer requests with its modules' hooks. The operator turns it
 	// on with BOTKIT_HTTP_ADDR.
 	HTTP bool
+	// Site serves the website of the bot at the same address.
+	Site bool
 	// RateLimit is the bot's own default for the rate-limit settings, which the
 	// BOTKIT_RATE_LIMIT_* keys still override. The zero value keeps the shared
 	// default.
@@ -87,6 +89,8 @@ type settings struct {
 	links     []link
 	store     []sqlite.Option
 	community bool
+	name      string
+	site      bool
 	http      config.HTTP
 	setup     Setup
 	startJobs func(context.Context, messaging.Transport, []module.Job, *slog.Logger) (wait func())
@@ -133,9 +137,11 @@ func read(cmd Command, env *config.Env) settings {
 		cfg.startJobs = startJobs
 	}
 
-	if cmd.HTTP {
-		cfg.http = env.HTTP()
+	if cmd.HTTP || cmd.Site {
+		cfg.http = env.HTTP(cmd.HTTP, cmd.Site)
 	}
+
+	cfg.name, cfg.site = cmd.Name, cmd.Site && cfg.http.Addr != ""
 
 	return cfg
 }

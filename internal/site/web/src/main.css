@@ -1,0 +1,17 @@
+/* Sized as Inter, so that the text does not jump when the font arrives. */
+@font-face {
+  font-family: "Inter Variable Fallback";
+  src: local("Arial"), local("Arimo"), local("Liberation Sans");
+  size-adjust: 107.12%;
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+}
+
+/* Green says "on", and stays apart from the red of what cannot be undone. */
+@layer rising-brand {
+  :root {
+    --hue: 160;
+    --accent-hue: 160;
+  }
+}

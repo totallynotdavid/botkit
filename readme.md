@@ -126,6 +126,8 @@ BOTKIT_PLATFORMS=whatsapp,discord mise exec -- bin/botkit-flow run
 
 - One process serves WhatsApp, Discord and Telegram, with one database and one
   list of owners.
+- A website for the operator, to turn features off and on and to see what they
+  keep. Any bot made with the kit gets it with one line.
 - Community: greetings, warnings, kicks with warn-first and daily cap guardrails
   (`!modguard`), and moderation logs. Discord's permissions, or the admins of
   the group, decide who can use them.

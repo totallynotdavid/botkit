@@ -144,10 +144,12 @@ var docs = []doc{
 	{flow.KeyVoucherDir, "Directory for the payment vouchers users send. Created on the first one."},
 	{flow.KeyTypingDelay, "How long the bot waits before each reply, as a Go duration. 0s replies at once."},
 
-	{config.KeyHTTPAddr, "Address where the bot answers other programs, such as 127.0.0.1:8080. Empty answers " +
+	{config.KeyHTTPAddr, "Address where the bot answers other programs and shows its website, such as 127.0.0.1:8080. Empty answers " +
 		"none. The connection is not encrypted: keep it on the machine, or behind a proxy that adds TLS."},
 	{config.KeyHTTPToken, "Token those programs send as \"Authorization: Bearer TOKEN\". Required with an address. " +
 		"Make one with: openssl rand -hex 32"},
+	{config.KeySitePassword, "Password that opens the website of a bot that has one, of 16 characters or more. " +
+		"Required with an address."},
 }
 
 // Example renders .env.example for bots. It fails when a bot reads a setting
