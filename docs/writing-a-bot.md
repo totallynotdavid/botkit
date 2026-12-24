@@ -53,26 +53,27 @@ To run it for real, create its user on [Discord](discord.md) or
 
 Each is a package under [`features`](../features).
 
-| Module           | Gives the bot                                                                                             |
-| ---------------- | --------------------------------------------------------------------------------------------------------- |
-| `connect.New`    | One announcement for connected communities, on one platform or two, and for WhatsApp channels.            |
-| `events.New`     | Events, who goes to them, and a reminder. Needs `posts.New`, for its `!timezone`.                         |
-| `files.New`      | Text files that an AI writes, such as a CSV.                                                              |
-| `github.New`     | GitHub repositories and their issues, for an AI. [Settings](assistant-bot.md#github).                     |
-| `identity.New`   | Linked accounts: one person, several platforms.                                                           |
-| `moderation.New` | Warnings, timeouts, kicks, and a log of them.                                                             |
-| `places.New`     | Groups, channels, and WhatsApp communities, made and deleted from the chat.                               |
-| `polls.New`      | Polls of the platform, with `!poll`.                                                                      |
-| `posts.New`      | Daily and weekly posts.                                                                                   |
-| `roles.New`      | Roles that members pick, and one for whoever joins.                                                       |
-| `say.New`        | Text as voice notes. Needs a [server](configuration.md#text-to-speech).                                   |
-| `stickers.New`   | Stickers from images, GIFs, and short videos, kept by name. Needs `ffmpeg`.                               |
-| `tables.New`     | Tables as pictures, for an AI to send. Needs `typst` and `prlimit`.                                       |
-| `tasks.New`      | Tasks for members, from the chat or over HTTP. Set `HTTP` in the bot.                                     |
-| `transcribe.New` | Voice messages and Discord calls as text, on request. Needs a [server](configuration.md#transcription).   |
-| `web.New`        | A web search, and the pages that people link, for an AI to read. [Settings](assistant-bot.md#web-search). |
-| `welcome.New`    | A greeting for whoever joins.                                                                             |
-| `youtube.New`    | YouTube videos, for an AI to find, read and send. Needs `yt-dlp`, and `ffmpeg` to send a video.           |
+| Module            | Gives the bot                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------- |
+| `connect.New`     | One announcement for connected communities, on one platform or two, and for WhatsApp channels.            |
+| `events.New`      | Events, who goes to them, and a reminder. Needs `posts.New`, for its `!timezone`.                         |
+| `files.New`       | Text files that an AI writes, such as a CSV.                                                              |
+| `github.New`      | GitHub repositories and their issues, for an AI. [Settings](assistant-bot.md#github).                     |
+| `identity.New`    | Linked accounts: one person, several platforms.                                                           |
+| `moderation.New`  | Warnings, timeouts, kicks, and a log of them.                                                             |
+| `places.New`      | Groups, channels, and WhatsApp communities, made and deleted from the chat.                               |
+| `polls.New`       | Polls of the platform, with `!poll`.                                                                      |
+| `posts.New`       | Daily and weekly posts.                                                                                   |
+| `roles.New`       | Roles that members pick, and one for whoever joins.                                                       |
+| `say.New`         | Text as voice notes. Needs a [server](configuration.md#text-to-speech).                                   |
+| `screenshots.New` | Pictures of the pages that people link, with `!screenshot`. Needs Chrome or Chromium.                     |
+| `stickers.New`    | Stickers from images, GIFs, and short videos, kept by name. Needs `ffmpeg`.                               |
+| `tables.New`      | Tables as pictures, for an AI to send. Needs `typst` and `prlimit`.                                       |
+| `tasks.New`       | Tasks for members, from the chat or over HTTP. Set `HTTP` in the bot.                                     |
+| `transcribe.New`  | Voice messages and Discord calls as text, on request. Needs a [server](configuration.md#transcription).   |
+| `web.New`         | A web search, and the pages that people link, for an AI to read. [Settings](assistant-bot.md#web-search). |
+| `welcome.New`     | A greeting for whoever joins.                                                                             |
+| `youtube.New`     | YouTube videos, for an AI to find, read and send. Needs `yt-dlp`, and `ffmpeg` to send a video.           |
 
 [The community bot](community-bot.md) and [the team bot](team-bot.md) are lists
 of these, and describe their commands.

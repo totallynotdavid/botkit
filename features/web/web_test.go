@@ -3,7 +3,6 @@ package web_test
 import (
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"strings"
 	"testing"
 
@@ -97,29 +96,5 @@ func TestNothingNearTheBotIsRead(t *testing.T) {
 
 	if got := roomWith(t, web.New).Write("ana", reads+newSite(t)+"/plain").Text(); !strings.HasSuffix(got, web.Unreachable) {
 		t.Errorf("a page on the machine of the bot was read: %q", got)
-	}
-
-	for address, public := range map[string]bool{
-		"93.184.215.14:443":       true,
-		"[2606:2800:21f::1]:80":   true,
-		"93.184.215.14:22":        false,
-		"127.0.0.1:80":            false,
-		"[::1]:80":                false,
-		"0.0.0.0:80":              false,
-		"10.0.0.1:80":             false,
-		"192.168.1.1:80":          false,
-		"[::ffff:192.168.1.1]:80": false,
-		"[64:ff9b::c0a8:101]:80":  false,
-		"[2002:c0a8:101::1]:80":   false,
-		"100.100.100.100:80":      false,
-		"169.254.169.254:80":      false,
-		"[fe80::1]:80":            false,
-		"[fd7a:115c:a1e0::1]:443": false,
-		"224.0.0.1:80":            false,
-		"255.255.255.255:80":      false,
-	} {
-		if got := web.IsPublic(netip.MustParseAddrPort(address)); got != public {
-			t.Errorf("isPublic(%s) = %t, want %t", address, got, public)
-		}
 	}
 }

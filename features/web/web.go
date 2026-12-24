@@ -5,10 +5,10 @@ package web
 import (
 	"context"
 	"net/netip"
-	"regexp"
 	"strings"
 	"time"
 
+	"github.com/risinghq/botkit/internal/openweb"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -25,7 +25,7 @@ const (
 // the feeds of SEARCH_FEEDS. With SERPER_API_KEY it asks Google, through
 // serper.dev, when those have too little.
 func New(ctx context.Context, host module.Host) (module.Module, error) {
-	return build(ctx, host, isPublic, "https://%s.wikipedia.org/w/api.php", "https://google.serper.dev/search")
+	return build(ctx, host, openweb.IsPublic, "https://%s.wikipedia.org/w/api.php", "https://google.serper.dev/search")
 }
 
 // build opens only the addresses that allowed accepts.
@@ -62,32 +62,9 @@ func (b browser) tool() module.Tool {
 			"Use it when the answer depends on what a linked page says. It costs less than a web search.",
 		Place: module.InBoth,
 		Run: module.Takes(func(ctx context.Context, req module.Request, _ struct{}) (string, error) {
-			return b.read(ctx, linksOf(req.Message))
+			return b.read(ctx, openweb.Links(req.Message, maxLinks))
 		}),
 	}
-}
-
-var link = regexp.MustCompile(`https?://[^\s<>"]+`)
-
-// linksOf finds the links itself. If the AI gave the address, a page could make it
-// open one that carries what the chat said.
-func linksOf(msg messaging.Message) []string {
-	text := msg.Text
-	if msg.Quoted != nil {
-		text += "\n" + msg.Quoted.Text
-	}
-
-	links := link.FindAllString(text, maxLinks)
-	for position, found := range links {
-		found = strings.TrimRight(found, ".,;:!?'*_]")
-		if !strings.Contains(found, "(") {
-			found = strings.TrimRight(found, ").,")
-		}
-
-		links[position] = found
-	}
-
-	return links
 }
 
 func (b browser) read(ctx context.Context, links []string) (string, error) {
