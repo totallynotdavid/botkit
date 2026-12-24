@@ -20,6 +20,8 @@ const (
 	alicePhone = "51900000001@s.whatsapp.net"
 	aliceLID   = "200000000000001@lid"
 	groupChat  = "120363000000000001@g.us"
+
+	oggMIME = "audio/ogg"
 )
 
 func jid(raw string) types.JID {
@@ -132,7 +134,10 @@ func TestTranslateMessages(t *testing.T) {
 
 	image := &waE2E.ImageMessage{Caption: new("look"), Mimetype: new("image/jpeg")}
 	gif := &waE2E.VideoMessage{Mimetype: new("video/mp4"), GifPlayback: new(true)}
-	audio := &waE2E.AudioMessage{Mimetype: new("audio/ogg")}
+	audio := &waE2E.AudioMessage{Mimetype: new(oggMIME)}
+	talking := &waE2E.StickerMessage{
+		Mimetype: new("image/webp"), Audio: &waE2E.StickerMessage_AudioMessage{AudioMessage: audio},
+	}
 	doc := &waE2E.DocumentMessage{Caption: new("voucher"), Mimetype: new("application/pdf")}
 
 	tests := []struct {
@@ -159,7 +164,7 @@ func TestTranslateMessages(t *testing.T) {
 			direct(func(msg *messaging.Message) {
 				msg.Text = "!transcribe"
 				msg.Quoted = &messaging.Quoted{
-					Media: &messaging.Media{Kind: messaging.MediaAudio, MIME: "audio/ogg", Raw: audio},
+					Media: &messaging.Media{Kind: messaging.MediaAudio, MIME: oggMIME, Raw: audio},
 				}
 			}),
 		},
@@ -198,7 +203,20 @@ func TestTranslateMessages(t *testing.T) {
 			"audio without text",
 			incoming(alice, alice, &waE2E.Message{AudioMessage: audio}),
 			direct(func(msg *messaging.Message) {
-				msg.Media = &messaging.Media{Kind: messaging.MediaAudio, MIME: "audio/ogg", Raw: audio}
+				msg.Media = &messaging.Media{Kind: messaging.MediaAudio, MIME: oggMIME, Raw: audio}
+			}),
+		},
+		{
+			"sticker with sound",
+			incoming(alice, alice, &waE2E.Message{AudioStickerMessage: &waE2E.FutureProofMessage{
+				Message: &waE2E.Message{StickerMessage: talking},
+			}}),
+			direct(func(msg *messaging.Message) {
+				msg.Media = &messaging.Media{
+					Kind: messaging.MediaSticker, MIME: "image/webp",
+					Raw:   talking,
+					Sound: &messaging.Media{Kind: messaging.MediaAudio, MIME: oggMIME, Raw: audio},
+				}
 			}),
 		},
 		{

@@ -118,6 +118,8 @@ type Media struct {
 	// Pass Media back to the Transport that produced it. Other transports cannot
 	// download its Raw value.
 	Raw any
+	// Sound is what a sticker plays, or nil when it is silent.
+	Sound *Media
 }
 
 // IsAudio reports whether the media is a recording, sent as one or as a file.
@@ -149,6 +151,9 @@ func (f File) Plays() bool { return f.MIME == "video/mp4" }
 type Sticker struct {
 	Data     []byte
 	Animated bool
+	// Sound is what the sticker plays, or nil. Only WhatsApp has such stickers, and
+	// the other services send it silent.
+	Sound *Audio
 }
 
 // Audio is an audio clip or voice note to send.

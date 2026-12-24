@@ -381,7 +381,16 @@ in the community can send it with `!sticker <name>`. A community keeps up to 50.
 The person who kept a sticker can remove it, and so can those who manage the
 community.
 
-Both commands need `ffmpeg` on `PATH`. Without it they do not exist.
+On WhatsApp a sticker can have a sound, which the bot keeps with it. An AI can
+also give a sticker a sound of up to 10 seconds: that of its video, that of an
+audio someone replies to, or a spoken text. WhatsApp does not tell whether a
+phone plays it, and the other services get the sticker silent.
+
+An AI draws a sticker by writing an SVG. `typst` renders it, without scripts or
+links, and the bot puts a white edge around it. This needs `typst` and `prlimit`
+on `PATH`.
+
+All of this needs `ffmpeg` on `PATH`. Without it the commands do not exist.
 
 ## Text to speech
 

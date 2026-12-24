@@ -259,7 +259,7 @@ func (c *Client) SendSticker(ctx context.Context, recipient messaging.Address, s
 		return fmt.Errorf("upload sticker for %s: %w", recipient, err)
 	}
 
-	msg := &waE2E.StickerMessage{
+	picture := &waE2E.StickerMessage{
 		Mimetype:      new(stickerMIME),
 		URL:           &uploaded.URL,
 		DirectPath:    &uploaded.DirectPath,
@@ -272,12 +272,33 @@ func (c *Client) SendSticker(ctx context.Context, recipient messaging.Address, s
 		IsAnimated:    new(sticker.Animated),
 	}
 
-	_, err = c.wa.SendMessage(ctx, jid, &waE2E.Message{StickerMessage: msg})
+	msg := &waE2E.Message{StickerMessage: picture}
+
+	if sticker.Sound != nil {
+		sound, err := c.uploadAudio(ctx, recipient, *sticker.Sound)
+		if err != nil {
+			return err
+		}
+
+		msg = withSound(picture, sound)
+	}
+
+	_, err = c.wa.SendMessage(ctx, jid, msg)
 	if err != nil {
 		return fmt.Errorf("send sticker to %s: %w", recipient, err)
 	}
 
 	return nil
+}
+
+// withSound is the message of a sticker that plays sound. WhatsApp reads the sound
+// only inside an AudioStickerMessage.
+func withSound(picture *waE2E.StickerMessage, sound *waE2E.AudioMessage) *waE2E.Message {
+	picture.Audio = &waE2E.StickerMessage_AudioMessage{AudioMessage: sound}
+
+	return &waE2E.Message{AudioStickerMessage: &waE2E.FutureProofMessage{
+		Message: &waE2E.Message{StickerMessage: picture},
+	}}
 }
 
 func (c *Client) SendAudio(ctx context.Context, recipient messaging.Address, audio messaging.Audio) error {
@@ -290,21 +311,9 @@ func (c *Client) SendAudio(ctx context.Context, recipient messaging.Address, aud
 		return errAudioInChannel
 	}
 
-	uploaded, err := c.wa.Upload(ctx, audio.Data, whatsmeow.MediaAudio)
+	msg, err := c.uploadAudio(ctx, recipient, audio)
 	if err != nil {
-		return fmt.Errorf("upload audio for %s: %w", recipient, err)
-	}
-
-	msg := &waE2E.AudioMessage{
-		Mimetype:      new(audio.MIME),
-		URL:           &uploaded.URL,
-		DirectPath:    &uploaded.DirectPath,
-		MediaKey:      uploaded.MediaKey,
-		FileEncSHA256: uploaded.FileEncSHA256,
-		FileSHA256:    uploaded.FileSHA256,
-		FileLength:    new(uint64(len(audio.Data))),
-		PTT:           new(audio.VoiceNote),
-		Seconds:       new(audio.Seconds),
+		return err
 	}
 
 	_, err = c.wa.SendMessage(ctx, jid, &waE2E.Message{AudioMessage: msg})
@@ -439,6 +448,25 @@ func (c *Client) Download(ctx context.Context, media *messaging.Media) ([]byte, 
 	}
 
 	return data, nil
+}
+
+func (c *Client) uploadAudio(ctx context.Context, recipient messaging.Address, audio messaging.Audio) (*waE2E.AudioMessage, error) {
+	uploaded, err := c.wa.Upload(ctx, audio.Data, whatsmeow.MediaAudio)
+	if err != nil {
+		return nil, fmt.Errorf("upload audio for %s: %w", recipient, err)
+	}
+
+	return &waE2E.AudioMessage{
+		Mimetype:      new(audio.MIME),
+		URL:           &uploaded.URL,
+		DirectPath:    &uploaded.DirectPath,
+		MediaKey:      uploaded.MediaKey,
+		FileEncSHA256: uploaded.FileEncSHA256,
+		FileSHA256:    uploaded.FileSHA256,
+		FileLength:    new(uint64(len(audio.Data))),
+		PTT:           new(audio.VoiceNote),
+		Seconds:       new(audio.Seconds),
+	}, nil
 }
 
 // endLocked closes the socket and ends the running session, if any. c.mu must

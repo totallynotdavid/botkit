@@ -159,6 +159,8 @@ func unwrap(msg *waE2E.Message) *waE2E.Message {
 
 func innerMessage(msg *waE2E.Message) *waE2E.Message {
 	switch {
+	case msg.GetAudioStickerMessage() != nil:
+		return msg.GetAudioStickerMessage().GetMessage()
 	case msg.GetEphemeralMessage() != nil:
 		return msg.GetEphemeralMessage().GetMessage()
 	case msg.GetViewOnceMessage() != nil:
@@ -236,6 +238,16 @@ func (s self) quoted(info *waE2E.ContextInfo) *messaging.Quoted {
 	return quoted
 }
 
+func stickerOf(sticker *waE2E.StickerMessage) *messaging.Media {
+	media := &messaging.Media{Kind: messaging.MediaSticker, MIME: sticker.GetMimetype(), Raw: sticker}
+
+	if sound := sticker.GetAudioMessage(); sound != nil {
+		media.Sound = &messaging.Media{Kind: messaging.MediaAudio, MIME: sound.GetMimetype(), Raw: sound}
+	}
+
+	return media
+}
+
 func content(msg *waE2E.Message) (string, *messaging.Media) {
 	switch {
 	case msg.GetConversation() != "":
@@ -259,9 +271,7 @@ func content(msg *waE2E.Message) (string, *messaging.Media) {
 
 		return "", &messaging.Media{Kind: messaging.MediaAudio, MIME: aud.GetMimetype(), Raw: aud}
 	case msg.GetStickerMessage() != nil:
-		sticker := msg.GetStickerMessage()
-
-		return "", &messaging.Media{Kind: messaging.MediaSticker, MIME: sticker.GetMimetype(), Raw: sticker}
+		return "", stickerOf(msg.GetStickerMessage())
 	default:
 		return "", nil
 	}

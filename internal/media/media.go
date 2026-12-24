@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -44,7 +45,14 @@ const (
 	dirMode  = 0o700
 	fileMode = 0o600
 
-	maxDurationSec = "6"
+	// StickerSeconds is how much of a video a sticker shows.
+	StickerSeconds = 6
+
+	// SoundSeconds is how long the sound of a new sticker lasts at most, as in the
+	// editor of WhatsApp, and ReceivedSoundSeconds the longest that WhatsApp plays.
+	SoundSeconds         = 10
+	ReceivedSoundSeconds = 30
+
 	compressionLvl = "6"
 	opusBitrate    = "64k"
 	opusRate       = "48000"
@@ -84,6 +92,9 @@ var (
 
 	// ErrUnsupported is returned when the input is empty or not an image or video.
 	ErrUnsupported = errors.New("unsupported media type")
+
+	// ErrNoSound is returned when the input has no sound.
+	ErrNoSound = errors.New("the media has no sound")
 
 	// ErrConvert wraps an unexpected ffmpeg or ffprobe failure.
 	ErrConvert = errors.New("media conversion failed")
@@ -178,39 +189,20 @@ func (c *Converter) ToSticker(ctx context.Context, input []byte, mimeType string
 }
 
 // ToOggOpus normalizes audio bytes into a mono 48 kHz Ogg/Opus voice note.
-func (c *Converter) ToOggOpus(ctx context.Context, input []byte) (audio Audio, err error) {
-	if len(input) == 0 {
-		return Audio{}, fmt.Errorf("%w: empty input", ErrUnsupported)
+func (c *Converter) ToOggOpus(ctx context.Context, input []byte) (Audio, error) {
+	return c.toOpus(ctx, input, "-vn", "-application", "voip")
+}
+
+// ToStickerSound turns the first seconds of a sound, or of that of a video, into
+// what a sticker carries.
+func (c *Converter) ToStickerSound(ctx context.Context, input []byte, seconds int) (Audio, error) {
+	// WhatsApp plays no file that also holds a picture, such as the cover of a song.
+	sound, err := c.toOpus(ctx, input, "-map", "0:a:0", "-t", strconv.Itoa(seconds), "-application", "audio")
+	if err != nil && strings.Contains(err.Error(), "matches no streams") {
+		return Audio{}, ErrNoSound
 	}
 
-	dir, inPath, err := writeInputTemp("botkit-media-", "input.bin", input)
-	if err != nil {
-		return Audio{}, err
-	}
-
-	defer func() {
-		err = errors.Join(err, os.RemoveAll(dir))
-	}()
-
-	outPath := filepath.Join(dir, "voice.ogg")
-	args := []string{
-		"-y", "-i", inPath,
-		"-vn",
-		"-c:a", "libopus",
-		"-ac", "1",
-		"-ar", opusRate,
-		"-b:a", opusBitrate,
-		"-application", "voip",
-		"-f", "ogg",
-		outPath,
-	}
-
-	data, err := c.runAndRead(ctx, dir, outPath, args...)
-	if err != nil {
-		return Audio{}, err
-	}
-
-	return Audio{Data: data, MIME: OpusMIME, Seconds: c.audioSeconds(ctx, data)}, nil
+	return sound, err
 }
 
 // Probe inspects encoded media with ffprobe.
@@ -255,6 +247,38 @@ func (c *Converter) Probe(ctx context.Context, data []byte) (info Info, err erro
 	return info, nil
 }
 
+func (c *Converter) toOpus(ctx context.Context, input []byte, options ...string) (audio Audio, err error) {
+	if len(input) == 0 {
+		return Audio{}, fmt.Errorf("%w: empty input", ErrUnsupported)
+	}
+
+	dir, inPath, err := writeInputTemp("botkit-media-", "input.bin", input)
+	if err != nil {
+		return Audio{}, err
+	}
+
+	defer func() {
+		err = errors.Join(err, os.RemoveAll(dir))
+	}()
+
+	outPath := filepath.Join(dir, "voice.ogg")
+	args := slices.Concat([]string{"-y", "-i", inPath}, options, []string{
+		"-c:a", "libopus",
+		"-ac", "1",
+		"-ar", opusRate,
+		"-b:a", opusBitrate,
+		"-f", "ogg",
+		outPath,
+	})
+
+	data, err := c.runAndRead(ctx, dir, outPath, args...)
+	if err != nil {
+		return Audio{}, err
+	}
+
+	return Audio{Data: data, MIME: OpusMIME, Seconds: c.audioSeconds(ctx, data)}, nil
+}
+
 func (c *Converter) audioSeconds(ctx context.Context, data []byte) uint32 {
 	if c.ffprobe == "" {
 		return 0
@@ -265,7 +289,8 @@ func (c *Converter) audioSeconds(ctx context.Context, data []byte) uint32 {
 		return 0
 	}
 
-	return max(uint32(math.Ceil(info.Duration)), 1)
+	// Opus adds a few milliseconds, which are not another second.
+	return max(uint32(math.Round(info.Duration)), 1)
 }
 
 func writeInputTemp(prefix, filename string, data []byte) (dir, path string, err error) {
@@ -347,7 +372,7 @@ func (c *Converter) encodeAnimatedSticker(ctx context.Context, dir, inPath, outP
 		filter := fmt.Sprintf("fps=%d,%s", step.fps, canvasFilter)
 		args := []string{
 			"-y", "-i", inPath,
-			"-t", maxDurationSec,
+			"-t", strconv.Itoa(StickerSeconds),
 			"-vf", filter,
 			"-c:v", "libwebp",
 			"-lossless", "0",
