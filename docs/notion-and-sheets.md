@@ -49,6 +49,6 @@ A link alone opens no private sheet: the bot only uses its account for the
 sheets that are connected to the chat. Before it writes over cells, it shows the
 old and the new ones and asks.
 
-[Yunta](yunta.md) is looser. Whoever has the link of a sheet that is shared with
+[Azumi](azumi.md) is looser. Whoever has the link of a sheet that is shared with
 its account reads and changes that sheet from any chat, and the bot writes at
 once. Google keeps the earlier versions of the sheet.

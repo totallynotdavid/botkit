@@ -31,7 +31,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`cmd/helpdesk`](../cmd/helpdesk/main.go)       | The helpdesk bot: its platforms and modules.                                                                                                    |
 | [`cmd/lighthouse`](../cmd/lighthouse/main.go)   | The lighthouse bot: its platforms and modules.                                                                                                  |
 | [`cmd/jukebox`](../cmd/jukebox/main.go)         | The jukebox bot: its platforms and modules.                                                                                                     |
-| [`cmd/yunta`](../cmd/yunta/main.go)             | Starting the yunta bot.                                                                                                                         |
+| [`cmd/azumi`](../cmd/azumi/main.go)             | Starting the azumi bot.                                                                                                                         |
 | [`cmd/latex`](../cmd/latex/main.go)             | Starting the latex bot.                                                                                                                         |
 | [`cmd/flow`](../cmd/flow/main.go)               | Starting the flow bot, and its `handoff` subcommand.                                                                                            |
 | [`internal/cli`](../internal/cli)               | The subcommands `run`, `pair`, and `--repl`, the assembly of a bot, and the exit status. A bot adds its own subcommands, as `handoff` for flow. |
@@ -47,9 +47,9 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`telegram`](../telegram)                       | The Telegram platform, and the only package that imports go-telegram: long polling, addresses, event translation, formatting, and group admins. |
 | [`internal/community`](../internal/community)   | The community bot's platforms and modules.                                                                                                      |
 | [`internal/team`](../internal/team)             | The team bot's platforms and modules.                                                                                                           |
-| [`internal/yunta`](../internal/yunta)           | The yunta bot: when it answers and what it says to the model, its limits, its stickers, and what it keeps for a chat.                           |
-| [`internal/sticker`](../internal/sticker)       | Making stickers and their sounds of what a message brings, for the ready module and for yunta.                                                  |
-| [`internal/youtube`](../internal/youtube)       | Running `yt-dlp` to find, describe, read and download videos, for the ready module and for yunta.                                               |
+| [`internal/azumi`](../internal/azumi)           | The azumi bot: when it answers and what it says to the model, its limits, its stickers, and what it keeps for a chat.                           |
+| [`internal/sticker`](../internal/sticker)       | Making stickers and their sounds of what a message brings, for the ready module and for azumi.                                                  |
+| [`internal/youtube`](../internal/youtube)       | Running `yt-dlp` to find, describe, read and download videos, for the ready module and for azumi.                                               |
 | [`internal/unasked`](../internal/unasked)       | Speaking in a chat when nobody asked: when a bot may, how the model is invited, and what to send of its answer.                                 |
 | [`internal/board`](../internal/board)           | Reading a public vote, and working out how one project stands in it.                                                                            |
 | [`internal/cron`](../internal/cron)             | Reading the five fields of a cron schedule, and telling whether one was due in a span of time.                                                  |

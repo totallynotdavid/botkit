@@ -1,0 +1,17 @@
+[Unit]
+Description=botkit azumi bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=botkit
+StateDirectory=botkit-azumi
+WorkingDirectory=/var/lib/botkit-azumi
+EnvironmentFile=/etc/botkit/azumi.env
+ExecStart=/usr/local/bin/botkit-azumi run
+Restart=on-failure
+# Status 78 means the session needs the operator: restarting cannot fix it.
+RestartPreventExitStatus=78
+
+[Install]
+WantedBy=multi-user.target
