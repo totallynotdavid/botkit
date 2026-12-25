@@ -141,10 +141,6 @@ export function SectionView(props: {
   );
 }
 
-/** How near a limit is: colour is only for what may need the operator. */
-const levelOf = (used: number) =>
-  used >= 0.95 ? "danger" : used >= 0.8 ? "warning" : undefined;
-
 function Figures(props: { figures: Figure[] }) {
   return (
     <dl class="figures">
@@ -157,10 +153,13 @@ function Figures(props: { figures: Figure[] }) {
               <Show when={one.of}> of {one.of}</Show>
             </dd>
             <Show when={one.of}>
-              <span
-                class="used"
-                data-level={levelOf(one.used ?? 0)}
-                style={{ "--used": String(Math.min(1, one.used ?? 0)) }}
+              <meter
+                data-slot="meter"
+                aria-label={`${one.label}, share used`}
+                low="0.8"
+                high="0.95"
+                optimum="0"
+                value={one.used ?? 0}
               />
             </Show>
           </div>

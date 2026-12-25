@@ -18,7 +18,11 @@ export type Figure = {
   used?: number;
 };
 
-export type Day = { day: string; amount: number; text: string };
+export type Days = {
+  unit: string;
+  decimals: number;
+  bars: { day: string; amount: number }[];
+};
 
 export type Cell = string | number | { at: string };
 
@@ -45,7 +49,7 @@ export type Section = {
   title: string;
   about?: string;
   figures?: Figure[];
-  days?: Day[];
+  days?: Days;
   columns?: string[];
   rows: Row[];
   empty?: string;

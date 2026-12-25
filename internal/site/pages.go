@@ -36,7 +36,7 @@ type sectionView struct {
 	Title      string          `json:"title"`
 	About      string          `json:"about,omitempty"`
 	Figures    []module.Figure `json:"figures,omitempty"`
-	Days       []dayView       `json:"days,omitempty"`
+	Days       *daysView       `json:"days,omitempty"`
 	Columns    []string        `json:"columns,omitempty"`
 	Rows       []rowView       `json:"rows"`
 	Empty      string          `json:"empty,omitempty"`
@@ -45,10 +45,15 @@ type sectionView struct {
 	RowActions []actionView    `json:"rowActions,omitempty"`
 }
 
+type daysView struct {
+	Unit     string    `json:"unit"`
+	Decimals int       `json:"decimals"`
+	Bars     []dayView `json:"bars"`
+}
+
 type dayView struct {
 	Day    string  `json:"day"`
 	Amount float64 `json:"amount"`
-	Text   string  `json:"text"`
 }
 
 type rowView struct {
@@ -158,8 +163,12 @@ func viewOf(section module.Section, content module.Content) sectionView {
 		Actions: viewsOf(section.Actions), RowActions: viewsOf(section.RowActions),
 	}
 
-	for _, day := range content.Days {
-		view.Days = append(view.Days, dayView{Day: day.Day.Format(time.DateOnly), Amount: day.Amount, Text: day.Text})
+	if days := content.Days; len(days.Bars) > 0 {
+		view.Days = &daysView{Unit: days.Unit, Decimals: days.Decimals}
+
+		for _, day := range days.Bars {
+			view.Days.Bars = append(view.Days.Bars, dayView{Day: day.Day.Format(time.DateOnly), Amount: day.Amount})
+		}
 	}
 
 	for _, row := range content.Rows {
