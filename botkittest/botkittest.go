@@ -77,6 +77,8 @@ type Message struct {
 	Sticker *messaging.Sticker
 	// File is set when the message is a video or a document of the bot.
 	File *messaging.File
+	// Buttons are those under Text. A group has none: its Text names the commands.
+	Buttons []messaging.Button
 }
 
 // Text joins the texts the bot sent, one per line.
@@ -135,6 +137,26 @@ func (r *Room) Edit(from, text string) Answer {
 	message.Edited = true
 
 	return r.answer(func() { r.server.Deliver(message) })
+}
+
+// Tap presses the button labelled label under message, as the member from.
+func (r *Room) Tap(from string, message Message, label string) Answer {
+	r.t.Helper()
+
+	for _, button := range message.Buttons {
+		if button.Label != label {
+			continue
+		}
+
+		press := written(from, button.Command)
+		press.Pressed = true
+
+		return r.answer(func() { r.server.Deliver(press) })
+	}
+
+	r.t.Fatalf("botkittest: the message %q has no button %q", message.Text, label)
+
+	return Answer{}
 }
 
 // Reply is Write, as an answer to the message quoted.
@@ -220,12 +242,13 @@ func (r *Room) answer(act func()) Answer {
 
 	var answer Answer
 
-	ids := r.server.TextIDs()
+	ids, buttons := r.server.TextIDs(), r.server.Buttons()
 
 	for i, message := range r.server.Sent()[sent:] {
 		answer.Messages = append(answer.Messages, Message{
 			ID: ids[sent+i], To: string(message.To), Text: message.Text, Image: message.Image,
 			Audio: message.Audio, Sticker: message.Sticker, File: message.File,
+			Buttons: buttons[sent+i],
 		})
 	}
 

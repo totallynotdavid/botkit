@@ -270,12 +270,14 @@ func (s *service) poll(writer http.ResponseWriter, request *http.Request, update
 	case msg := <-updates:
 		s.mu.Lock()
 		s.next++
-		id := s.next
+		number := s.next
 		s.mu.Unlock()
 
-		update := object{"update_id": id, "message": msg}
-		if edited, found := msg["edited_message"]; found {
-			update = object{"update_id": id, "edited_message": edited}
+		update := object{"update_id": number, "message": msg}
+		for _, kind := range []string{"edited_message", "callback_query"} {
+			if other, found := msg[kind]; found {
+				update = object{"update_id": number, kind: other}
+			}
 		}
 
 		s.write(writer, ok([]object{update}))

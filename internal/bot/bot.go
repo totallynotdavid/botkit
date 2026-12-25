@@ -284,7 +284,7 @@ func (b *Bot) onMessage(msg messaging.Message) {
 		return
 	}
 
-	if reason == "" && b.screened != nil {
+	if reason == "" && b.screened != nil && !msg.Pressed {
 		b.screen(msg)
 
 		return

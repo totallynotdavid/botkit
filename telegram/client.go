@@ -444,6 +444,10 @@ func (c *Client) React(ctx context.Context, msg messaging.Message, emoji string)
 		return err
 	}
 
+	if strings.HasPrefix(msg.ID, pressPrefix) {
+		return c.answerPress(ctx, msg.Chat, msg.ID, emoji)
+	}
+
 	message, err := strconv.Atoi(msg.ID)
 	if err != nil {
 		return fmt.Errorf("react to message %q: %w", msg.ID, err)

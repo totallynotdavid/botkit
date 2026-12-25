@@ -55,6 +55,9 @@ type Message struct {
 	// Edited is set when the author changed a message the bot may have had
 	// before. ID is that of the first version. Only a Screener gets it.
 	Edited bool
+	// Pressed is set when the author pressed a Button, and Text is its command.
+	// A Screener does not get it, for the author wrote nothing.
+	Pressed bool
 }
 
 // ForBot reports whether the author is talking to the bot: in a direct chat, by

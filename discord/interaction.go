@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	disgobot "github.com/disgoorg/disgo/bot"
 	api "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/rest"
@@ -24,12 +25,14 @@ const (
 	deferTimeout = 3 * time.Second
 )
 
-// interaction is a slash command that the user sees as "thinking" until it is
-// answered.
+// interaction is a slash command or a pressed button, which the user sees as
+// "thinking" until it is answered.
 type interaction struct {
 	application snowflake.ID
 	token       string
 	expires     time.Time
+	// private is set when only the user sees the answers.
+	private bool
 
 	// mu orders the answers and guards answered.
 	mu sync.Mutex
@@ -108,8 +111,18 @@ func (c *Client) onCommand(running *session, event *events.ApplicationCommandInt
 	running.emit(messaging.MessageReceived{Message: received})
 }
 
+// invocation is what a slash command and a pressed button have in common.
+type invocation interface {
+	ID() snowflake.ID
+	User() api.User
+	Member() *api.ResolvedMember
+	Channel() api.InteractionChannel
+	GuildID() *snowflake.ID
+	CreatedAt() time.Time
+}
+
 // picked is the message for an interaction, without its text.
-func picked(event *events.ApplicationCommandInteractionCreate) messaging.Message {
+func picked(event invocation) messaging.Message {
 	user := event.User()
 	author := address(user.ID)
 	received := messaging.Message{
@@ -248,16 +261,11 @@ func (c *Client) answer(
 		message := &messages[i]
 		message.AllowedMentions = pingUsers()
 
-		var answer *api.Message
-
-		if asked.answered {
-			answer, err = disgo.Rest.CreateFollowupMessage(asked.application, asked.token, *message, rest.WithCtx(ctx))
-		} else {
-			answer, err = disgo.Rest.UpdateInteractionResponse(asked.application, asked.token, api.MessageUpdate{
-				Content: &message.Content, Files: message.Files, AllowedMentions: message.AllowedMentions,
-			}, rest.WithCtx(ctx))
+		if asked.private {
+			message.Flags = api.MessageFlagEphemeral
 		}
 
+		answer, err := send(ctx, disgo, asked, message)
 		if err != nil {
 			return created, fmt.Errorf("answer a slash command: %w", err)
 		}
@@ -268,6 +276,24 @@ func (c *Client) answer(
 	}
 
 	return created, nil
+}
+
+// send replaces the "thinking" notice with message, or follows the answers
+// before it. A poll cannot be put there by an edit, and Discord puts the first
+// follow-up there itself.
+func send(
+	ctx context.Context, disgo *disgobot.Client, asked *interaction, message *api.MessageCreate,
+) (*api.Message, error) {
+	if asked.answered || message.Poll != nil {
+		return disgo.Rest.CreateFollowupMessage( //nolint:wrapcheck // the caller names the operation.
+			asked.application, asked.token, *message, rest.WithCtx(ctx))
+	}
+
+	return disgo.Rest.UpdateInteractionResponse( //nolint:wrapcheck // as above.
+		asked.application, asked.token, api.MessageUpdate{
+			Content: &message.Content, Components: &message.Components, Files: message.Files,
+			AllowedMentions: message.AllowedMentions,
+		}, rest.WithCtx(ctx))
 }
 
 // mark shows emoji in place of the "thinking" notice, for a slash command has no
