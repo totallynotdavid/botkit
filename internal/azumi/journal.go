@@ -4,8 +4,6 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
-	"database/sql"
-	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -35,34 +33,11 @@ const (
 Lead with what carries information: what a screenshot, a document or a poster says, with its names, dates and amounts. Otherwise say who or what is there.`
 )
 
-// A row is a message that someone wrote in a chat that the bot reads along in. kind
-// is empty for a text. for_bot is set on what people asked the bot and on what it said,
-// which is no talk among people. note says what is in the picture, once the model
-// looked at it. at is Unix seconds.
-const journalSchema = `
-CREATE TABLE IF NOT EXISTS azumi_journal (
-    number INTEGER PRIMARY KEY AUTOINCREMENT,
-    chat TEXT NOT NULL,
-    community TEXT NOT NULL,
-    id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    for_bot INTEGER NOT NULL,
-    kind TEXT NOT NULL,
-    text TEXT NOT NULL,
-    picture BLOB,
-    note TEXT NOT NULL DEFAULT '',
-    looks INTEGER NOT NULL DEFAULT 0,
-    at INTEGER NOT NULL,
-    UNIQUE (chat, id)
-);
-CREATE INDEX IF NOT EXISTS azumi_journal_chat ON azumi_journal (chat, number);
-CREATE INDEX IF NOT EXISTS azumi_journal_at ON azumi_journal (at);
-`
-
 // journal is what people wrote in the chats that a feature reads along in, whether or
-// not they tagged the bot.
+// not they tagged the bot. Its store answers what was written.
 type journal struct {
-	database  *sql.DB
+	journalStore
+
 	model     ai.Model
 	modelName string
 	usage     usage
@@ -144,15 +119,11 @@ func (j *journal) write(ctx context.Context, heard messaging.Overheard) error {
 		return nil
 	}
 
-	_, err = j.database.ExecContext(ctx, `
-INSERT OR IGNORE INTO azumi_journal (chat, community, id, name, for_bot, kind, text, picture, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		heard.Chat, heard.Community, heard.ID, module.Preview(heard.PushName), heard.ForBot(), kind, firstOf(heard.Text, maxEntry),
-		j.pictureWith(ctx, heard), heard.Time.Unix())
-	if err != nil {
-		return fmt.Errorf("keep a message: %w", err)
-	}
-
-	return nil
+	return j.add(ctx, &jotted{
+		chat: heard.Chat, community: heard.Community, id: heard.ID, name: module.Preview(heard.PushName),
+		isForBot: heard.ForBot(), kind: kind, text: firstOf(heard.Text, maxEntry),
+		picture: j.pictureWith(ctx, heard), at: heard.Time,
+	})
 }
 
 // answered keeps what the bot said in the chat of msg, so that who reads the chat
@@ -163,14 +134,10 @@ func (j *journal) answered(ctx context.Context, msg messaging.Message, text stri
 		return err
 	}
 
-	_, err = j.database.ExecContext(ctx, `
-INSERT INTO azumi_journal (chat, community, id, name, for_bot, kind, text, at) VALUES (?, ?, ?, ?, TRUE, '', ?, ?)`,
-		msg.Chat, msg.Community, "own:"+rand.Text(), ownName, firstOf(text, maxEntry), msg.Time.Unix())
-	if err != nil {
-		return fmt.Errorf("keep what the bot said: %w", err)
-	}
-
-	return nil
+	return j.add(ctx, &jotted{
+		chat: msg.Chat, community: msg.Community, id: "own:" + rand.Text(), name: ownName,
+		isForBot: true, text: firstOf(text, maxEntry), at: msg.Time,
+	})
 }
 
 func kindOf(media *messaging.Media) string {
@@ -209,42 +176,31 @@ func (j *journal) pictureWith(ctx context.Context, heard messaging.Overheard) []
 // lookAtNew has the model describe the pictures that nobody did. That is no part of
 // write, because the next message waits for it.
 func (j *journal) lookAtNew(ctx context.Context, _ messaging.Transport, now time.Time) error {
-	return j.lookAt(ctx, now, `ORDER BY number LIMIT ?`, photosAtOnce)
+	unseen, err := j.unseen(ctx, photosAtOnce)
+	if err != nil {
+		return err
+	}
+
+	return j.lookAt(ctx, unseen, now)
 }
 
 // lookAtAfter does so now for the last ones of chat since the message with the number,
 // because someone is about to read them.
 func (j *journal) lookAtAfter(ctx context.Context, chat messaging.Address, number int64, now time.Time) error {
-	return j.lookAt(ctx, now, `AND chat = ? AND number > ? ORDER BY number DESC LIMIT ?`, chat, number, photosAtOnce)
-}
-
-// lookAt does so for those that the end of a query picks.
-func (j *journal) lookAt(ctx context.Context, now time.Time, which string, args ...any) error {
-	type photo struct {
-		number, looks int64
-		text          string
-		data          []byte
-	}
-
-	unseen, err := module.Read(ctx, j.database, func(rows *sql.Rows) (photo, error) {
-		var one photo
-
-		err := rows.Scan(&one.number, &one.looks, &one.text, &one.data)
-
-		return one, err
-	}, `
-SELECT number, looks, text, picture FROM azumi_journal
-WHERE picture IS NOT NULL AND note = '' AND looks < ? `+which, append([]any{maxLooks}, args...)...)
+	unseen, err := j.unseenAfter(ctx, chat, number, photosAtOnce)
 	if err != nil {
 		return err
 	}
 
+	return j.lookAt(ctx, unseen, now)
+}
+
+func (j *journal) lookAt(ctx context.Context, unseen []photo, now time.Time) error {
 	for index := range unseen {
 		one := &unseen[index]
 
 		// First, so that a picture that always fails is not looked at without end.
-		isClaimed, err := module.Change(ctx, j.database,
-			`UPDATE azumi_journal SET looks = looks + 1 WHERE number = ? AND looks = ?`, one.number, one.looks)
+		isClaimed, err := j.claim(ctx, one)
 		if err != nil {
 			return err
 		}
@@ -253,7 +209,7 @@ WHERE picture IS NOT NULL AND note = '' AND looks < ? `+which, append([]any{maxL
 			continue
 		}
 
-		err = j.describe(ctx, one.number, one.text, one.data, now)
+		err = j.describe(ctx, one, now)
 		if err != nil {
 			j.log.WarnContext(ctx, "could not look at a picture", "error", err)
 		}
@@ -262,15 +218,15 @@ WHERE picture IS NOT NULL AND note = '' AND looks < ? `+which, append([]any{maxL
 	return nil
 }
 
-func (j *journal) describe(ctx context.Context, number int64, text string, data []byte, now time.Time) error {
-	picture, err := ai.NewPicture(data)
+func (j *journal) describe(ctx context.Context, one *photo, now time.Time) error {
+	picture, err := ai.NewPicture(one.data)
 	if err != nil {
 		return fmt.Errorf("open a picture: %w", err)
 	}
 
 	about := "The picture came without words."
-	if text != "" {
-		about = "The words with the picture: " + text
+	if one.text != "" {
+		about = "The words with the picture: " + one.text
 	}
 
 	wrote := j.ask(ctx, forPhotos, ai.Order{Rules: photoRules, Text: about, Picture: picture, MaxTokens: photoTokens}, now)
@@ -278,13 +234,7 @@ func (j *journal) describe(ctx context.Context, number int64, text string, data 
 		return wrote.Err
 	}
 
-	_, err = j.database.ExecContext(ctx, `UPDATE azumi_journal SET note = ? WHERE number = ?`,
-		firstOf(wrote.Text, maxNote), number)
-	if err != nil {
-		return fmt.Errorf("keep what is in a picture: %w", err)
-	}
-
-	return nil
+	return j.annotate(ctx, one.number, firstOf(wrote.Text, maxNote))
 }
 
 // ask has the model write a text about what the journal holds, and counts it.
@@ -295,27 +245,6 @@ func (j *journal) ask(ctx context.Context, kind string, order ai.Order, now time
 	}
 
 	return wrote
-}
-
-// after is what was written in chat since the message with the number, up to the
-// last most, oldest first.
-func (j *journal) after(ctx context.Context, chat messaging.Address, number int64, most int) ([]entry, error) {
-	return module.Read(ctx, j.database, func(rows *sql.Rows) (entry, error) {
-		var (
-			one     entry
-			seconds int64
-		)
-
-		err := rows.Scan(&one.number, &one.community, &one.name, &one.isForBot, &one.kind, &one.text, &one.note,
-			&one.hasPicture, &seconds)
-		one.at = time.Unix(seconds, 0)
-
-		return one, err
-	}, `
-SELECT number, community, name, for_bot, kind, text, note, has_picture, at FROM (
-    SELECT number, community, name, for_bot, kind, text, note, picture IS NOT NULL AS has_picture, at FROM azumi_journal
-    WHERE chat = ? AND number > ? ORDER BY number DESC LIMIT ?
-) ORDER BY number`, chat, number, most)
 }
 
 // asSaid orders messages as people saw them. The bot can keep its answer before the
@@ -335,74 +264,6 @@ func (e *entry) turn() int {
 	return 0
 }
 
-// amongThemselves is how many messages people wrote to each other in chat since the
-// one with the number, and when the last of them was.
-func (j *journal) amongThemselves(ctx context.Context, chat messaging.Address, number int64) (int, time.Time, error) {
-	var (
-		count  int
-		newest int64
-	)
-
-	err := j.database.QueryRowContext(ctx, `
-SELECT count(*), coalesce(max(at), 0) FROM azumi_journal WHERE chat = ? AND number > ? AND NOT for_bot`,
-		chat, number).Scan(&count, &newest)
-	if err != nil {
-		return 0, time.Time{}, fmt.Errorf("count what people wrote: %w", err)
-	}
-
-	return count, time.Unix(newest, 0), nil
-}
-
-// before is the number of the last message of chat that is older than at, or 0.
-func (j *journal) before(ctx context.Context, chat messaging.Address, at time.Time) (int64, error) {
-	var number int64
-
-	err := j.database.QueryRowContext(ctx, `SELECT coalesce(max(number), 0) FROM azumi_journal WHERE chat = ? AND at < ?`,
-		chat, at.Unix()).Scan(&number)
-	if err != nil {
-		return 0, fmt.Errorf("look for a message: %w", err)
-	}
-
-	return number, nil
-}
-
-func (j *journal) count(ctx context.Context, chat messaging.Address) (int, error) {
-	var count int
-
-	err := j.database.QueryRowContext(ctx, `SELECT count(*) FROM azumi_journal WHERE chat = ?`, chat).Scan(&count)
-	if err != nil {
-		return 0, fmt.Errorf("count the messages of a chat: %w", err)
-	}
-
-	return count, nil
-}
-
-// picture is nil when the message is gone.
-func (j *journal) picture(ctx context.Context, number int64) ([]byte, error) {
-	var data []byte
-
-	err := j.database.QueryRowContext(ctx, `SELECT picture FROM azumi_journal WHERE number = ?`, number).Scan(&data)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("read a picture: %w", err)
-	}
-
-	return data, nil
-}
-
 func (j *journal) prune(ctx context.Context, _ messaging.Transport, now time.Time) error {
-	_, err := j.database.ExecContext(ctx, `DELETE FROM azumi_journal WHERE at < ?`, now.AddDate(0, 0, -keepDays).Unix())
-	if err != nil {
-		return fmt.Errorf("forget old messages: %w", err)
-	}
-
-	return nil
-}
-
-func deleteJournal(ctx context.Context, change *sql.Tx, chat messaging.Address) error {
-	_, err := change.ExecContext(ctx, `DELETE FROM azumi_journal WHERE chat = ?`, chat)
-	if err != nil {
-		return fmt.Errorf("delete the messages of a chat: %w", err)
-	}
-
-	return nil
+	return j.deleteBefore(ctx, now.AddDate(0, 0, -keepDays))
 }

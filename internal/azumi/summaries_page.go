@@ -33,23 +33,17 @@ func (s summaries) page() []module.Section {
 		RowActions: []module.Action{{
 			Label: labelChange,
 			Run: module.Submits(func(ctx context.Context, visit module.Visit, row string, input summaryForm) (string, error) {
-				found, err := s.query(ctx, `WHERE id = ?`, row)
-				if err == nil && len(found) == 0 {
-					return "", messaging.Refuse("That summary is gone.")
-				}
-
+				found, err := s.store.find(ctx, row)
 				if err != nil {
 					return "", err
 				}
 
-				return saidSaved, s.save(ctx, visit, &found[0], input)
+				return saidSaved, s.save(ctx, visit, found, input)
 			}),
 		}, {
 			Label: labelDelete, Confirm: "Send no more of these?",
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, row string, _ struct{}) (string, error) {
-				_, err := module.Change(ctx, s.database, `DELETE FROM azumi_summaries WHERE id = ?`, row)
-
-				return saidDeleted, err
+				return saidDeleted, s.store.remove(ctx, row)
 			}),
 		}},
 	}}
@@ -81,37 +75,14 @@ func (s summaries) save(ctx context.Context, visit module.Visit, one *summary, i
 		}
 	}
 
-	return s.store(ctx, &summary{
+	return s.store.save(ctx, &summary{
 		id: one.id, source: input.Source, target: input.Target, pattern: input.When,
 		isOn: input.On, upto: one.upto, since: one.since, looked: visit.Now,
 	})
 }
 
-func (s summaries) store(ctx context.Context, one *summary) error {
-	values := []any{
-		one.source, one.target, one.pattern, one.isOn, one.upto, one.since.Unix(), one.looked.Unix(),
-	}
-	statement := `
-INSERT INTO azumi_summaries (source, target, pattern, is_on, upto, since, looked) VALUES (?, ?, ?, ?, ?, ?, ?)`
-
-	if one.id != 0 {
-		statement = `
-UPDATE azumi_summaries SET source = ?, target = ?, pattern = ?, is_on = ?, upto = ?, since = ?, looked = ?
-WHERE id = ?`
-
-		values = append(values, one.id)
-	}
-
-	_, err := s.database.ExecContext(ctx, statement, values...)
-	if err != nil {
-		return fmt.Errorf("save a summary: %w", err)
-	}
-
-	return nil
-}
-
 func (s summaries) read(ctx context.Context, visit module.Visit) (module.Content, error) {
-	all, err := s.query(ctx, `ORDER BY source, id`)
+	all, err := s.store.all(ctx)
 	if err != nil {
 		return module.Content{}, err
 	}
