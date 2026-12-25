@@ -8,6 +8,9 @@ are in [.github/contributing.md](.github/contributing.md).
   `internal/envfile/envfile.go`, and run `mise run env:example`.
 - Import whatsmeow only in `whatsapp` and disgo only in `discord`. Other
   packages use the types in `messaging`. The linter enforces this.
+- Run SQL only in the `store.go` of a feature. The linter enforces this too,
+  except in the older files that `.golangci.toml` lists. Never add one to that
+  list.
 - Tests do not connect to a messaging service. Use `internal/bot/fake`. Only
   `mise run test:discord` does, in a server made for tests.
 - Keep `docs/` in step with the behavior it describes, in the same change.
