@@ -113,10 +113,12 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 	folder := host.Env.String("AZUMI_STICKERS", "")
 	coding, noApp := newHub(host, shared.shelf)
 
-	notes := &journal{database: host.Database, model: model, modelName: name, usage: bot.usage, log: host.Log}
+	notes := &journal{
+		journalStore: journalStore{database: host.Database}, model: model, modelName: name, usage: bot.usage, log: host.Log,
+	}
 	bot.journal = notes
 	summed := summaries{
-		database: host.Database, journal: notes, switches: host.Switches, nameChat: host.NameChat, zone: zone, log: host.Log,
+		store: summariesStore{database: host.Database}, journal: notes, switches: host.Switches, nameChat: host.NameChat, zone: zone, log: host.Log,
 	}
 	joining := joiner{
 		database: host.Database, journal: notes, switches: host.Switches, zone: zone, log: host.Log, joinIn: bot.joinIn,

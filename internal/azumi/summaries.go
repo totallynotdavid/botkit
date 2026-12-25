@@ -2,7 +2,6 @@ package azumi
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -55,46 +54,16 @@ How to write it:
 Pictures have a number, as in [picture 2: a poster]. End with one more line, "Pictures: 2, 5", which names up to 4 that a reader should see, or "Pictures: none".`
 )
 
-// A row sends what was written in source to target. upto is the number of the last
-// message in the journal that a summary covered, and since is when that summary was
-// made. looked is until when the pattern was compared with the clock. Times are Unix
-// seconds, and 0 is never.
-const summariesSchema = `
-CREATE TABLE IF NOT EXISTS azumi_summaries (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    source TEXT NOT NULL,
-    target TEXT NOT NULL,
-    pattern TEXT NOT NULL,
-    is_on INTEGER NOT NULL,
-    upto INTEGER NOT NULL,
-    since INTEGER NOT NULL,
-    looked INTEGER NOT NULL,
-    sent INTEGER NOT NULL DEFAULT 0,
-    problem TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS azumi_summaries_source ON azumi_summaries (source);
-`
-
 // chosenPictures is the last line of a summary.
 var chosenPictures = regexp.MustCompile(`(?i)\n*[*_]*pictures[*_]*:([^\n]*)\s*$`)
 
 type summaries struct {
-	database *sql.DB
+	store    summariesStore
 	journal  *journal
 	switches *module.Switches
 	nameChat func(ctx context.Context, transport messaging.Transport, chat messaging.Address) string
 	zone     *time.Location
 	log      *slog.Logger
-}
-
-type summary struct {
-	id                  int64
-	source, target      messaging.Address
-	pattern             string
-	isOn                bool
-	upto                int64
-	since, looked, sent time.Time
-	problem             string
 }
 
 func (s summaries) module() module.Module {
@@ -111,20 +80,12 @@ func (s summaries) reads(ctx context.Context, chat messaging.Address) (bool, err
 		return false, nil
 	}
 
-	var isSource bool
-
-	err := s.database.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM azumi_summaries WHERE source = ? AND is_on)`,
-		chat).Scan(&isSource)
-	if err != nil {
-		return false, fmt.Errorf("look for summaries of a chat: %w", err)
-	}
-
-	return isSource, nil
+	return s.store.covers(ctx, chat)
 }
 
 // run sends what is due, one after another.
 func (s summaries) run(ctx context.Context, transport messaging.Transport, now time.Time) error {
-	planned, err := s.query(ctx, `WHERE is_on ORDER BY id`)
+	planned, err := s.store.on(ctx)
 	if err != nil {
 		return err
 	}
@@ -145,7 +106,7 @@ func (s summaries) run(ctx context.Context, transport messaging.Transport, now t
 		if err != nil {
 			s.log.ErrorContext(ctx, "could not send a summary", "summary", one.id, "error", err)
 
-			err = s.failed(ctx, one.id, err)
+			err = s.store.fail(ctx, one.id, firstOf(err.Error(), maxProblem))
 		}
 
 		if err != nil {
@@ -156,15 +117,14 @@ func (s summaries) run(ctx context.Context, transport messaging.Transport, now t
 	return nil
 }
 
-// claim moves looked, so that no other run finds the same minute.
+// claim reports whether one is due, and that no other run finds the same minute.
 func (s summaries) claim(ctx context.Context, one *summary, now time.Time) (bool, error) {
 	isDue, err := cameDue(one.pattern, one.looked, now.In(s.zone))
 	if err != nil {
 		return false, err
 	}
 
-	isClaimed, err := module.Change(ctx, s.database,
-		`UPDATE azumi_summaries SET looked = ? WHERE id = ? AND looked = ? AND is_on`, now.Unix(), one.id, one.looked.Unix())
+	isClaimed, err := s.store.claim(ctx, one, now)
 
 	return isDue && isClaimed, err
 }
@@ -182,16 +142,6 @@ func cameDue(pattern string, looked, now time.Time) (bool, error) {
 	}
 
 	return schedule.Between(looked, now), nil
-}
-
-func (s summaries) failed(ctx context.Context, id int64, why error) error {
-	_, err := s.database.ExecContext(context.WithoutCancel(ctx), `UPDATE azumi_summaries SET problem = ? WHERE id = ?`,
-		firstOf(why.Error(), maxProblem), id)
-	if err != nil {
-		return fmt.Errorf("keep why a summary failed: %w", err)
-	}
-
-	return nil
 }
 
 func (s summaries) send(ctx context.Context, transport messaging.Transport, one *summary, now time.Time) error {
@@ -226,25 +176,13 @@ func (s summaries) send(ctx context.Context, transport messaging.Transport, one 
 		s.show(ctx, transport, one.target, picture)
 	}
 
-	return s.finish(ctx, one, written, now)
-}
-
-// finish has the next summary begin where this one ended. People have it by now, so a
-// stopping bot still writes it down.
-func (s summaries) finish(ctx context.Context, one *summary, written []entry, now time.Time) error {
+	// The next summary begins where this one ends.
 	upto := one.upto
 	if len(written) > 0 {
 		upto = written[len(written)-1].number
 	}
 
-	_, err := s.database.ExecContext(context.WithoutCancel(ctx),
-		`UPDATE azumi_summaries SET upto = ?, since = ?, sent = ?, problem = '' WHERE id = ?`,
-		upto, now.Unix(), now.Unix(), one.id)
-	if err != nil {
-		return fmt.Errorf("keep what a summary covered: %w", err)
-	}
-
-	return nil
+	return s.store.finish(ctx, one.id, upto, now)
 }
 
 func (s summaries) moment(at time.Time) string { return at.In(s.zone).Format(shortMoment) }
@@ -331,29 +269,4 @@ func (s summaries) show(ctx context.Context, transport messaging.Transport, targ
 	if err != nil {
 		s.log.WarnContext(ctx, "could not send a picture of a summary", "error", err)
 	}
-}
-
-func (s summaries) query(ctx context.Context, which string, args ...any) ([]summary, error) {
-	return module.Read(ctx, s.database, func(rows *sql.Rows) (summary, error) {
-		var (
-			one                 summary
-			since, looked, sent int64
-		)
-
-		err := rows.Scan(&one.id, &one.source, &one.target, &one.pattern, &one.isOn, &one.upto,
-			&since, &looked, &sent, &one.problem)
-		one.since, one.looked, one.sent = time.Unix(since, 0), time.Unix(looked, 0), time.Unix(sent, 0)
-
-		return one, err
-	}, `
-SELECT id, source, target, pattern, is_on, upto, since, looked, sent, problem FROM azumi_summaries `+which, args...)
-}
-
-func deleteSummaries(ctx context.Context, change *sql.Tx, chat messaging.Address) error {
-	_, err := change.ExecContext(ctx, `DELETE FROM azumi_summaries WHERE source = ?1 OR target = ?1`, chat)
-	if err != nil {
-		return fmt.Errorf("delete the summaries of a chat: %w", err)
-	}
-
-	return nil
 }

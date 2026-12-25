@@ -111,7 +111,7 @@ version = "2"
       linters = ["forbidigo"]
 
     [[linters.exclusions.rules]]
-      path = "^internal/azumi/(answers|checklist|gallery|glance|history|joining|joining_page|journal|leaderboard|leaderboard_page|limits|limits_page|memory|reminders|removals|removals_page|roadmap|roadmap_page|shelf|summaries|summaries_page|supporters|usage)\\.go$"
+      path = "^internal/azumi/(answers|checklist|gallery|glance|history|joining|joining_page|leaderboard|leaderboard_page|limits|limits_page|memory|reminders|removals|removals_page|roadmap|roadmap_page|shelf|supporters|usage)\\.go$"
       text = "only the store of a feature runs SQL"
       linters = ["forbidigo"]
 
