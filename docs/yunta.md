@@ -384,10 +384,15 @@ words of the chat. Switch `files`, `screenshots`, `sticker making` and
 ## The website
 
 Set `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD`
-([how](configuration.md#website)). It opens on an overview: the accounts of the
-bot and whether they are connected, how many memories, reminders, stickers and
-open checklist items there are, and what the answers cost. A feature that lacks
-a setting or a program is listed there with what it needs.
+([how](configuration.md#website)). Its address opens a page that anyone can
+read: what the bot is for, what it can do now, and the roadmap with its votes
+while `roadmap` is on. The page names no supporter and no group, and has your
+`YUNTA_CHIP_IN`. A change shows there within ten minutes.
+
+The operator signs in at `/dashboard`, which has an overview: the accounts of
+the bot and whether they are connected, how many memories, reminders, stickers
+and open checklist items there are, and what the answers cost. A feature that
+lacks a setting or a program is listed there with what it needs.
 
 The operator turns these off and on:
 

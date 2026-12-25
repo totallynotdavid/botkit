@@ -194,6 +194,25 @@ are connected, and what each module says of itself:
 - `Fixed` is for a module that describes what the bot always does. It has no
   switch.
 
+A bot can also have a page for everyone, without a sign-in. One module gives it
+as `Front`, and the address of the website then opens that page. The overview
+moves to `/dashboard`, so link to that:
+
+```go
+//go:embed front.html front.woff2
+var files embed.FS
+
+Front: &module.Front{Write: writeFront, Files: files},
+```
+
+- `Write` returns the whole page as HTML. The website keeps it for five minutes,
+  so many visitors cost one call. When it fails, the last page stays.
+- `Files` are the fonts, pictures and styles of the page, under `/front/`.
+  Everything in it is public.
+- The page can have its own styles, but no scripts, and it loads nothing from
+  other servers.
+- `room.Front()` returns the page in a test.
+
 The operator can take what a module keeps for one group to another. `Carries`
 lists the kinds of things, such as reminders:
 

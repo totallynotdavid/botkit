@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/risinghq/botkit/internal/bot/fake"
@@ -17,7 +18,12 @@ import (
 	"github.com/risinghq/botkit/module"
 )
 
-const sitePassword = "a-password-of-the-test"
+const (
+	sitePassword = "a-password-of-the-test"
+
+	// dashboard is in the page of the dashboard app.
+	dashboard = "<script"
+)
 
 type noteForm struct {
 	Text string `about:"In a few words" label:"Note"`
@@ -120,6 +126,55 @@ func siteBot() cli.Command {
 	return cmd
 }
 
+func TestAnyoneSeesTheFrontPage(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	written := 0
+	bot := notes()
+	bot.Front = &module.Front{
+		Write: func(context.Context) ([]byte, error) {
+			written++
+
+			return []byte("<h1>Hello</h1>"), nil
+		},
+		Files: fstest.MapFS{"font.woff2": {Data: []byte("letters")}},
+	}
+
+	cmd := siteBot()
+	cmd.Configure = serving(bot)
+	url, done := listening(ctx, t, cmd, fake.New())
+	stranger := &visitor{t: t, url: url}
+
+	for _, step := range []struct {
+		path string
+		want string
+	}{
+		{"/", "<h1>Hello</h1>"},
+		{"/", "<h1>Hello</h1>"},
+		{"/front/font.woff2", "letters"},
+		{"/dashboard", dashboard},
+	} {
+		status, answer := stranger.ask(http.MethodGet, step.path, "")
+		if status != http.StatusOK || !strings.Contains(answer, step.want) {
+			t.Errorf("GET %s: %d %.200s, want %q", step.path, status, answer, step.want)
+		}
+	}
+
+	cancel()
+
+	err := stopped(t, done)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Run() = %v, want context.Canceled", err)
+	}
+
+	if written != 1 {
+		t.Errorf("the page was written %d times for two visits, want once", written)
+	}
+}
+
 func TestTheWebsiteLetsOnlyItsOperatorSeeAndChangeTheBot(t *testing.T) {
 	t.Parallel()
 
@@ -155,7 +210,8 @@ func TestTheWebsiteLetsOnlyItsOperatorSeeAndChangeTheBot(t *testing.T) {
 		status                   int
 		has, lacks               string
 	}{
-		{name: "a stranger gets the app", method: http.MethodGet, path: app, status: http.StatusOK, has: "<script"},
+		{name: "a stranger gets the app", method: http.MethodGet, path: app, status: http.StatusOK, has: dashboard},
+		{name: "also at the address itself", method: http.MethodGet, path: "/", status: http.StatusOK, has: dashboard},
 		{name: "but no list", method: http.MethodGet, path: bot, status: http.StatusUnauthorized, lacks: "notes"},
 		{name: "no overview", method: http.MethodGet, path: home, status: http.StatusUnauthorized, lacks: "Kit"},
 		{name: "no page", method: http.MethodGet, path: page, status: http.StatusUnauthorized, lacks: "bread"},

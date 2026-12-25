@@ -171,7 +171,10 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 		answering = "Answers in private chats, and in groups when someone tags it or replies to it."
 	}
 
+	planned := roadmap{database: host.Database, supporters: helped}
+
 	return module.Module{
+		Front:     front{switches: host.Switches, roadmap: planned, chipIn: helped.chipIn, url: host.URL, log: host.Log}.module(),
 		Equip:     func(tools module.Toolbox) { bot.tools = tools },
 		Wants:     bot.wants,
 		OnMessage: bot.handle,
@@ -197,7 +200,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 			reactions{log: host.Log}.module(),
 			bot.usage.module(),
 			helped.module(paid),
-			roadmap{database: host.Database, supporters: helped}.module(),
+			planned.module(),
 			notes.module(),
 			summed.module(),
 			joining.module(),

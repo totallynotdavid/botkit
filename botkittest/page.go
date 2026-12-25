@@ -21,6 +21,22 @@ func (r *Room) Page(feature, title string) module.Content {
 	return content
 }
 
+// Front is the public page of the bot as it would be written now, as HTML.
+func (r *Room) Front() string {
+	r.t.Helper()
+
+	if r.jobs.built.Front == nil {
+		r.t.Fatal("botkittest: the bot has no front page")
+	}
+
+	page, err := r.jobs.built.Front.Write(r.jobs.ctx)
+	if err != nil {
+		r.t.Fatalf("botkittest: write the front page: %v", err)
+	}
+
+	return string(page)
+}
+
 // Glance is what the overview of the website shows now of a feature.
 func (r *Room) Glance(feature string) []module.Figure {
 	r.t.Helper()
