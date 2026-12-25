@@ -25,6 +25,7 @@ const (
 	forJoining = "joining in"
 	// The summaries that the operator schedules.
 	forSummaries = "summaries"
+	forCheers    = "leaderboard"
 
 	week = 7 * 24 * time.Hour
 
@@ -148,7 +149,7 @@ type span struct {
 }
 
 func (u usage) spans(now time.Time) []span {
-	return []span{{"Today", midnight(now, u.zone, 0)}, {"Last 7 days", now.Add(-week)}, {"In all", time.Unix(0, 0)}}
+	return []span{{columnToday, midnight(now, u.zone, 0)}, {"Last 7 days", now.Add(-week)}, {"In all", time.Unix(0, 0)}}
 }
 
 func (u usage) report(ctx context.Context, now time.Time) (string, error) {

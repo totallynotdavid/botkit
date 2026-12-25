@@ -19,6 +19,9 @@ const (
 
 	layoutWidth, minLayoutWidth, maxLayoutWidth = 720, 320, 1200
 
+	// pictureType is what the browser takes.
+	pictureType = "image/jpeg"
+
 	// pageLanguages are those that the chats of this bot read, first the one it likes most.
 	pageLanguages = "es-PE,es;q=0.9,en;q=0.8"
 
@@ -147,5 +150,5 @@ func (p *pictures) shoot(ctx context.Context, req module.Request, asked webPage)
 }
 
 func send(ctx context.Context, req module.Request, picture chrome.Picture, caption string) error {
-	return req.Chat.SendImage(ctx, messaging.Image{Data: picture.Data, MIME: "image/jpeg", Caption: caption})
+	return req.Chat.SendImage(ctx, messaging.Image{Data: picture.Data, MIME: pictureType, Caption: caption})
 }

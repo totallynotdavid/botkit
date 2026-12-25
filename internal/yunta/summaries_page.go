@@ -117,7 +117,7 @@ func (s summaries) read(ctx context.Context, visit module.Visit) (module.Content
 	}
 
 	content := module.Content{
-		Columns: []string{columnGroup, "Sent to", columnWhen, "State", "Messages kept", "Last sent", "Last problem"},
+		Columns: []string{columnGroup, "Sent to", columnWhen, "State", "Messages kept", "Last sent", columnProblem},
 		Empty:   "No summaries.",
 		Values:  map[string]any{"on": true},
 	}

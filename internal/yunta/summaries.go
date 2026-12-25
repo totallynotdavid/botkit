@@ -157,21 +157,30 @@ func (s summaries) run(ctx context.Context, transport messaging.Transport, now t
 
 // claim moves looked, so that no other run finds the same minute.
 func (s summaries) claim(ctx context.Context, one *summary, now time.Time) (bool, error) {
-	pattern, err := cron.Parse(one.pattern)
+	isDue, err := cameDue(one.pattern, one.looked, now.In(s.zone))
 	if err != nil {
 		return false, err
 	}
 
-	after := one.looked
-	if oldest := now.Add(-catchUp); after.Before(oldest) {
-		after = oldest
-	}
-
-	isDue := pattern.Between(after, now.In(s.zone))
 	isClaimed, err := module.Change(ctx, s.database,
 		`UPDATE yunta_summaries SET looked = ? WHERE id = ? AND looked = ? AND is_on`, now.Unix(), one.id, one.looked.Unix())
 
 	return isDue && isClaimed, err
+}
+
+// cameDue reports whether pattern names a minute after looked, up to now on its own
+// clock. A minute more than catchUp ago is lost.
+func cameDue(pattern string, looked, now time.Time) (bool, error) {
+	schedule, err := cron.Parse(pattern)
+	if err != nil {
+		return false, err
+	}
+
+	if oldest := now.Add(-catchUp); looked.Before(oldest) {
+		looked = oldest
+	}
+
+	return schedule.Between(looked, now), nil
 }
 
 func (s summaries) failed(ctx context.Context, id int64, why error) error {

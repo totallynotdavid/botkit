@@ -41,17 +41,18 @@ To say nothing, write only ` + Nothing + `.`
 
 // Manners are what the operator can change for a chat. A form can embed them.
 type Manners struct {
-	Every     int    `about:"From 15 to 1440"                                          json:"every"     label:"Minutes between two looks"`
-	Fewest    int    `about:"From 2 to 100"                                            json:"fewest"    label:"New messages it takes"`
-	QuietFrom int    `about:"An hour from 0 to 23, on the clock of the chat"           json:"quietFrom" label:"Quiet from"`
-	QuietTo   int    `about:"An hour from 0 to 23. The same hour twice is never quiet" json:"quietTo"   label:"Quiet until"`
-	Most      int    `about:"From 1 to 12"                                             json:"most"      label:"Times a day at most"`
-	Note      string `about:"What the chat is about, or how to behave in it"           json:"note"      label:"About the chat"            optional:"true"`
+	Every  int `about:"From 15 to 1440" json:"every"  label:"Minutes between two looks"`
+	Fewest int `about:"From 2 to 100"   json:"fewest" label:"New messages it takes"`
+
+	Quiet //nolint:embeddedstructfieldcheck // A page shows the fields in this order.
+
+	Most int    `about:"From 1 to 12"                                   json:"most" label:"Times a day at most"`
+	Note string `about:"What the chat is about, or how to behave in it" json:"note" label:"About the chat"      optional:"true"`
 }
 
 // Usual are the manners of a chat where nobody chose others.
 func Usual() Manners {
-	return Manners{Every: 90, Fewest: 8, QuietFrom: 23, QuietTo: 8, Most: 4} //nolint:mnd // The fields name them.
+	return Manners{Every: 90, Fewest: 8, Quiet: UsualQuiet(), Most: 4} //nolint:mnd // The fields name them.
 }
 
 // Check refuses manners that are out of bounds, and puts the note on one line.
@@ -64,8 +65,6 @@ func (m *Manners) Check() error {
 	}{
 		{"The minutes between two looks", m.Every, 15, 24 * 60},
 		{"The number of new messages", m.Fewest, 2, MaxFewest},
-		{"Each quiet hour", m.QuietFrom, 0, 23},
-		{"Each quiet hour", m.QuietTo, 0, 23},
 		{"The times a day", m.Most, 1, 12},
 	} {
 		if limit.value < limit.low || limit.value > limit.high {
@@ -77,7 +76,7 @@ func (m *Manners) Check() error {
 		return messaging.Refuse("The text about the chat has at most %d characters.", maxNote)
 	}
 
-	return nil
+	return m.CheckHours()
 }
 
 // Values fill in the form of m.
@@ -85,15 +84,6 @@ func (m *Manners) Values() map[string]any {
 	return map[string]any{
 		"every": m.Every, "fewest": m.Fewest, "quietFrom": m.QuietFrom, "quietTo": m.QuietTo, "most": m.Most, "note": m.Note,
 	}
-}
-
-// QuietHours are the hours to stay silent in, as the operator reads them.
-func (m *Manners) QuietHours() string {
-	if m.QuietFrom == m.QuietTo {
-		return "Never"
-	}
-
-	return fmt.Sprintf("%02d:00 to %02d:00", m.QuietFrom, m.QuietTo)
 }
 
 // Seen is how a chat stands.
@@ -128,7 +118,7 @@ func (m *Manners) Held(seen *Seen, now time.Time) string {
 	wait := time.Duration(m.Every)*time.Minute - now.Sub(seen.LookedAt)
 
 	switch {
-	case m.isQuiet(now.Hour()):
+	case m.IsQuiet(now):
 		return "Quiet from " + m.QuietHours()
 	case wait > 0:
 		return fmt.Sprintf("Waits %d more minutes before it looks again", int((wait+time.Minute-1)/time.Minute))
@@ -141,16 +131,6 @@ func (m *Manners) Held(seen *Seen, now time.Time) string {
 	default:
 		return ""
 	}
-}
-
-// isQuiet reports whether hour is one to stay silent in. The quiet hours can go
-// past midnight.
-func (m *Manners) isQuiet(hour int) bool {
-	if m.QuietFrom <= m.QuietTo {
-		return hour >= m.QuietFrom && hour < m.QuietTo
-	}
-
-	return hour >= m.QuietFrom || hour < m.QuietTo
 }
 
 // Invite is what the model reads: what people said, one message on each line, and
