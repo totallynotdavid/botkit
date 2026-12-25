@@ -452,3 +452,10 @@ These have a page:
 - `leaderboard` shows how the project stands in [the vote](#the-leaderboard),
   and the groups that hear of it: why the bot is silent, what it last said, and
   what went wrong.
+
+"Move data" takes memories, checklist items, reminders and the Notion connection
+of one group to another. The operator chooses the things one by one, and may
+leave a copy of all but the connection, whose keys work in one group only. A
+thing that does not fit stays where it is and says why: a person has one
+reminder in a group, and a group has one connection. The page also lists what
+never moves, such as conversations.

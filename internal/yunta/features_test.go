@@ -2,6 +2,7 @@ package yunta_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -214,6 +215,15 @@ func TestARepeatedReminderRunsAsOftenAsAsked(t *testing.T) {
 	expect(t, room.Advance(58*time.Minute), "")
 	expect(t, room.Advance(2*time.Minute), "second")
 	expect(t, room.Advance(3*time.Hour), "")
+}
+
+func TestTheBotSaysHowOftenAReminderRepeats(t *testing.T) {
+	t.Parallel()
+
+	for minutes, want := range map[int]string{90: ", every 90 minutes.", 120: ", every 2 hours.", 1440: ", every day."} {
+		room, model := newGroup(t)
+		expectPart(t, remind(room, model, fmt.Sprintf(`"minutes": 10, "every": %d`, minutes)), want)
+	}
 }
 
 func TestAReminderThatFailedRunsAgain(t *testing.T) {

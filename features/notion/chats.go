@@ -52,6 +52,15 @@ type connected struct {
 // isOwn reports whether somebody in the chat connected it.
 func (c connected) isOwn() bool { return c.access != "" }
 
+// author tells the operator who connected the chat.
+func (c connected) author() string {
+	if c.isOwn() {
+		return "somebody in the chat"
+	}
+
+	return "you"
+}
+
 func (n *notion) find(ctx context.Context, chat messaging.Address) (connected, error) {
 	found := connected{chat: chat}
 
@@ -82,6 +91,80 @@ func forgetChat(ctx context.Context, change *sql.Tx, place messaging.Address) er
 	}
 
 	return nil
+}
+
+// cargo is the connection of a chat. It only moves, because Notion takes each
+// refresh key once, and two chats would lock each other out.
+func (n *notion) cargo() module.Cargo {
+	return module.Cargo{Title: "Notion connection", OnlyMoves: true, List: n.loads, Carry: n.carry}
+}
+
+func (n *notion) loads(ctx context.Context, chat messaging.Address) ([]module.Load, error) {
+	found, err := n.find(ctx, chat)
+	if err != nil || found.workspace == "" {
+		return nil, err
+	}
+
+	return []module.Load{{ID: found.workspace, Label: found.workspace, Detail: "Connected by " + found.author()}}, nil
+}
+
+func (n *notion) carry(ctx context.Context, change *sql.Tx, trip module.Trip) error {
+	if !n.renewing.TryLock() {
+		return messaging.Refuse("The bot is using this connection right now. Try again in a moment.")
+	}
+	defer n.renewing.Unlock()
+
+	// The caller has begun to write, so what this reads stays true until it is done.
+	found, err := n.find(ctx, trip.From)
+	if err != nil {
+		return err
+	}
+
+	if found.workspace == "" || found.workspace != trip.Load {
+		return module.ErrNoLoad
+	}
+
+	there, err := n.find(ctx, trip.To)
+	if err != nil {
+		return err
+	}
+
+	if there.workspace != "" {
+		return messaging.Refuse("The other chat is already connected to Notion.")
+	}
+
+	moved, err := n.reseal(found, trip.To)
+	if err != nil {
+		return err
+	}
+
+	return module.CarryRow(ctx, change, `UPDATE notion_chats SET chat = ?, access = ?, refresh = ? WHERE chat = ?`,
+		moved.chat, moved.access, moved.refresh, trip.From)
+}
+
+// reseal is the connection found as chat has it. The keys are sealed for one chat.
+func (n *notion) reseal(found connected, chat messaging.Address) (connected, error) {
+	if !found.isOwn() {
+		found.chat = chat
+
+		return found, nil
+	}
+
+	if n.login == nil {
+		return connected{}, errUnreadable
+	}
+
+	access, err := n.login.vault.Open(accessOf(found.chat), found.access)
+	if err != nil {
+		return connected{}, errUnreadable
+	}
+
+	refresh, err := n.login.vault.Open(refreshOf(found.chat), found.refresh)
+	if err != nil {
+		return connected{}, errUnreadable
+	}
+
+	return n.login.seal(chat, grant{Access: access, Refresh: refresh, Workspace: found.workspace})
 }
 
 type connection struct {

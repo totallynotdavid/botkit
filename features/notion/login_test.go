@@ -217,6 +217,40 @@ func TestAKeyOfNotionIsRenewed(t *testing.T) {
 	expectSaid(t, room, reads, "error: Notion no longer lets me in")
 }
 
+func TestAConnectionMovesWithItsKeys(t *testing.T) {
+	t.Parallel()
+
+	const (
+		connection = "Notion connection"
+		workspace  = "Cats"
+	)
+
+	door, address := newGate(t)
+	room := newOpenRoom(t, address)
+	other := room.In("announcements")
+
+	openCallback(t, room, askLink(t, room))
+	expectSaid(t, other, reads, "error: This chat is not connected")
+
+	trip := module.Trip{From: "general", To: "announcements"}
+
+	copied := trip
+	copied.IsCopy = true
+
+	if got := room.Carry(connection, workspace, copied); got != "It can be moved, but not copied." {
+		t.Errorf("a copy was answered with %q", got)
+	}
+
+	if got := room.Carry(connection, workspace, trip); got != "" {
+		t.Errorf("the move was refused: %s", got)
+	}
+
+	// The refresh key has to arrive too.
+	door.expire(true)
+	expectSaid(t, other, reads, "Buy milk")
+	expectSaid(t, room, reads, "error: This chat is not connected")
+}
+
 func TestTheChatCannotChangeAConnectionOfTheOperator(t *testing.T) {
 	t.Parallel()
 

@@ -167,8 +167,11 @@ type Module struct {
 	// no longer exists, as part of change. Settings that name it are dropped on
 	// their own.
 	OnDelete func(ctx context.Context, change *sql.Tx, place messaging.Address) error
-	Jobs     []Job
-	Hooks    []Hook
+	// Carries is what the module keeps for a chat, and whether the operator can take
+	// it to another one on the website.
+	Carries []Cargo
+	Jobs    []Job
+	Hooks   []Hook
 	// Page is what the website of the bot shows about the module, under its switch.
 	Page []Section
 	// Glance is what the first page of the website shows of the module: a number or
@@ -193,6 +196,8 @@ type Built struct {
 	// Pages are what the website shows, and Visit is the operator looking at it.
 	Pages   []Page
 	Glances []Glance
+	// Carrier takes what the modules keep for a chat to another one.
+	Carrier *Carrier
 	Visit   func(transport messaging.Transport, now time.Time) Visit
 	// Close releases what the modules hold.
 	Close func() error
@@ -227,7 +232,7 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 	}
 
 	host.Switches, host.NameChat, host.Password = switches, directory.chat, ""
-	all := &assembly{host: host, app: &app{places: places, directory: directory}, switches: switches}
+	all := &assembly{host: host, app: &app{places: places, directory: directory}, switches: switches, carrier: Carrier{places: places}}
 	all.toolbox.request = Request{Prefix: host.Prefix, isOwner: host.IsOwner, forget: places.forget}
 
 	for _, part := range parts {
@@ -253,7 +258,8 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 	all.app.router = newRouter(host, all.commands)
 
 	return Built{
-		App: all.app, Jobs: all.jobs, Hooks: all.hooks, Switches: switches, Pages: all.pages, Glances: all.glances, Close: all.close,
+		App: all.app, Jobs: all.jobs, Hooks: all.hooks, Switches: switches, Close: all.close,
+		Pages: all.pages, Glances: all.glances, Carrier: &all.carrier,
 		Visit: func(transport messaging.Transport, now time.Time) Visit {
 			return Visit{Transport: transport, Now: now, directory: directory}
 		},
@@ -302,6 +308,7 @@ type assembly struct {
 	hooks    []Hook
 	pages    []Page
 	glances  []Glance
+	carrier  Carrier
 	closers  []func() error
 }
 
@@ -341,6 +348,7 @@ func (a *assembly) add(built *Module, whole string, open gate, around *reach) {
 	a.addUpkeep(built)
 	a.page(built)
 	a.glance(built)
+	a.carrier.add(built)
 
 	for _, job := range built.Jobs {
 		a.jobs = append(a.jobs, isOn.job(job))

@@ -85,7 +85,8 @@ func (s *stickers) equip(ctx context.Context, tts module.Synthesizer) error {
 func (s *stickers) modules() []module.Module {
 	return []module.Module{{
 		Name: collectingFeature, About: "Keeps every sticker that people send, for all chats.",
-		Overhear: s.collect, Page: s.page(), Glance: counts(s.shelf.database, "Stickers", `yunta_stickers`),
+		Overhear: s.collect, Page: s.page(), Glance: counts(s.shelf.database, titleStickers, `yunta_stickers`),
+		Carries: []module.Cargo{{Title: titleStickers, Stays: "Every chat has all of them already."}},
 	}, {
 		Name: sendingFeature, About: "Sends a sticker that it keeps when one fits.",
 		Guide: sendingGuide, Knows: s.known,

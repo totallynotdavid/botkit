@@ -7,9 +7,10 @@ const (
 	labelRemove = "Remove"
 	labelDelete = "Delete"
 
-	titleGroups = "Groups"
-	nothingYet  = "Nothing yet."
-	fieldNote   = "note"
+	titleGroups   = "Groups"
+	titleStickers = "Stickers"
+	nothingYet    = "Nothing yet."
+	fieldNote     = "note"
 
 	columnAdded   = "Added"
 	columnChat    = "Chat"

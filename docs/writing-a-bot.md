@@ -194,6 +194,25 @@ are connected, and what each module says of itself:
 - `Fixed` is for a module that describes what the bot always does. It has no
   switch.
 
+The operator can take what a module keeps for one group to another. `Carries`
+lists the kinds of things, such as reminders:
+
+```go
+Carries: []module.Cargo{
+	{Title: "Notes", List: n.loads, Carry: carryNote},
+	{Title: "Votes", Stays: "They count only in the group that voted."},
+},
+```
+
+- `List` returns the things of a chat, each with a label that tells it from the
+  others.
+- `Carry` takes one of them to `trip.To`, or copies it when `trip.IsCopy`. It
+  writes only through the transaction it gets, so a thing arrives whole or stays
+  where it was. `module.CarryRow` runs the statement for a thing that is one
+  row. Refuse what does not fit in the other chat with `messaging.Refuse`.
+- `OnlyMoves` is for what must not be in two chats, such as a key.
+- `Stays` names what the module never takes away, and why.
+
 An AI module takes `Toolbox.In(ctx, chat)` again for each answer, because what
 is in it changes with the switches and the chat.
 
@@ -650,7 +669,9 @@ Both take options, and a room does more than read commands:
 - `room.CloseDirect("ben")` makes a member take no private message.
 - `room.Page("notes", "Notes")` is what a section of the website shows, and
   `room.Press("notes", "Notes", "Delete", row, "{}")` presses a button there.
-  `room.Switch("notes", false)` turns a feature off. None of them needs the
+  `room.Switch("notes", false)` turns a feature off.
+  `room.Carry("Notes", "Buy bread", trip)` takes a thing to another chat, and
+  `room.Loads("Notes", chat)` lists what a chat has. None of them needs the
   website to be on.
 - `room.Duties()` is what the bot asks a server's permissions for.
 

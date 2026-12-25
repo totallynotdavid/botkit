@@ -14,7 +14,7 @@ type stickerName struct {
 
 func (s *stickers) page() []module.Section {
 	return []module.Section{{
-		Title:   "Stickers",
+		Title:   titleStickers,
 		About:   "Every sticker that someone sent or had made, in any chat. All chats share them, and nobody is told that they are kept.",
 		Read:    s.read,
 		Picture: s.picture,

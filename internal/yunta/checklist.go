@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/risinghq/botkit/messaging"
@@ -51,8 +52,35 @@ func (c checklist) module() module.Module {
 	return module.Module{
 		Name: checklistFeature, About: "Keeps a checklist for each chat.",
 		Guide: checklistGuide, Knows: c.known, Tools: c.tools(), OnDelete: deleteItems,
-		Glance: counts(c.database, "Open checklist items", `yunta_items WHERE done_at = 0`),
+		Glance:  counts(c.database, "Open checklist items", `yunta_items WHERE done_at = 0`),
+		Carries: []module.Cargo{{Title: "Checklist items", List: c.loads, Carry: carryItem}},
 	}
+}
+
+func (c checklist) loads(ctx context.Context, chat messaging.Address) ([]module.Load, error) {
+	items, err := c.query(ctx, `WHERE chat = ? ORDER BY done_at > 0, id`, chat)
+	loads := make([]module.Load, 0, len(items))
+
+	for _, one := range items {
+		detail := "Open"
+		if one.doneBy != "" {
+			detail = "Done by " + one.doneBy
+		}
+
+		loads = append(loads, module.Load{ID: strconv.FormatInt(one.id, 10), Label: one.text, Detail: detail})
+	}
+
+	return loads, err
+}
+
+func carryItem(ctx context.Context, change *sql.Tx, trip module.Trip) error {
+	query := `UPDATE yunta_items SET chat = ? WHERE chat = ? AND id = ?`
+	if trip.IsCopy {
+		query = `INSERT INTO yunta_items (chat, text, done_by, done_at)
+SELECT ?, text, done_by, done_at FROM yunta_items WHERE chat = ? AND id = ?`
+	}
+
+	return module.CarryRow(ctx, change, query, trip.To, trip.From, trip.Load)
 }
 
 func (c checklist) tools() []module.Tool {

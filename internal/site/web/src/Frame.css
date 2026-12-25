@@ -20,11 +20,18 @@
   }
 
   & > a {
-    margin-inline-end: auto;
     padding-block: var(--space-3);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+
+  & > a:first-child {
+    margin-inline-end: auto;
     color: var(--fg);
+    font-size: inherit;
     font-weight: 600;
     text-decoration: none;
+    white-space: normal;
     overflow-wrap: anywhere;
   }
 }

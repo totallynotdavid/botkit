@@ -41,6 +41,7 @@ type Bot struct {
 	Switches *module.Switches
 	Pages    []module.Page
 	Glances  []module.Glance
+	Carrier  *module.Carrier
 	Visit    func() module.Visit
 }
 
@@ -62,6 +63,9 @@ func New(bot Bot, log *slog.Logger) http.Handler {
 	for pattern, answer := range map[string]answer{
 		"GET /site/bot":                                    served.describe,
 		"GET /site/overview":                               served.overview,
+		"GET /site/cargo":                                  served.cargo,
+		"GET /site/cargo/{chat}":                           served.cargoOf,
+		"POST /site/cargo/{chat}":                          served.carry,
 		"PUT /site/features/{feature}":                     served.turn,
 		"GET /site/pages/{feature}":                        served.page,
 		"POST /site/pages/{feature}/{section}/{action...}": served.act,
