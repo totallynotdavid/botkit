@@ -35,7 +35,7 @@ var link = regexp.MustCompile(`https?://[^\s<>"]*[^\s<>".,;:!?)]`)
 // what gets built next.
 type front struct {
 	switches *module.Switches
-	roadmap  roadmap
+	roadmap  roadmapStore
 	// chipIn is what the operator says to someone who wants to help, or empty.
 	chipIn string
 	// url is where the web reaches the bot, or empty.
@@ -115,13 +115,12 @@ func (f front) addRoadmap(ctx context.Context, view *frontView) error {
 		return nil
 	}
 
-	wanted, err := f.roadmap.query(ctx, `WHERE i.state = ?`, fmt.Sprintf(`%s LIMIT %d`, mostWanted, frontOpen), open)
+	wanted, err := f.roadmap.mostWanted(ctx, open, frontOpen)
 	if err != nil {
 		return err
 	}
 
-	finished, err := f.roadmap.query(ctx, `WHERE i.state = ?`,
-		fmt.Sprintf(`i.settled_at DESC, i.id DESC LIMIT %d`, frontShipped), shipped)
+	finished, err := f.roadmap.lastSettled(ctx, shipped, frontShipped)
 	if err != nil {
 		return err
 	}

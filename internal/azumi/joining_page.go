@@ -2,7 +2,6 @@ package azumi
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"maps"
 	"strconv"
@@ -50,7 +49,7 @@ func (j joiner) page() []module.Section {
 		}, {
 			Label: labelDelete, Confirm: "Stop joining in there, and forget what the bot said?",
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, chat string, _ struct{}) (string, error) {
-				return saidDeleted, j.remove(ctx, messaging.Address(chat))
+				return saidDeleted, j.store.remove(ctx, messaging.Address(chat))
 			}),
 		}},
 	}, {
@@ -70,15 +69,7 @@ func (j joiner) add(ctx context.Context, now time.Time, input *newJoinedForm) er
 		return err
 	}
 
-	isNew, err := module.Change(ctx, j.database, `
-INSERT INTO azumi_joining (chat, is_on, every, fewest, quiet_from, quiet_to, most, note, upto)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (chat) DO NOTHING`,
-		input.Chat, input.On, input.Every, input.Fewest, input.QuietFrom, input.QuietTo, input.Most, input.Note, start)
-	if err == nil && !isNew {
-		return messaging.Refuse("That group is in the list already. Change it there.")
-	}
-
-	return err
+	return j.store.add(ctx, &joined{Manners: input.Manners, chat: input.Chat, isOn: input.On, upto: start})
 }
 
 // change has a group that was off begin with the last lookBack.
@@ -93,41 +84,11 @@ func (j joiner) change(ctx context.Context, now time.Time, chat messaging.Addres
 		return err
 	}
 
-	isThere, err := module.Change(ctx, j.database, `
-UPDATE azumi_joining SET upto = CASE WHEN is_on THEN upto ELSE max(upto, ?) END,
-    is_on = ?, every = ?, fewest = ?, quiet_from = ?, quiet_to = ?, most = ?, note = ?
-WHERE chat = ?`,
-		start, input.On, input.Every, input.Fewest, input.QuietFrom, input.QuietTo, input.Most, input.Note, chat)
-	if err == nil && !isThere {
-		return messaging.Refuse("That group is gone from the list.")
-	}
-
-	return err
-}
-
-func (j joiner) remove(ctx context.Context, chat messaging.Address) error {
-	change, err := j.database.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-
-	defer change.Rollback() //nolint:errcheck // It does nothing after Commit.
-
-	err = deleteJoining(ctx, change, chat)
-	if err != nil {
-		return err
-	}
-
-	err = change.Commit()
-	if err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-
-	return nil
+	return j.store.change(ctx, &joined{Manners: input.Manners, chat: chat, isOn: input.On, upto: start})
 }
 
 func (j joiner) read(ctx context.Context, visit module.Visit) (module.Content, error) {
-	groups, err := j.query(ctx, `ORDER BY chat`)
+	groups, err := j.store.all(ctx)
 	if err != nil {
 		return module.Content{}, err
 	}
@@ -183,27 +144,18 @@ func (j joiner) standing(one *joined, now time.Time) string {
 }
 
 func (j joiner) readSayings(ctx context.Context, visit module.Visit) (module.Content, error) {
-	rows, err := module.Read(ctx, j.database, func(rows *sql.Rows) (module.Row, error) {
-		var (
-			number, seconds int64
-			chat            messaging.Address
-			text            string
-		)
-
-		err := rows.Scan(&number, &chat, &text, &seconds)
-
-		return module.Row{ID: strconv.FormatInt(number, 10), Cells: []any{chat, text, time.Unix(seconds, 0)}}, err
-	}, `SELECT id, chat, text, at FROM azumi_sayings ORDER BY id DESC LIMIT ?`, sayingsShown)
+	said, err := j.store.sayings(ctx, sayingsShown)
 	if err != nil {
 		return module.Content{}, err
 	}
 
-	for index := range rows {
-		cells := rows[index].Cells
-		if chat, ok := cells[0].(messaging.Address); ok {
-			cells[0] = visit.Chat(ctx, chat)
-		}
+	content := module.Content{Columns: []string{columnGroup, "Said", columnWhen}, Empty: nothingYet}
+
+	for _, one := range said {
+		content.Rows = append(content.Rows, module.Row{
+			ID: strconv.FormatInt(one.id, 10), Cells: []any{visit.Chat(ctx, one.chat), one.text, one.at},
+		})
 	}
 
-	return module.Content{Columns: []string{columnGroup, "Said", columnWhen}, Rows: rows, Empty: nothingYet}, nil
+	return content, nil
 }

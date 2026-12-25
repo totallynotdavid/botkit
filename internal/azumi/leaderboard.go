@@ -3,7 +3,6 @@ package azumi
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -32,40 +31,11 @@ const (
 - When someone wants to see the board, and not only to know how it stands, send a picture of its address with screenshot_page.`
 )
 
-// A row is a group that hears how the project stands. quiet_from and quiet_to are
-// hours, and ends is when the bot stops. position, votes and gap are what it said the
-// last time, where position 0 is never. told is how often it did on day. cheers has a
-// line for each. Times are Unix seconds, and 0 is never.
-const leaderboardSchema = `
-CREATE TABLE IF NOT EXISTS azumi_leaderboard (
-    chat TEXT PRIMARY KEY,
-    is_on INTEGER NOT NULL,
-    pattern TEXT NOT NULL,
-    quiet_from INTEGER NOT NULL,
-    quiet_to INTEGER NOT NULL,
-    most INTEGER NOT NULL,
-    only_news INTEGER NOT NULL,
-    picture INTEGER NOT NULL,
-    language TEXT NOT NULL,
-    note TEXT NOT NULL,
-    ends INTEGER NOT NULL,
-    looked INTEGER NOT NULL,
-    position INTEGER NOT NULL DEFAULT 0,
-    votes INTEGER NOT NULL DEFAULT 0,
-    gap INTEGER NOT NULL DEFAULT 0,
-    day TEXT NOT NULL DEFAULT '',
-    told INTEGER NOT NULL DEFAULT 0,
-    sent INTEGER NOT NULL DEFAULT 0,
-    cheers TEXT NOT NULL DEFAULT '',
-    problem TEXT NOT NULL DEFAULT ''
-);
-`
-
 var errHalfABoard = errors.New("set both AZUMI_BOARD_URL and AZUMI_BOARD_PROJECT, or neither")
 
 // leaderboard says how the project of the operator stands in a public vote.
 type leaderboard struct {
-	database *sql.DB
+	store    leaderboardStore
 	journal  *journal
 	history  history
 	pictures *pictures
@@ -79,28 +49,10 @@ type leaderboard struct {
 	cutAfter string
 }
 
-// watch is a group that hears how the project stands.
-type watch struct {
-	unasked.Quiet
-
-	chat               messaging.Address
-	isOn               bool
-	pattern            string
-	most               int
-	onlyNews, picture  bool
-	language, note     string
-	ends, looked, sent time.Time
-	last               board.Mark
-	day                string
-	told               int
-	cheers             []string
-	problem            string
-}
-
 // newLeaderboard has no board when the operator set none.
 func newLeaderboard(host module.Host) (*leaderboard, error) {
 	made := &leaderboard{
-		database: host.Database, log: host.Log,
+		store: leaderboardStore{database: host.Database}, log: host.Log,
 		address:  host.Env.String("AZUMI_BOARD_URL", ""),
 		voteAt:   host.Env.String("AZUMI_BOARD_VOTE_URL", ""),
 		cutAfter: host.Env.String("AZUMI_BOARD_CUT_AFTER", ""),
@@ -163,7 +115,7 @@ func (l *leaderboard) tell(ctx context.Context, req module.Request, _ struct{}) 
 
 // run tells the groups whose time has come, one after another.
 func (l *leaderboard) run(ctx context.Context, transport messaging.Transport, now time.Time) error {
-	watches, err := l.query(ctx, `WHERE is_on ORDER BY chat`)
+	watches, err := l.store.on(ctx)
 	if err != nil {
 		return err
 	}
@@ -197,8 +149,7 @@ func (l *leaderboard) claim(ctx context.Context, one *watch, now time.Time) (boo
 		return false, err
 	}
 
-	isClaimed, err := module.Change(ctx, l.database,
-		`UPDATE azumi_leaderboard SET looked = ? WHERE chat = ? AND looked = ? AND is_on`, now.Unix(), one.chat, one.looked.Unix())
+	isClaimed, err := l.store.claim(ctx, one, now)
 
 	return isDue && isClaimed, err
 }
@@ -252,7 +203,7 @@ func (l *leaderboard) announce(
 
 	l.log.ErrorContext(ctx, "could not tell the standing", "chat", one.chat, "error", err)
 
-	kept := l.keepProblem(ctx, one.chat, firstOf(err.Error(), maxProblem))
+	kept := l.store.keepProblem(ctx, one.chat, firstOf(err.Error(), maxProblem))
 	if isAsked {
 		return errors.Join(messaging.Refuse("It did not work: %s", firstOf(err.Error(), maxProblem)), kept)
 	}
@@ -269,7 +220,7 @@ func (l *leaderboard) send(
 	}
 
 	if !isAsked && one.onlyNews && one.last == stands.Mark() {
-		return l.keepProblem(ctx, one.chat, "")
+		return l.store.keepProblem(ctx, one.chat, "")
 	}
 
 	words := wordingIn(one.language)
@@ -280,7 +231,18 @@ func (l *leaderboard) send(
 		return fmt.Errorf("tell the standing: %w", err)
 	}
 
-	return l.finish(ctx, one, &stands, cheer, now)
+	one.heard(stands.Mark(), cheer, now.In(l.zone))
+
+	return l.store.finish(ctx, one)
+}
+
+// heard notes what the group heard at now, on the clock of the chat.
+func (w *watch) heard(mark board.Mark, cheer string, now time.Time) {
+	cheers := slices.Concat(w.cheers, []string{cheer})
+
+	w.told = w.toldOn(now) + 1
+	w.day, w.sent, w.last = unasked.DayOf(now), now, mark
+	w.cheers = cheers[max(0, len(cheers)-keptCheers):]
 }
 
 // ending has one link: two would have people choose.
@@ -331,60 +293,4 @@ func (l *leaderboard) post(ctx context.Context, transport messaging.Transport, o
 	_, err := transport.SendText(ctx, one.chat, text)
 
 	return err
-}
-
-// finish keeps what the group heard. It has it by now, so a stopping bot still writes
-// it down.
-func (l *leaderboard) finish(ctx context.Context, one *watch, stands *board.Standing, cheer string, now time.Time) error {
-	here, mark := now.In(l.zone), stands.Mark()
-
-	cheers := slices.Concat(one.cheers, []string{cheer})
-	cheers = cheers[max(0, len(cheers)-keptCheers):]
-
-	_, err := module.Change(context.WithoutCancel(ctx), l.database, `
-UPDATE azumi_leaderboard SET position = ?, votes = ?, gap = ?, day = ?, told = ?, sent = ?, cheers = ?, problem = ''
-WHERE chat = ?`,
-		mark.Position, mark.Votes, mark.Gap, unasked.DayOf(here), one.toldOn(here)+1, now.Unix(), strings.Join(cheers, "\n"), one.chat)
-
-	return err
-}
-
-func (l *leaderboard) keepProblem(ctx context.Context, chat messaging.Address, problem string) error {
-	_, err := module.Change(context.WithoutCancel(ctx), l.database,
-		`UPDATE azumi_leaderboard SET problem = ? WHERE chat = ?`, problem, chat)
-
-	return err
-}
-
-func (l *leaderboard) query(ctx context.Context, which string, args ...any) ([]watch, error) {
-	return module.Read(ctx, l.database, func(rows *sql.Rows) (watch, error) {
-		var (
-			one                watch
-			ends, looked, sent int64
-			cheers             string
-		)
-
-		err := rows.Scan(&one.chat, &one.isOn, &one.pattern, &one.QuietFrom, &one.QuietTo, &one.most, &one.onlyNews,
-			&one.picture, &one.language, &one.note, &ends, &looked, &one.last.Position, &one.last.Votes, &one.last.Gap,
-			&one.day, &one.told, &sent, &cheers, &one.problem)
-		one.ends, one.looked, one.sent = time.Unix(ends, 0), time.Unix(looked, 0), time.Unix(sent, 0)
-
-		if cheers != "" {
-			one.cheers = strings.Split(cheers, "\n")
-		}
-
-		return one, err
-	}, `
-SELECT chat, is_on, pattern, quiet_from, quiet_to, most, only_news, picture, language, note, ends, looked,
-    position, votes, gap, day, told, sent, cheers, problem
-FROM azumi_leaderboard `+which, args...)
-}
-
-func deleteWatch(ctx context.Context, change *sql.Tx, chat messaging.Address) error {
-	_, err := change.ExecContext(ctx, `DELETE FROM azumi_leaderboard WHERE chat = ?`, chat)
-	if err != nil {
-		return fmt.Errorf("delete who hears of the leaderboard: %w", err)
-	}
-
-	return nil
 }

@@ -18,7 +18,7 @@ func (r roadmap) page() []module.Section {
 	remove := module.Action{
 		Label: labelDelete, Confirm: "Delete this item and its votes?",
 		Run: module.Submits(func(ctx context.Context, _ module.Visit, number string, _ struct{}) (string, error) {
-			return saidDeleted, r.remove(ctx, number)
+			return saidDeleted, r.store.remove(ctx, number)
 		}),
 	}
 	decline, reopen := r.moves("Decline", declined), r.moves("Reopen", open)
@@ -49,7 +49,7 @@ func (r roadmap) page() []module.Section {
 // showing reads the items in state.
 func (r roadmap) showing(state, empty string) func(context.Context, module.Visit) (module.Content, error) {
 	return func(ctx context.Context, _ module.Visit) (module.Content, error) {
-		items, err := r.query(ctx, `WHERE i.state = ?`, mostWanted, state)
+		items, err := r.store.mostWanted(ctx, state, noLimit)
 		if err != nil {
 			return module.Content{}, err
 		}
@@ -75,7 +75,7 @@ func (r roadmap) showOpen(ctx context.Context, visit module.Visit) (module.Conte
 		return module.Content{}, err
 	}
 
-	all, err := r.supporters.list(ctx)
+	all, err := r.supporters.all(ctx)
 	if err != nil {
 		return module.Content{}, err
 	}
@@ -107,10 +107,9 @@ func (r roadmap) moves(label, state string) module.Action {
 				settled = visit.Now.Unix()
 			}
 
-			isMoved, err := module.Change(ctx, r.database,
-				`UPDATE azumi_roadmap SET state = ?, settled_at = ? WHERE id = ?`, state, settled, number)
+			isMoved, err := r.store.move(ctx, number, state, settled)
 			if err != nil {
-				return "", fmt.Errorf("move an item of the roadmap: %w", err)
+				return "", err
 			}
 
 			if !isMoved {
@@ -120,13 +119,4 @@ func (r roadmap) moves(label, state string) module.Action {
 			return "Done.", nil
 		}),
 	}
-}
-
-func (r roadmap) remove(ctx context.Context, number string) error {
-	_, err := r.database.ExecContext(ctx, `DELETE FROM azumi_roadmap WHERE id = ?`, number)
-	if err != nil {
-		return fmt.Errorf("delete from the roadmap: %w", err)
-	}
-
-	return nil
 }

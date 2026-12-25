@@ -2,8 +2,6 @@ package azumi
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -37,39 +35,11 @@ const (
 	localTime = "2006-01-02 15:04"
 )
 
-// A person has one reminder in a chat. every is minutes, or 0 for one that runs
-// once, and runs counts how often it has started. Times are Unix seconds.
-const remindersSchema = `
-CREATE TABLE IF NOT EXISTS azumi_reminders (
-    chat TEXT NOT NULL,
-    person TEXT NOT NULL,
-    community TEXT NOT NULL,
-    is_group INTEGER NOT NULL,
-    name TEXT NOT NULL,
-    task TEXT NOT NULL,
-    every INTEGER NOT NULL,
-    times INTEGER NOT NULL,
-    runs INTEGER NOT NULL,
-    next_at INTEGER NOT NULL,
-    PRIMARY KEY (chat, person)
-);
-CREATE INDEX IF NOT EXISTS azumi_reminders_next ON azumi_reminders (next_at);
-`
-
 const remindersGuide = `Reminders:
 - A reminder is an instruction to yourself. When it is due you carry it out with all your tools, so it can be "tell Ana to call the bank" as well as "look up the weather and say whether to take an umbrella".
 - Each person has one reminder in a chat, and a new one takes its place. Say so when that drops a reminder that they still have.
 - People change and cancel only their own.
 - When the time is not clear, ask before you set it.`
-
-type reminder struct {
-	chat, person, community messaging.Address
-	isGroup                 bool
-	name, task              string
-	every                   time.Duration
-	times, runs             int
-	next                    time.Time
-}
 
 // often says how the reminder repeats, or nothing for one that runs once.
 func (r *reminder) often() string {
@@ -124,8 +94,8 @@ func (r *reminder) started(now time.Time) (reminder, bool) {
 }
 
 type reminders struct {
-	database *sql.DB
-	zone     *time.Location
+	store remindersStore
+	zone  *time.Location
 	// carryOut does what a reminder says. It reports false when that failed before
 	// anyone could notice, so that trying again repeats nothing.
 	carryOut func(ctx context.Context, transport messaging.Transport, due *reminder, now time.Time) bool
@@ -137,7 +107,7 @@ func (r reminders) module() module.Module {
 		Guide: remindersGuide, Knows: r.known, Tools: r.tools(), Page: r.page(),
 		Jobs:   []module.Job{{Name: "carry out reminders", Every: lookEvery, Run: r.run}},
 		OnMove: moveReminders, OnDelete: deleteReminders,
-		Glance:  counts(r.database, titleReminders, `azumi_reminders`),
+		Glance:  counts(titleReminders, r.store.count),
 		Carries: []module.Cargo{{Title: titleReminders, List: r.loads, Carry: carryReminder}},
 	}
 }
@@ -164,7 +134,7 @@ func (r reminders) tools() []module.Tool {
 		Description: "Cancel the reminder that the person who asks has in this chat.",
 		Place:       module.InBoth,
 		Run: module.Takes(func(ctx context.Context, req module.Request, _ struct{}) (string, error) {
-			isDropped, err := r.drop(ctx, req.Message.Chat, req.Message.User)
+			isDropped, err := r.store.remove(ctx, req.Message.Chat, req.Message.User)
 			if err == nil && !isDropped {
 				return "", messaging.Refuse("They have no reminder in this chat.")
 			}
@@ -180,20 +150,18 @@ func (r reminders) set(ctx context.Context, msg messaging.Message, asked wanted)
 		return "", err
 	}
 
-	planned := reminder{
+	planned := &reminder{
+		chat: msg.Chat, person: msg.User, community: msg.Community, isGroup: msg.Group,
+		name: module.Preview(msg.PushName), task: strings.TrimSpace(asked.Task),
 		every: time.Duration(asked.Every) * time.Minute, times: asked.Times, next: next,
 	}
 	if planned.times == 0 {
 		planned.times = maxTimes
 	}
 
-	_, err = r.database.ExecContext(ctx, `
-INSERT OR REPLACE INTO azumi_reminders (chat, person, community, is_group, name, task, every, times, runs, next_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
-		msg.Chat, msg.User, msg.Community, msg.Group, module.Preview(msg.PushName), strings.TrimSpace(asked.Task),
-		asked.Every, planned.times, next.Unix())
+	err = r.store.save(ctx, planned)
 	if err != nil {
-		return "", fmt.Errorf("save a reminder: %w", err)
+		return "", err
 	}
 
 	said := "Set for " + next.In(r.zone).Format(ai.Moment)
@@ -266,7 +234,7 @@ func parseTime(written string, zone *time.Location) (time.Time, error) {
 // known is what the model reads of the reminders of chat with each question. One
 // that has started and does not repeat is what the model is doing right now.
 func (r reminders) known(ctx context.Context, chat messaging.Address) (string, error) {
-	planned, err := r.query(ctx, `WHERE chat = ? AND (every > 0 OR runs = 0) ORDER BY next_at, person`, chat)
+	planned, err := r.store.waiting(ctx, chat)
 	if err != nil {
 		return "", err
 	}
@@ -293,7 +261,7 @@ func (r reminders) known(ctx context.Context, chat messaging.Address) (string, e
 
 // run carries out what is due, one after another.
 func (r reminders) run(ctx context.Context, transport messaging.Transport, now time.Time) error {
-	due, err := r.query(ctx, `WHERE next_at <= ? ORDER BY next_at, chat, person LIMIT ?`, now.Unix(), atOnce)
+	due, err := r.store.due(ctx, now, atOnce)
 	if err != nil {
 		return err
 	}
@@ -314,7 +282,7 @@ func (r reminders) runOne(ctx context.Context, transport messaging.Transport, du
 	after, isLast := due.started(now)
 
 	// Before it runs, so that a crash cannot make it run without end.
-	isClaimed, err := r.claim(ctx, due, &after, isLast)
+	isClaimed, err := r.store.claim(ctx, due, &after, isLast)
 	if err != nil || !isClaimed {
 		return err
 	}
@@ -324,48 +292,11 @@ func (r reminders) runOne(ctx context.Context, transport messaging.Transport, du
 		return nil
 	}
 
-	// By its time, because it may have set a new reminder as it ran.
-	_, err = module.Change(context.WithoutCancel(ctx), r.database,
-		`DELETE FROM azumi_reminders WHERE chat = ? AND person = ? AND next_at = ?`, due.chat, due.person, after.next.Unix())
-
-	return err
-}
-
-// claim writes that due has started. It reports false when someone changed or
-// canceled it since it was read.
-func (r reminders) claim(ctx context.Context, due, after *reminder, isLast bool) (bool, error) {
-	const same = ` WHERE chat = ? AND person = ? AND next_at = ? AND task = ?`
-
-	if isLast {
-		return module.Change(ctx, r.database, `DELETE FROM azumi_reminders`+same,
-			due.chat, due.person, due.next.Unix(), due.task)
-	}
-
-	return module.Change(ctx, r.database, `UPDATE azumi_reminders SET runs = ?, next_at = ?`+same,
-		after.runs, after.next.Unix(), due.chat, due.person, due.next.Unix(), due.task)
-}
-
-func (r reminders) drop(ctx context.Context, chat, person messaging.Address) (bool, error) {
-	return module.Change(ctx, r.database, `DELETE FROM azumi_reminders WHERE chat = ? AND person = ?`, chat, person)
-}
-
-func (r reminders) query(ctx context.Context, which string, args ...any) ([]reminder, error) {
-	return module.Read(ctx, r.database, func(rows *sql.Rows) (reminder, error) {
-		var (
-			one           reminder
-			minutes, next int64
-		)
-
-		err := rows.Scan(&one.chat, &one.person, &one.community, &one.isGroup, &one.name, &one.task,
-			&minutes, &one.times, &one.runs, &next)
-		one.every, one.next = time.Duration(minutes)*time.Minute, time.Unix(next, 0)
-
-		return one, err
-	}, `SELECT chat, person, community, is_group, name, task, every, times, runs, next_at FROM azumi_reminders `+which, args...)
+	return r.store.finish(ctx, &after)
 }
 
 func (r reminders) loads(ctx context.Context, chat messaging.Address) ([]module.Load, error) {
-	planned, err := r.query(ctx, `WHERE chat = ? ORDER BY next_at, person`, chat)
+	planned, err := r.store.of(ctx, chat)
 	loads := make([]module.Load, 0, len(planned))
 
 	for index := range planned {
@@ -382,55 +313,6 @@ func (r reminders) loads(ctx context.Context, chat messaging.Address) ([]module.
 	return loads, err
 }
 
-// carryReminder leaves one alone that runs right now, because it would run again
-// in the other chat.
-func carryReminder(ctx context.Context, change *sql.Tx, trip module.Trip) error {
-	var isRunning, isTaken bool
-
-	err := change.QueryRowContext(ctx, `
-SELECT every = 0 AND runs > 0, EXISTS (SELECT 1 FROM azumi_reminders WHERE chat = :target AND person = :person)
-FROM azumi_reminders WHERE chat = :source AND person = :person`,
-		sql.Named("source", trip.From), sql.Named("target", trip.To), sql.Named("person", trip.Load)).Scan(&isRunning, &isTaken)
-
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return module.ErrNoLoad
-	case err != nil:
-		return fmt.Errorf("find a reminder to carry: %w", err)
-	case isRunning:
-		return messaging.Refuse("The bot is carrying it out right now.")
-	case isTaken:
-		return messaging.Refuse("This person already has a reminder in the other chat.")
-	}
-
-	query := `UPDATE azumi_reminders SET chat = ?, community = ?, is_group = 1 WHERE chat = ? AND person = ?`
-	if trip.IsCopy {
-		query = `INSERT INTO azumi_reminders (chat, community, is_group, person, name, task, every, times, runs, next_at)
-SELECT ?, ?, 1, person, name, task, every, times, runs, next_at FROM azumi_reminders WHERE chat = ? AND person = ?`
-	}
-
-	return module.CarryRow(ctx, change, query, trip.To, trip.Community, trip.From, trip.Load)
-}
-
-func moveReminders(ctx context.Context, change *sql.Tx, move module.Move) error {
-	_, err := change.ExecContext(ctx,
-		`UPDATE azumi_reminders SET community = :target WHERE community = :source AND chat = :chat`, move.Args()...)
-	if err != nil {
-		return fmt.Errorf("move the reminders of a chat: %w", err)
-	}
-
-	return nil
-}
-
-func deleteReminders(ctx context.Context, change *sql.Tx, chat messaging.Address) error {
-	_, err := change.ExecContext(ctx, `DELETE FROM azumi_reminders WHERE chat = ?`, chat)
-	if err != nil {
-		return fmt.Errorf("delete the reminders of a chat: %w", err)
-	}
-
-	return nil
-}
-
 func (r reminders) page() []module.Section {
 	return []module.Section{{
 		Title: titleReminders,
@@ -440,7 +322,7 @@ func (r reminders) page() []module.Section {
 			Label: "Cancel", Confirm: "Cancel this reminder?",
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, row string, _ struct{}) (string, error) {
 				chat, person, _ := strings.Cut(row, " ")
-				_, err := r.drop(ctx, messaging.Address(chat), messaging.Address(person))
+				_, err := r.store.remove(ctx, messaging.Address(chat), messaging.Address(person))
 
 				return "Canceled.", err
 			}),
@@ -449,7 +331,7 @@ func (r reminders) page() []module.Section {
 }
 
 func (r reminders) read(ctx context.Context, visit module.Visit) (module.Content, error) {
-	planned, err := r.query(ctx, `ORDER BY next_at, chat, person`)
+	planned, err := r.store.all(ctx)
 	if err != nil {
 		return module.Content{}, err
 	}

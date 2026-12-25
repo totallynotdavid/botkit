@@ -66,14 +66,12 @@ func (l *leaderboard) page() []module.Section {
 		}, {
 			Label: "Send now",
 			Run: module.Submits(func(ctx context.Context, visit module.Visit, chat string, _ struct{}) (string, error) {
-				return "Sent.", l.sendNow(ctx, visit, chat)
+				return "Sent.", l.sendNow(ctx, visit, messaging.Address(chat))
 			}),
 		}, {
 			Label: labelDelete, Confirm: "Tell this group no more?",
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, chat string, _ struct{}) (string, error) {
-				_, err := module.Change(ctx, l.database, `DELETE FROM azumi_leaderboard WHERE chat = ?`, chat)
-
-				return saidDeleted, err
+				return saidDeleted, l.store.remove(ctx, messaging.Address(chat))
 			}),
 		}},
 	}}
@@ -119,58 +117,44 @@ func endOf(written string, zone *time.Location) (int64, error) {
 }
 
 func (l *leaderboard) add(ctx context.Context, now time.Time, input *newWatchForm) error {
-	ends, err := input.check(l.zone)
+	one, err := input.watch(input.Chat, now, l.zone)
 	if err != nil {
 		return err
 	}
 
-	isNew, err := module.Change(ctx, l.database, `
-INSERT INTO azumi_leaderboard
-    (chat, is_on, pattern, quiet_from, quiet_to, most, only_news, picture, language, note, ends, looked)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (chat) DO NOTHING`,
-		input.Chat, input.On, input.When, input.QuietFrom, input.QuietTo, input.Most, input.News, input.Picture,
-		input.Language, input.Note, ends, now.Unix())
-	if err == nil && !isNew {
-		return messaging.Refuse("That group is in the list already. Change it there.")
-	}
-
-	return err
+	return l.store.add(ctx, one)
 }
 
-// change keeps what the group last heard, so that saving does not repeat it.
 func (l *leaderboard) change(ctx context.Context, now time.Time, chat messaging.Address, input *watchForm) error {
-	ends, err := input.check(l.zone)
+	one, err := input.watch(chat, now, l.zone)
 	if err != nil {
 		return err
 	}
 
-	isThere, err := module.Change(ctx, l.database, `
-UPDATE azumi_leaderboard SET is_on = ?, pattern = ?, quiet_from = ?, quiet_to = ?, most = ?, only_news = ?, picture = ?,
-    language = ?, note = ?, ends = ?, looked = ?, problem = ''
-WHERE chat = ?`,
-		input.On, input.When, input.QuietFrom, input.QuietTo, input.Most, input.News, input.Picture,
-		input.Language, input.Note, ends, now.Unix(), chat)
-	if err == nil && !isThere {
-		return errWatchGone()
-	}
-
-	return err
+	return l.store.change(ctx, one)
 }
 
-func errWatchGone() error { return messaging.Refuse("That group is gone from the list.") }
+// watch is what the operator filled in, looked at from now on.
+func (w *watchForm) watch(chat messaging.Address, now time.Time, zone *time.Location) (*watch, error) {
+	ends, err := w.check(zone)
+	if err != nil {
+		return nil, err
+	}
+
+	return &watch{
+		Quiet: w.Quiet, chat: chat, isOn: w.On, pattern: w.When, most: w.Most, onlyNews: w.News, picture: w.Picture,
+		language: w.Language, note: w.Note, ends: time.Unix(ends, 0), looked: now,
+	}, nil
+}
 
 // sendNow does not ask whether the bot may speak: the operator wants it to.
-func (l *leaderboard) sendNow(ctx context.Context, visit module.Visit, chat string) error {
-	found, err := l.query(ctx, `WHERE chat = ?`, chat)
+func (l *leaderboard) sendNow(ctx context.Context, visit module.Visit, chat messaging.Address) error {
+	one, err := l.store.of(ctx, chat)
 	if err != nil {
 		return err
 	}
 
-	if len(found) == 0 {
-		return errWatchGone()
-	}
-
-	return l.announce(ctx, visit.Transport, &found[0], visit.Now, true)
+	return l.announce(ctx, visit.Transport, one, visit.Now, true)
 }
 
 func (l *leaderboard) readBoard(ctx context.Context, visit module.Visit) (module.Content, error) {
@@ -207,7 +191,7 @@ func (l *leaderboard) readBoard(ctx context.Context, visit module.Visit) (module
 }
 
 func (l *leaderboard) read(ctx context.Context, visit module.Visit) (module.Content, error) {
-	watches, err := l.query(ctx, `ORDER BY chat`)
+	watches, err := l.store.all(ctx)
 	if err != nil {
 		return module.Content{}, err
 	}

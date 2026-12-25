@@ -2,31 +2,11 @@ package azumi
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/risinghq/botkit/messaging"
-	"github.com/risinghq/botkit/module"
 )
-
-// A call is one use of what is limited, of the kind that says what. Times are Unix
-// milliseconds.
-const limitsSchema = `
-CREATE TABLE IF NOT EXISTS azumi_calls (
-    person TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS azumi_calls_person ON azumi_calls (person, kind, at);
-CREATE TABLE IF NOT EXISTS azumi_quotas (
-    person TEXT PRIMARY KEY,
-    per_minute INTEGER NOT NULL,
-    note TEXT NOT NULL,
-    updated_at INTEGER NOT NULL
-);
-`
 
 const (
 	callAnswer = "answer"
@@ -39,8 +19,8 @@ const (
 // limits keep one person from taking all of the bot. They count across chats, and
 // over the last minute rather than by the clock.
 type limits struct {
-	database   *sql.DB
-	supporters supporters
+	store      limitsStore
+	supporters supportersStore
 	// perMinute is for those without a quota of their own, and forSupporters for the
 	// supporters among them.
 	perMinute, forSupporters int
@@ -91,15 +71,13 @@ func (l limits) ask(ctx context.Context, person messaging.Address, now time.Time
 
 // of is how many questions a minute person may ask.
 func (l limits) of(ctx context.Context, person messaging.Address) (int, error) {
-	var own int
-
-	err := l.database.QueryRowContext(ctx, `SELECT per_minute FROM azumi_quotas WHERE person = ?`, person).Scan(&own)
-	if err == nil {
-		return own, nil
+	own, err := l.store.quotaOf(ctx, person)
+	if err != nil {
+		return 0, err
 	}
 
-	if !errors.Is(err, sql.ErrNoRows) {
-		return 0, fmt.Errorf("read a quota: %w", err)
+	if own != nil {
+		return own.perMinute, nil
 	}
 
 	supporter, err := l.supporters.find(ctx, person)
@@ -121,40 +99,22 @@ func (l limits) usual(isSupporter bool) int {
 func (l limits) spend(
 	ctx context.Context, person messaging.Address, kind string, now time.Time, limit int, window time.Duration,
 ) (time.Duration, error) {
-	since := now.Add(-window).UnixMilli()
+	since := now.Add(-window)
 
-	// One statement, so that two messages at once cannot both be the last allowed.
-	isCounted, err := module.Change(ctx, l.database, `
-INSERT INTO azumi_calls (person, kind, at)
-SELECT ?1, ?2, ?3
-WHERE (SELECT COUNT(*) FROM azumi_calls WHERE person = ?1 AND kind = ?2 AND at > ?4) < ?5`,
-		person, kind, now.UnixMilli(), since, limit)
-	if err != nil {
-		return 0, fmt.Errorf("count a call: %w", err)
-	}
-
-	if isCounted {
-		return 0, nil
+	isCounted, err := l.store.spend(ctx, person, kind, now, since, limit)
+	if err != nil || isCounted {
+		return 0, err
 	}
 
 	// The next call fits once this one leaves the window.
-	var blocking int64
-
-	err = l.database.QueryRowContext(ctx, `
-SELECT at FROM azumi_calls WHERE person = ? AND kind = ? AND at > ? ORDER BY at DESC LIMIT 1 OFFSET ?`,
-		person, kind, since, limit-1).Scan(&blocking)
+	blocking, err := l.store.lastButOf(ctx, person, kind, since, limit-1)
 	if err != nil {
-		return 0, fmt.Errorf("read the calls of a person: %w", err)
+		return 0, err
 	}
 
-	return max(time.UnixMilli(blocking).Add(window).Sub(now), time.Millisecond), nil
+	return max(blocking.Add(window).Sub(now), time.Millisecond), nil
 }
 
 func (l limits) prune(ctx context.Context, _ messaging.Transport, now time.Time) error {
-	_, err := l.database.ExecContext(ctx, `DELETE FROM azumi_calls WHERE at <= ?`, now.Add(-keepCalls).UnixMilli())
-	if err != nil {
-		return fmt.Errorf("forget old calls: %w", err)
-	}
-
-	return nil
+	return l.store.deleteBefore(ctx, now.Add(-keepCalls))
 }

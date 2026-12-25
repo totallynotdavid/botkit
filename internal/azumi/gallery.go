@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"database/sql"
 	_ "embed" // for the page of the stickers.
 	"fmt"
 	"html/template"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/risinghq/botkit/internal/github"
 	"github.com/risinghq/botkit/messaging"
-	"github.com/risinghq/botkit/module"
 )
 
 const (
@@ -48,7 +46,7 @@ type shot struct {
 
 // gallery makes a page of the newest stickers that fit.
 func (s shelf) gallery(ctx context.Context, title string, now time.Time) (gallery, error) {
-	fitting, err := s.fitting(ctx)
+	fitting, err := s.fitting(ctx, maxGalleryBytes, maxGallery)
 	if err != nil {
 		return gallery{}, err
 	}
@@ -57,11 +55,9 @@ func (s shelf) gallery(ctx context.Context, title string, now time.Time) (galler
 		return gallery{}, messaging.Refuse("There are no stickers to publish yet.")
 	}
 
-	var total int
-
-	err = s.database.QueryRowContext(ctx, `SELECT count(*) FROM azumi_stickers`).Scan(&total)
+	total, err := s.count(ctx)
 	if err != nil {
-		return gallery{}, fmt.Errorf("count the stickers: %w", err)
+		return gallery{}, err
 	}
 
 	page := gallery{shown: len(fitting), left: total - len(fitting)}
@@ -91,24 +87,6 @@ func (s shelf) gallery(ctx context.Context, title string, now time.Time) (galler
 	page.files = append(page.files, github.File{Path: "index.html", Data: html.Bytes()})
 
 	return page, nil
-}
-
-// fitting lists the newest stickers that a page has room for.
-func (s shelf) fitting(ctx context.Context) ([]int64, error) {
-	found, err := module.Read(ctx, s.database, func(rows *sql.Rows) (int64, error) {
-		var id int64
-
-		err := rows.Scan(&id)
-
-		return id, err
-	}, `
-SELECT id FROM (SELECT id, sum(length(picture)) OVER (ORDER BY id DESC) AS size FROM azumi_stickers)
-WHERE size <= ? ORDER BY id DESC LIMIT ?`, maxGalleryBytes, maxGallery)
-	if err != nil {
-		return nil, fmt.Errorf("choose the stickers of the page: %w", err)
-	}
-
-	return found, nil
 }
 
 // slug names the file of a sticker. The number keeps two of the same name apart.

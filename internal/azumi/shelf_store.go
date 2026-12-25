@@ -165,14 +165,21 @@ WHERE id NOT IN (SELECT value FROM json_each(?)) ORDER BY id DESC LIMIT ?`, list
 
 // unseen lists up to most stickers that the model should look at now.
 func (s shelf) unseen(ctx context.Context, now time.Time, most int) ([]int64, error) {
-	return module.Read(ctx, s.database, func(rows *sql.Rows) (int64, error) {
-		var id int64
-
-		err := rows.Scan(&id)
-
-		return id, err
-	}, `SELECT id FROM azumi_stickers WHERE about = '' AND looks < ? AND look_at <= ? ORDER BY id LIMIT ?`,
+	return module.Read(ctx, s.database, scanNumber,
+		`SELECT id FROM azumi_stickers WHERE about = '' AND looks < ? AND look_at <= ? ORDER BY id LIMIT ?`,
 		maxLooks, now.Unix(), most)
+}
+
+// fitting lists the newest stickers, up to most of them, whose pictures together have
+// no more than size bytes.
+func (s shelf) fitting(ctx context.Context, size, most int) ([]int64, error) {
+	return module.Read(ctx, s.database, scanNumber, `
+SELECT id FROM (SELECT id, sum(length(picture)) OVER (ORDER BY id DESC) AS size FROM azumi_stickers)
+WHERE size <= ? ORDER BY id DESC LIMIT ?`, size, most)
+}
+
+func (s shelf) count(ctx context.Context) (int, error) {
+	return countRows(ctx, s.database, `SELECT count(*) FROM azumi_stickers`)
 }
 
 // looking counts a look, so that one which fails is not repeated at once.

@@ -39,25 +39,25 @@ func (s supporters) page() []module.Section {
 				own := input.supporter()
 				own.via, own.since = input.Via, visit.Now
 
-				return saidAdded, s.create(ctx, own)
+				return saidAdded, s.store.create(ctx, own)
 			}),
 		}},
 		RowActions: []module.Action{{
 			Label: "Edit",
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, number string, input profile) (string, error) {
-				return saidSaved, s.change(ctx, number, input.supporter())
+				return saidSaved, s.store.change(ctx, number, input.supporter())
 			}),
 		}, {
 			Label: labelRemove, Confirm: "Remove this supporter? Their votes go too.",
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, number string, _ struct{}) (string, error) {
-				return "Removed.", s.remove(ctx, number)
+				return "Removed.", s.store.remove(ctx, number)
 			}),
 		}},
 	}}
 }
 
 func (s supporters) read(ctx context.Context, _ module.Visit) (module.Content, error) {
-	all, err := s.list(ctx)
+	all, err := s.store.all(ctx)
 	if err != nil {
 		return module.Content{}, err
 	}
