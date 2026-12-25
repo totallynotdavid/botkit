@@ -154,7 +154,7 @@ func (t *table) start(ctx context.Context, req module.Request) error {
 		case played.host() != req.Message.User:
 			return nil, messaging.Refuse("%s opened this game, and starts it.", played.players[0].name)
 		case len(played.players) < fewest:
-			return nil, messaging.Refuse("It takes %d players. %d are aboard.", fewest, len(played.players))
+			return nil, messaging.Refuse("It takes %d players. Aboard now: %d.", fewest, len(played.players))
 		}
 
 		return played.deal(req.Message.Time), nil

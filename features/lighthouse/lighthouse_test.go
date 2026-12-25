@@ -146,7 +146,7 @@ func TestAPlayerWhoTakesNoPrivateMessagesStaysOut(t *testing.T) {
 	}
 
 	start := harbour.Write("ana", "!sail")
-	if !strings.Contains(start.Text(), "1 are aboard") {
+	if !strings.Contains(start.Text(), "Aboard now: 1.") {
 		t.Errorf("answer = %q, want one player", start.Text())
 	}
 }
