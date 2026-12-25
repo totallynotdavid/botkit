@@ -230,7 +230,17 @@ func (r *Room) Join(name string) Answer {
 	return r.answer(func() { r.server.Join(name) })
 }
 
-// Gather makes members the ones in the call, and nobody else. With none, the
+// Rename makes the bot read name when it looks member up.
+func (r *Room) Rename(member, name string) {
+	r.t.Helper()
+
+	err := r.server.Rename(messaging.Address(member), name)
+	if err != nil {
+		r.t.Fatalf("rename %s: %v", member, err)
+	}
+}
+
+// Gather makes members the ones in the call,and nobody else. With none, the
 // call is empty. Only a server has calls.
 func (r *Room) Gather(members ...string) Answer {
 	r.t.Helper()

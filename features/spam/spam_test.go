@@ -117,6 +117,9 @@ func TestAnAdminMarksSpamByReplying(t *testing.T) {
 		t.Errorf("a member marked spam: %+v", got)
 	}
 
+	room.Join(spammer)
+	room.Rename(spammer, "Ana Ruiz")
+
 	got := room.Reply("owner", offer, "!spam")
 	if !got.Deleted || len(got.Banned) != 1 || got.Banned[0] != spammer || got.Reaction != "✅" {
 		t.Errorf("marking spam did %+v, want it deleted and ana banned", got)
@@ -128,6 +131,11 @@ func TestAnAdminMarksSpamByReplying(t *testing.T) {
 	rows := room.Page("spam", "Removed").Rows
 	if len(rows) != 2 {
 		t.Fatalf("the website lists %d removals, want 2", len(rows))
+	}
+
+	// The list is newest first, so the marked one is last.
+	if name := rows[1].Cells[1]; name != "Ana Ruiz" {
+		t.Errorf("the website names the marked author %v", name)
 	}
 
 	room.Press("spam", "Removed", "Not spam", rows[0].ID, "{}")

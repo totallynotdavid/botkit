@@ -62,6 +62,8 @@ var (
 
 // Member is a member of a Server's community.
 type Member struct {
+	// Name is what people read, where it is not the address.
+	Name  string
 	Roles []messaging.Address
 	// Muted is when the member's timeout ends, or zero.
 	Muted time.Time
@@ -333,12 +335,22 @@ func (s *Server) Members() map[messaging.Address]Member {
 func (s *Server) FindMember(_ context.Context, _ messaging.Address, ref string) (messaging.Entity, error) {
 	user := messaging.Address(strings.TrimPrefix(ref, "@"))
 
-	_, found := s.Members()[user]
+	member, found := s.Members()[user]
 	if !found {
 		return messaging.Entity{}, messaging.Refuse("I can't find the member %s here.", ref)
 	}
 
-	return entity("@", user), nil
+	named := entity("@", user)
+	if member.Name != "" {
+		named.Name = member.Name
+	}
+
+	return named, nil
+}
+
+// Rename makes people read name for the member at user.
+func (s *Server) Rename(user messaging.Address, name string) error {
+	return s.update(user, func(member *Member) { member.Name = name })
 }
 
 func (*Server) FindRole(_ context.Context, _ messaging.Address, ref string) (messaging.Entity, error) {
