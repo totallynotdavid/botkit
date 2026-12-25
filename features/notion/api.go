@@ -32,7 +32,12 @@ type object = map[string]any
 
 // api is one connection to Notion. Its errors that a person can do something
 // about are refusals.
-type api struct{ rest.Client }
+type api struct {
+	rest.Client
+
+	// renew is the same connection with a new key, for one whose keys expire.
+	renew func(ctx context.Context) (api, error)
+}
 
 // item is a page, which may be a row of a database.
 type item struct {
@@ -212,16 +217,35 @@ var errNotFound = messaging.Refuse("Notion has no such page, or nobody shared it
 
 func (a api) ask(ctx context.Context, method, path string, body, into any) error {
 	err := a.Ask(ctx, method, path, body, into)
-
-	refused, ok := errors.AsType[*rest.StatusError](err)
-	if !ok {
-		if err != nil {
-			return fmt.Errorf("ask Notion: %w", err)
-		}
-
+	if err == nil {
 		return nil
 	}
 
+	refused, isRefused := errors.AsType[*rest.StatusError](err)
+
+	switch {
+	case !isRefused:
+		return fmt.Errorf("ask Notion: %w", err)
+	case refused.Code == http.StatusUnauthorized && a.renew != nil:
+		return a.askAgain(ctx, method, path, body, into)
+	default:
+		return fmt.Errorf("ask Notion for %s %s: %w", method, strconv.Quote(path), explain(refused))
+	}
+}
+
+// askAgain asks with a new key, once: the connection it asks through has no renew.
+func (a api) askAgain(ctx context.Context, method, path string, body, into any) error {
+	renewed, err := a.renew(ctx)
+	if err != nil {
+		return err
+	}
+
+	return renewed.ask(ctx, method, path, body, into)
+}
+
+// explain is what the AI should say of a refusal, or refused itself when that
+// tells people nothing.
+func explain(refused *rest.StatusError) error {
 	switch refused.Code {
 	case http.StatusNotFound:
 		return errNotFound
@@ -239,5 +263,5 @@ func (a api) ask(ctx context.Context, method, path string, body, into any) error
 		}
 	}
 
-	return fmt.Errorf("ask Notion for %s %s: %w", method, strconv.Quote(path), err)
+	return refused
 }
