@@ -1,23 +1,18 @@
 package assistant
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	"github.com/anthropics/anthropic-sdk-go/v2"
 
 	"github.com/risinghq/botkit/messaging"
 )
 
 const (
-	// maxTranscript is in bytes. It keeps an ordinary chat under longPrompt tokens,
+	// maxTranscript is in bytes. It keeps an ordinary chat under 100,000 tokens,
 	// past which Haiku costs five times as much.
 	maxTranscript = 200_000
 	maxSaid       = 1000
@@ -151,134 +146,4 @@ func (n names) replace(text string) string {
 
 		return parts[2] + name
 	})
-}
-
-// order asks for the digest of a chat. hold is the money set aside for it, and
-// names it in the batch.
-type order struct {
-	chat messaging.Address
-	hold int64
-	upto int64
-	text string
-}
-
-// summary is what became of an order. text is empty when there was nothing worth
-// telling.
-type summary struct {
-	usage
-
-	text    string
-	failure error
-	// uncounted is set when nobody learns the cost. What was set aside then stays.
-	uncounted bool
-}
-
-// digest is what a digest of a transcript with that many bytes costs at most.
-func (p price) digest(size int) dollars {
-	const bytesPerToken = 2
-
-	return half(perThousand(dollars(size/bytesPerToken)*p.input + digestTokens*p.output))
-}
-
-// half is what a batch costs, rounded up.
-func half(full dollars) dollars { return (full + 1) / 2 } //nolint:mnd // The name says it.
-
-// order returns the ID of the batch.
-func (m model) order(ctx context.Context, orders []order) (string, error) {
-	requests := make([]anthropic.MessageBatchNewParamsRequest, 0, len(orders))
-
-	for _, made := range orders {
-		requests = append(requests, anthropic.MessageBatchNewParamsRequest{
-			CustomID: strconv.FormatInt(made.hold, 10),
-			Params: anthropic.MessageBatchNewParamsRequestParams{
-				Model:        m.name,
-				MaxTokens:    digestTokens,
-				System:       []anthropic.TextBlockParam{{Text: digestInstructions}},
-				Messages:     []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(made.text))},
-				OutputConfig: anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffortLow},
-			},
-		})
-	}
-
-	batch, err := m.client.Messages.Batches.New(ctx, anthropic.MessageBatchNewParams{Requests: requests})
-	if err != nil {
-		return "", fmt.Errorf("order the digests: %w", err)
-	}
-
-	return batch.ID, nil
-}
-
-// collect returns the summaries of a batch by the hold of their order, or nil
-// until all of them are done.
-func (m model) collect(ctx context.Context, batch string) (map[int64]summary, error) {
-	state, err := m.client.Messages.Batches.Get(ctx, batch, anthropic.MessageBatchGetParams{})
-	if err != nil {
-		return nil, fmt.Errorf("look at the batch %s: %w", batch, err)
-	}
-
-	if state.ProcessingStatus != anthropic.MessageBatchProcessingStatusEnded {
-		return nil, nil //nolint:nilnil // it is not done yet, and that is no failure.
-	}
-
-	results := m.client.Messages.Batches.ResultsStreaming(ctx, batch, anthropic.MessageBatchResultsParams{})
-	defer results.Close() //nolint:errcheck // results.Err reports what went wrong.
-
-	found := map[int64]summary{}
-
-	for results.Next() {
-		one := results.Current()
-
-		hold, err := strconv.ParseInt(one.CustomID, 10, 64)
-		if err != nil {
-			return nil, fmt.Errorf("read the batch %s: %w", batch, err)
-		}
-
-		found[hold] = m.summarize(one.Result)
-	}
-
-	err = results.Err()
-	if err != nil {
-		return nil, fmt.Errorf("read the batch %s: %w", batch, err)
-	}
-
-	return found, nil
-}
-
-var errNotWritten = errors.New("the API did not write it")
-
-func (m model) summarize(result anthropic.MessageBatchResultUnion) summary {
-	done, ok := result.AsAny().(anthropic.MessageBatchSucceededResult)
-	if !ok {
-		// The API charges nothing for these.
-		return summary{failure: fmt.Errorf("%w: %s %s", errNotWritten, result.Type, result.Error.Error.Message)}
-	}
-
-	var made summary
-
-	made.add(done.Message.Usage, m.price)
-	made.cost = half(made.cost)
-
-	var answer written
-
-	answer.add(done.Message.Content)
-	made.text = answer.String()
-
-	switch {
-	case done.Message.StopReason != anthropic.StopReasonEndTurn || made.text == "":
-		made.failure = fmt.Errorf("%w: it stopped with %q", errNoAnswer, done.Message.StopReason)
-	case strings.Trim(made.text, "*. ") == nothing:
-		made.text = ""
-	}
-
-	return made
-}
-
-// discard deletes a batch at the API, with the messages in it.
-func (m model) discard(ctx context.Context, batch string) error {
-	_, err := m.client.Messages.Batches.Delete(ctx, batch, anthropic.MessageBatchDeleteParams{})
-	if err != nil {
-		return fmt.Errorf("delete the batch %s: %w", batch, err)
-	}
-
-	return nil
 }

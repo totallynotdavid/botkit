@@ -25,6 +25,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`botkittest`](../botkittest/botkittest.go)     | Running a bot in a made-up community, for the tests of its author.                                                                              |
 | [`botkit`](../botkit.go)                        | `Bot` and `Main`, which start a bot made of modules.                                                                                            |
 | [`module`](../module)                           | What a feature is written with: building a bot from modules, the commands that work inside a community, and the settings of each community.     |
+| [`ai`](../ai)                                   | Asking Claude for an answer with the tools of a bot, and for texts in a batch, and what each costs.                                             |
 | [`features`](../features)                       | The ready modules, one package each.                                                                                                            |
 | [`cmd/community`](../cmd/community/main.go)     | Starting the community bot.                                                                                                                     |
 | [`cmd/team`](../cmd/team/main.go)               | Starting the team bot.                                                                                                                          |
@@ -65,23 +66,29 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 ## Public API
 
 A bot outside this repository imports the root package, `module`, `messaging`,
-`discord`, `whatsapp`, `telegram`, and the packages under `features`. Their
-exported signatures name no internal type. Adding a name there is a promise to
-keep it, so add one when a bot needs it. Everything else stays internal and can
-change. The community bot and the team bot are each a `botkit.Bot`, as an
-outside bot is.
+`ai`, `discord`, `whatsapp`, `telegram`, and the packages under `features`.
+Their exported signatures name no internal type. Adding a name there is a
+promise to keep it, so add one when a bot needs it. Everything else stays
+internal and can change. The community bot and the team bot are each a
+`botkit.Bot`, as an outside bot is.
 
 `botkittest` is public too. It starts the bot through `cli.Run`, as the binary
 does, over the in-memory transport. The templates of `cmd/new` are code that
 uses the API, and its test builds them against the checkout, so a change that
 breaks a new bot fails there.
 
-[`features/assistant`](../features/assistant) is the only package that imports
-the Claude SDK. A `module.Tool` names nothing of it, so a feature offers tools
-without knowing which AI uses them. `module.Build` collects the tools of all
-modules, with what each tells an AI, and hands them to each `Equip`. The toolbox
-itself refuses a tool that is off or does not serve the chat, so no AI module
-has to.
+[`ai`](../ai) is the only package that imports the Claude SDK, and a lint rule
+keeps it so. It asks the model, runs the tools that the model calls, and counts
+what that costs. It decides nothing about a bot: who may ask, how much they may
+spend, what of a conversation the model reads and where the answer goes belong
+to the module that uses it, as [`features/assistant`](../features/assistant)
+does.
+
+A `module.Tool` names nothing of the SDK, so a feature offers tools without
+knowing which AI uses them. `module.Build` collects the tools of all modules,
+with what each tells an AI, and hands them to each `Equip`. The toolbox itself
+refuses a tool that is off or does not serve the chat, and `ai` tells the model
+the `Guide` and the `Knows` of the modules, so no AI module has to do either.
 
 How to use it is in [writing a bot](writing-a-bot.md).
 

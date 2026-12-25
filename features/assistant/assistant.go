@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/risinghq/botkit/ai"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -31,7 +32,9 @@ const (
 )
 
 type assistant struct {
-	model     model
+	model ai.Model
+	// tools are those of the bot, besides the web search.
+	tools     module.Toolbox
 	threads   threads
 	memories  memories
 	zones     zones
@@ -48,11 +51,14 @@ type assistant struct {
 
 // New is a module.New.
 func New(ctx context.Context, host module.Host) (module.Module, error) {
-	name := host.Env.String("ASSISTANT_MODEL", "claude-haiku-5-5")
-
-	cost, unknown := priceOf(name)
+	model, unknown := ai.New(
+		host.Env.Required("ASSISTANT_API_KEY"),
+		host.Env.String("ASSISTANT_API_URL", "https://api.anthropic.com"),
+		host.Env.String("ASSISTANT_MODEL", "claude-haiku-5-5"),
+	)
 
 	bot := &assistant{
+		model:     model,
 		threads:   threads{database: host.Database},
 		memories:  memories{database: host.Database},
 		zones:     zones{database: host.Database},
@@ -61,18 +67,13 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		checklist: checklist{database: host.Database},
 		spending: spending{
 			database:  host.Database,
-			person:    cents(host.Env.Int("ASSISTANT_PERSON_CENTS_PER_DAY", defaultPersonCents, 1)),
-			community: cents(host.Env.Int("ASSISTANT_COMMUNITY_CENTS_PER_MONTH", defaultCommunityCents, 1)),
+			person:    ai.Cents(host.Env.Int("ASSISTANT_PERSON_CENTS_PER_DAY", defaultPersonCents, 1)),
+			community: ai.Cents(host.Env.Int("ASSISTANT_COMMUNITY_CENTS_PER_MONTH", defaultCommunityCents, 1)),
 		},
 		hearing: hearing{speech: host.Speech},
 		timeout: host.Env.Duration("ASSISTANT_TIMEOUT", defaultTimeout, time.Second),
 		log:     host.Log,
 	}
-	bot.model = newModel(
-		host.Env.Required("ASSISTANT_API_KEY"),
-		host.Env.String("ASSISTANT_API_URL", "https://api.anthropic.com"),
-		name, cost,
-	)
 
 	bot.digests = digests{
 		database: host.Database, zones: bot.zones, spending: bot.spending, model: bot.model, log: host.Log,
@@ -120,7 +121,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 			Run:         bot.reset,
 		}},
 		Tools:     bot.zones.tools(),
-		Equip:     func(tools module.Toolbox) { bot.model.tools = tools },
+		Equip:     func(tools module.Toolbox) { bot.tools = tools },
 		Wants:     messaging.Message.ForBot,
 		OnMessage: bot.answer,
 		OnMove:    moveChat,
@@ -217,12 +218,12 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 		return err
 	}
 
-	here, known, err := a.prepare(ctx, msg.Chat)
+	zone, err := a.zones.of(ctx, msg.Chat)
 	if err != nil {
 		return err
 	}
 
-	allowed, err := a.spending.reserve(ctx, msg, a.model.price.hold())
+	allowed, err := a.spending.reserve(ctx, msg, a.model.Hold())
 	if refusal, ok := errors.AsType[*messaging.RefusalError](err); ok {
 		return chat.Send(ctx, refusal.Text)
 	}
@@ -232,8 +233,9 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 	}
 
 	stop := chat.ShowTyping(ctx)
-	made, err := a.think(ctx, here, allowed.hold, turn{
-		past: past.exchanges, asked: asked, msg: msg, chat: chat, known: known, frugal: allowed.frugal,
+	made, err := a.think(ctx, allowed.hold, ai.Prompt{
+		Rules: instructions, Situation: situationIn(zone, allowed.frugal), Past: past.exchanges, Asked: asked, Zone: zone,
+		Tools: a.tools, Message: msg, Chat: chat, Search: !allowed.frugal,
 	})
 
 	stop()
@@ -245,8 +247,8 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 	var sent messaging.Sent
 
 	// Without text, a tool gave the answer.
-	if made.answer != "" {
-		sent, err = chat.Post(ctx, made.answer)
+	if made.Answer != "" {
+		sent, err = chat.Post(ctx, made.Answer)
 		if err != nil {
 			return err
 		}
@@ -263,48 +265,64 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 // person, and the paid web search is only for those who ask.
 func (a *assistant) thinkUnasked(
 	ctx context.Context, transport messaging.Transport, due restraint, text string, now time.Time,
-) (exchange, error) {
-	harmless, known, err := a.prepare(ctx, due.chat)
+) (ai.Exchange, error) {
+	zone, err := a.zones.of(ctx, due.chat)
 	if err != nil {
-		return exchange{}, err
+		return ai.Exchange{}, err
 	}
 
 	place := messaging.Message{Chat: due.chat, User: due.chat, Community: due.community, Group: true, Time: now}
 
-	allowed, err := a.spending.reserve(ctx, place, a.model.price.hold())
+	allowed, err := a.spending.reserve(ctx, place, a.model.Hold())
 	if err != nil {
-		return exchange{}, err
+		return ai.Exchange{}, err
 	}
 
-	harmless.tools = harmless.tools.Unasked()
-
-	return a.think(ctx, harmless, allowed.hold, turn{
-		asked: question{at: now, text: text}, msg: place, chat: messaging.NewUnaskedChat(transport, place), known: known,
-		frugal: true, silent: true,
+	return a.think(ctx, allowed.hold, ai.Prompt{
+		Rules: instructions, Situation: situationIn(zone, true), Asked: ai.Question{At: now, Text: text}, Zone: zone,
+		Tools: a.tools.Unasked(), Message: place, Chat: messaging.NewUnaskedChat(transport, place), Silent: true,
 	})
 }
 
 // think asks the model, and puts what that cost in place of hold.
-func (a *assistant) think(ctx context.Context, asked model, hold int64, now turn) (exchange, error) {
+func (a *assistant) think(ctx context.Context, hold int64, prompt ai.Prompt) (ai.Exchange, error) {
 	thinking, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
 
-	made, took, failure := asked.complete(thinking, now)
+	reply, failure := a.model.Answer(thinking, prompt)
+	took := reply.Usage
 
 	a.log.InfoContext(ctx, "asked the model",
-		"dollars", took.cost.String(), "input", took.input, "cached", took.cached, "output", took.output,
-		"searches", took.searches, "exchanges", len(now.past), "answered", failure == nil)
+		"dollars", took.Cost.String(), "input", took.Input, "cached", took.Cached, "output", took.Output,
+		"searches", took.Searches, "exchanges", len(prompt.Past), "answered", failure == nil)
 
 	// The money is spent whether or not the bot is stopping.
 	saving, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
 	defer cancelSave()
 
-	err := a.spending.settle(saving, hold, took.cost)
+	err := a.spending.settle(saving, hold, took.Cost)
 	if err != nil {
-		return exchange{}, errors.Join(failure, err)
+		return ai.Exchange{}, errors.Join(failure, err)
 	}
 
-	return made, failure
+	reply.Answer = withSources(reply.Answer, reply.Sources)
+
+	return reply.Exchange, failure
+}
+
+// withSources adds the links under text. They follow a sign, because the answer can
+// be in any language.
+func withSources(text string, sources []ai.Source) string {
+	if text == "" || len(sources) == 0 {
+		return text
+	}
+
+	links := make([]string, 0, len(sources))
+	for _, cited := range sources {
+		links = append(links, cited.Link())
+	}
+
+	return text + "\n\n🔗 " + strings.Join(links, ", ")
 }
 
 func (a *assistant) spent(ctx context.Context, req module.Request) error {

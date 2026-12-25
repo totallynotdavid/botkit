@@ -238,9 +238,9 @@ lets go of them when it has looked.
 
 The bot checks both limits before it asks the model. It then counts the tokens
 and the web searches of the answer at the prices in
-[`spending.go`](../features/assistant/spending.go). The answer that reaches a
-limit is still given, so a person can pass it by the cost of one answer. All
-direct chats together count as one community.
+[`price.go`](../ai/price.go). The answer that reaches a limit is still given, so
+a person can pass it by the cost of one answer. All direct chats together count
+as one community.
 
 One web search of Claude costs as much as about 30 answers without one. Once
 half of either limit is used, the bot has only [its own search](#web-search), so

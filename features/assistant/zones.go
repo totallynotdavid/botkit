@@ -8,6 +8,7 @@ import (
 	"time"
 	_ "time/tzdata" // for a host without the timezone database.
 
+	"github.com/risinghq/botkit/ai"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -20,9 +21,6 @@ CREATE TABLE IF NOT EXISTS assistant_zones (
 `
 
 const zoneUnknown = "I do not know the timezone of this chat. Tag me and say which city you are in, then try again."
-
-// momentLayout has the weekday, because the model can get it wrong.
-const momentLayout = "Monday, 2 January 2006, 15:04"
 
 type zones struct {
 	database *sql.DB
@@ -76,5 +74,5 @@ func (z zones) set(ctx context.Context, msg messaging.Message, name string) (str
 		return "", err
 	}
 
-	return "Saved. There it is " + msg.Time.In(zone).Format(momentLayout) + ".", nil
+	return "Saved. There it is " + msg.Time.In(zone).Format(ai.Moment) + ".", nil
 }

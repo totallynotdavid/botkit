@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/risinghq/botkit/ai"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -69,9 +71,24 @@ type digests struct {
 	database *sql.DB
 	zones    zones
 	spending spending
-	model    model
+	model    ai.Model
 	log      *slog.Logger
 }
+
+// errLost is the error of a digest whose cost nobody learns.
+var errLost = errors.New("the API lost it")
+
+// order asks for the digest of a chat. hold is the money set aside for it, and
+// names it in the batch.
+type order struct {
+	ai.Order
+
+	chat messaging.Address
+	hold int64
+	upto int64
+}
+
+func orderID(hold int64) string { return strconv.FormatInt(hold, 10) }
 
 // digest is one that a chat wants every so many days.
 type digest struct {
@@ -267,6 +284,7 @@ func (d digests) order(ctx context.Context, now time.Time) error {
 
 	var (
 		orders   []order
+		texts    []ai.Order
 		failures []error
 	)
 
@@ -274,8 +292,9 @@ func (d digests) order(ctx context.Context, now time.Time) error {
 		made, err := d.prepare(ctx, one, now)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("prepare the digest of %s: %w", one.chat, err))
-		} else if made.text != "" {
+		} else if made.Text != "" {
 			orders = append(orders, made)
+			texts = append(texts, made.Order)
 		}
 	}
 
@@ -283,7 +302,7 @@ func (d digests) order(ctx context.Context, now time.Time) error {
 		return errors.Join(failures...)
 	}
 
-	batch, err := d.model.order(ctx, orders)
+	batch, err := d.model.Order(ctx, texts)
 	if err != nil {
 		return errors.Join(append(failures, err, d.postpone(ctx, orders, now.Add(digestRetry)))...)
 	}
@@ -351,19 +370,22 @@ func (d digests) prepare(ctx context.Context, due digest, now time.Time) (order,
 		return order{}, err
 	}
 
-	made := order{chat: due.chat, upto: heard.lines[0].id, text: heard.tell(zone)}
+	made := order{
+		chat: due.chat, upto: heard.lines[0].id,
+		Order: ai.Order{Rules: digestInstructions, Text: heard.tell(zone), MaxTokens: digestTokens},
+	}
 
 	// The chat stands for the person, so no digest counts against someone.
 	allowed, err := d.spending.reserve(ctx, messaging.Message{
 		Chat: due.chat, User: due.chat, Community: due.community, Group: true, Time: now,
-	}, d.model.price.digest(len(made.text)))
+	}, d.model.HoldOrder(made.Order))
 	if refusal, ok := errors.AsType[*messaging.RefusalError](err); ok {
 		d.log.InfoContext(ctx, "no money for a digest", "chat", due.chat, "reason", refusal.Text)
 
 		return order{}, nil
 	}
 
-	made.hold = allowed.hold
+	made.hold, made.ID = allowed.hold, orderID(allowed.hold)
 
 	return made, err
 }
@@ -483,7 +505,7 @@ func (d digests) collect(ctx context.Context, transport messaging.Transport, now
 func (d digests) collectBatch(
 	ctx context.Context, transport messaging.Transport, batch string, waiting []pending, now time.Time,
 ) error {
-	results, err := d.model.collect(ctx, batch)
+	results, err := d.model.Collect(ctx, batch)
 
 	lost := err != nil && now.Sub(waiting[0].at) > lostBatch
 	if results == nil && !lost {
@@ -493,9 +515,9 @@ func (d digests) collectBatch(
 	failures := []error{err}
 
 	for _, one := range waiting {
-		result, found := results[one.hold]
+		result, found := results[orderID(one.hold)]
 		if !found {
-			result = summary{failure: errNoAnswer, uncounted: true}
+			result.Err = errLost
 		}
 
 		err := d.finish(ctx, transport, one, result)
@@ -506,48 +528,61 @@ func (d digests) collectBatch(
 
 	if !lost {
 		// The API would keep the messages of the chats for a month.
-		failures = append(failures, d.model.discard(ctx, batch))
+		failures = append(failures, d.model.Discard(ctx, batch))
 	}
 
 	return errors.Join(failures...)
 }
 
 // finish posts a digest. The messages of one that failed wait for the next.
-func (d digests) finish(ctx context.Context, transport messaging.Transport, one pending, result summary) error {
+func (d digests) finish(ctx context.Context, transport messaging.Transport, one pending, result ai.Done) error {
 	taken, err := module.Change(ctx, d.database, `DELETE FROM assistant_batches WHERE chat = ? AND batch = ?`, one.chat, one.batch)
 	if err != nil || !taken {
 		return err
 	}
 
-	if !result.uncounted {
-		err = d.spending.settle(ctx, one.hold, result.cost)
+	// What was set aside for a lost one stays.
+	if !errors.Is(result.Err, errLost) {
+		err = d.spending.settle(ctx, one.hold, result.Usage.Cost)
 		if err != nil {
 			return err
 		}
 	}
 
-	d.log.InfoContext(ctx, "wrote a digest", "chat", one.chat, "dollars", result.cost.String(),
-		"input", result.input, "output", result.output, "answered", result.failure == nil)
+	d.log.InfoContext(ctx, "wrote a digest", "chat", one.chat, "dollars", result.Usage.Cost.String(),
+		"input", result.Usage.Input, "output", result.Usage.Output, "answered", result.Err == nil)
 
-	if result.failure != nil || one.upto == 0 {
-		return result.failure
+	if result.Err != nil || one.upto == 0 {
+		return result.Err
 	}
 
-	if result.text != "" {
-		text, err := d.unping(ctx, one.chat, result.text)
-		if err != nil {
-			return err
-		}
-
-		_, err = transport.SendText(ctx, one.chat, "📰 "+text)
-		if err != nil {
-			return fmt.Errorf("post it: %w", err)
-		}
+	err = d.post(ctx, transport, one.chat, result.Text)
+	if err != nil {
+		return err
 	}
 
 	_, err = module.Change(ctx, d.database, `DELETE FROM assistant_heard WHERE chat = ? AND id <= ?`, one.chat, one.upto)
 
 	return err
+}
+
+// post sends a digest to its chat, unless the model found nothing worth telling.
+func (d digests) post(ctx context.Context, transport messaging.Transport, chat messaging.Address, text string) error {
+	if strings.Trim(text, "*. ") == nothing {
+		return nil
+	}
+
+	text, err := d.unping(ctx, chat, text)
+	if err != nil {
+		return err
+	}
+
+	_, err = transport.SendText(ctx, chat, "📰 "+text)
+	if err != nil {
+		return fmt.Errorf("post it: %w", err)
+	}
+
+	return nil
 }
 
 // unping makes sure that a digest calls nobody, whatever the model wrote.

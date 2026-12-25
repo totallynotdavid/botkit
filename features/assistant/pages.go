@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/risinghq/botkit/ai"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -267,8 +268,8 @@ WHERE at > ? GROUP BY person ORDER BY sum(micros) DESC`, "Person", personWindow,
 // days of the host, so they leave out the end of the day before the first one.
 func (s spending) total(ctx context.Context, visit module.Visit) (module.Content, error) {
 	var (
-		perDay    [spendingDays]dollars
-		sum, last dollars
+		perDay    [spendingDays]ai.Dollars
+		sum, last ai.Dollars
 		answers   int
 	)
 
@@ -279,7 +280,7 @@ func (s spending) total(ctx context.Context, visit module.Visit) (module.Content
 
 	err := each(ctx, s.database, `SELECT micros, at FROM assistant_spending WHERE at > ?`, func(rows *sql.Rows) error {
 		var (
-			cost dollars
+			cost ai.Dollars
 			unix int64
 		)
 
@@ -314,7 +315,7 @@ func (s spending) total(ctx context.Context, visit module.Visit) (module.Content
 	content.Days = module.Days{Unit: "$", Decimals: spendingDecimals}
 	for ago := spendingDays - 1; ago >= 0; ago-- {
 		content.Days.Bars = append(content.Days.Bars, module.Day{
-			Day: midnight(ago), Amount: float64(perDay[ago]) / microPerDollar,
+			Day: midnight(ago), Amount: perDay[ago].Float(),
 		})
 	}
 
@@ -322,7 +323,7 @@ func (s spending) total(ctx context.Context, visit module.Visit) (module.Content
 }
 
 // payers reads who spent how much of limit within window.
-func (s spending) payers(query, column string, window time.Duration, limit dollars) func(context.Context, module.Visit) (module.Content, error) {
+func (s spending) payers(query, column string, window time.Duration, limit ai.Dollars) func(context.Context, module.Visit) (module.Content, error) {
 	return func(ctx context.Context, visit module.Visit) (module.Content, error) {
 		content := module.Content{
 			Columns: []string{column, "Spent", "Of the limit", "Answers"}, Empty: "Nobody asked the bot anything.",
@@ -331,7 +332,7 @@ func (s spending) payers(query, column string, window time.Duration, limit dolla
 		err := each(ctx, s.database, query, func(rows *sql.Rows) error {
 			var (
 				payer, community, chat messaging.Address
-				cost                   dollars
+				cost                   ai.Dollars
 				answers                int64
 			)
 

@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/risinghq/botkit/ai"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -93,7 +94,7 @@ func (r *reminder) after(now time.Time) time.Time {
 
 // when is the next time and how often, for the model and for the list.
 func (r *reminder) when() string {
-	next := r.next.In(r.zone).Format(momentLayout) + " " + r.zone.String()
+	next := r.next.In(r.zone).Format(ai.Moment) + " " + r.zone.String()
 
 	if r.days == 0 {
 		return next
@@ -219,7 +220,7 @@ func (r reminders) date(ctx context.Context, planned *reminder, now time.Time, a
 	planned.next = planned.first
 
 	if !planned.first.After(now) {
-		return messaging.Refuse("%s has passed. It is %s now.", planned.when(), now.In(zone).Format(momentLayout))
+		return messaging.Refuse("%s has passed. It is %s now.", planned.when(), now.In(zone).Format(ai.Moment))
 	}
 
 	return nil
