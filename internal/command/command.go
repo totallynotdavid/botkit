@@ -66,13 +66,20 @@ var (
 // command it adds. It panics if two commands share a name, which is a
 // programming error.
 func NewRouter(prefix string, cmds ...Command) *Router {
+	router := NewRouterWithoutHelp(prefix, cmds...)
+	router.add(&help{prefix: prefix, listed: cmds, all: router.commands})
+
+	return router
+}
+
+// NewRouterWithoutHelp is NewRouter for a bot that tells nobody about its
+// commands.
+func NewRouterWithoutHelp(prefix string, cmds ...Command) *Router {
 	router := &Router{prefix: prefix, commands: make(map[string]Command, len(cmds)+1)}
 
 	for _, cmd := range cmds {
 		router.add(cmd)
 	}
-
-	router.add(&help{prefix: prefix, listed: cmds, all: router.commands})
 
 	return router
 }

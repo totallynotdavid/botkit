@@ -144,6 +144,8 @@ func (a *assistant) parts() []module.Module {
 			Run:         a.recall,
 		}},
 		Tools: a.memories.tools(),
+		Guide: "When a new fact replaces a remembered one, forget the old one too.",
+		Knows: a.memories.known,
 		Page:  a.memories.page(),
 	}, {
 		Name:  remindersName,
@@ -156,6 +158,7 @@ func (a *assistant) parts() []module.Module {
 			Run:         a.upcoming,
 		}},
 		Tools: a.reminders.tools(),
+		Knows: a.reminders.known,
 		Page:  a.reminders.page(),
 		Jobs:  []module.Job{{Name: "send reminders", Every: time.Minute, Run: a.reminders.sendDue}},
 	}, {
@@ -169,12 +172,14 @@ func (a *assistant) parts() []module.Module {
 			Run:         a.list,
 		}},
 		Tools: a.checklist.tools(),
+		Knows: a.checklist.known,
 		Page:  a.checklist.page(),
 	}, {
 		Name:     toneName,
 		About:    "Lets each chat choose how the bot sounds.",
 		Commands: []module.Command{a.tones.command()},
 		Tools:    a.tones.tools(),
+		Knows:    a.tones.known,
 		Page:     a.tones.page(),
 	}, {
 		Name:     "digests",
@@ -212,7 +217,7 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 		return err
 	}
 
-	known, err := a.know(ctx, msg.Chat)
+	here, known, err := a.prepare(ctx, msg.Chat)
 	if err != nil {
 		return err
 	}
@@ -227,7 +232,7 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 	}
 
 	stop := chat.ShowTyping(ctx)
-	made, err := a.think(ctx, a.model, allowed.hold, turn{
+	made, err := a.think(ctx, here, allowed.hold, turn{
 		past: past.exchanges, asked: asked, msg: msg, chat: chat, known: known, frugal: allowed.frugal,
 	})
 
@@ -259,7 +264,7 @@ func (a *assistant) answer(ctx context.Context, msg messaging.Message, chat *mes
 func (a *assistant) thinkUnasked(
 	ctx context.Context, transport messaging.Transport, due restraint, text string, now time.Time,
 ) (exchange, error) {
-	known, err := a.know(ctx, due.chat)
+	harmless, known, err := a.prepare(ctx, due.chat)
 	if err != nil {
 		return exchange{}, err
 	}
@@ -271,8 +276,7 @@ func (a *assistant) thinkUnasked(
 		return exchange{}, err
 	}
 
-	harmless := a.model
-	harmless.tools = a.model.tools.Unasked()
+	harmless.tools = harmless.tools.Unasked()
 
 	return a.think(ctx, harmless, allowed.hold, turn{
 		asked: question{at: now, text: text}, msg: place, chat: messaging.NewUnaskedChat(transport, place), known: known,
@@ -289,7 +293,7 @@ func (a *assistant) think(ctx context.Context, asked model, hold int64, now turn
 
 	a.log.InfoContext(ctx, "asked the model",
 		"dollars", took.cost.String(), "input", took.input, "cached", took.cached, "output", took.output,
-		"searches", took.searches, "exchanges", len(now.past), "memories", len(now.known.memories), "answered", failure == nil)
+		"searches", took.searches, "exchanges", len(now.past), "answered", failure == nil)
 
 	// The money is spent whether or not the bot is stopping.
 	saving, cancelSave := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)

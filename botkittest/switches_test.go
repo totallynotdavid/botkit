@@ -16,6 +16,7 @@ import (
 const (
 	garden = "garden"
 	pond   = "pond"
+	water  = "water"
 )
 
 // newGarden is a module that uses everything a switch turns off, with a part.
@@ -31,7 +32,7 @@ func newGarden(context.Context, module.Host) (module.Module, error) {
 	return module.Module{
 		Name: garden, About: "Grows things.",
 		Commands: []module.Command{{
-			Name: "water", Description: "Water the plants", Usage: "water",
+			Name: water, Description: "Water the plants", Usage: water,
 			Run: func(ctx context.Context, req module.Request) error { return req.Reply(ctx, "Watered.") },
 		}},
 		OnMessage: func(ctx context.Context, _ messaging.Message, chat *messaging.Chat) error {
@@ -118,7 +119,7 @@ func TestTheOperatorSwitchesAModuleOff(t *testing.T) {
 func expectOnlyUpkeep(t *testing.T, room *botkittest.Room) {
 	t.Helper()
 
-	if help := room.Write(ana, "!help").Text(); strings.Contains(help, "water") {
+	if help := room.Write(ana, "!help").Text(); strings.Contains(help, water) {
 		t.Errorf("the help still lists a command that is off: %s", help)
 	}
 

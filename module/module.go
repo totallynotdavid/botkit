@@ -36,6 +36,10 @@ type Host struct {
 	Log      *slog.Logger
 	// Prefix starts a command.
 	Prefix string
+	// Commands are the names of the commands that people can type. Nil is all of
+	// them, and the help. A name that no module has is a programming error, and
+	// Build panics.
+	Commands []string
 	// Speech turns audio into text. It is nil while the operator sets no server
 	// for it.
 	Speech Transcriber
@@ -94,6 +98,16 @@ type Module struct {
 	// Tools are what the module lets an AI do. Two of a bot with the same name are
 	// a programming error, and Build panics.
 	Tools []Tool
+	// Guide tells an AI how to use the Tools, in the same words in every chat. The
+	// AI does not read it while it can use none of them. That of a module without
+	// Tools it always reads.
+	Guide string
+	// Knows is what an AI should know of the module when it answers in chat, such
+	// as what people there asked it to remember. Empty is nothing.
+	Knows func(ctx context.Context, chat messaging.Address) (string, error)
+	// Serves reports whether an AI has the module and its Parts in chat. Where it
+	// does not, the AI never hears of them. Nil is every chat.
+	Serves func(ctx context.Context, chat messaging.Address) (bool, error)
 	// Equip gives a module that has an AI the tools of all modules, its own too,
 	// once they are all built. Nothing else of the module runs before it.
 	Equip func(tools Toolbox)
@@ -182,7 +196,7 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 			return Built{}, errors.Join(host.Env.err(), err, all.close())
 		}
 
-		all.add(&built, "", always)
+		all.add(&built, "", always, nil)
 	}
 
 	err = host.Env.err()
@@ -194,11 +208,7 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 		equip(all.toolbox)
 	}
 
-	// A bot without commands has no help either, and every message is for its
-	// listeners.
-	if len(all.commands) > 0 {
-		all.app.router = command.NewRouter(host.Prefix, all.commands...)
-	}
+	all.app.router = newRouter(host, all.commands)
 
 	return Built{
 		App: all.app, Jobs: all.jobs, Hooks: all.hooks, Switches: switches, Pages: all.pages, Close: all.close,
@@ -206,6 +216,36 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 			return Visit{Transport: transport, Now: now, directory: directory}
 		},
 	}, nil
+}
+
+// newRouter routes to those of the commands that people can type. It is nil when
+// there are none: such a bot has no help either, and every message is for its
+// listeners.
+func newRouter(host Host, commands []command.Command) *command.Router {
+	if host.Commands == nil {
+		if len(commands) == 0 {
+			return nil
+		}
+
+		return command.NewRouter(host.Prefix, commands...)
+	}
+
+	if len(host.Commands) == 0 {
+		return nil
+	}
+
+	offered := make([]command.Command, 0, len(host.Commands))
+
+	for _, name := range host.Commands {
+		index := slices.IndexFunc(commands, func(one command.Command) bool { return one.Name() == name })
+		if index < 0 {
+			panic(fmt.Sprintf("module: no module has the command %q", name))
+		}
+
+		offered = append(offered, commands[index])
+	}
+
+	return command.NewRouterWithoutHelp(host.Prefix, offered...)
 }
 
 // assembly is what the modules built so far add up to.
@@ -222,9 +262,12 @@ type assembly struct {
 	closers  []func() error
 }
 
-// add takes a module that is a part of whole and runs while open does.
-func (a *assembly) add(built *Module, whole string, open gate) {
+// add takes a module that is a part of whole. It runs while open does, and an AI
+// has it at most where around lets it.
+func (a *assembly) add(built *Module, whole string, open gate, around *reach) {
 	isOn := a.switches.gate(built, whole, open)
+
+	within := around.narrowed(built.Serves)
 
 	for i := range built.Commands {
 		a.commands = append(a.commands, &routed{
@@ -232,7 +275,10 @@ func (a *assembly) add(built *Module, whole string, open gate) {
 		})
 	}
 
-	a.addTools(built.Tools, isOn)
+	a.addTools(built.Tools, isOn, within)
+	a.toolbox.briefs = append(a.toolbox.briefs, brief{
+		guide: built.Guide, knows: built.Knows, tools: built.Tools, isOn: isOn, within: within,
+	})
 
 	if built.Equip != nil {
 		a.equip = append(a.equip, built.Equip)
@@ -266,7 +312,7 @@ func (a *assembly) add(built *Module, whole string, open gate) {
 	}
 
 	for i := range built.Parts {
-		a.add(&built.Parts[i], built.Name, isOn)
+		a.add(&built.Parts[i], built.Name, isOn, within)
 	}
 }
 
@@ -285,13 +331,13 @@ func (a *assembly) addUpkeep(built *Module) {
 	}
 }
 
-func (a *assembly) addTools(tools []Tool, isOn gate) {
+func (a *assembly) addTools(tools []Tool, isOn gate, within *reach) {
 	for _, tool := range tools {
 		if slices.ContainsFunc(a.toolbox.tools, func(other Tool) bool { return other.Name == tool.Name }) {
 			panic(fmt.Sprintf("module: tool %q registered twice", tool.Name))
 		}
 
-		tool.isOn = isOn
+		tool.isOn, tool.within = isOn, within
 		a.toolbox.tools = append(a.toolbox.tools, tool)
 	}
 }

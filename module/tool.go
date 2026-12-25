@@ -27,7 +27,8 @@ type Tool struct {
 	// Run does it. Takes makes one.
 	Run ToolRun
 
-	isOn gate
+	isOn   gate
+	within *reach
 }
 
 // ToolRun is what a Tool does, and the input it takes.
@@ -148,6 +149,7 @@ func schemaOf(kind reflect.Type) map[string]any {
 // Toolbox is the tools of all modules of a bot, in the order of the modules.
 type Toolbox struct {
 	tools   []Tool
+	briefs  []brief
 	request Request
 }
 
@@ -186,10 +188,19 @@ func (t Toolbox) Use(
 			continue
 		}
 
+		served, err := tool.within.has(ctx, msg.Chat)
+		if err != nil {
+			return "", err
+		}
+
+		if !served {
+			break
+		}
+
 		req := t.request
 		req.Message, req.Chat, req.command = msg, chat, name
 
-		req, err := req.in(tool.Place)
+		req, err = req.in(tool.Place)
 		if err != nil {
 			return "", err
 		}

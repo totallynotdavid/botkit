@@ -29,6 +29,13 @@ type Bot struct {
 	Platforms []messaging.Platform
 	// Modules are its features. Help lists their commands in this order.
 	Modules []module.New
+	// Prefix starts a command, unless the operator sets BOTKIT_PREFIX. Empty means
+	// "!".
+	Prefix string
+	// Commands are the names of the commands that people can type. Nil is all
+	// commands of the modules, and the help. A bot that people only talk to names
+	// few, or has an empty list.
+	Commands []string
 	// HTTP lets other programs reach the modules' hooks, once the operator sets
 	// BOTKIT_HTTP_ADDR.
 	HTTP bool
