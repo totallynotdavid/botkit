@@ -5,6 +5,7 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -200,6 +201,7 @@ func (a *answering) run(ctx context.Context) error {
 
 		a.reply.Usage.add(message.Usage, a.model.price)
 		a.text.add(message.Content)
+		a.reply.Used = append(a.reply.Used, searchesIn(message.Content)...)
 		a.reply.Answer, a.reply.Sources = a.text.String(), a.text.sources
 
 		more, err := a.goOn(ctx, message)
@@ -221,6 +223,29 @@ func (a *answering) run(ctx context.Context) error {
 	}
 
 	return fmt.Errorf("%w: it did not finish in %d requests", ErrNoAnswer, maxRequests)
+}
+
+// searchesIn are the searches of the web that the API made for the model.
+func searchesIn(content []anthropic.ContentBlockUnion) Uses {
+	var searches Uses
+
+	for index := range content {
+		if _, ok := content[index].AsAny().(anthropic.ServerToolUseBlock); !ok {
+			continue
+		}
+
+		var asked struct {
+			Query string `json:"query"`
+		}
+
+		// A search that cannot be read is only missing from what is kept.
+		err := json.Unmarshal(content[index].Input, &asked)
+		if err == nil && asked.Query != "" {
+			searches = append(searches, Use{Searched: asked.Query})
+		}
+	}
+
+	return searches
 }
 
 // empty reports whether neither the model nor a tool gave an answer.

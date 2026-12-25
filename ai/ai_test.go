@@ -174,6 +174,59 @@ func TestALongConversationShowsOnlyItsNewestPictures(t *testing.T) {
 	}
 }
 
+func TestTheModelIsToldWhatItSearchedFor(t *testing.T) {
+	t.Parallel()
+
+	model := modelThat(t, "claude-haiku-5-5", func(sent request) object {
+		if len(sent.Messages) > 1 {
+			asked := sent.Messages[0].Content
+
+			return says(asked[len(asked)-1].Text, object{})
+		}
+
+		found := says("", object{})
+		found["content"] = []object{
+			{"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": object{"query": "dollar today"}},
+			{"type": "web_search_tool_result", "tool_use_id": "srvtoolu_1", "content": []object{}},
+			{"type": "text", "text": "It is 3.75."},
+		}
+
+		return found
+	})
+
+	first, err := model.Answer(t.Context(), ai.Prompt{Asked: ai.Question{Text: "how much is a dollar?"}, Search: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if first.Used.Acted() {
+		t.Error("a search counts as something the bot did")
+	}
+
+	// A bot keeps the uses in its database between two questions.
+	kept, err := first.Used.Value()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	past := ai.Exchange{Question: first.Question, Answer: first.Answer}
+
+	err = past.Used.Scan(kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	next, err := model.Answer(t.Context(), ai.Prompt{Past: []ai.Exchange{past}, Asked: ai.Question{Text: "are you sure?"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const want = `(Before you answered this, you searched the web for "dollar today".)`
+	if next.Answer != want {
+		t.Errorf("the model was told %q, want %q", next.Answer, want)
+	}
+}
+
 func TestAnExchangeKeepsTheStartOfALongUse(t *testing.T) {
 	t.Parallel()
 
