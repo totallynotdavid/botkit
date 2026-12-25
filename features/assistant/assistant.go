@@ -275,7 +275,8 @@ func (a *assistant) thinkUnasked(
 	harmless.tools = a.model.tools.Unasked()
 
 	return a.think(ctx, harmless, allowed.hold, turn{
-		asked: question{at: now, text: text}, msg: place, chat: messaging.NewUnaskedChat(transport, place), known: known, frugal: true,
+		asked: question{at: now, text: text}, msg: place, chat: messaging.NewUnaskedChat(transport, place), known: known,
+		frugal: true, silent: true,
 	})
 }
 

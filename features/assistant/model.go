@@ -32,6 +32,8 @@ const (
 
 	sentAt = "(Sent "
 
+	askAgain = "(You wrote nothing, and the person still waits. Answer now.)"
+
 	// instructions are the same for every chat, so that all of them share one
 	// cached prompt. What changes goes in the situation.
 	instructions = `You are a member of a group chat. People tag you to ask something.
@@ -102,6 +104,8 @@ type turn struct {
 	known knowledge
 	// frugal is set when the answer has to do without the web search.
 	frugal bool
+	// silent is set when an answer without any text is fine.
+	silent bool
 	// used are the tools that the model called for the answer so far.
 	used []toolUse
 }
@@ -180,24 +184,19 @@ func (m model) complete(ctx context.Context, now turn) (exchange, usage, error) 
 
 		answer.add(reply.Content)
 
-		if reply.StopReason == anthropic.StopReasonPauseTurn {
-			request.Messages = append(request.Messages, reply.ToParam())
-
-			continue
-		}
-
-		if reply.StopReason == anthropic.StopReasonToolUse {
-			results, err := m.run(ctx, &now, reply.Content)
-			if err != nil {
-				return exchange{}, total, err
-			}
-
-			request.Messages = append(request.Messages, reply.ToParam(), anthropic.NewUserMessage(results...))
-
-			continue
-		}
-
 		text := answer.String()
+
+		more, err := m.goOn(ctx, &now, reply, text)
+		if err != nil {
+			return exchange{}, total, err
+		}
+
+		if len(more) > 0 {
+			request.Messages = append(request.Messages, more...)
+
+			continue
+		}
+
 		if text == "" && !acted(now.used) || reply.StopReason == anthropic.StopReasonRefusal {
 			return exchange{}, total, fmt.Errorf("%w: it stopped with %q", errNoAnswer, reply.StopReason)
 		}
@@ -206,6 +205,38 @@ func (m model) complete(ctx context.Context, now turn) (exchange, usage, error) 
 	}
 
 	return exchange{}, total, fmt.Errorf("%w: it did not finish in %d requests", errNoAnswer, maxRequests)
+}
+
+// goOn returns the messages to send before the model can finish its answer. There
+// are none when it is done.
+func (m model) goOn(
+	ctx context.Context, now *turn, reply *anthropic.Message, text string,
+) ([]anthropic.MessageParam, error) {
+	switch reply.StopReason {
+	case anthropic.StopReasonPauseTurn:
+		return []anthropic.MessageParam{reply.ToParam()}, nil
+	case anthropic.StopReasonToolUse:
+		results, err := m.run(ctx, now, reply.Content)
+		if err != nil {
+			return nil, err
+		}
+
+		return []anthropic.MessageParam{reply.ToParam(), anthropic.NewUserMessage(results...)}, nil
+	case anthropic.StopReasonEndTurn:
+		if text != "" || acted(now.used) || now.silent {
+			return nil, nil
+		}
+
+		// Now and then the model stops before it writes anything. The same request
+		// would end the same way, so it gets one more message, once.
+		now.silent = true
+
+		return []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(askAgain))}, nil
+	case anthropic.StopReasonMaxTokens, anthropic.StopReasonStopSequence, anthropic.StopReasonRefusal,
+		anthropic.StopReasonModelContextWindowExceeded, anthropic.StopReasonSchemaEnforcementFailed:
+	}
+
+	return nil, nil
 }
 
 // lost is what to count for a request that failed. The API charges nothing for

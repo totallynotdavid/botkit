@@ -208,7 +208,7 @@ func answerOf(question asked) (content []block, stop string, outputTokens int) {
 	}
 
 	switch {
-	case last == "user: [Reacted.]":
+	case last == "user: [Reacted.]", last == "user: mumble", strings.Contains(known, "say nothing"):
 		return nil, "end_turn", cheap
 	case strings.Contains(last, "secret"):
 		return nil, "refusal", cheap
@@ -451,7 +451,7 @@ func TestAResetEndsTheThreadsAndKeepsTheMemories(t *testing.T) {
 	expect(t, room.Write("ana", "!memories"), "- tea")
 }
 
-func TestTheUserLearnsThatThereIsNoAnswer(t *testing.T) {
+func TestTheUserHearsBackWithoutAnAnswer(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
@@ -462,6 +462,8 @@ func TestTheUserLearnsThatThereIsNoAnswer(t *testing.T) {
 		"nothing asked":        {want: "Write your question next to my name."},
 		"the model refuses":    {text: " a secret", want: failed},
 		"the service fails":    {text: " a storm", want: failed},
+		"always empty":         {text: " say nothing", want: failed},
+		"empty at first":       {text: " mumble", want: "user: mumble | user: " + askAgain},
 		"an unknown picture":   {picture: []byte("cat"), want: "I cannot open that picture. Send it as JPEG, PNG, GIF or WebP."},
 		"a picture is too big": {picture: make([]byte, maxPicture+1), want: "That picture is too big. I can look at one of up to 5 MB."},
 	}
