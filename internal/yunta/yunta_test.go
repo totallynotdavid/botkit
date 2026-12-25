@@ -241,7 +241,7 @@ func TestASwitchedOffFeatureIsGoneFromTheAnswers(t *testing.T) {
 	for _, feature := range []string{
 		"limits", "quoted messages", "web search", "memory", "checklist", "reminders", "reactions", "usage report",
 		"sticker collecting", "sticker sending", "sticker making", soundFeature, "sticker names",
-		"files", "polls", "layouts", "screenshots",
+		"files", "polls", "layouts", "screenshots", "sheets",
 	} {
 		room.Switch(feature, false)
 	}

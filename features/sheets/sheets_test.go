@@ -107,12 +107,12 @@ func newAccount(t *testing.T, address string) string {
 	return path
 }
 
-func newRoom(t *testing.T, address string, opts ...botkittest.Option) *botkittest.Room {
+func newRoom(t *testing.T, feature module.New, address string, opts ...botkittest.Option) *botkittest.Room {
 	t.Helper()
 
 	return botkittest.NewServer(t, botkit.Bot{
 		Name: "helper", Platforms: []messaging.Platform{discord.Platform()},
-		Modules: []module.New{botkittest.Puppet, sheets.New},
+		Modules: []module.New{botkittest.Puppet, feature},
 	}, append(opts, botkittest.Setting("SHEETS_PUBLIC_URL", address), botkittest.Setting("SHEETS_API_URL", address))...)
 }
 
@@ -120,7 +120,7 @@ func TestAnyChatReadsAPublicSheet(t *testing.T) {
 	t.Parallel()
 
 	address, _ := newGoogle(t)
-	room := newRoom(t, address)
+	room := newRoom(t, sheets.New, address)
 
 	for sheet, want := range map[string]string{
 		"https://docs.google.com" + open + "/edit?gid=0#gid=0": "\n\n1. Cat | Age\n2. Tom, the first | 9",
@@ -133,11 +133,33 @@ func TestAnyChatReadsAPublicSheet(t *testing.T) {
 	}
 }
 
+func TestALinkOpensAPrivateSheetForAnyChat(t *testing.T) {
+	t.Parallel()
+
+	address, written := newGoogle(t)
+	room := newRoom(t, sheets.ByLink, address, botkittest.Setting("GOOGLE_SERVICE_ACCOUNT", newAccount(t, address)))
+
+	const link = "https://docs.google.com" + closed + "/edit#gid=7"
+
+	if got := room.Write("ana", `use read_sheet {"sheet": "`+link+`"}`).Text(); !strings.HasSuffix(got, "5. Food | 10\n6. Rent") {
+		t.Errorf("the chat read %q", got)
+	}
+
+	changes := `use change_sheet_cells {"sheet": "` + link + `", "range": "Q4!B5", "rows": "12"}`
+	if got := room.Write("ana", changes).Text(); got != "Changed 'Q4'!B5." {
+		t.Fatalf("without a question, the tool said %q", got)
+	}
+
+	if got := <-written; !strings.HasPrefix(got, "PUT "+budget) {
+		t.Errorf("wrote %s", got)
+	}
+}
+
 func TestAConnectedChatReadsAndWritesAPrivateSheet(t *testing.T) {
 	t.Parallel()
 
 	address, written := newGoogle(t)
-	room := newRoom(t, address, botkittest.Setting("GOOGLE_SERVICE_ACCOUNT", newAccount(t, address)))
+	room := newRoom(t, sheets.New, address, botkittest.Setting("GOOGLE_SERVICE_ACCOUNT", newAccount(t, address)))
 
 	const (
 		link = "https://docs.google.com" + closed + "/edit#gid=7"
