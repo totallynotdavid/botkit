@@ -221,7 +221,7 @@ func (m memories) read(ctx context.Context, visit module.Visit) (module.Content,
 		return module.Content{}, err
 	}
 
-	content := module.Content{Columns: []string{"Memory", "Chat", "From", "Since"}, Empty: "Nothing remembered yet."}
+	content := module.Content{Columns: []string{"Memory", columnChat, "From", "Since"}, Empty: "Nothing remembered yet."}
 
 	for _, one := range kept {
 		where := "Everywhere"

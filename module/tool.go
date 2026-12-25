@@ -39,8 +39,9 @@ type ToolRun struct {
 }
 
 // Takes makes a ToolRun that reads what the AI gives it into a T, a struct. Each
-// field is a string, an int, a bool or a slice of those, and goes by its name in
-// lower case or by the one in its json tag. Three more tags describe it:
+// field is a string, an int, a bool, a struct of such fields, or a slice of one of
+// those. It goes by its name in lower case or by the one in its json tag. Three
+// more tags describe it:
 //
 //	type change struct {
 //		Numbers []int  `about:"The numbers of the items"`
@@ -57,9 +58,11 @@ type ToolRun struct {
 //
 // A T of another shape is a programming error, and Takes panics.
 func Takes[T any](run func(ctx context.Context, req Request, input T) (string, error)) ToolRun {
-	takes := ToolRun{
-		properties: map[string]any{},
-		required:   []string{},
+	properties, required := inputOf(reflect.TypeFor[T]())
+
+	return ToolRun{
+		properties: properties,
+		required:   required,
 		use: func(ctx context.Context, req Request, raw json.RawMessage) (string, error) {
 			var input T
 
@@ -76,8 +79,14 @@ func Takes[T any](run func(ctx context.Context, req Request, input T) (string, e
 			return run(ctx, req, input)
 		},
 	}
+}
 
-	for _, field := range reflect.VisibleFields(reflect.TypeFor[T]()) {
+// inputOf returns the JSON schema of each field of input, and the names of those
+// that the AI must give.
+func inputOf(input reflect.Type) (properties map[string]any, required []string) {
+	properties, required = map[string]any{}, []string{}
+
+	for _, field := range reflect.VisibleFields(input) {
 		// The fields of an embedded struct are visible too.
 		if field.Anonymous {
 			continue
@@ -88,14 +97,14 @@ func Takes[T any](run func(ctx context.Context, req Request, input T) (string, e
 			name = strings.ToLower(field.Name)
 		}
 
-		takes.properties[name] = describe(field)
+		properties[name] = describe(field)
 
 		if !isOptional(field) {
-			takes.required = append(takes.required, name)
+			required = append(required, name)
 		}
 	}
 
-	return takes
+	return properties, required
 }
 
 // Schema is the JSON schema of the input: that of each field by name, and the
@@ -150,6 +159,10 @@ func schemaOf(kind reflect.Type) map[string]any {
 		return map[string]any{name: "boolean"}
 	case reflect.Slice:
 		return map[string]any{name: "array", "items": schemaOf(kind.Elem())}
+	case reflect.Struct:
+		properties, required := inputOf(kind)
+
+		return map[string]any{name: "object", "properties": properties, "required": required}
 	default:
 		panic(fmt.Sprintf("module: a tool cannot take a %s", kind))
 	}

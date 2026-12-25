@@ -35,6 +35,7 @@ func openGroup(t *testing.T, bot botkit.Bot, opts ...botkittest.Option) (*botkit
 	return botkittest.NewGroup(t, bot, append([]botkittest.Option{
 		botkittest.Setting("YUNTA_API_KEY", "test-key"),
 		botkittest.Setting("YUNTA_API_URL", model.URL),
+		botkittest.Setting("BOTKIT_SITE_PASSWORD", "a-password-of-the-test"),
 	}, opts...)...), model
 }
 
@@ -241,7 +242,7 @@ func TestASwitchedOffFeatureIsGoneFromTheAnswers(t *testing.T) {
 	for _, feature := range []string{
 		"limits", "quoted messages", "web search", "memory", "checklist", "reminders", "reactions", "usage report",
 		"sticker collecting", "sticker sending", "sticker making", soundFeature, "sticker names",
-		"files", "polls", "layouts", "screenshots", "sheets", supportersPage, roadmapPage,
+		"files", "polls", "layouts", "screenshots", "sheets", supportersPage, roadmapPage, githubPage,
 	} {
 		room.Switch(feature, false)
 	}

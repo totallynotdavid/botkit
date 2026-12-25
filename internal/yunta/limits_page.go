@@ -40,7 +40,7 @@ func (l limits) page() []module.Section {
 
 				own := quota{person: messaging.Address(person), perMinute: input.Limit, note: strings.TrimSpace(input.Note)}
 
-				return "Saved.", l.set(ctx, own, visit.Now)
+				return saidSaved, l.set(ctx, own, visit.Now)
 			}),
 		}, {
 			Label: "Back to default",

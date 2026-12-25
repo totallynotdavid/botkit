@@ -166,7 +166,10 @@ Page: []module.Section{{
 - `Content` also takes figures, with how much of a limit is used, and one bar
   for each day. A section with a `Picture` shows its rows as pictures.
 - `module.Submits` makes the form of an action from the fields of a struct, as
-  `module.Takes` does for a command.
+  `module.Takes` does for a command. `Content.Values` fills in the form of an
+  action of the section, and `Row.Values` that of an action of the row.
+- A `module.Secret` is a field for a key or a password. The website does not
+  show what is typed into it. Keep it with `host.Vault`.
 - `visit.Chat` and `visit.Person` turn addresses into names, and `visit.Now` is
   the time. `visit.People` are all who wrote to the bot since it has a website.
 - An error made with `messaging.Refuse` is shown to the operator. The cause of

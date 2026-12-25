@@ -34,6 +34,7 @@ YUNTA_API_KEY=... mise exec -- bin/botkit-yunta run
 | `YUNTA_COFFEE_SECRET`         | none                                         | Signing secret of the webhook of Buy Me a Coffee.                                                                    |
 | `YUNTA_COFFEE_TOKEN`          | none                                         | Token for the API of Buy Me a Coffee.                                                                                |
 | `YUNTA_COFFEE_API_URL`        | `https://developers.buymeacoffee.com/api/v1` | Address of that API.                                                                                                 |
+| `YUNTA_GITHUB_API_URL`        | `https://api.github.com`                     | Address of the API of GitHub.                                                                                        |
 
 The settings [shared by the bots](configuration.md#shared-by-the-bots) apply
 too, except `BOTKIT_RATE_LIMIT_*`: this bot has limits of its own.
@@ -97,6 +98,9 @@ People ask for all of these in their own words:
 - **Google Sheets.** It reads a public sheet from its link. It also reads, adds
   to and changes
   [those shared with its account](notion-and-sheets.md#google-sheets).
+- **GitHub.** It looks up repositories and issues. It also opens issues,
+  comments, commits files and publishes websites, as far as the operator
+  [allows it](#github).
 - **Supporters and the roadmap.** It says who helps to run it and what gets
   built next. Supporters [vote and suggest](#supporters-and-the-roadmap).
 
@@ -195,6 +199,49 @@ Buy Me a Coffee can add who pays:
 
 Neither knows who that is in the chats. The operator adds it.
 
+## GitHub
+
+The operator connects one account on the `github` page of
+[the website](#the-website), by its token. Use an account made for the bot: it
+reads all that the token sees, and tells it to any chat that asks. The database
+keeps the token encrypted with the website password. After a change of that
+password, connect the account again.
+
+A new account only reads. The operator allows each kind of change on that page:
+
+- open issues
+- comment on issues and pull requests
+- create repositories, and choose who sees them
+- commit files
+- publish websites with GitHub Pages
+- let repositories be public, without which each new one is private
+
+These hold for every change:
+
+- It goes to a repository on the operator's list. One that the bot creates joins
+  the list by itself.
+- It counts for the limit of the last 24 hours, which is 10 in all chats
+  together. The operator sets it from 0 to 100. A change that fails does not
+  count.
+- It names who asked, and in which group, where everyone who sees the repository
+  can read it.
+- It is in the log of the page. The log keeps the change when its chat is
+  deleted, without the chat and the name.
+
+The bot asks nobody to confirm. Anyone in the chat can ask for what is allowed,
+so choose the chats where it uses GitHub when that is too many people.
+
+A commit has up to 300 files and 40 MB, and replaces whole files. It never
+overwrites a commit that someone else made at the same moment.
+
+The bot can also put its stickers on a web page. The page takes the newest 150,
+of up to 20 MB together. It counts as two changes: a commit and a publication. A
+sticker that the operator deletes leaves the page the next time, but its file
+stays in the repository.
+
+GitHub publishes websites from public repositories, and from private ones only
+for accounts that pay. Such a website is public either way.
+
 ## Addresses that the model chooses
 
 The model chooses the addresses that the bot opens. They are on the open web
@@ -231,6 +278,7 @@ Set `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD`
 | `youtube`            | The bot finds, reads and sends no videos of YouTube.   |
 | `notion`             | The bot reaches no Notion, and connects no chat.       |
 | `sheets`             | The bot neither reads nor changes a Google sheet.      |
+| `github`             | The bot neither reads nor changes anything on GitHub.  |
 | `supporters`         | The bot does not say who helps. They keep their limit. |
 | `roadmap`            | Nobody sees it, votes or suggests.                     |
 
@@ -248,6 +296,9 @@ These have a page:
   disconnects any, and connects chats to the workspaces of `NOTION_TOKENS`.
 - `sheets` gives a sheet a name in a chat, so that people can ask for it without
   its link.
+- `github` connects the account, and says what the bot may do with it, in which
+  repositories and chats. It shows whether GitHub really lets the bot change
+  each repository, and the last 12 changes.
 - `supporters` lists who helped. The operator adds, changes and removes them.
 - `roadmap` lists the suggestions, the open items with their points, and what is
   finished or declined. The operator adds items and moves them between these.

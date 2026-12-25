@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{.Title}}</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --page: light-dark(#f6f4ef, #171614);
+        --card: light-dark(#fffdf8, #22201d);
+        --text: light-dark(#26231e, #ece7dd);
+        --quiet: light-dark(#6d675c, #a39c8f);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: clamp(1rem, 4vw, 3rem);
+        background: var(--page);
+        color: var(--text);
+        font-family: system-ui, sans-serif;
+      }
+
+      header,
+      ul {
+        max-width: 72rem;
+        margin: 0 auto;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.75rem, 5vw, 2.75rem);
+        line-height: 1.1;
+        overflow-wrap: anywhere;
+      }
+
+      header p {
+        margin: 0.5rem 0 2rem;
+        color: var(--quiet);
+      }
+
+      ul {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+        gap: 0.75rem;
+        padding: 0;
+        list-style: none;
+      }
+
+      li a {
+        display: grid;
+        gap: 0.5rem;
+        height: 100%;
+        padding: 0.75rem;
+        border-radius: 0.75rem;
+        background: var(--card);
+        color: inherit;
+        font-size: 0.875rem;
+        text-align: center;
+        text-decoration: none;
+        overflow-wrap: anywhere;
+      }
+
+      li a:hover {
+        text-decoration: underline;
+      }
+
+      li a:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+      }
+
+      img {
+        width: 100%;
+        aspect-ratio: 1;
+        object-fit: contain;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>{{.Title}}</h1>
+      <p>{{.Count}}, the newest first. Changed on {{.Changed}}.</p>
+    </header>
+    <ul>
+      {{- range .Stickers}}
+      <li>
+        <a href="{{.Path}}"
+          ><img src="{{.Path}}" alt="{{.About}}" loading="lazy" />{{.Name}}</a
+        >
+      </li>
+      {{- end}}
+    </ul>
+  </body>
+</html>

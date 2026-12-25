@@ -33,7 +33,7 @@ func newRoom(t *testing.T, opts ...botkittest.Option) *botkittest.Room {
 	}
 
 	answer("GET /repos/cats/cat", "", `{"full_name": "cats/cat", "description": "A cat", "stargazers_count": 9}`)
-	answer("GET /repos/cats/cat/readme", "", "# Meow")
+	answer("GET /repos/cats/cat/readme", "", `{"content": "IyBN\nZW93\n"}`)
 	answer("GET /repos/Home/bot", "Bearer key", `{"full_name": "home/bot"}`)
 	answer("GET /repos/Home/bot/releases/latest", "Bearer key",
 		`{"tag_name": "v1", "published_at": "2026-01-02T00:00:00Z"}`)
@@ -67,7 +67,7 @@ func TestAnAIReadsRepositories(t *testing.T) {
 	for use, want := range map[string]string{
 		`read_github_repo {"repo": "https://github.com/cats/cat/issues"}`:                            "Last release: none\n\nReadme:\n# Meow",
 		`read_github_repo {"repo": "Home/bot"}`:                                                      "Last release: v1 of 2026-01-02\n\nReadme:\n",
-		`read_github_repo {"repo": "home/secret"}`:                                                   "error: GitHub has no such public repository.",
+		`read_github_repo {"repo": "home/secret"}`:                                                   "error: GitHub has no such repository, or this account cannot see it.",
 		`read_github_repo {"repo": "home/.."}`:                                                       "error: That is not a repository. Write it as owner/name.",
 		`list_github_issues {"repo": "cats/cat", "state": "open", "about": "food repo:home/secret"}`: "#3 Hungry | 0001-01-01 | 0 comments | link",
 	} {

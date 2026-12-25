@@ -3,6 +3,7 @@ import { Switch as Toggle } from "@risinghq/ui/solid/checkbox";
 import { TextareaField } from "@risinghq/ui/solid/field";
 import { NumberField } from "@risinghq/ui/solid/number-field";
 import { Dialog } from "@risinghq/ui/solid/overlay";
+import { PasswordField } from "@risinghq/ui/solid/password-field";
 import { Select } from "@risinghq/ui/solid/select";
 import {
   For,
@@ -24,6 +25,7 @@ const EMPTY: Record<Field["kind"], FieldValue> = {
   switch: false,
   choice: "",
   chat: "",
+  secret: "",
 };
 
 /** The form of an action, or the question before one that cannot be undone. */
@@ -146,6 +148,15 @@ function Input(props: {
           description={props.field.hint}
           value={Number(props.value)}
           onValueChange={(value: number | null) => props.onChange(value ?? 0)}
+        />
+      </Match>
+      <Match when={props.field.kind === "secret"}>
+        <PasswordField
+          label={label()}
+          description={props.field.hint}
+          autoComplete="off"
+          value={String(props.value)}
+          onValueChange={(value: string) => props.onChange(value)}
         />
       </Match>
       <Match when={props.field.kind === "switch"}>

@@ -130,7 +130,7 @@ export function SectionView(props: {
           <ActionDialog
             action={one.action}
             subject={one.row && shown(one.row.cells[0])}
-            values={one.row?.values}
+            values={one.row ? one.row.values : props.section.values}
             chats={props.chats}
             onSubmit={(input) => run(one, input)}
             onClose={() => setAsked(null)}

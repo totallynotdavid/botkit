@@ -41,6 +41,7 @@ type sectionView struct {
 	Rows       []rowView       `json:"rows"`
 	Empty      string          `json:"empty,omitempty"`
 	Pictures   bool            `json:"pictures,omitempty"`
+	Values     map[string]any  `json:"values,omitempty"`
 	Actions    []actionView    `json:"actions,omitempty"`
 	RowActions []actionView    `json:"rowActions,omitempty"`
 }
@@ -160,7 +161,7 @@ func viewOf(section module.Section, content module.Content) sectionView {
 	view := sectionView{
 		Title: section.Title, About: section.About, Figures: content.Figures, Columns: content.Columns,
 		Rows: make([]rowView, 0, len(content.Rows)), Empty: content.Empty, Pictures: section.Picture != nil,
-		Actions: viewsOf(section.Actions), RowActions: viewsOf(section.RowActions),
+		Values: content.Values, Actions: viewsOf(section.Actions), RowActions: viewsOf(section.RowActions),
 	}
 
 	if days := content.Days; len(days.Bars) > 0 {
