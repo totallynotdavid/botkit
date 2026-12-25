@@ -78,6 +78,28 @@ func TestAPressIsAnsweredOnlyToWhoPressed(t *testing.T) {
 	}
 }
 
+func TestAReactionToAPressLeavesTheButtonsMessageAlone(t *testing.T) {
+	t.Parallel()
+
+	service := serve(t)
+	client, received := service.connect(t)
+
+	service.dispatch("INTERACTION_CREATE", press("61", "!claim"))
+
+	msg := await[messaging.MessageReceived](t, received).Message
+
+	for _, emoji := range []string{"✅", "❌"} {
+		err := client.React(t.Context(), msg, emoji)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if made := service.made(); len(made) != 1 {
+		t.Errorf("made %+v, want only the acknowledgement of the press", made)
+	}
+}
+
 func TestASlashCommandIsAnsweredWithAPoll(t *testing.T) {
 	t.Parallel()
 

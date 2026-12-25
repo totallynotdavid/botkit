@@ -298,7 +298,9 @@ func send(
 }
 
 // mark shows emoji in place of the "thinking" notice, for a slash command has no
-// message to react to. An answer replaces it, and nothing replaces an answer.
+// message to react to. An answer replaces it, and nothing replaces an answer. A
+// press, the only private interaction, has no notice: the edit would replace the
+// message that carries the button.
 func (c *Client) mark(ctx context.Context, asked *interaction, emoji string) error {
 	disgo, err := c.connected()
 	if err != nil {
@@ -308,7 +310,7 @@ func (c *Client) mark(ctx context.Context, asked *interaction, emoji string) err
 	asked.mu.Lock()
 	defer asked.mu.Unlock()
 
-	if asked.answered || emoji == "" {
+	if asked.private || asked.answered || emoji == "" {
 		return nil
 	}
 
