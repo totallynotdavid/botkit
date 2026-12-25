@@ -56,42 +56,53 @@ func openPlaces(ctx context.Context, database *sql.DB) (*places, error) {
 // forget drops what is kept about a place that no longer exists. What a deleted
 // community keeps about itself stays: its groups go on, and settle gives them
 // their copy.
-func (p *places) forget(ctx context.Context, place messaging.Address) (err error) {
+func (p *places) forget(ctx context.Context, place messaging.Address) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
+	err := p.change(ctx, func(change *sql.Tx) error {
+		_, err := change.ExecContext(ctx, `
+		DELETE FROM module_settings WHERE value = :place;
+
+		DELETE FROM module_places WHERE chat = :place`, sql.Named("place", place))
+		if err != nil {
+			return fmt.Errorf("forget %s: %w", place, err)
+		}
+
+		for _, drop := range p.onDelete {
+			err = drop(ctx, change, place)
+			if err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	delete(p.known, place)
+
+	return nil
+}
+
+// change does all of what write does, or nothing. The caller holds mu.
+func (p *places) change(ctx context.Context, write func(change *sql.Tx) error) error {
 	change, err := p.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
 	}
 
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, change.Rollback())
-		}
-	}()
-
-	_, err = change.ExecContext(ctx, `
-		DELETE FROM module_settings WHERE value = :place;
-
-		DELETE FROM module_places WHERE chat = :place`, sql.Named("place", place))
+	err = write(change)
 	if err != nil {
-		return fmt.Errorf("forget %s: %w", place, err)
-	}
-
-	for _, drop := range p.onDelete {
-		err = drop(ctx, change, place)
-		if err != nil {
-			return err
-		}
+		return errors.Join(err, change.Rollback())
 	}
 
 	err = change.Commit()
 	if err != nil {
 		return fmt.Errorf("commit: %w", err)
 	}
-
-	delete(p.known, place)
 
 	return nil
 }
@@ -110,7 +121,7 @@ func (p *places) settle(ctx context.Context, chat, community messaging.Address) 
 		return nil
 	}
 
-	err := p.record(ctx, chat, community)
+	err := p.change(ctx, func(change *sql.Tx) error { return p.record(ctx, change, chat, community) })
 	if err != nil {
 		return fmt.Errorf("move %s to community %s: %w", chat, community, err)
 	}
@@ -120,22 +131,11 @@ func (p *places) settle(ctx context.Context, chat, community messaging.Address) 
 	return nil
 }
 
-func (p *places) record(ctx context.Context, chat, community messaging.Address) (err error) {
-	change, err := p.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, change.Rollback())
-		}
-	}()
-
+func (p *places) record(ctx context.Context, change *sql.Tx, chat, community messaging.Address) error {
 	// A chat seen for the first time was a community of its own, if anything.
 	move := Move{Chat: chat, From: chat, To: community}
 
-	err = change.QueryRowContext(ctx, `SELECT community FROM module_places WHERE chat = ?`, chat).Scan(&move.From)
+	err := change.QueryRowContext(ctx, `SELECT community FROM module_places WHERE chat = ?`, chat).Scan(&move.From)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("read its last community: %w", err)
 	}
@@ -152,11 +152,6 @@ func (p *places) record(ctx context.Context, chat, community messaging.Address) 
 		ON CONFLICT(chat) DO UPDATE SET community = excluded.community`, chat, community)
 	if err != nil {
 		return fmt.Errorf("save its community: %w", err)
-	}
-
-	err = change.Commit()
-	if err != nil {
-		return fmt.Errorf("commit: %w", err)
 	}
 
 	return nil

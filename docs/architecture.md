@@ -128,8 +128,10 @@ to finish.
 [`internal/site`](../internal/site/site.go) is the website, at the same address.
 It checks its own password and session, never the token of the hooks. It knows
 no module: it shows the switches, figures and pages that `module.Build`
-collected, and the accounts that the transport says it runs as. Its browser side
-is in `internal/site/web`, and the build of it in `internal/site/dist` is
+collected, and the accounts that the transport says it runs as. It takes things
+from one chat to another through `module.Carrier`, which gives each its own
+transaction and holds off the events that change the chats. Its browser side is
+in `internal/site/web`, and the build of it in `internal/site/dist` is
 committed, so a Go program that imports botkit has the website without a
 JavaScript tool. After a change there run `mise run site`; `mise run check`
 fails when the two differ.

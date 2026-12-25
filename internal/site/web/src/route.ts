@@ -3,17 +3,21 @@ import { createSignal } from "solid-js";
 /** The first screen of the dashboard. */
 export const HOME = "/dashboard";
 
+/** Where things go from one chat to another. */
+export const MOVE = `${HOME}/move`;
+
 const FEATURES = `${HOME}/features/`;
 
-const read = () =>
-  location.pathname.startsWith(FEATURES)
-    ? decodeURIComponent(location.pathname.slice(FEATURES.length))
+const [path, setPath] = createSignal(location.pathname);
+
+/** The path of the open screen. */
+export { path };
+
+/** The feature whose page is open, or "" on another screen. */
+export const feature = () =>
+  path().startsWith(FEATURES)
+    ? decodeURIComponent(path().slice(FEATURES.length))
     : "";
-
-const [feature, setFeature] = createSignal(read());
-
-/** The feature whose page is open, or "" on the first screen. */
-export { feature };
 
 export const linkTo = (name: string) => FEATURES + encodeURIComponent(name);
 
@@ -30,10 +34,10 @@ export function followLinks() {
 
     event.preventDefault();
     history.pushState(null, "", link.href);
-    setFeature(read());
+    setPath(location.pathname);
     scrollTo(0, 0);
   };
-  const onBack = () => setFeature(read());
+  const onBack = () => setPath(location.pathname);
 
   if (!location.pathname.startsWith(HOME)) history.replaceState(null, "", HOME);
 

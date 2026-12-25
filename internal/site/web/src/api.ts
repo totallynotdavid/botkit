@@ -15,7 +15,12 @@ export type Feature = {
 
 export const hasSwitch = (one: Feature) => !one.fixed && !one.needs;
 
-export type Bot = { name: string; features: Feature[] };
+export type Bot = {
+  name: string;
+  features: Feature[];
+  /** It keeps things that can go to another chat. */
+  moves?: boolean;
+};
 
 export type Account = {
   service: string;
@@ -83,6 +88,19 @@ export type Chat = { address: string; name: string };
 
 export type Page = { sections: Section[]; chats?: Chat[] };
 
+export type Cargo = { chats: Chat[]; stays: { title: string; why: string }[] };
+
+export type Load = {
+  id: string;
+  label: string;
+  detail?: string;
+  at?: { at: string };
+};
+
+export type Kind = { title: string; onlyMoves?: boolean; loads: Load[] };
+
+type Chosen = { kind: string; id: string };
+
 /** The password is missing or no longer the bot's. */
 export class SignedOut extends Error {}
 
@@ -129,6 +147,21 @@ export const act = (
     "POST",
     `pages/${part(target.feature)}/${part(target.section)}/${part(target.action)}`,
     { row: target.row, input },
+  );
+
+export const getCargo = () => ask<Cargo>("GET", "cargo");
+
+export const getCargoOf = (chat: string) =>
+  ask<{ kinds: Kind[] }>("GET", `cargo/${part(chat)}`);
+
+export const carry = (
+  from: string,
+  trip: { to: string; copy: boolean; loads: Chosen[] },
+) =>
+  ask<{ done: number; left: (Chosen & { why: string })[] }>(
+    "POST",
+    `cargo/${part(from)}`,
+    trip,
   );
 
 export const pictureOf = (feature: string, section: string, row: string) =>

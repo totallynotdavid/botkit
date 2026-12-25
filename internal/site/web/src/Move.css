@@ -1,0 +1,137 @@
+.move-head {
+  margin-block: var(--space-4) var(--space-8);
+
+  & > a {
+    display: inline-block;
+    padding-block: var(--space-3);
+    font-size: var(--text-sm);
+  }
+
+  & > h1 {
+    font-size: clamp(2rem, 7vw, 3rem);
+    line-height: 1.1;
+  }
+
+  & > p {
+    margin-block-start: var(--space-2);
+    color: var(--fg-muted);
+  }
+}
+
+.move-chats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: var(--space-4);
+}
+
+.move-none {
+  margin-block-start: var(--space-8);
+  color: var(--fg-muted);
+}
+
+.move-kind {
+  min-width: 0;
+  margin: var(--space-10) 0 0;
+  border: 0;
+  padding: 0;
+
+  & > legend {
+    padding: 0 0 var(--space-2);
+    font-size: var(--text-lg);
+    font-weight: 600;
+  }
+
+  & > p {
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+
+  & label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 2.75rem;
+    padding-block: var(--space-2);
+  }
+
+  & label > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  & small {
+    display: block;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+
+  & > ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  & li {
+    border-block-start: 1px solid var(--border);
+  }
+
+  & li > p {
+    padding-block-end: var(--space-3);
+    color: var(--danger);
+    font-size: var(--text-sm);
+  }
+}
+
+/* It stays in sight under a long list. */
+.move-bar {
+  position: sticky;
+  inset-block-end: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-4);
+  border-block-start: 1px solid var(--border);
+  padding-block: var(--space-3);
+  background: var(--surface);
+
+  &:not(:has(button)) {
+    border: 0;
+  }
+
+  & > p {
+    margin-inline-end: auto;
+  }
+
+  & > p:empty {
+    display: none;
+  }
+
+  & > [role="alert"] {
+    color: var(--danger);
+  }
+}
+
+.move-stays {
+  margin-block-start: var(--space-12);
+
+  & > h2 {
+    font-size: var(--text-lg);
+  }
+
+  & > dl {
+    margin-block-start: var(--space-4);
+  }
+
+  & > dl > div {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+    column-gap: var(--space-4);
+    border-block-start: 1px solid var(--border);
+    padding-block: var(--space-3);
+  }
+
+  & dd {
+    margin: 0;
+    color: var(--fg-muted);
+  }
+}

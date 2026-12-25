@@ -14,6 +14,7 @@ import (
 
 const (
 	memoryFeature = "memory"
+	titleMemories = "Memories"
 
 	// everywhere is the chat of a memory that every chat has.
 	everywhere messaging.Address = ""
@@ -58,8 +59,30 @@ func (m memories) module() module.Module {
 	return module.Module{
 		Name: memoryFeature, About: "Remembers what people tell it to, in one chat or in all.",
 		Guide: memoryGuide, Knows: m.known, Tools: m.tools(), Page: m.page(), OnDelete: deleteMemories,
-		Glance: counts(m.database, "Memories", `yunta_memories`),
+		Glance:  counts(m.database, titleMemories, `yunta_memories`),
+		Carries: []module.Cargo{{Title: titleMemories, List: m.loads, Carry: carryMemory}},
 	}
+}
+
+func (m memories) loads(ctx context.Context, chat messaging.Address) ([]module.Load, error) {
+	kept, err := m.query(ctx, `WHERE chat = ? ORDER BY id`, chat)
+	loads := make([]module.Load, 0, len(kept))
+
+	for _, one := range kept {
+		loads = append(loads, module.Load{ID: strconv.FormatInt(one.id, 10), Label: one.text, Detail: one.author, At: one.at})
+	}
+
+	return loads, err
+}
+
+func carryMemory(ctx context.Context, change *sql.Tx, trip module.Trip) error {
+	query := `UPDATE yunta_memories SET chat = ? WHERE chat = ? AND id = ?`
+	if trip.IsCopy {
+		query = `INSERT INTO yunta_memories (chat, text, author, at)
+SELECT ?, text, author, at FROM yunta_memories WHERE chat = ? AND id = ?`
+	}
+
+	return module.CarryRow(ctx, change, query, trip.To, trip.From, trip.Load)
 }
 
 func (m memories) tools() []module.Tool {
@@ -193,7 +216,7 @@ func (m memories) page() []module.Section {
 	}
 
 	return []module.Section{{
-		Title: "Memories",
+		Title: titleMemories,
 		About: "What the bot remembers. It reads those of a chat, and those of everywhere, with each question.",
 		Read:  m.read,
 		Actions: []module.Action{{

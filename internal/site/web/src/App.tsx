@@ -4,7 +4,9 @@ import { Toaster, toast } from "@risinghq/ui/solid/overlay";
 import {
   Errored,
   Loading,
+  Match,
   Show,
+  Switch,
   action,
   createEffect,
   createMemo,
@@ -17,8 +19,9 @@ import { SignedOut, getBot, signOut, turn } from "./api.ts";
 import { FeatureList } from "./FeatureList.tsx";
 import { FeaturePage } from "./FeaturePage.tsx";
 import { Frame } from "./Frame.tsx";
+import { Move } from "./Move.tsx";
 import { Overview } from "./Overview.tsx";
-import { HOME, feature, followLinks } from "./route.ts";
+import { HOME, MOVE, feature, followLinks, path } from "./route.ts";
 import { SignIn } from "./SignIn.tsx";
 import { reason, titled } from "./words.ts";
 import "./App.css";
@@ -118,18 +121,19 @@ function Site() {
   };
 
   createEffect(
-    () => ({ name: bot().name, screen: feature() }),
+    () => ({
+      name: bot().name,
+      screen: path() === MOVE ? "Move data" : titled(feature()),
+    }),
     ({ name, screen }, before) => {
-      document.title = screen ? `${titled(screen)} · ${name}` : name;
+      document.title = screen ? `${screen} · ${name}` : name;
       if (before) focusScreen();
     },
   );
 
   return (
-    <Frame bot={bot().name} onLeave={leave}>
-      <Show
-        when={open()}
-        keyed={false}
+    <Frame bot={bot().name} moves={bot().moves} onLeave={leave}>
+      <Switch
         fallback={
           <>
             <Overview />
@@ -137,8 +141,13 @@ function Site() {
           </>
         }
       >
-        {(one) => <FeaturePage feature={one()} onTurn={change} />}
-      </Show>
+        <Match when={path() === MOVE}>
+          <Move />
+        </Match>
+        <Match when={open()} keyed={false}>
+          {(one) => <FeaturePage feature={one()} onTurn={change} />}
+        </Match>
+      </Switch>
     </Frame>
   );
 }

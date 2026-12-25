@@ -32,9 +32,10 @@ var (
 
 	errNotConnected = messaging.Refuse("This chat is not connected to Notion. " +
 		"Whoever runs the bot can connect it on the bot's website.")
-	errUnlinked  = messaging.Refuse("This chat is not connected to Notion. Ask me to connect it, and I send a link for that.")
-	errExpired   = messaging.Refuse("Notion no longer lets me in from this chat. Ask me to connect it again.")
-	errOperators = messaging.Refuse("Whoever runs the bot connected this chat to Notion, and can change that on the bot's website.")
+	errUnlinked   = messaging.Refuse("This chat is not connected to Notion. Ask me to connect it, and I send a link for that.")
+	errExpired    = messaging.Refuse("Notion no longer lets me in from this chat. Ask me to connect it again.")
+	errUnreadable = messaging.Refuse("The bot can no longer read this connection. Connect the other chat anew.")
+	errOperators  = messaging.Refuse("Whoever runs the bot connected this chat to Notion, and can change that on the bot's website.")
 )
 
 type notion struct {
@@ -88,6 +89,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		Knows:    feature.knows,
 		Page:     feature.page(),
 		OnDelete: forgetChat,
+		Carries:  []module.Cargo{feature.cargo()},
 	}
 
 	if entrance != nil {

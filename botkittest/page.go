@@ -88,6 +88,71 @@ func (r *Room) Switch(feature string, isOn bool) {
 	}
 }
 
+// Loads is what a chat has of a cargo, such as "Reminders", by its labels.
+func (r *Room) Loads(title string, chat messaging.Address) []string {
+	r.t.Helper()
+
+	loads := r.loads(title, chat)
+	labels := make([]string, 0, len(loads))
+
+	for _, load := range loads {
+		labels = append(labels, load.Label)
+	}
+
+	return labels
+}
+
+// Carry makes trip with the thing of a cargo that has the label, as the operator
+// does on the website, and returns what the website answers: nothing, or why the
+// thing stays.
+func (r *Room) Carry(title, label string, trip module.Trip) string {
+	r.t.Helper()
+
+	for _, load := range r.loads(title, trip.From) {
+		if load.Label != label {
+			continue
+		}
+
+		trip.Load = load.ID
+
+		err := r.jobs.built.Carrier.Carry(r.jobs.ctx, title, trip)
+		if refusal, ok := errors.AsType[*messaging.RefusalError](err); ok {
+			return refusal.Text
+		}
+
+		if err != nil {
+			r.t.Fatalf("botkittest: carry %q of %s: %v", label, title, err)
+		}
+
+		return ""
+	}
+
+	r.t.Fatalf("botkittest: %s has no %q in %s", trip.From, label, title)
+
+	return ""
+}
+
+func (r *Room) loads(title string, chat messaging.Address) []module.Load {
+	r.t.Helper()
+
+	for _, one := range r.jobs.built.Carrier.Cargo {
+		if one.Title != title || one.List == nil {
+			continue
+		}
+
+		loads, err := one.List(r.jobs.ctx, chat)
+		if err != nil {
+			r.t.Fatalf("botkittest: list %s: %v", title, err)
+		}
+
+		return loads
+	}
+
+	r.t.Fatalf("botkittest: there is no cargo %q", title)
+
+	return nil
+}
+
 func (r *Room) section(feature, title string) module.Section {
 	r.t.Helper()
 

@@ -106,6 +106,7 @@ func (t total) String() string {
 func (u usage) module() module.Module {
 	return module.Module{
 		Name: usageFeature, About: "Says how much it has been used and what that cost.", Page: u.page(), Glance: u.glance,
+		Carries: []module.Cargo{{Title: "Usage and limits", Stays: "They belong to people, and count in every chat."}},
 		Tools: []module.Tool{{
 			Name: "check_usage",
 			Description: "Look up how many tokens you used and what they cost: today, in the last 7 days, and in all. " +

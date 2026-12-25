@@ -3,6 +3,7 @@ package yunta
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 
 const (
 	remindersFeature = "reminders"
+	titleReminders   = "Reminders"
 
 	lookEvery = 30 * time.Second
 	// atOnce keeps one look from holding the next one up for long.
@@ -75,12 +77,31 @@ func (r *reminder) often() string {
 		return ""
 	}
 
-	often := "every " + counted(int(r.every/time.Minute), "minute")
+	often := "every " + period(r.every)
 	if r.times < maxTimes {
 		often += ", " + counted(r.times-r.runs, "time") + " more"
 	}
 
 	return often
+}
+
+// period words length in the largest unit that fits it exactly: "day", "2 hours"
+// or "90 minutes".
+func period(length time.Duration) string {
+	unit, name := time.Minute, "minute"
+
+	switch {
+	case length%day == 0:
+		unit, name = day, "day"
+	case length%time.Hour == 0:
+		unit, name = time.Hour, "hour"
+	}
+
+	if length == unit {
+		return name
+	}
+
+	return counted(int(length/unit), name)
 }
 
 // started is the reminder once it has begun to run at now, and whether that was
@@ -116,7 +137,8 @@ func (r reminders) module() module.Module {
 		Guide: remindersGuide, Knows: r.known, Tools: r.tools(), Page: r.page(),
 		Jobs:   []module.Job{{Name: "carry out reminders", Every: lookEvery, Run: r.run}},
 		OnMove: moveReminders, OnDelete: deleteReminders,
-		Glance: counts(r.database, "Reminders", `yunta_reminders`),
+		Glance:  counts(r.database, titleReminders, `yunta_reminders`),
+		Carries: []module.Cargo{{Title: titleReminders, List: r.loads, Carry: carryReminder}},
 	}
 }
 
@@ -342,6 +364,54 @@ func (r reminders) query(ctx context.Context, which string, args ...any) ([]remi
 	}, `SELECT chat, person, community, is_group, name, task, every, times, runs, next_at FROM yunta_reminders `+which, args...)
 }
 
+func (r reminders) loads(ctx context.Context, chat messaging.Address) ([]module.Load, error) {
+	planned, err := r.query(ctx, `WHERE chat = ? ORDER BY next_at, person`, chat)
+	loads := make([]module.Load, 0, len(planned))
+
+	for index := range planned {
+		one := &planned[index]
+		detail := one.name
+
+		if often := one.often(); often != "" {
+			detail += ", " + often
+		}
+
+		loads = append(loads, module.Load{ID: string(one.person), Label: one.task, Detail: detail, At: one.next})
+	}
+
+	return loads, err
+}
+
+// carryReminder leaves one alone that runs right now, because it would run again
+// in the other chat.
+func carryReminder(ctx context.Context, change *sql.Tx, trip module.Trip) error {
+	var isRunning, isTaken bool
+
+	err := change.QueryRowContext(ctx, `
+SELECT every = 0 AND runs > 0, EXISTS (SELECT 1 FROM yunta_reminders WHERE chat = :target AND person = :person)
+FROM yunta_reminders WHERE chat = :source AND person = :person`,
+		sql.Named("source", trip.From), sql.Named("target", trip.To), sql.Named("person", trip.Load)).Scan(&isRunning, &isTaken)
+
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return module.ErrNoLoad
+	case err != nil:
+		return fmt.Errorf("find a reminder to carry: %w", err)
+	case isRunning:
+		return messaging.Refuse("The bot is carrying it out right now.")
+	case isTaken:
+		return messaging.Refuse("This person already has a reminder in the other chat.")
+	}
+
+	query := `UPDATE yunta_reminders SET chat = ?, community = ?, is_group = 1 WHERE chat = ? AND person = ?`
+	if trip.IsCopy {
+		query = `INSERT INTO yunta_reminders (chat, community, is_group, person, name, task, every, times, runs, next_at)
+SELECT ?, ?, 1, person, name, task, every, times, runs, next_at FROM yunta_reminders WHERE chat = ? AND person = ?`
+	}
+
+	return module.CarryRow(ctx, change, query, trip.To, trip.Community, trip.From, trip.Load)
+}
+
 func moveReminders(ctx context.Context, change *sql.Tx, move module.Move) error {
 	_, err := change.ExecContext(ctx,
 		`UPDATE yunta_reminders SET community = :target WHERE community = :source AND chat = :chat`, move.Args()...)
@@ -363,7 +433,7 @@ func deleteReminders(ctx context.Context, change *sql.Tx, chat messaging.Address
 
 func (r reminders) page() []module.Section {
 	return []module.Section{{
-		Title: "Reminders",
+		Title: titleReminders,
 		About: "What the bot will do, the next one first. While reminders are off, those that come due wait.",
 		Read:  r.read,
 		RowActions: []module.Action{{

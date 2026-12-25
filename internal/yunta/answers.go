@@ -176,6 +176,10 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 		Wants:     bot.wants,
 		OnMessage: bot.handle,
 		OnDelete:  deleteConversation,
+		Carries: []module.Cargo{
+			{Title: "Conversations", Stays: "What was said in one chat would make no sense in another."},
+			{Title: "Settings of a group", Stays: "Summaries, joining in, removals and the leaderboard have a page each, where you add the other group."},
+		},
 		Jobs: []module.Job{
 			{Name: "forget old calls", Every: keepCalls, Always: true, Run: bot.limits.prune},
 			{Name: "look at new stickers", Every: lookAtStickers, Run: shared.lookAtNew},
