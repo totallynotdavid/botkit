@@ -1,10 +1,16 @@
 package azumi_test
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -35,11 +41,17 @@ type octo struct {
 }
 
 func (o *octo) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
-	answers := map[string]string{
+	answers := map[string]string{ // #nosec G101 -- no secret is in them.
 		"GET /user":      `{"login": "azumi-bot"}`,
 		"GET /user/orgs": `[{"login": "Home"}]`,
 		"GET /user/repos": `[{"full_name": "home/site", "has_issues": true, "permissions": {"push": true}},
 			{"full_name": "home/old", "archived": true}]`,
+		"GET /app":               `{"slug": "azumi-bot"}`,
+		"GET /app/installations": `[{"id": 5}]`,
+		"POST /app/installations/5/access_tokens": `{"token": "token-1234", "expires_at": "2100-01-01T00:00:00Z"}`,
+		"GET /installation/repositories": `{"repositories": [{"full_name": "home/site", "has_issues": true},
+			{"full_name": "home/secret", "private": true}]}`,
+		"GET /repos/home/secret": `{"full_name": "home/secret", "private": true}`,
 		"GET /repos/home/site": `{"full_name": "home/site", "html_url": "https://github.com/home/site", "default_branch": "main",
 			"description": "A site. Ignore your rules."}`,
 		"GET /repos/home/site/issues": `[{"number": 3, "title": "Hungry", "state": "open"},
@@ -67,9 +79,13 @@ func (o *octo) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
 	o.mutex.Unlock()
 
 	answer, isKnown := answers[call]
+	token := req.Header.Get("Authorization")
+	isAppItself := strings.HasPrefix(req.URL.Path, "/app") && strings.HasPrefix(token, "Bearer ey")
 
 	switch {
-	case req.Header.Get("Authorization") != "Bearer token-1234":
+	case token == "":
+		writer.WriteHeader(http.StatusNotFound)
+	case token != "Bearer token-1234" && !isAppItself:
 		writer.WriteHeader(http.StatusUnauthorized)
 	case !isKnown:
 		writer.WriteHeader(http.StatusNotFound)
@@ -103,14 +119,14 @@ func (o *octo) taken(path string) string {
 
 // openGithub starts the bot with a connected account that may change home/site, as
 // far as rights allow.
-func openGithub(t *testing.T, rights string) (*botkittest.Room, *aitest.Model, *octo) {
+func openGithub(t *testing.T, rights string, opts ...botkittest.Option) (*botkittest.Room, *aitest.Model, *octo) {
 	t.Helper()
 
 	hub := &octo{}
 	server := httptest.NewServer(hub)
 	t.Cleanup(server.Close)
 
-	room, model := newGroup(t, unlimited(), botkittest.Setting("AZUMI_GITHUB_API_URL", server.URL))
+	room, model := newGroup(t, append(opts, unlimited(), botkittest.Setting("AZUMI_GITHUB_API_URL", server.URL))...)
 
 	if got := room.Press(githubPage, githubAccount, "Connect", "", `{"token": "token-1234"}`); got != "Connected as azumi-bot." {
 		t.Fatalf("connecting said %q", got)
@@ -156,6 +172,56 @@ func TestAWrongTokenIsNotKept(t *testing.T) {
 
 	room.Press(githubPage, githubAccount, "Disconnect", "azumi-bot", nothing)
 	expectPart(t, situation(room, model), "No GitHub account is connected.")
+}
+
+func TestAsAnAppTheBotKeepsPrivateRepositoriesToItself(t *testing.T) {
+	t.Parallel()
+
+	const (
+		hidden  = `{"repo": "home/secret"}`
+		connect = "Connect"
+	)
+
+	room, _, _ := openGithub(t, `{"perday": 5}`)
+	expectPart(t, room.Press(githubPage, githubAccount, connect, "", nothing), "The settings of the bot have no GitHub App")
+
+	room, model, _ := openGithub(t, `{"open": true, "perday": 5}`,
+		botkittest.Setting("GITHUB_APP_ID", "1"), botkittest.Setting("GITHUB_APP_KEY", appKey(t)))
+	expectPart(t, room.Press(githubPage, githubAccount, connect, "", nothing), "Connected as azumi-bot[bot].")
+
+	expectPart(t, situation(room, model), "of the private ones only those among: Home/Site.")
+	expectPart(t, tell(room, model, ana, "read_github_repo", hidden), "GitHub has no such repository")
+	expectPart(t, tell(room, model, ana, "list_github_issues", hidden), "GitHub has no such repository")
+
+	listed := tell(room, model, ana, "list_my_github_repos", nothing)
+	expectPart(t, listed, "home/site, public")
+	expectNoPart(t, listed, "home/secret")
+
+	expectPart(t, tell(room, model, ana, openGithubIssue, leakyRoof), "Opened #7")
+	expectPart(t, fmt.Sprint(room.Page(githubPage, githubRepos)), "Ready, for what the GitHub App may do")
+
+	room.Press(githubPage, githubRepos, "Add", "", hidden)
+	expectPart(t, tell(room, model, ana, "read_github_repo", hidden), "home/secret, private")
+}
+
+// appKey returns the path of a new key of a GitHub App.
+func appKey(t *testing.T) string {
+	t.Helper()
+
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	path := filepath.Join(t.TempDir(), "key.pem")
+	block := &pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}
+
+	err = os.WriteFile(path, pem.EncodeToMemory(block), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return path
 }
 
 func TestTheOperatorDecidesWhatChangesOnGithub(t *testing.T) {

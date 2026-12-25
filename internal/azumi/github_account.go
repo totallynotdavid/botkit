@@ -102,18 +102,73 @@ type account struct {
 	login, scopes, hint string
 	since               time.Time
 	client              github.Client
+	// isApp tells the GitHub App of the settings from a token.
+	isApp bool
 }
 
 // isClassic reports whether GitHub says what the token may do.
 func (a *account) isClassic() bool { return a.scopes != "" }
+
+func (a *account) kind() string {
+	switch {
+	case a.isApp:
+		return "GitHub App"
+	case a.isClassic():
+		return "Classic, with " + a.scopes
+	default:
+		return "Fine-grained"
+	}
+}
 
 // hub is the GitHub account of the bot.
 type hub struct {
 	database *sql.DB
 	vault    *module.Vault
 	address  string
-	shelf    shelf
-	log      *slog.Logger
+	// app is nil when the settings have none.
+	app   *github.App
+	shelf shelf
+	log   *slog.Logger
+}
+
+func newHub(host module.Host, stickers shelf) (hub, error) {
+	made := hub{
+		database: host.Database, vault: host.Vault, shelf: stickers, log: host.Log,
+		address: host.Env.String("AZUMI_GITHUB_API_URL", "https://api.github.com"),
+	}
+
+	appID, keyFile := host.Env.String("GITHUB_APP_ID", ""), host.Env.String("GITHUB_APP_KEY", "")
+	if appID == "" && keyFile == "" {
+		return made, nil
+	}
+
+	app, err := github.OpenApp(made.address, appID, keyFile)
+	if err != nil {
+		return hub{}, fmt.Errorf("GITHUB_APP_ID and GITHUB_APP_KEY: %w", err)
+	}
+
+	made.app = app
+
+	return made, nil
+}
+
+// clientFor uses an App only for the repositories on the list of the operator. It
+// may open every private one of an organization, and anyone in a chat can ask.
+func (h hub) clientFor(ctx context.Context, own *account, name string) (github.Client, error) {
+	if !own.isApp {
+		return own.client, nil
+	}
+
+	isListed, err := h.isListed(ctx, name)
+	if err != nil {
+		return github.Client{}, err
+	}
+
+	if !isListed {
+		return github.New(h.address, ""), nil
+	}
+
+	return own.client, nil
 }
 
 // load reads the account. It fails with errNoAccount when there is none.
@@ -137,39 +192,68 @@ SELECT token, hint, login, scopes, since, owner, only_chosen,
 		return nil, fmt.Errorf("read the GitHub account: %w", err)
 	}
 
+	own.since, own.isApp = time.Unix(since, 0), sealed == ""
+	own.client, err = h.unseal(sealed)
+
+	return &own, err
+}
+
+// unseal returns the client of what connect kept.
+func (h hub) unseal(sealed string) (github.Client, error) {
+	if sealed == "" {
+		return h.asApp()
+	}
+
 	token, err := h.vault.Open(githubFeature, sealed)
 	if errors.Is(err, module.ErrSealed) {
-		return nil, messaging.Refuse("The password of the website is another one now, so the operator has to connect GitHub again.")
+		return github.Client{}, messaging.Refuse(
+			"The password of the website is another one now, so the operator has to connect GitHub again.")
 	}
 
 	if err != nil {
-		return nil, fmt.Errorf("open the GitHub token: %w", err)
+		return github.Client{}, fmt.Errorf("open the GitHub token: %w", err)
 	}
 
-	own.since, own.client = time.Unix(since, 0), github.New(h.address, token)
+	return github.New(h.address, token), nil
+}
 
-	return &own, nil
+func (h hub) asApp() (github.Client, error) {
+	if h.app == nil {
+		return github.Client{}, messaging.Refuse("The settings of the bot have no GitHub App, so it needs a token.")
+	}
+
+	return h.app.Client(), nil
 }
 
 type connecting struct {
-	Token module.Secret `about:"Make one on github.com under Settings, Developer settings. The bot can do at most what it allows." label:"Token"`
+	Token module.Secret `about:"Make one on github.com under Settings, Developer settings. The bot can do at most what it allows. Leave it empty to use the GitHub App of the settings." label:"Token" optional:"true"`
 }
 
-// connect keeps the token once GitHub accepts it. What the bot may do stays.
+// connect keeps the token once GitHub accepts it, or an empty one for the App. What
+// the bot may do stays.
 func (h hub) connect(ctx context.Context, visit module.Visit, _ string, asked connecting) (string, error) {
-	token := strings.TrimSpace(string(asked.Token))
+	var sealed, hint string
 
-	own, err := github.New(h.address, token).Account(ctx)
+	if token := strings.TrimSpace(string(asked.Token)); token != "" {
+		var err error
+
+		sealed, err = h.vault.Seal(githubFeature, token)
+		if err != nil {
+			return "", fmt.Errorf("seal the GitHub token: %w", err)
+		}
+
+		hint = "…" + token[max(0, len(token)-shownOfToken):]
+	}
+
+	client, err := h.unseal(sealed)
 	if err != nil {
 		return "", err
 	}
 
-	sealed, err := h.vault.Seal(githubFeature, token)
+	own, err := client.Account(ctx)
 	if err != nil {
-		return "", fmt.Errorf("seal the GitHub token: %w", err)
+		return "", err
 	}
-
-	hint := token[max(0, len(token)-shownOfToken):]
 
 	_, err = h.database.ExecContext(ctx, `
 INSERT INTO azumi_github (id, token, hint, login, scopes, since, per_day) VALUES (1, ?, ?, ?, ?, ?, ?)

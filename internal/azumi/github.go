@@ -1,10 +1,13 @@
 package azumi
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -64,16 +67,16 @@ func (h hub) known(ctx context.Context, _ messaging.Address) (string, error) {
 		return "", err
 	}
 
-	lines := []string{"You use GitHub as the account " + own.login + ". You can read every repository that it sees."}
+	names := make([]string, 0, len(listed))
+	for _, one := range listed {
+		names = append(names, one.name)
+	}
+
+	lines := []string{"You use GitHub as the account " + own.login + ". " + own.sight(names)}
 
 	allowed := own.allowed()
 	if len(allowed) == 0 {
 		return lines[0] + " You cannot change anything there, because your operator has not allowed it. Say so instead of trying.", nil
-	}
-
-	names := make([]string, 0, len(listed))
-	for _, one := range listed {
-		names = append(names, one.name)
 	}
 
 	where := "No existing repository is open to your changes yet."
@@ -89,6 +92,18 @@ func (h hub) known(ctx context.Context, _ messaging.Address) (string, error) {
 	)
 
 	return strings.Join(append(lines, own.advice()...), "\n"), nil
+}
+
+// sight says what the bot can read, where listed are the repositories of the operator.
+func (a *account) sight(listed []string) string {
+	switch {
+	case !a.isApp:
+		return "You can read every repository that it sees."
+	case len(listed) == 0:
+		return "You can read every public repository, and no private one."
+	default:
+		return "You can read every public repository, and of the private ones only those among: " + strings.Join(listed, ", ") + "."
+	}
 }
 
 // allowed lists the changes that the operator switched on.
@@ -181,7 +196,12 @@ func (h hub) look(ctx context.Context, asked repoAsked) (string, error) {
 		return "", err
 	}
 
-	repo, err := own.client.Repository(ctx, name)
+	client, err := h.clientFor(ctx, own, name)
+	if err != nil {
+		return "", err
+	}
+
+	repo, err := client.Repository(ctx, name)
 	if err != nil {
 		return "", err
 	}
@@ -203,11 +223,12 @@ func (h hub) issues(ctx context.Context, asked issuesAsked) (string, error) {
 		return "", err
 	}
 
-	if asked.State == "" {
-		asked.State = "open"
+	client, err := h.clientFor(ctx, own, name)
+	if err != nil {
+		return "", err
 	}
 
-	found, err := own.client.Issues(ctx, name, asked.State, within(asked.Limit, issuesListed, maxIssuesListed))
+	found, err := client.Issues(ctx, name, cmp.Or(asked.State, "open"), within(asked.Limit, issuesListed, maxIssuesListed))
 	if err != nil {
 		return "", err
 	}
@@ -245,13 +266,13 @@ func (h hub) mine(ctx context.Context, most int) (string, error) {
 		return "", err
 	}
 
-	found, err := own.client.Repositories(ctx, within(most, reposListed, github.MaxListed))
+	found, err := h.shown(ctx, own, within(most, reposListed, github.MaxListed))
 	if err != nil {
 		return "", err
 	}
 
 	if len(found) == 0 {
-		return "The account has no repositories.", nil
+		return "The account has no repositories to show.", nil
 	}
 
 	lines := make([]string, 0, len(found))
@@ -263,6 +284,30 @@ func (h hub) mine(ctx context.Context, most int) (string, error) {
 	}
 
 	return strangers + strings.Join(lines, "\n"), nil
+}
+
+// shown lists the repositories of the account that a chat may know of. As an App,
+// these are the ones on the list of the operator.
+func (h hub) shown(ctx context.Context, own *account, most int) ([]github.Repository, error) {
+	if !own.isApp {
+		return own.client.Repositories(ctx, most)
+	}
+
+	found, err := own.client.Repositories(ctx, math.MaxInt)
+	if err != nil {
+		return nil, err
+	}
+
+	listed, err := h.repositories(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	found = slices.DeleteFunc(found, func(one github.Repository) bool {
+		return !slices.ContainsFunc(listed, func(other repository) bool { return strings.EqualFold(one.Name, other.name) })
+	})
+
+	return found[:min(len(found), most)], nil
 }
 
 func seenBy(isPrivate bool) string {

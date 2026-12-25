@@ -18,7 +18,13 @@ import (
 func newRoom(t *testing.T, opts ...botkittest.Option) *botkittest.Room {
 	t.Helper()
 
-	mux := http.NewServeMux()
+	return newRoomOn(t, http.NewServeMux(), opts...)
+}
+
+// newRoomOn adds the repositories of a made-up GitHub to mux, and uses it.
+func newRoomOn(t *testing.T, mux *http.ServeMux, opts ...botkittest.Option) *botkittest.Room {
+	t.Helper()
+
 	answer := func(pattern, token, body string) {
 		mux.HandleFunc(pattern, func(writer http.ResponseWriter, req *http.Request) {
 			if got := req.Header.Get("Authorization"); got != token {

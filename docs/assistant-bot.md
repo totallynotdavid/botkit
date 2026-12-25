@@ -173,15 +173,32 @@ time, and up to 10 an hour for each person.
 The bot reads any public repository without a setting. GitHub then allows 60
 requests an hour from one address.
 
-| Variable       | What it sets                                                          |
-| -------------- | --------------------------------------------------------------------- |
-| `GITHUB_REPOS` | The repositories where it may open issues: `owner/one, owner/two`.    |
-| `GITHUB_TOKEN` | A fine-grained token that can write the issues of those, and no more. |
+| Variable         | What it sets                                                          |
+| ---------------- | --------------------------------------------------------------------- |
+| `GITHUB_REPOS`   | The repositories where it may open issues: `owner/one, owner/two`.    |
+| `GITHUB_TOKEN`   | A fine-grained token that can write the issues of those, and no more. |
+| `GITHUB_APP_ID`  | The number of a [GitHub App](#a-github-app), instead of the token.    |
+| `GITHUB_APP_KEY` | The path of its private key.                                          |
 
-The token is used for the repositories in `GITHUB_REPOS` only. Anyone who can
-write to the bot can read those, so leave private ones out unless the chat may
-see them. The bot shows the issue and asks for a `yes` before it opens one, and
-opens up to 5 an hour for each person.
+The token or the App is used for the repositories in `GITHUB_REPOS` only. Anyone
+who can write to the bot can read those, so leave private ones out unless the
+chat may see them. The bot shows the issue and asks for a `yes` before it opens
+one, and opens up to 5 an hour for each person.
+
+### A GitHub App
+
+As a GitHub App, the bot writes under a name of its own, such as `my-bot[bot]`,
+and needs no account of a person. One App can serve several bots and workflows.
+
+1. Create the App under "Developer settings" of your account or organization,
+   without a webhook. It needs the repository permission "Issues: read and
+   write". The [Azumi bot](azumi.md#github) needs more for what it can do.
+2. Make a private key on its page. Keep the file where only the bot can read it.
+3. Install the App on one account, on the repositories that it may use.
+4. Set `GITHUB_APP_ID` and `GITHUB_APP_KEY`.
+
+A GitHub Actions workflow signs in as the same App with
+`actions/create-github-app-token`, from the number and the key as secrets.
 
 ## Reminders
 
