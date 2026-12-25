@@ -23,6 +23,7 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 
 	"github.com/risinghq/botkit/discord"
+	"github.com/risinghq/botkit/internal/ogg"
 	"github.com/risinghq/botkit/messaging"
 )
 
@@ -94,6 +95,113 @@ func TestLiveDiscordCall(t *testing.T) { //nolint:paralleltest // One bot accoun
 	if err != nil {
 		t.Errorf("Listen = %v after everyone left, want nil", err)
 	}
+}
+
+// TestLiveDiscordPlay plays in a real encrypted call, where one other bot
+// listens.
+func TestLiveDiscordPlay(t *testing.T) { //nolint:paralleltest // One bot account holds one connection.
+	server, err := snowflake.Parse(liveSetting(t, "DISCORD_TEST_SERVER"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tokens := strings.Split(liveSetting(t, "DISCORD_TEST_SPEAKERS"), ",")
+	token := liveSetting(t, discord.KeyToken)
+	call := makeCall(t, token, server)
+	listener := connectSpeaker(t, tokens[0])
+
+	hearCall(t, listener, server, call)
+	t.Cleanup(listener.leave)
+
+	client := discord.New(token, liveLogger())
+	client.HearBots(listener.client.ID().String())
+
+	err = client.Connect(t.Context(), func(messaging.Event) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(client.Disconnect)
+
+	community := messaging.Address(server.String() + "@discord")
+	awaitServer(t, client, community)
+
+	// Discord says who is in the call a moment after it takes them in.
+	time.Sleep(time.Second)
+
+	player, err := client.Enter(t.Context(), community, listener.address())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { player.Leave(context.WithoutCancel(t.Context())) })
+
+	said := make([][]byte, turn)
+	for index := range said {
+		packet := binary.BigEndian.AppendUint16([]byte{0xF8, 4}, uint16(index))
+		said[index] = append(packet, bytes.Repeat([]byte{4}, packetSize-len(packet))...)
+	}
+
+	arrived := countArrived(listener, said)
+
+	err = player.Play(t.Context(), ogg.Opus(said))
+	if err != nil {
+		t.Fatalf("Play = %v", err)
+	}
+
+	got := nextLive(t, arrived)
+	t.Logf("%d of %d packets arrived", got, turn)
+
+	if got < enough {
+		t.Errorf("%d of %d packets arrived, want %d", got, turn, enough)
+	}
+}
+
+// hearCall joins call as listener, muted and able to hear.
+func hearCall(t *testing.T, listener *speaker, server, call snowflake.ID) {
+	t.Helper()
+
+	ctx, stop := context.WithTimeout(t.Context(), liveWait)
+	defer stop()
+
+	listener.conn = listener.client.VoiceManager.CreateConn(server)
+
+	err := listener.conn.Open(ctx, call, true, false)
+	if err != nil {
+		t.Fatalf("the listener cannot join the call: %v", err)
+	}
+}
+
+// countArrived reads the call as listener until no more of said can come, and
+// sends how many of its packets did.
+func countArrived(listener *speaker, said [][]byte) <-chan int {
+	arrived := make(chan int, 1)
+	missing := make(map[string]bool, len(said))
+
+	for _, packet := range said {
+		missing[string(packet)] = true
+	}
+
+	// The turn takes three seconds, and the handshake before it a few more.
+	deadline := time.Now().Add(liveWait / 2)
+
+	go func() {
+		for len(missing) > 0 && time.Now().Before(deadline) {
+			err := listener.conn.UDP().SetReadDeadline(deadline)
+			if err != nil {
+				break
+			}
+
+			packet, err := listener.conn.UDP().ReadPacket()
+			if err == nil {
+				delete(missing, string(packet.Opus))
+			}
+		}
+
+		arrived <- len(said) - len(missing)
+	}()
+
+	return arrived
 }
 
 func liveSetting(t *testing.T, name string) string {

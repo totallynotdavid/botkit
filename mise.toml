@@ -22,7 +22,7 @@ depends = ["build"]
 run = '''
 prefix="${PREFIX:-/usr/local}"
 install -d "$prefix/bin"
-install -m 0755 bin/botkit-latex bin/botkit-flow bin/botkit-community bin/botkit-team bin/botkit-assistant bin/botkit-bouncer bin/botkit-helpdesk bin/botkit-lighthouse "$prefix/bin"
+install -m 0755 bin/botkit-latex bin/botkit-flow bin/botkit-community bin/botkit-team bin/botkit-assistant bin/botkit-bouncer bin/botkit-helpdesk bin/botkit-lighthouse bin/botkit-jukebox "$prefix/bin"
 '''
 
 [tasks."install:units"]
@@ -64,6 +64,10 @@ run = "go run ./cmd/helpdesk"
 [tasks."dev:lighthouse"]
 description = "Start the lighthouse bot locally"
 run = "go run ./cmd/lighthouse"
+
+[tasks."dev:jukebox"]
+description = "Start the jukebox bot locally"
+run = "go run ./cmd/jukebox"
 
 [tasks."env:example"]
 description = "Rewrite .env.example from the settings the bots read"
@@ -113,7 +117,7 @@ description = "Make, read back and delete channels in the Discord server DISCORD
 run = "go test -tags live -count=1 -v -run TestLiveDiscord ./internal/community"
 
 [tasks."test:call"]
-description = "Listen to a call where two bots speak, in the Discord server DISCORD_TEST_SERVER"
+description = "Listen and play in a call with other bots, in the Discord server DISCORD_TEST_SERVER"
 # The speakers use Discord's libdave, as the apps of people do. godave names the
 # release it works with in its release.txt; change both together.
 env = { CGO_ENABLED = "1" }
@@ -165,9 +169,13 @@ run = "go build -o bin/botkit-helpdesk ./cmd/helpdesk"
 description = "Build the lighthouse bot into bin/"
 run = "go build -o bin/botkit-lighthouse ./cmd/lighthouse"
 
+[tasks."build:jukebox"]
+description = "Build the jukebox bot into bin/"
+run = "go build -o bin/botkit-jukebox ./cmd/jukebox"
+
 [tasks.build]
 description = "Build the bots into bin/"
-depends = ["build:latex", "build:flow", "build:community", "build:team", "build:assistant", "build:bouncer", "build:helpdesk", "build:lighthouse"]
+depends = ["build:latex", "build:flow", "build:community", "build:team", "build:assistant", "build:bouncer", "build:helpdesk", "build:lighthouse", "build:jukebox"]
 
 [tasks.lint]
 description = "Check the Go code, Markdown, YAML and JSON without changing them"

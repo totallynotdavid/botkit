@@ -26,6 +26,7 @@ Read these documents in order when operating or changing botkit:
 14. [The bouncer bot](bouncer.md) covers what it removes as spam.
 15. [The helpdesk bot](helpdesk.md) covers tickets and their transcripts.
 16. [The lighthouse bot](lighthouse.md) gives the rules of the game.
-17. [Architecture](architecture.md) maps the code and its boundaries.
+17. [The jukebox bot](jukebox.md) covers its music and its queue.
+18. [Architecture](architecture.md) maps the code and its boundaries.
 
 To change botkit, read [contributing](../.github/contributing.md).

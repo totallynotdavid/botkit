@@ -227,6 +227,14 @@ func (r Request) Calls() (messaging.Calls, error) {
 	return capability[messaging.Calls](r, "I can't join calls here.")
 }
 
+// Players returns the community's calls to play in, or refuses where the bot
+// cannot play.
+//
+//nolint:ireturn // the capability is an interface each transport implements.
+func (r Request) Players() (messaging.Players, error) {
+	return capability[messaging.Players](r, "I can't play in calls here.")
+}
+
 // ChatMaker returns the community as one that takes new chats, or refuses where
 // the bot cannot make one.
 //

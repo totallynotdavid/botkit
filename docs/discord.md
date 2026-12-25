@@ -25,7 +25,8 @@ link for that server. The bot still runs there. A command that lacks its
 permission refuses, and most of them answer with the same link.
 
 `!listen` needs View Channels, Send Messages, and Connect in the voice channel
-itself. Speak is not needed: the bot joins muted.
+itself. Speak is not needed: the bot joins muted. `!play` of the
+[jukebox](jukebox.md) needs Speak too.
 
 Discord often lets only moderators write in an announcement channel. Give the
 bot's role View Channel and Send Messages there. The bot refuses to post in a

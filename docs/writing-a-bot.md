@@ -60,6 +60,7 @@ Each is a package under [`features`](../features).
 | `files.New`       | Text files that an AI writes, such as a CSV.                                                                  |
 | `github.New`      | GitHub repositories and their issues, for an AI. [Settings](assistant-bot.md#github).                         |
 | `identity.New`    | Linked accounts: one person, several platforms.                                                               |
+| `jukebox.New`     | Music in a Discord call, with a queue. Needs `ffmpeg`. [What](jukebox.md)                                     |
 | `lighthouse.New`  | A game of hidden roles. [Rules](lighthouse.md)                                                                |
 | `moderation.New`  | Warnings, timeouts, kicks, and a log of them.                                                                 |
 | `places.New`      | Groups, channels, and WhatsApp communities, made and deleted from the chat.                                   |
@@ -330,6 +331,14 @@ first. Return the error, and they read why.
 
 `req.Chat.Aloud()` answers in the chat for everyone, also after a press, whose
 answer only the presser sees on Discord.
+
+## Calls
+
+`req.Players()` gets the bot into the call a member is in, and refuses where the
+platform cannot. Only Discord can. `Player.Play` takes an Ogg file of Opus with
+20 ms packets and returns when it has been heard. Run it in `req.Chat.Go`, as
+the [jukebox](../features/jukebox) does. A command that does this says so in
+`Does`, with `messaging.JoinCall` and `messaging.SpeakInCall`.
 
 ## A message that is no command
 

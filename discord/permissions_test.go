@@ -76,6 +76,15 @@ func TestTheBotAsksForThePermissionsOfItsCommands(t *testing.T) {
 			asks:    everyday | api.PermissionKickMembers | api.PermissionManageChannels,
 			missing: "Manage Channels",
 		},
+		"a command that plays in a call": {
+			offers: []messaging.CommandSpec{{
+				Name: "play", Scope: messaging.OnlyCommunity,
+				Does: []messaging.Action{messaging.JoinCall, messaging.SpeakInCall},
+			}},
+			has:     everyday,
+			asks:    everyday | api.PermissionConnect | api.PermissionSpeak,
+			missing: "Connect, Speak",
+		},
 		"a command that only answers": {
 			offers: []messaging.CommandSpec{{Name: "ping"}},
 			has:    api.PermissionViewChannel | api.PermissionSendMessages | api.PermissionAttachFiles,

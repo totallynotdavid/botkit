@@ -79,6 +79,8 @@ type Server struct {
 	banned []messaging.Address
 	// call is what happens in the call in Lounge, or nil while there is none.
 	call <-chan messaging.CallEvent
+	// stage is the same call as the bot plays in it.
+	stage stage
 	// made holds the places the bot created, by link.
 	made map[string]messaging.Address
 	// chats are those of the community.
@@ -97,6 +99,7 @@ func NewServer() *Server {
 		members: map[messaging.Address]Member{Owner: {}, Ana: {}, Luis: {}},
 		made:    make(map[string]messaging.Address),
 		closed:  make(map[messaging.Address]messaging.ChatSpec),
+		stage:   stage{changed: make(chan struct{})},
 		chats:   []messaging.Address{General, Announcements, ModLog},
 	}
 }

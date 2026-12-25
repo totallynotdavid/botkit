@@ -56,6 +56,7 @@ const (
 	compressionLvl = "6"
 	opusBitrate    = "64k"
 	opusRate       = "48000"
+	musicBitrate   = "96k"
 
 	staticQualityHigh = 75
 	staticQualityMid  = 55
@@ -193,6 +194,18 @@ func (c *Converter) ToOggOpus(ctx context.Context, input []byte) (Audio, error) 
 	return c.toOpus(ctx, input, "-vn", "-application", "voip")
 }
 
+// ToMusic normalizes a sound, or that of a video, into stereo 48 kHz Ogg/Opus
+// with packets of 20 ms, which a call plays.
+func (c *Converter) ToMusic(ctx context.Context, input []byte) (Audio, error) {
+	sound, err := c.toOpus(ctx, input,
+		"-map", "0:a:0", "-application", "audio", "-frame_duration", "20", "-ac", "2", "-b:a", musicBitrate)
+	if err != nil && strings.Contains(err.Error(), "matches no streams") {
+		return Audio{}, ErrNoSound
+	}
+
+	return sound, err
+}
+
 // ToStickerSound turns the first seconds of a sound, or of that of a video, into
 // what a sticker carries.
 func (c *Converter) ToStickerSound(ctx context.Context, input []byte, seconds int) (Audio, error) {
@@ -262,11 +275,13 @@ func (c *Converter) toOpus(ctx context.Context, input []byte, options ...string)
 	}()
 
 	outPath := filepath.Join(dir, "voice.ogg")
-	args := slices.Concat([]string{"-y", "-i", inPath}, options, []string{
+	// Of two settings of one kind ffmpeg takes the last, so options win.
+	args := slices.Concat([]string{"-y", "-i", inPath}, []string{
 		"-c:a", "libopus",
 		"-ac", "1",
 		"-ar", opusRate,
 		"-b:a", opusBitrate,
+	}, options, []string{
 		"-f", "ogg",
 		outPath,
 	})

@@ -3,9 +3,14 @@
 package ogg
 
 import (
+	"bytes"
 	"encoding/binary"
+	"errors"
 	"time"
 )
+
+// ErrNotOpus says a file is not Ogg with Opus in it.
+var ErrNotOpus = errors.New("ogg: not an Ogg Opus file")
 
 const (
 	// MIME is the type of the files Opus writes.
@@ -67,6 +72,70 @@ func Opus(packets [][]byte) []byte {
 	file.page(last, position, pending)
 
 	return file.data
+}
+
+// Packets returns the Opus packets of file, which holds one stream.
+func Packets(file []byte) ([][]byte, error) {
+	// The head and the tags come before the sound.
+	const headers = 2
+
+	read := &reader{}
+
+	for len(file) > 0 {
+		rest, err := read.page(file)
+		if err != nil {
+			return nil, err
+		}
+
+		file = rest
+	}
+
+	if len(read.packets) < headers || !bytes.HasPrefix(read.packets[0], []byte("OpusHead")) {
+		return nil, ErrNotOpus
+	}
+
+	return read.packets[headers:], nil
+}
+
+type reader struct {
+	packets [][]byte
+	// pending is the start of a packet that goes on.
+	pending []byte
+}
+
+// page takes the packets of the first page of file and returns what follows it.
+func (r *reader) page(file []byte) ([]byte, error) {
+	const (
+		headerSize = 27
+		countAt    = 26
+	)
+
+	if len(file) < headerSize || string(file[:4]) != "OggS" {
+		return nil, ErrNotOpus
+	}
+
+	table := headerSize + int(file[countAt])
+	if len(file) < table {
+		return nil, ErrNotOpus
+	}
+
+	lacing, body := file[headerSize:table], file[table:]
+
+	for _, size := range lacing {
+		if len(body) < int(size) {
+			return nil, ErrNotOpus
+		}
+
+		r.pending = append(r.pending, body[:size]...)
+		body = body[size:]
+
+		// A full segment says the packet goes on, also onto the next page.
+		if size < fullSegment {
+			r.packets, r.pending = append(r.packets, r.pending), nil
+		}
+	}
+
+	return body, nil
 }
 
 // Length is how long packet sounds.
