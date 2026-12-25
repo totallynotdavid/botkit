@@ -1,13 +1,6 @@
 package yunta_test
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/risinghq/botkit/botkittest"
@@ -21,18 +14,16 @@ const (
 	openItems      = "Open for votes"
 	waitingItems   = "Waiting for you"
 
-	coffeeSecret = "a-secret"
-
 	listSupporters = "list_supporters"
 	listRoadmap    = "list_roadmap"
 	vote           = "vote_roadmap"
 	nothing        = `{}`
 )
 
-// support adds a supporter who gave that many coffees and is who in the chats.
-func support(room *botkittest.Room, name, who, coffees string) {
+// support adds a supporter whose vote has that weight and who is who in the chats.
+func support(room *botkittest.Room, name, who, weight string) {
 	room.Press(supportersPage, supportersList, "Add", "",
-		`{"name": "`+name+`", "who": "`+who+`", "via": "Yape", "coffees": `+coffees+`, "note": "paid a month"}`)
+		`{"name": "`+name+`", "who": "`+who+`", "via": "Yape", "weight": `+weight+`, "note": "paid a month"}`)
 }
 
 // opens adds an item to the roadmap.
@@ -130,97 +121,4 @@ func TestASuggestionWaitsForTheOperator(t *testing.T) {
 
 	room.Press(roadmapPage, waitingItems, "Approve", rows[0].ID, nothing)
 	expectPart(t, tell(room, model, ana, listRoadmap, nothing), "1. Games: no backers yet (chess)")
-}
-
-// pay sends the bot an event of Buy Me a Coffee, and returns the status it answers.
-func pay(t *testing.T, room *botkittest.Room, body, secret string) int {
-	t.Helper()
-
-	signed := hmac.New(sha256.New, []byte(secret))
-	signed.Write([]byte(body))
-
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/coffee", strings.NewReader(body))
-	request.Header.Set("X-Signature-Sha256", hex.EncodeToString(signed.Sum(nil)))
-
-	answer, _ := room.Request(request)
-
-	return answer.Code
-}
-
-func TestACoffeeMakesASupporter(t *testing.T) {
-	t.Parallel()
-
-	const alex = `"live_mode": true, "created": 1719825600, "data": {"id": 7, "supporter_name": "Alex", "coffee_count": 3}}`
-
-	room, _ := newGroup(t, botkittest.Setting("YUNTA_COFFEE_SECRET", coffeeSecret))
-
-	for _, step := range []struct {
-		name, body, secret string
-		status, supporters int
-	}{
-		{"a wrong signature", `{"type": "donation.created", ` + alex, "another", http.StatusUnauthorized, 0},
-		{"no event", `{`, coffeeSecret, http.StatusBadRequest, 0},
-		{"the test button", `{"type": "donation.created", "live_mode": false, "data": {"id": 1}}`, coffeeSecret, http.StatusOK, 0},
-		{"a coffee", `{"type": "donation.created", ` + alex, coffeeSecret, http.StatusOK, 1},
-		{"the same again", `{"type": "donation.created", ` + alex, coffeeSecret, http.StatusOK, 1},
-		{"a membership", `{"type": "membership.started", ` + alex, coffeeSecret, http.StatusOK, 2},
-		{"its end", `{"type": "membership.cancelled", ` + alex, coffeeSecret, http.StatusOK, 2},
-		{"the money back", `{"type": "donation.refunded", ` + alex, coffeeSecret, http.StatusOK, 1},
-	} {
-		status := pay(t, room, step.body, step.secret)
-		rows := room.Page(supportersPage, supportersList).Rows
-
-		if status != step.status || len(rows) != step.supporters {
-			t.Fatalf("%s: status %d and supporters %v, want %d and %d", step.name, status, rows, step.status, step.supporters)
-		}
-	}
-
-	if row := room.Page(supportersPage, supportersList).Rows[0]; row.Cells[0] != "Alex" || row.Cells[3] != 3 {
-		t.Errorf("the page shows %v", row)
-	}
-}
-
-func TestTheOperatorReadsTheListOfCoffees(t *testing.T) {
-	t.Parallel()
-
-	const (
-		button = "Read from Buy Me a Coffee"
-		first  = `{"data": [
-			{"support_id": 1, "supporter_name": "Alex", "support_coffees": 3, "support_created_on": "2024-07-01 09:20:01"},
-			{"support_id": 2, "supporter_name": null, "payer_name": "Rosa", "support_coffees": 1, "support_created_on": "2024-06-01 10:00:00"}
-		], "next_page_url": "https://elsewhere.example/?page=2"}`
-		second = `{"data": [{"support_id": 3, "support_created_on": "2024-05-01 10:00:00"}], "next_page_url": null}`
-	)
-
-	service := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Header.Get("Authorization") != "Bearer token" {
-			http.Redirect(writer, request, "/login", http.StatusFound)
-
-			return
-		}
-
-		_, err := io.WriteString(writer, map[string]string{"1": first, "2": second}[request.URL.Query().Get("page")])
-		if err != nil {
-			t.Error(err)
-		}
-	}))
-	t.Cleanup(service.Close)
-
-	address := botkittest.Setting("YUNTA_COFFEE_API_URL", service.URL)
-	room, _ := newGroup(t, address,
-		botkittest.Setting("YUNTA_COFFEE_TOKEN", "token"), botkittest.Setting("YUNTA_COFFEE_SECRET", coffeeSecret))
-
-	// Alex is known from the hook, a second earlier.
-	pay(t, room, `{"type": "donation.created", "created": 1719825600, "data": {"id": 7, "supporter_name": "Alex"}}`, coffeeSecret)
-
-	for _, want := range []string{"Read 3 supporters, 2 of them new.", "Read 3 supporters, 0 of them new."} {
-		if got := room.Press(supportersPage, supportersList, button, "", nothing); got != want {
-			t.Errorf("the button said %q, want %q", got, want)
-		}
-	}
-
-	refused, _ := newGroup(t, address, botkittest.Setting("YUNTA_COFFEE_TOKEN", "old"))
-	if got := refused.Press(supportersPage, supportersList, button, "", nothing); got != "Buy Me a Coffee refused with status 302. Check the token." {
-		t.Errorf("a refused token was answered with %q", got)
-	}
 }

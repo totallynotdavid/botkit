@@ -16,11 +16,6 @@ import (
 
 const (
 	maxSpoken = 200
-	// maxDrawnName is how much of what was drawn names the drawing.
-	maxDrawnName = 40
-
-	drawingStyle = "\n\nDraw it as a sticker: one clear subject that fills the picture, bold outlines, flat and vivid shapes, " +
-		"on a transparent background. No shadow, no border, and no words unless they were asked for."
 
 	makingGuide = `Making stickers:
 - When someone tags you on a picture, a GIF or a video and asks for nothing else, make a sticker of it.
@@ -32,9 +27,6 @@ const (
 - When someone wants a sticker with the sound of a real moment, first search for a direct address of a short mp4 or webm of it, which brings its own sound. Otherwise find a picture and a recording apart. The page of one sound on a site of sound effects, such as myinstants.com, works as its address. Have the sticker speak only when neither turns up, or when someone tells you the words.
 - A recording that someone replies to can be the sound.
 - Not every phone plays the sound. Never say that someone heard it.`
-
-	drawingGuide = `Drawing stickers:
-- Draw what does not exist. A drawing of a real person, character or meme is an invention, so look for a picture of those first.`
 )
 
 // voiced are the sounds that a new sticker can have, one at a time.
@@ -68,13 +60,6 @@ type linkedSticker struct {
 	attachedSticker
 
 	Address string `about:"The address of a picture, a GIF or a video, or of a page about that one alone"`
-}
-
-type drawnSticker struct {
-	voiced
-
-	Prompt string `about:"What to draw, in detail: the subject, its pose, its face and the colors"`
-	Name   string `about:"A name for it, a few words"                                              optional:"true"`
 }
 
 type loudSticker struct {
@@ -112,18 +97,6 @@ func (s *stickers) sounding() module.Module {
 			Description: "Make a new sticker with the picture of one from the list and a sound, and send it. " +
 				"Give exactly one of say, sound and recording.",
 			Place: module.InBoth, Run: module.Takes(s.withSound),
-		}},
-	}
-}
-
-func (s *stickers) drawing() module.Module {
-	return module.Module{
-		Name: drawingFeature, About: "Draws new stickers.",
-		Needs: unmet(need{s.maker != nil, needsFFmpeg}, need{s.artist != nil, "YUNTA_IMAGE_API_KEY"}), Guide: drawingGuide,
-		Tools: []module.Tool{{
-			Name: "draw_sticker", Unasked: true,
-			Description: "Draw a new sticker and send it. The chat sees it, so do not describe it.",
-			Place:       module.InBoth, Run: module.Takes(s.draw),
 		}},
 	}
 }
@@ -167,37 +140,6 @@ func (s *stickers) fromFile(
 	}
 
 	return s.publish(ctx, req, kept{name: module.Preview(asked.Name)}, made, asked.voiced)
-}
-
-func (s *stickers) draw(ctx context.Context, req module.Request, asked drawnSticker) (string, error) {
-	err := module.CheckLength(asked.Prompt)
-	if err != nil {
-		return "", err
-	}
-
-	about := firstOf(asked.Prompt, maxAbout)
-	if about == "" {
-		return "", messaging.Refuse("Say what to draw.")
-	}
-
-	picture, err := s.artist.Draw(ctx, asked.Prompt+drawingStyle)
-	if err != nil {
-		return "", forgive(ctx, s.log, err, "The drawing did not work. Do not try it again now.")
-	}
-
-	s.usage.count(ctx, &spent{kind: forDrawing, model: s.artist.Model(), pictures: 1}, req.Message.Time)
-
-	made, err := s.maker.Draw(ctx, picture, "image/png")
-	if err != nil {
-		return "", err
-	}
-
-	name := module.Preview(asked.Name)
-	if name == "" {
-		name = firstOf(asked.Prompt, maxDrawnName)
-	}
-
-	return s.publish(ctx, req, kept{name: name, about: about}, made, asked.voiced)
 }
 
 // withSound keeps the silent sticker beside the new one.

@@ -53,7 +53,6 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`internal/unasked`](../internal/unasked)       | Speaking in a chat when nobody asked: when a bot may, how the model is invited, and what to send of its answer.                                 |
 | [`internal/board`](../internal/board)           | Reading a public vote, and working out how one project stands in it.                                                                            |
 | [`internal/cron`](../internal/cron)             | Reading the five fields of a cron schedule, and telling whether one was due in a span of time.                                                  |
-| [`internal/drawing`](../internal/drawing)       | The client of an image model that speaks the OpenAI images API.                                                                                 |
 | [`internal/aitest`](../internal/aitest)         | A made-up Claude for the tests of a bot that answers with one.                                                                                  |
 | [`internal/speech`](../internal/speech)         | The clients of the transcription and speech synthesis servers.                                                                                  |
 | [`internal/media`](../internal/media)           | Converting images, GIFs, video and audio via `ffmpeg` and `ffprobe` for stickers and voice notes.                                               |

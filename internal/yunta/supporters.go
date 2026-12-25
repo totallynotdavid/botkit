@@ -17,8 +17,6 @@ import (
 const (
 	supportersFeature = "supporters"
 
-	viaCoffee = "Buy Me a Coffee"
-
 	// supportersPerMinute is how many answers they get without a setting.
 	supportersPerMinute = 5
 
@@ -26,17 +24,15 @@ const (
 	maxPoints = 5
 )
 
-// Payment tells the payments of Buy Me a Coffee apart, and is null for a supporter
-// that the operator added. Times are Unix seconds.
+// Times are Unix seconds.
 const supportersSchema = `
 CREATE TABLE IF NOT EXISTS yunta_supporters (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     via TEXT NOT NULL,
-    coffees INTEGER NOT NULL,
+    weight INTEGER NOT NULL,
     note TEXT NOT NULL,
-    since INTEGER NOT NULL,
-    payment TEXT UNIQUE
+    since INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS yunta_identities (
     identity TEXT PRIMARY KEY,
@@ -62,16 +58,16 @@ type supporter struct {
 	name, via string
 	// identities are who the supporter is in the chats, separated by commas.
 	identities string
-	// coffees is how much they gave, in coffees and never in money.
-	coffees int
-	note    string
-	since   time.Time
+	// weight is how many points their vote is worth.
+	weight int
+	note   string
+	since  time.Time
 }
 
-func (s supporters) module(paid *coffee) module.Module {
+func (s supporters) module() module.Module {
 	return module.Module{
 		Name: supportersFeature, About: "Says who has chipped in to run it, and never how much.",
-		Guide: s.guide(), Page: s.page(paid), Hooks: paid.hooks(),
+		Guide: s.guide(), Page: s.page(),
 		Tools: []module.Tool{{
 			Name:        "list_supporters",
 			Description: "Look up who has chipped in to run you, and how each of them helped.",
@@ -124,12 +120,12 @@ func (s supporters) list(ctx context.Context) ([]*supporter, error) {
 			since int64
 		)
 
-		err := rows.Scan(&one.id, &one.name, &one.via, &one.coffees, &one.note, &since, &one.identities)
+		err := rows.Scan(&one.id, &one.name, &one.via, &one.weight, &one.note, &since, &one.identities)
 		one.since = time.Unix(since, 0)
 
 		return &one, err
 	}, `
-SELECT id, name, via, coffees, note, since,
+SELECT id, name, via, weight, note, since,
        coalesce((SELECT group_concat(identity, ', ' ORDER BY identity) FROM yunta_identities WHERE supporter = id), '')
 FROM yunta_supporters ORDER BY since DESC, id DESC`)
 	if err != nil {
@@ -175,15 +171,15 @@ func (s supporters) identities(ctx context.Context) (map[string]bool, error) {
 
 func (s supporters) create(ctx context.Context, own *supporter) error {
 	return s.save(ctx, own, `
-INSERT INTO yunta_supporters (name, via, coffees, note, since) VALUES (?, ?, ?, ?, ?) RETURNING id`,
-		own.name, own.via, own.coffees, own.note, own.since.Unix())
+INSERT INTO yunta_supporters (name, via, weight, note, since) VALUES (?, ?, ?, ?, ?) RETURNING id`,
+		own.name, own.via, own.weight, own.note, own.since.Unix())
 }
 
 // change keeps how and since when the supporter helped.
 func (s supporters) change(ctx context.Context, number string, own *supporter) error {
 	return s.save(ctx, own, `
-UPDATE yunta_supporters SET name = ?, coffees = ?, note = ? WHERE id = ? RETURNING id`,
-		own.name, own.coffees, own.note, number)
+UPDATE yunta_supporters SET name = ?, weight = ?, note = ? WHERE id = ? RETURNING id`,
+		own.name, own.weight, own.note, number)
 }
 
 // save runs query, which returns the number of the supporter, and ties the

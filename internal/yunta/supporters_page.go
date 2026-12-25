@@ -10,26 +10,26 @@ import (
 
 // profile is what the operator can change about a supporter.
 type profile struct {
-	Name    string `label:"Name"`
-	Who     string `about:"Their phone number or id in the chats, with commas between several. Without it they cannot vote." label:"Who they are" optional:"true"`
-	Coffees int    `about:"What their vote weighs, up to 5. No chat ever sees it."                                           label:"Coffees"      optional:"true"`
-	Note    string `about:"The bot reads it out with the name."                                                              label:"Note"         optional:"true"`
+	Name   string `label:"Name"`
+	Who    string `about:"Their phone number or id in the chats, with commas between several. Without it they cannot vote." label:"Who they are" optional:"true"`
+	Weight int    `about:"How many points their vote is worth, up to 5. No chat ever sees it."                              label:"Vote weight"  optional:"true"`
+	Note   string `about:"The bot reads it out with the name."                                                              label:"Note"         optional:"true"`
 }
 
 func (p profile) supporter() *supporter {
 	return &supporter{
-		name: strings.TrimSpace(p.Name), identities: p.Who, coffees: max(p.Coffees, 1), note: strings.TrimSpace(p.Note),
+		name: strings.TrimSpace(p.Name), identities: p.Who, weight: max(p.Weight, 1), note: strings.TrimSpace(p.Note),
 	}
 }
 
-func (s supporters) page(paid *coffee) []module.Section {
+func (s supporters) page() []module.Section {
 	type added struct {
 		profile
 
-		Via string `choices:"Yape,Buy Me a Coffee,Code,Other" label:"How they helped"`
+		Via string `choices:"Yape,Code,Other" label:"How they helped"`
 	}
 
-	list := module.Section{
+	return []module.Section{{
 		Title: "Supporters",
 		About: "Who has chipped in. The bot tells anyone who asks their names, how they helped and the note.",
 		Read:  s.read,
@@ -53,13 +53,7 @@ func (s supporters) page(paid *coffee) []module.Section {
 				return "Removed.", s.remove(ctx, number)
 			}),
 		}},
-	}
-
-	if paid.canPull {
-		list.Actions = append(list.Actions, paid.pullButton())
-	}
-
-	return []module.Section{list}
+	}}
 }
 
 func (s supporters) read(ctx context.Context, _ module.Visit) (module.Content, error) {
@@ -69,15 +63,15 @@ func (s supporters) read(ctx context.Context, _ module.Visit) (module.Content, e
 	}
 
 	content := module.Content{
-		Columns: []string{"Name", "How they helped", "Who they are", "Coffees", "Note", columnAdded},
+		Columns: []string{"Name", "How they helped", "Who they are", "Vote weight", "Note", columnAdded},
 		Empty:   "Nobody yet. Add the first.",
 	}
 
 	for _, one := range all {
 		content.Rows = append(content.Rows, module.Row{
 			ID:     strconv.FormatInt(one.id, 10),
-			Cells:  []any{one.name, one.via, one.identities, one.coffees, one.note, one.since},
-			Values: map[string]any{"name": one.name, "who": one.identities, "coffees": one.coffees, fieldNote: one.note},
+			Cells:  []any{one.name, one.via, one.identities, one.weight, one.note, one.since},
+			Values: map[string]any{"name": one.name, "who": one.identities, "weight": one.weight, fieldNote: one.note},
 		})
 	}
 

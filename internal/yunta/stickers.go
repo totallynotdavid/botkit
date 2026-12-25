@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/risinghq/botkit/ai"
-	"github.com/risinghq/botkit/internal/drawing"
 	"github.com/risinghq/botkit/internal/media"
 	"github.com/risinghq/botkit/internal/openweb"
 	"github.com/risinghq/botkit/internal/sticker"
@@ -23,7 +22,6 @@ const (
 	collectingFeature = "sticker collecting"
 	sendingFeature    = "sticker sending"
 	makingFeature     = "sticker making"
-	drawingFeature    = "sticker drawing"
 	soundFeature      = "sticker sound"
 	namesFeature      = "sticker names"
 
@@ -62,10 +60,8 @@ type stickers struct {
 	model     ai.Model
 	modelName string
 	files     openweb.Files
-	// maker is nil on a machine without ffmpeg, and artist in a bot without a key
-	// for an image model.
-	maker  *sticker.Maker
-	artist *drawing.Client
+	// maker is nil on a machine without ffmpeg.
+	maker *sticker.Maker
 }
 
 // equip finds what the bot makes stickers with.
@@ -102,7 +98,7 @@ func (s *stickers) modules() []module.Module {
 			Description: "Give a sticker from the list another name, only when someone asks for that.",
 			Place:       module.InBoth, Run: module.Takes(s.rename),
 		}},
-	}, s.making(), s.sounding(), s.drawing()}
+	}, s.making(), s.sounding()}
 }
 
 // collect keeps the sticker of a message. The model looks at it later, because the

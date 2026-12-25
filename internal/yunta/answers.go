@@ -13,7 +13,6 @@ import (
 	_ "time/tzdata" // for a host without the timezone database.
 
 	"github.com/risinghq/botkit/ai"
-	"github.com/risinghq/botkit/internal/drawing"
 	"github.com/risinghq/botkit/internal/openweb"
 	"github.com/risinghq/botkit/internal/unasked"
 	"github.com/risinghq/botkit/internal/youtube"
@@ -101,7 +100,6 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 		log:     host.Log,
 	}
 	bot.about = about{model: name, direct: bot.direct}
-	paid := newCoffee(host, helped)
 	files := openweb.NewFiles(world.allowed)
 	sent := &sending{
 		files: files, usage: bot.usage, log: host.Log, tts: host.TTS,
@@ -111,10 +109,6 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 	shared := &stickers{
 		shelf: shelf{database: host.Database}, switches: host.Switches, usage: bot.usage, log: host.Log, direct: bot.direct,
 		model: model, modelName: name, files: files,
-		artist: drawing.New(
-			host.Env.String("YUNTA_IMAGE_API_KEY", ""), host.Env.String("YUNTA_IMAGE_API_URL", "https://api.openai.com/v1"),
-			host.Env.String("YUNTA_IMAGE_MODEL", "gpt-image-1"),
-		),
 	}
 	coding := hub{
 		database: host.Database, vault: host.Vault, shelf: shared.shelf, log: host.Log,
@@ -199,7 +193,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 			reminders{database: host.Database, zone: zone, carryOut: bot.carryOut}.module(),
 			reactions{log: host.Log}.module(),
 			bot.usage.module(),
-			helped.module(paid),
+			helped.module(),
 			planned.module(),
 			notes.module(),
 			summed.module(),
