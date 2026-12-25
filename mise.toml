@@ -22,7 +22,7 @@ depends = ["build"]
 run = '''
 prefix="${PREFIX:-/usr/local}"
 install -d "$prefix/bin"
-install -m 0755 bin/botkit-latex bin/botkit-flow bin/botkit-community bin/botkit-team bin/botkit-assistant bin/botkit-bouncer bin/botkit-helpdesk bin/botkit-lighthouse bin/botkit-jukebox bin/botkit-yunta "$prefix/bin"
+install -m 0755 bin/botkit-latex bin/botkit-flow bin/botkit-community bin/botkit-team bin/botkit-assistant bin/botkit-bouncer bin/botkit-helpdesk bin/botkit-lighthouse bin/botkit-jukebox bin/botkit-azumi "$prefix/bin"
 '''
 
 [tasks."install:units"]
@@ -69,9 +69,9 @@ run = "go run ./cmd/lighthouse"
 description = "Start the jukebox bot locally"
 run = "go run ./cmd/jukebox"
 
-[tasks."dev:yunta"]
-description = "Start the yunta bot locally"
-run = "go run ./cmd/yunta"
+[tasks."dev:azumi"]
+description = "Start the azumi bot locally"
+run = "go run ./cmd/azumi"
 
 [tasks."env:example"]
 description = "Rewrite .env.example from the settings the bots read"
@@ -177,13 +177,13 @@ run = "go build -o bin/botkit-lighthouse ./cmd/lighthouse"
 description = "Build the jukebox bot into bin/"
 run = "go build -o bin/botkit-jukebox ./cmd/jukebox"
 
-[tasks."build:yunta"]
-description = "Build the yunta bot into bin/"
-run = "go build -o bin/botkit-yunta ./cmd/yunta"
+[tasks."build:azumi"]
+description = "Build the azumi bot into bin/"
+run = "go build -o bin/botkit-azumi ./cmd/azumi"
 
 [tasks.build]
 description = "Build the bots into bin/"
-depends = ["build:latex", "build:flow", "build:community", "build:team", "build:assistant", "build:bouncer", "build:helpdesk", "build:lighthouse", "build:jukebox", "build:yunta"]
+depends = ["build:latex", "build:flow", "build:community", "build:team", "build:assistant", "build:bouncer", "build:helpdesk", "build:lighthouse", "build:jukebox", "build:azumi"]
 
 [tasks.lint]
 description = "Check the Go code, Markdown, YAML and JSON without changing them"

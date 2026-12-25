@@ -30,7 +30,7 @@ status 1.
 | `BOTKIT_STORE_PATH`          | `botkit.db`                                     | SQLite file holding the bot's session and state.                                                                                |
 | `BOTKIT_LOG_LEVEL`           | `info`                                          | Level of the logs on stderr.                                                                                                    |
 | `BOTKIT_OWNERS`              | none                                            | The people who run the bot ([below](#owners)).                                                                                  |
-| `BOTKIT_RATE_LIMIT_REQUESTS` | latex `5`, others `20`                          | Messages each user may send per period, at least 1. The yunta bot has [its own limits](yunta.md#limits) instead of these three. |
+| `BOTKIT_RATE_LIMIT_REQUESTS` | latex `5`, others `20`                          | Messages each user may send per period, at least 1. The azumi bot has [its own limits](azumi.md#limits) instead of these three. |
 | `BOTKIT_RATE_LIMIT_PERIOD`   | `1m`                                            | How long a message counts against the limit, at least 1ms.                                                                      |
 | `BOTKIT_RATE_LIMIT_COOLDOWN` | latex `5m`, others `1m`                         | Least time between two notices to a user who stays over the limit.                                                              |
 | `BOTKIT_MAX_IN_FLIGHT`       | `10`                                            | Messages handled at once, at least 1. Beyond it the bot reacts ⚠️ and sends a busy notice.                                      |

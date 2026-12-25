@@ -82,9 +82,9 @@ version = "2"
       path = "internal/flow/fsm/flow.go"
       linters = ["tagliatelle"]
 
-    # GitHub, Notion, yt-dlp and Buy Me a Coffee name their fields in snake_case.
+    # GitHub, Notion and yt-dlp name their fields in snake_case.
     [[linters.exclusions.rules]]
-      path = "(features/notion/(api|login|values)|internal/(github/.*|youtube/youtube|yunta/coffee))\\.go"
+      path = "(features/notion/(api|login|values)|internal/(github/.*|youtube/youtube))\\.go"
       linters = ["tagliatelle"]
 
     # The made-up Discord and Telegram answer in JSON. Constants for its field
@@ -106,7 +106,7 @@ version = "2"
 
     # Errors of a chat already say what failed.
     [[linters.exclusions.rules]]
-      path = "(features/assistant|internal/yunta)/.*"
+      path = "(features/assistant|internal/azumi)/.*"
       linters = ["wrapcheck"]
 
     # The made-up model answers in JSON.

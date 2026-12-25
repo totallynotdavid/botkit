@@ -15,7 +15,7 @@ mise exec -- bin/botkit-bouncer run
 mise exec -- bin/botkit-helpdesk run
 mise exec -- bin/botkit-lighthouse run
 mise exec -- bin/botkit-jukebox run
-mise exec -- bin/botkit-yunta run
+mise exec -- bin/botkit-azumi run
 mise exec -- bin/botkit-flow run
 mise exec -- bin/botkit-latex run
 ```
