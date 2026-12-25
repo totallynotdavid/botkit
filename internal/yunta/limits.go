@@ -39,9 +39,11 @@ const (
 // limits keep one person from taking all of the bot. They count across chats, and
 // over the last minute rather than by the clock.
 type limits struct {
-	database *sql.DB
-	// perMinute is for those without a quota of their own.
-	perMinute int
+	database   *sql.DB
+	supporters supporters
+	// perMinute is for those without a quota of their own, and forSupporters for the
+	// supporters among them.
+	perMinute, forSupporters int
 }
 
 // refused is a question over the limit.
@@ -92,15 +94,26 @@ func (l limits) of(ctx context.Context, person messaging.Address) (int, error) {
 	var own int
 
 	err := l.database.QueryRowContext(ctx, `SELECT per_minute FROM yunta_quotas WHERE person = ?`, person).Scan(&own)
-	if errors.Is(err, sql.ErrNoRows) {
-		return l.perMinute, nil
+	if err == nil {
+		return own, nil
 	}
 
-	if err != nil {
+	if !errors.Is(err, sql.ErrNoRows) {
 		return 0, fmt.Errorf("read a quota: %w", err)
 	}
 
-	return own, nil
+	supporter, err := l.supporters.find(ctx, person)
+
+	return l.usual(supporter != 0), err
+}
+
+// usual is the limit of someone without a quota.
+func (l limits) usual(isSupporter bool) int {
+	if isSupporter {
+		return l.forSupporters
+	}
+
+	return l.perMinute
 }
 
 // spend counts a call and returns 0, or how long until person may make the next one

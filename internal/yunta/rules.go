@@ -37,9 +37,8 @@ How to answer:
 
 // about is what the bot can say of itself, besides its features.
 type about struct {
-	model     string
-	perMinute int
-	direct    bool
+	model  string
+	direct bool
 }
 
 // rules are what every chat has in common. They change only when the operator
@@ -69,8 +68,9 @@ func (a *answers) itself() string {
 	}
 
 	if a.switches.On(limitsFeature) {
-		lines = append(lines, fmt.Sprintf("- Each person gets %s a minute from you, unless your operator gave them another limit. "+
-			"Whoever asks for more is told how long to wait. You cannot change a limit.", counted(a.about.perMinute, "answer")))
+		lines = append(lines, fmt.Sprintf("- Each person gets %s a minute from you, and %d if they chipped in, unless your operator gave them another limit. "+
+			"Whoever asks for more is told how long to wait. You cannot change a limit.",
+			counted(a.limits.perMinute, "answer"), a.limits.forSupporters))
 	}
 
 	lines = append(lines, a.abilities(), "- "+discretion)

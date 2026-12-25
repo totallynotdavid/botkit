@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -122,7 +123,8 @@ const (
 //		Tone string            `label:"How to sound" about:"In a few words"`
 //	}
 //
-// A struct without fields has no form. The row is the ID of the Row, or empty for
+// Forms that share fields embed a struct with them. A struct without fields has
+// no form. The row is the ID of the Row, or empty for
 // an action of the section. The operator reads what run returns, and the text of a
 // *messaging.RefusalError.
 //
@@ -147,11 +149,16 @@ func Submits[T any](run func(ctx context.Context, visit Visit, row string, input
 		},
 	}
 
-	for field := range reflect.TypeFor[T]().Fields() {
+	for _, field := range inputsOf(reflect.TypeFor[T]()) {
 		action.fields = append(action.fields, fieldOf(field))
 	}
 
 	return action
+}
+
+// inputsOf returns the fields of a form, with those of the structs it embeds.
+func inputsOf(form reflect.Type) []reflect.StructField {
+	return slices.DeleteFunc(reflect.VisibleFields(form), func(field reflect.StructField) bool { return field.Anonymous })
 }
 
 // Fields are the inputs of the form. Without any, the action runs at once.
@@ -163,7 +170,8 @@ func (r ActionRun) Submit(ctx context.Context, visit Visit, row string, input js
 }
 
 func checkForm(input reflect.Value) error {
-	for field, value := range input.Fields() {
+	for _, field := range inputsOf(input.Type()) {
+		value := input.FieldByIndex(field.Index)
 		if value.Kind() == reflect.String && strings.TrimSpace(value.String()) == "" && !isOptional(field) {
 			return messaging.Refuse("%s is empty.", fieldOf(field).Label)
 		}

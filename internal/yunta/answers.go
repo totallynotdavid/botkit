@@ -74,18 +74,25 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 	)
 	zone, noZone := time.LoadLocation(host.Env.String("YUNTA_TIME_ZONE", "UTC"))
 
+	helped := supporters{database: host.Database, chipIn: strings.TrimSpace(host.Env.String("YUNTA_CHIP_IN", ""))}
+	perMinute := host.Env.Int("YUNTA_PER_MINUTE", 1, 1)
+
 	bot := &answers{
 		model:    model,
 		switches: host.Switches,
 		history:  history{database: host.Database},
-		limits:   limits{database: host.Database, perMinute: host.Env.Int("YUNTA_PER_MINUTE", 1, 1)},
-		usage:    usage{database: host.Database, zone: zone, log: host.Log},
-		zone:     zone,
-		direct:   host.Env.Bool("YUNTA_DIRECT_CHATS", false),
-		timeout:  host.Env.Duration("YUNTA_TIMEOUT", defaultTimeout, time.Second),
-		log:      host.Log,
+		limits: limits{
+			database: host.Database, supporters: helped, perMinute: perMinute,
+			forSupporters: max(host.Env.Int("YUNTA_PER_MINUTE_SUPPORTERS", supportersPerMinute, 1), perMinute),
+		},
+		usage:   usage{database: host.Database, zone: zone, log: host.Log},
+		zone:    zone,
+		direct:  host.Env.Bool("YUNTA_DIRECT_CHATS", false),
+		timeout: host.Env.Duration("YUNTA_TIMEOUT", defaultTimeout, time.Second),
+		log:     host.Log,
 	}
-	bot.about = about{model: name, perMinute: bot.limits.perMinute, direct: bot.direct}
+	bot.about = about{model: name, direct: bot.direct}
+	paid := newCoffee(host, helped)
 	files := openweb.NewFiles(world.allowed)
 	sent := &sending{
 		files: files, usage: bot.usage, log: host.Log, tts: host.TTS,
@@ -121,7 +128,8 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 	watched.converter = sent.converter
 
 	_, err = host.Database.ExecContext(ctx,
-		historySchema+limitsSchema+memorySchema+checklistSchema+remindersSchema+usageSchema+shelfSchema)
+		historySchema+limitsSchema+memorySchema+checklistSchema+remindersSchema+usageSchema+shelfSchema+
+			supportersSchema+roadmapSchema)
 	if err != nil {
 		return module.Module{}, fmt.Errorf("create the tables: %w", err)
 	}
@@ -144,6 +152,8 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 			reminders{database: host.Database, zone: zone, carryOut: bot.carryOut}.module(),
 			reactions{log: host.Log}.module(),
 			bot.usage.module(),
+			helped.module(paid),
+			roadmap{database: host.Database, supporters: helped}.module(),
 		}, sent.modules(), watched.modules(), taken.modules(), shared.modules()),
 	}, nil
 }
