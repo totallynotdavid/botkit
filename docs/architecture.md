@@ -129,6 +129,13 @@ queue of 1,000. When the queue is full, the message is not observed and
 `message_unobserved` is recorded, so a slow observer never holds up the
 connection.
 
+An `App` that is a [`messaging.Screener`](../messaging/app.go) decides first
+whether the bot goes on with a message. One goroutine screens them in order from
+a queue of 1,000, ahead of the `Observer`, the `wants` check and the rate limit.
+A message that arrives when the queue is full is dropped as busy. A screening
+that fails lets the message through, so a broken filter does not silence the
+bot.
+
 The runtime owns one lifetime context. A caller cancellation stops the run. A
 session end stops it and returns a [`SessionEndedError`](../messaging/event.go),
 which `internal/cli` turns into exit status 78.

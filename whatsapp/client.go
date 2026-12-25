@@ -436,6 +436,32 @@ func (c *Client) React(ctx context.Context, msg messaging.Message, emoji string)
 	return nil
 }
 
+// DeleteMessage needs the bot to be an admin of the group for a message of
+// another member.
+func (c *Client) DeleteMessage(ctx context.Context, msg messaging.Message) error {
+	chat, err := parseJID(msg.Chat)
+	if err != nil {
+		return err
+	}
+
+	sender, err := parseJID(msg.Sender)
+	if err != nil {
+		return err
+	}
+
+	chat, err = c.chatOnWhatsApp(ctx, chat)
+	if err != nil {
+		return err
+	}
+
+	_, err = c.wa.SendMessage(ctx, chat, c.wa.BuildRevoke(chat, sender, msg.ID))
+	if err != nil {
+		return fmt.Errorf("delete %s in %s: %w", msg.ID, msg.Chat, err)
+	}
+
+	return nil
+}
+
 func (c *Client) Download(ctx context.Context, media *messaging.Media) ([]byte, error) {
 	downloadable, ok := media.Raw.(whatsmeow.DownloadableMessage)
 	if !ok {

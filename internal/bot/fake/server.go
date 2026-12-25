@@ -74,6 +74,9 @@ type Server struct {
 
 	mu      sync.Mutex
 	members map[messaging.Address]Member
+	// kicked and banned are the members the bot removed, in order.
+	kicked []messaging.Address
+	banned []messaging.Address
 	// call is what happens in the call in Lounge, or nil while there is none.
 	call <-chan messaging.CallEvent
 	// made holds the places the bot created, by link.
@@ -384,8 +387,36 @@ func (s *Server) Kick(_ context.Context, _, member messaging.Address, _ string) 
 	defer s.mu.Unlock()
 
 	delete(s.members, member)
+	s.kicked = append(s.kicked, member)
 
 	return nil
+}
+
+func (s *Server) Ban(_ context.Context, _, member messaging.Address, _ string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.members, member)
+	s.banned = append(s.banned, member)
+
+	return nil
+}
+
+func (s *Server) Unban(_ context.Context, _, member messaging.Address) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.banned = slices.DeleteFunc(s.banned, func(held messaging.Address) bool { return held == member })
+
+	return nil
+}
+
+// Removed returns the members the bot kicked and those it banned.
+func (s *Server) Removed() (kicked, banned []messaging.Address) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return slices.Clone(s.kicked), slices.Clone(s.banned)
 }
 
 func (s *Server) create(sigil, name string) messaging.NewPlace {

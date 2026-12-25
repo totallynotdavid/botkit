@@ -97,6 +97,10 @@ type Module struct {
 	// Equip gives a module that has an AI the tools of all modules, its own too,
 	// once they are all built. Nothing else of the module runs before it.
 	Equip func(tools Toolbox)
+	// Screen looks at every message before commands and every other module, and
+	// reports whether the bot goes on with it. It gets them one at a time, in
+	// order, and cannot ask. Keep it short: the next message waits for it.
+	Screen func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) (keep bool, err error)
 	// OnMessage answers a message that is no command of the bot. The other
 	// modules' run even when it fails.
 	OnMessage func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error
@@ -234,6 +238,10 @@ func (a *assembly) add(built *Module, whole string, open gate) {
 		a.equip = append(a.equip, built.Equip)
 	}
 
+	if built.Screen != nil {
+		a.app.screens = append(a.app.screens, isOn.screen(built.Screen))
+	}
+
 	if built.OnMessage != nil {
 		a.app.listeners = append(a.app.listeners, isOn.listener(built))
 	}
@@ -302,10 +310,14 @@ type app struct {
 	router    *command.Router
 	places    *places
 	directory *directory
+	screens   []screen
 	listeners []listener
 	overhear  []func(ctx context.Context, msg messaging.Message) error
 	onJoin    []func(ctx context.Context, join messaging.MemberJoined, chat *messaging.Chat) error
 }
+
+// screen is a module's Screen.
+type screen = func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) (bool, error)
 
 // listener is a module's OnMessage with its Wants.
 type listener struct {
@@ -320,6 +332,7 @@ var (
 	_ messaging.Selective     = (*app)(nil)
 	_ messaging.CommandLister = (*app)(nil)
 	_ messaging.Observer      = (*app)(nil)
+	_ messaging.Screener      = (*app)(nil)
 	_ messaging.JoinHandler   = (*app)(nil)
 	_ messaging.Commander     = (*app)(nil)
 )
@@ -386,6 +399,32 @@ func (a *app) Observe(ctx context.Context, msg messaging.Message) error {
 	}
 
 	return errors.Join(failures...)
+}
+
+// Screens implements messaging.Screener.
+func (a *app) Screens() bool { return len(a.screens) > 0 }
+
+// Screen implements messaging.Screener. The first module that stops a message
+// ends the screening.
+func (a *app) Screen(ctx context.Context, msg messaging.Message, chat *messaging.Chat) (bool, error) {
+	if msg.Group {
+		err := a.places.settle(ctx, msg.Chat, msg.Community)
+		if err != nil {
+			return true, err
+		}
+	}
+
+	failures := make([]error, 0, len(a.screens))
+	for _, look := range a.screens {
+		keep, err := look(ctx, msg, chat)
+		if err == nil && !keep {
+			return false, nil
+		}
+
+		failures = append(failures, err)
+	}
+
+	return true, errors.Join(failures...)
 }
 
 // HandleJoin implements messaging.JoinHandler.

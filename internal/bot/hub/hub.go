@@ -176,6 +176,10 @@ func (h *Hub) React(ctx context.Context, msg messaging.Message, emoji string) er
 	return h.through(msg.Chat, func(to messaging.Transport) error { return to.React(ctx, msg, emoji) })
 }
 
+func (h *Hub) DeleteMessage(ctx context.Context, msg messaging.Message) error {
+	return h.through(msg.Chat, func(to messaging.Transport) error { return to.DeleteMessage(ctx, msg) })
+}
+
 func (h *Hub) Download(ctx context.Context, media *messaging.Media) ([]byte, error) {
 	from, ok := media.Raw.(origin)
 	if !ok {

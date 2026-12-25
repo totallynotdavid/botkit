@@ -28,12 +28,10 @@ func ruleOf(action messaging.Action) (rule, bool) {
 		return rule{permission: api.PermissionManageGuild, name: "Manage Server"}, true
 	case messaging.GrantRole:
 		return rule{permission: api.PermissionManageRoles, name: "Manage Roles", byBot: true}, true
-	case messaging.WarnMember:
-		return rule{permission: api.PermissionModerateMembers, name: "Timeout Members"}, true
-	case messaging.TimeOutMember:
-		return rule{permission: api.PermissionModerateMembers, name: "Timeout Members", byBot: true}, true
-	case messaging.KickMember:
-		return rule{permission: api.PermissionKickMembers, name: "Kick Members", byBot: true}, true
+	case messaging.WarnMember, messaging.TimeOutMember, messaging.KickMember, messaging.BanMember:
+		return moderationRule(action), true
+	case messaging.DeleteMessages:
+		return rule{permission: api.PermissionManageMessages, name: "Manage Messages", byBot: true}, true
 	case messaging.ArrangeChats:
 		return rule{permission: api.PermissionManageChannels, name: "Manage Channels", byBot: true}, true
 	case messaging.InvitePeople:
@@ -42,6 +40,23 @@ func ruleOf(action messaging.Action) (rule, bool) {
 		return connect(), true
 	default:
 		return rule{}, false
+	}
+}
+
+// moderationRule is the rule of an action against a member.
+func moderationRule(action messaging.Action) rule {
+	if action == messaging.KickMember {
+		return rule{permission: api.PermissionKickMembers, name: "Kick Members", byBot: true}
+	}
+
+	if action == messaging.BanMember {
+		return rule{permission: api.PermissionBanMembers, name: "Ban Members", byBot: true}
+	}
+
+	// Discord keeps no warnings, so only a timeout needs the bot's rank.
+	return rule{
+		permission: api.PermissionModerateMembers, name: "Timeout Members",
+		byBot: action == messaging.TimeOutMember,
 	}
 }
 
@@ -125,11 +140,11 @@ func (g guild) mayTarget(
 	switch action {
 	case messaging.GrantRole:
 		return g.mayGrant(actor, self, target)
-	case messaging.WarnMember, messaging.TimeOutMember, messaging.KickMember:
+	case messaging.WarnMember, messaging.TimeOutMember, messaging.KickMember, messaging.BanMember:
 		return g.mayModerate(ctx, actor, self, action, target)
 	case messaging.InvitePeople:
 		return g.mayInvite(actor, target)
-	case messaging.ManageCommunity, messaging.ArrangeChats, messaging.JoinCall:
+	case messaging.ManageCommunity, messaging.DeleteMessages, messaging.ArrangeChats, messaging.JoinCall:
 	}
 
 	return nil

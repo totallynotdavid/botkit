@@ -45,7 +45,8 @@ type Community interface {
 	FindMember(ctx context.Context, community Address, ref string) (Entity, error)
 	// Authorize refuses action unless the service's own permissions let both
 	// actor and the bot do it to target: the member, role or chat that action
-	// names, and "" for ManageCommunity and ArrangeChats.
+	// names, and "" for ManageCommunity, DeleteMessages and
+	// ArrangeChats.
 	Authorize(ctx context.Context, community, actor Address, action Action, target Address) error
 	Kick(ctx context.Context, community, member Address, reason string) error
 	// FindAnnouncements returns the chat where community tells its members news,
@@ -235,6 +236,10 @@ const (
 	WarnMember
 	TimeOutMember
 	KickMember
+	// BanMember is removing the target member and keeping them out. See Bans.
+	BanMember
+	// DeleteMessages is removing what other members wrote. See Chat.Delete.
+	DeleteMessages
 	// ArrangeChats is making or deleting a chat in the community, adding one to it
 	// or taking one out.
 	ArrangeChats
@@ -263,4 +268,11 @@ func Refuse(format string, args ...any) error {
 // Deny returns a *RefusalError for a request that lacks a permission.
 func Deny(format string, args ...any) error {
 	return &RefusalError{Text: fmt.Sprintf(format, args...), Denied: true}
+}
+
+// Bans is a Community that can keep a removed member out.
+type Bans interface {
+	// Ban removes member and refuses their return until Unban.
+	Ban(ctx context.Context, community, member Address, reason string) error
+	Unban(ctx context.Context, community, member Address) error
 }

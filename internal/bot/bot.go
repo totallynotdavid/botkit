@@ -40,6 +40,11 @@ const (
 	// when it is full is not observed, so the connection never waits.
 	observeQueue = 1000
 
+	// screenQueue is how many messages wait for a slow Screener. One that comes
+	// when it is full is dropped: letting it pass unscreened would let a flood
+	// through.
+	screenQueue = 1000
+
 	rateLimitReaction = "⚠️"
 	busyNotice        = "Too many concurrent requests. Please try again later."
 )
@@ -60,6 +65,7 @@ const (
 	dropNotWanted    = "not_wanted"
 	dropRateLimited  = "rate_limited"
 	dropBusy         = "busy"
+	dropScreened     = "screened"
 	dropSessionEnded = "session_ended"
 )
 
@@ -107,6 +113,9 @@ type Bot struct {
 	joins chan struct{}
 	// observed holds the messages that wait for the Observer.
 	observed chan messaging.Message
+	// screened holds the messages that wait for the Screener. It is nil when
+	// the app screens nothing.
+	screened chan messaging.Message
 	// questions are the Chat.Ask that wait, guarded by mu.
 	questions map[asked]*question
 
@@ -194,6 +203,11 @@ func (b *Bot) Run(ctx context.Context) error {
 		b.spawn(func(ctx context.Context) { b.observeAll(ctx, observer) })
 	}
 
+	if screener, ok := b.app.(messaging.Screener); ok && screener.Screens() {
+		b.screened = make(chan messaging.Message, screenQueue)
+		b.spawn(func(ctx context.Context) { b.screenAll(ctx, screener) })
+	}
+
 	connectErr := b.client.Connect(runCtx, b.onEvent)
 	if end, ok := errors.AsType[*messaging.SessionEndedError](connectErr); ok {
 		b.end(end)
@@ -263,6 +277,64 @@ func (b *Bot) onMessage(msg messaging.Message) {
 	b.beginWork()
 
 	reason := b.filter(msg)
+	if reason == "" && b.screened != nil {
+		b.screen(msg)
+
+		return
+	}
+
+	b.dispatch(msg, reason)
+}
+
+// screen leaves msg for the Screener.
+func (b *Bot) screen(msg messaging.Message) {
+	select {
+	case b.screened <- msg:
+	default:
+		b.endWork()
+		b.drop(msg, dropBusy)
+	}
+}
+
+// screenAll runs on one goroutine, which keeps the messages in order.
+func (b *Bot) screenAll(ctx context.Context, screener messaging.Screener) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case msg := <-b.screened:
+			if b.keeps(ctx, screener, msg) {
+				b.dispatch(msg, "")
+			} else {
+				b.endWork()
+				b.drop(msg, dropScreened)
+			}
+		}
+	}
+}
+
+func (b *Bot) keeps(ctx context.Context, screener messaging.Screener, msg messaging.Message) bool {
+	keep := true
+
+	err := b.guard(ctx, func() error {
+		answer, err := screener.Screen(ctx, msg, messaging.NewUnaskedChat(b.client, msg))
+		if err != nil {
+			return fmt.Errorf("screen: %w", err)
+		}
+
+		keep = answer
+
+		return nil
+	})
+	if err != nil && ctx.Err() == nil {
+		b.log.ErrorContext(ctx, "screening failed", "id", msg.ID, "chat", msg.Chat, "error", err)
+	}
+
+	return keep
+}
+
+// dispatch gives msg to what answers it, unless reason says to drop it.
+func (b *Bot) dispatch(msg messaging.Message, reason string) {
 	if reason == "" {
 		b.observe(msg)
 	}

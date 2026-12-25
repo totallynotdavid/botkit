@@ -322,6 +322,46 @@ or a summary. It gets one message at a time, in order, and has no chat to answer
 in, so it costs nobody their rate limit. Keep it short, because the next message
 waits for it. A bot that stores what it overhears should say so in the chat.
 
+## Screen messages
+
+`Screen` sees each message before the commands and the other modules do, so a
+spam filter or a word filter goes there. Return `false` to stop the message:
+
+```go
+module.Module{
+	Screen: func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) (bool, error) {
+		if !isSpam(msg.Text) {
+			return true, nil
+		}
+
+		return false, chat.Delete(ctx)
+	},
+}
+```
+
+It gets one message at a time, so keep it short. It also sees the messages the
+bot does not answer, and the same ones `Overhear` would. A `Screen` that fails
+lets the message through.
+
+To ban whoever wrote it, ask the community for `messaging.Bans`. Discord and
+Telegram have bans and WhatsApp has none:
+
+```go
+community, err := chat.Community()
+if err != nil {
+	return true, err
+}
+
+if bans, ok := community.(messaging.Bans); ok {
+	err = bans.Ban(ctx, msg.Community, msg.User, "spam")
+}
+```
+
+`chat.Delete` needs the bot to be an admin of the chat, or on Discord to have
+**Manage Messages** there. List `messaging.DeleteMessages` and
+`messaging.BanMember` in the `Does` of a command, so that Discord asks for those
+permissions, and call `Authorize` for the user who wrote it.
+
 ## Let an AI use it
 
 `assistant.New`, in [`features/assistant`](../features/assistant), makes any bot

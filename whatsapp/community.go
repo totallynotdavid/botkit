@@ -66,20 +66,27 @@ func (c *Client) Authorize(
 		return nil
 	case messaging.ArrangeChats:
 		return c.takesGroups(info)
+	case messaging.DeleteMessages:
+		return c.needsAdmin(info)
 	case messaging.WarnMember:
 		return c.ordinary(ctx, info, target)
 	case messaging.KickMember:
-		err = c.needsAdmin(info)
-		if err != nil {
-			return err
-		}
-
-		return c.ordinary(ctx, info, target)
-	case messaging.GrantRole, messaging.TimeOutMember, messaging.JoinCall:
+		return c.mayKick(ctx, info, target)
+	case messaging.GrantRole, messaging.TimeOutMember, messaging.BanMember, messaging.JoinCall:
 		return messaging.Refuse("WhatsApp groups don't have that.")
 	default:
 		return messaging.Deny("I don't know how to allow that.")
 	}
+}
+
+// mayKick refuses unless the bot can remove target from info.
+func (c *Client) mayKick(ctx context.Context, info *types.GroupInfo, target messaging.Address) error {
+	err := c.needsAdmin(info)
+	if err != nil {
+		return err
+	}
+
+	return c.ordinary(ctx, info, target)
 }
 
 // takesGroups refuses a group in no community, which cannot hold others.

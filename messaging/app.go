@@ -47,6 +47,19 @@ type Observer interface {
 	Observe(ctx context.Context, m Message) error
 }
 
+// Screener is an optional App interface for a bot that looks at messages before
+// anything answers them, such as to remove spam. The runtime screens one
+// message at a time, in the order they came, and counts it against nobody's
+// rate limit.
+type Screener interface {
+	// Screens reports whether Screen has anything to do.
+	Screens() bool
+	// Screen reports whether the bot goes on with m: its commands, its
+	// handlers and its Observer. A failed screening lets m through. c cannot
+	// Ask or Go, since the next message waits for Screen.
+	Screen(ctx context.Context, m Message, c *Chat) (keep bool, err error)
+}
+
 // JoinHandler is an optional App interface for a bot that greets new members.
 // c sends to the community's lobby.
 type JoinHandler interface {
@@ -167,6 +180,22 @@ func (c *Chat) Edit(ctx context.Context, sent Sent, text string) (Sent, error) {
 	}
 
 	return edited, nil
+}
+
+// Delete removes the message for everyone in the chat. See
+// Transport.DeleteMessage.
+func (c *Chat) Delete(ctx context.Context) error {
+	err := c.check()
+	if err != nil {
+		return err
+	}
+
+	err = c.client.DeleteMessage(ctx, c.msg)
+	if err != nil {
+		return fmt.Errorf("delete the message: %w", err)
+	}
+
+	return nil
 }
 
 // SendTo sends text to another chat, such as a channel of the community.

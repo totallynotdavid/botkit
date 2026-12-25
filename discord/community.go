@@ -314,6 +314,19 @@ func (c *Client) Kick(ctx context.Context, community, member messaging.Address, 
 	})
 }
 
+// Ban removes member and keeps them out. Their messages stay.
+func (c *Client) Ban(ctx context.Context, community, member messaging.Address, reason string) error {
+	return c.manage(community, member, func(server guild, user snowflake.ID) error {
+		return server.client.Rest.AddBan(server.ID, user, 0, rest.WithCtx(ctx), rest.WithReason(reason))
+	})
+}
+
+func (c *Client) Unban(ctx context.Context, community, member messaging.Address) error {
+	return c.manage(community, member, func(server guild, user snowflake.ID) error {
+		return server.client.Rest.DeleteBan(server.ID, user, rest.WithCtx(ctx))
+	})
+}
+
 // manage runs change on member, and turns what Discord refuses into words for
 // the user. Authorize checks first, but the server may change in between.
 func (c *Client) manage(

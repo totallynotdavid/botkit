@@ -77,6 +77,7 @@ type Client struct {
 	sent      []Sent
 	texts     map[string]int // the place in sent of each text, by message ID
 	reactions []Reaction
+	deleted   []string
 	lastID    int
 	now       func() time.Time
 	activity  chan struct{}
@@ -326,6 +327,10 @@ func (c *Client) React(_ context.Context, msg messaging.Message, emoji string) e
 	})
 }
 
+func (c *Client) DeleteMessage(_ context.Context, msg messaging.Message) error {
+	return c.record(func() { c.deleted = append(c.deleted, msg.ID) })
+}
+
 // Download returns media.Raw, which tests set to the media's bytes.
 func (c *Client) Download(_ context.Context, media *messaging.Media) ([]byte, error) {
 	data, ok := media.Raw.([]byte)
@@ -361,6 +366,14 @@ func (c *Client) Reactions() []Reaction {
 	defer c.mu.Unlock()
 
 	return append([]Reaction(nil), c.reactions...)
+}
+
+// Deleted returns the IDs of the messages the bot deleted.
+func (c *Client) Deleted() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return append([]string(nil), c.deleted...)
 }
 
 func (c *Client) WaitForActivity(ctx context.Context, sent, reactions int) error {

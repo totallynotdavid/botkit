@@ -413,6 +413,29 @@ var reactions = map[string]string{ //nolint:gochecknoglobals // a constant table
 	"❤️": "❤",
 }
 
+// DeleteMessage needs the bot to be an admin who can delete messages, for one
+// of another member.
+func (c *Client) DeleteMessage(ctx context.Context, msg messaging.Message) error {
+	dest, api, err := c.reach(msg.Chat)
+	if err != nil {
+		return err
+	}
+
+	message, err := strconv.Atoi(msg.ID)
+	if err != nil {
+		return fmt.Errorf("delete message %q: %w", msg.ID, err)
+	}
+
+	_, err = retry(ctx, func() (bool, error) {
+		return api.DeleteMessage(ctx, &telegram.DeleteMessageParams{ChatID: dest.chat, MessageID: message})
+	})
+	if err != nil {
+		return fmt.Errorf("delete message %s: %w", msg.ID, err)
+	}
+
+	return nil
+}
+
 // React sets the bot's reaction to msg, in place of the one it had. An empty
 // emoji removes it.
 func (c *Client) React(ctx context.Context, msg messaging.Message, emoji string) error {
