@@ -164,7 +164,13 @@ func (r *Room) Tap(from string, message Message, label string) Answer {
 			continue
 		}
 
-		press := r.In(message.To).written(from, button.Command)
+		var press messaging.Message
+		if message.To == from {
+			press = messaging.Message{Sender: messaging.Address(from), PushName: from, Text: button.Command}
+		} else {
+			press = r.In(message.To).written(from, button.Command)
+		}
+
 		press.Pressed = true
 
 		return r.answer(func() { r.server.Deliver(press) })
@@ -210,6 +216,11 @@ func (r *Room) SpeakDirect(from string, audio messaging.Audio) Answer {
 			Sender: messaging.Address(from), PushName: from, Media: attached(Message{Audio: &audio}),
 		})
 	})
+}
+
+// CloseDirect makes member take no message from the bot in private.
+func (r *Room) CloseDirect(member string) {
+	r.server.BlockDirect(messaging.Address(member))
 }
 
 // Join adds a member to the community.

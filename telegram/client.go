@@ -597,6 +597,11 @@ func (c *Client) sendParts(
 		}
 
 		message, err := retry(ctx, func() (*models.Message, error) { return api.SendMessage(ctx, params) })
+		// The ID of a person's chat is positive, that of a group negative.
+		if errors.Is(err, telegram.ErrorForbidden) && dest.chat > 0 {
+			return messaging.Refuse("I can't write to you in private. Open a chat with me and press Start.")
+		}
+
 		if err != nil {
 			return err
 		}

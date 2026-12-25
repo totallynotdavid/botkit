@@ -238,8 +238,7 @@ func (d *desk) claim(ctx context.Context, req module.Request) error {
 		return messaging.Refuse("%s has this one.", open.claimer)
 	}
 
-	// Sent to the chat, so that everyone there sees who answers, also after a press.
-	err = req.Chat.In(req.Message.Chat).Send(ctx, req.Message.PushName+" takes this ticket.")
+	err = req.Chat.Aloud().Send(ctx, req.Message.PushName+" takes this ticket.")
 	if err != nil {
 		return fmt.Errorf("announce the claim: %w", err)
 	}

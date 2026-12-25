@@ -31,6 +31,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`cmd/assistant`](../cmd/assistant/main.go)     | The assistant bot: its platforms and modules.                                                                                                   |
 | [`cmd/bouncer`](../cmd/bouncer/main.go)         | The bouncer bot: its platforms and modules.                                                                                                     |
 | [`cmd/helpdesk`](../cmd/helpdesk/main.go)       | The helpdesk bot: its platforms and modules.                                                                                                    |
+| [`cmd/lighthouse`](../cmd/lighthouse/main.go)   | The lighthouse bot: its platforms and modules.                                                                                                  |
 | [`cmd/latex`](../cmd/latex/main.go)             | Starting the latex bot.                                                                                                                         |
 | [`cmd/flow`](../cmd/flow/main.go)               | Starting the flow bot, and its `handoff` subcommand.                                                                                            |
 | [`internal/cli`](../internal/cli)               | The subcommands `run`, `pair`, and `--repl`, the assembly of a bot, and the exit status. A bot adds its own subcommands, as `handoff` for flow. |
