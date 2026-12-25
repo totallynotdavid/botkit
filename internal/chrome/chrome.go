@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,13 +17,16 @@ import (
 const (
 	// maxHeight is how much of a long page a picture shows, in pixels.
 	maxHeight = 4000
-	quality   = 85
+	// maxWidth is how far a page of Draw widens for a table.
+	maxWidth   = 1200
+	maxRefused = 10
+	quality    = 85
 
 	timeout = 40 * time.Second
 	// loading and settling are how long a page may take before the picture is taken
 	// anyway.
 	loading  = 12 * time.Second
-	settling = 5 * time.Second
+	settling = 8 * time.Second
 	// waitDelay is how long the pipes may stay open once Chrome was killed.
 	waitDelay = 2 * time.Second
 )
@@ -32,6 +36,8 @@ var (
 	ErrNotOpened = errors.New("the page did not open")
 	// ErrNotFound is returned when the machine has no Chrome.
 	ErrNotFound = errors.New("chrome not found on PATH")
+
+	errOffline = errors.New("this page has no network")
 )
 
 // Browser opens each page in a new Chrome, which knows no logins and forgets all.
@@ -48,12 +54,21 @@ type Screen struct {
 	// Scale is how many pixels of the picture make one of the page.
 	Scale float64
 	Phone bool
+	// TopOnly leaves out what someone would scroll to.
+	TopOnly bool
+	// Languages are those that the page is asked for in, as in an Accept-Language
+	// header.
+	Languages string
 }
 
 // Picture is a JPEG of a page.
 type Picture struct {
 	Data  []byte
 	Title string
+	// Width and Height are those of the page that it shows.
+	Width, Height int
+	// Refused are the addresses that a page of Draw asked for, up to maxRefused.
+	Refused []string
 }
 
 // New finds Chrome on the PATH. It opens every connection with dialer.
@@ -68,8 +83,33 @@ func New(dialer *net.Dialer) (*Browser, error) {
 	return nil, ErrNotFound
 }
 
-// Shoot takes a picture of the page at address, from its top to maxHeight.
+// Shoot takes a picture of the page at address, from its top to maxHeight. Chrome
+// also opens files of this machine, so only an address of the web is let through.
 func (b *Browser) Shoot(ctx context.Context, address string, screen Screen) (Picture, error) {
+	page, err := url.Parse(address)
+	if err != nil || page.Scheme != "http" && page.Scheme != "https" {
+		return Picture{}, fmt.Errorf("%w: it is not on the web", ErrNotOpened)
+	}
+
+	return b.use(ctx, b.dialer, func(ctx context.Context, tab *session) (Picture, error) {
+		return tab.shoot(ctx, address, screen)
+	})
+}
+
+// Draw takes a picture of a page that is given as HTML, as large as what it shows.
+// The page is width wide, or more when a table needs it. It reaches no network.
+func (b *Browser) Draw(ctx context.Context, html string, width int) (Picture, error) {
+	offline := &net.Dialer{Control: func(string, string, syscall.RawConn) error { return errOffline }}
+
+	return b.use(ctx, offline, func(ctx context.Context, tab *session) (Picture, error) {
+		return tab.draw(ctx, html, width)
+	})
+}
+
+// use runs work in a new Chrome that opens every connection with dialer.
+func (b *Browser) use(
+	ctx context.Context, dialer *net.Dialer, work func(context.Context, *session) (Picture, error),
+) (Picture, error) {
 	select {
 	case b.turn <- struct{}{}:
 	case <-ctx.Done():
@@ -87,21 +127,21 @@ func (b *Browser) Shoot(ctx context.Context, address string, screen Screen) (Pic
 	}
 	defer os.RemoveAll(home) //nolint:errcheck // It is a temporary directory.
 
-	started, stop, err := b.start(ctx, home)
+	tab, stop, err := b.start(ctx, home, dialer)
 	if err != nil {
 		return Picture{}, err
 	}
 	// It must end before its profile is removed.
 	defer stop()
 
-	return started.shoot(ctx, address, screen)
+	return work(ctx, tab)
 }
 
 // start runs a Chrome that takes commands through two pipes, so no port is open.
-func (b *Browser) start(ctx context.Context, home string) (*session, func(), error) {
+func (b *Browser) start(ctx context.Context, home string, dialer *net.Dialer) (*session, func(), error) {
 	ctx, cancel := context.WithCancel(ctx)
 
-	way, err := serveProxy(ctx, b.dialer)
+	way, err := serveProxy(ctx, dialer)
 	if err != nil {
 		cancel()
 

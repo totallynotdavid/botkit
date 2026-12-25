@@ -3,10 +3,13 @@ package chrome
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -19,6 +22,7 @@ type (
 	message struct {
 		ID     int             `json:"id"`
 		Method string          `json:"method"`
+		Params json.RawMessage `json:"params"`
 		Result json.RawMessage `json:"result"`
 		Error  *struct {
 			Message string `json:"message"`
@@ -34,6 +38,8 @@ type session struct {
 	page   string
 	last   int
 	loaded bool
+	// asked are the addresses that the page asked for, once Network is enabled.
+	asked []string
 }
 
 func newSession(ctx context.Context, talk pipes) *session {
@@ -77,7 +83,13 @@ func (s *session) shoot(ctx context.Context, address string, screen Screen) (Pic
 		return Picture{}, err
 	}
 
-	seen := s.settle(ctx)
+	if screen.TopOnly {
+		seen := s.settle(ctx, screen.Height)
+
+		return s.capture(ctx, seen.Title, screen)
+	}
+
+	seen := s.settle(ctx, maxHeight)
 	screen.Height = min(max(seen.Height, screen.Height), maxHeight)
 
 	err = s.grow(ctx, screen)
@@ -85,13 +97,64 @@ func (s *session) shoot(ctx context.Context, address string, screen Screen) (Pic
 		return Picture{}, err
 	}
 
+	return s.capture(ctx, seen.Title, screen)
+}
+
+// draw starts with a low screen, so that a page made to fill it is as high as what
+// it shows.
+func (s *session) draw(ctx context.Context, html string, width int) (Picture, error) {
+	screen := Screen{Width: width, Height: 100, Scale: 2} //nolint:mnd // The fields name them.
+
+	err := s.open(ctx, screen)
+	if err != nil {
+		return Picture{}, err
+	}
+
+	err = s.call(ctx, "Network.enable", fields{}, nil)
+	if err != nil {
+		return Picture{}, err
+	}
+
+	err = s.visit(ctx, "data:text/html;charset=utf-8;base64,"+base64.StdEncoding.EncodeToString([]byte(html)))
+	if err != nil {
+		return Picture{}, err
+	}
+
+	seen := s.measure(ctx)
+
+	// The page is higher or lower once it is wide enough.
+	if seen.Width > width {
+		screen.Width = min(seen.Width, max(width, maxWidth))
+
+		err = s.resize(ctx, screen)
+		if err != nil {
+			return Picture{}, err
+		}
+
+		seen = s.measure(ctx)
+	}
+
+	screen.Height = min(max(seen.Height, 1), maxHeight)
+
+	err = s.grow(ctx, screen)
+	if err != nil {
+		return Picture{}, err
+	}
+
+	picture, err := s.capture(ctx, seen.Title, screen)
+	picture.Refused = s.asked
+
+	return picture, err
+}
+
+func (s *session) capture(ctx context.Context, title string, screen Screen) (Picture, error) {
 	var shot struct {
 		Data []byte `json:"data"`
 	}
 
-	err = s.call(ctx, "Page.captureScreenshot", fields{"format": "jpeg", "quality": quality}, &shot)
+	err := s.call(ctx, "Page.captureScreenshot", fields{"format": "jpeg", "quality": quality}, &shot)
 
-	return Picture{Data: shot.Data, Title: seen.Title}, err
+	return Picture{Data: shot.Data, Title: title, Width: screen.Width, Height: screen.Height}, err
 }
 
 // grow makes the screen as high as the picture. Chrome could also take a picture
@@ -148,13 +211,18 @@ func (s *session) open(ctx context.Context, screen Screen) error {
 
 	s.page = made.Session
 
+	// Some sites refuse a program that does not say what it is.
+	visitor := fields{"userAgent": version.UserAgent + " botkit/1.0 (+https://github.com/risinghq/botkit)"}
+	if screen.Languages != "" {
+		visitor["acceptLanguage"] = screen.Languages
+	}
+
 	for _, step := range []struct {
 		method string
 		params fields
 	}{
 		{"Page.enable", fields{}},
-		// Some sites refuse a program that does not say what it is.
-		{"Emulation.setUserAgentOverride", fields{"userAgent": version.UserAgent + " botkit/1.0 (+https://github.com/risinghq/botkit)"}},
+		{"Emulation.setUserAgentOverride", visitor},
 	} {
 		err := s.call(ctx, step.method, step.params, nil)
 		if err != nil {
@@ -205,15 +273,26 @@ func (s *session) visit(ctx context.Context, address string) error {
 
 type look struct {
 	Title  string `json:"title"`
+	Width  int    `json:"width"`
 	Height int    `json:"height"`
 }
 
-// settle returns nothing for a page that is still busy. Its picture is then as
-// high as the screen.
-func (s *session) settle(ctx context.Context) look {
+// settle returns once the page shows what it has down to reach. It returns nothing
+// for a page that is still busy, whose picture is then as high as the screen.
+func (s *session) settle(ctx context.Context, reach int) look {
 	var seen look
 
-	s.evaluate(ctx, fmt.Sprintf(settle, maxHeight), &seen)
+	s.evaluate(ctx, fmt.Sprintf(settle, reach), &seen)
+
+	return seen
+}
+
+// measure returns how large what the page shows is, even when that is less than
+// the screen.
+func (s *session) measure(ctx context.Context) look {
+	var seen look
+
+	s.evaluate(ctx, measure, &seen)
 
 	return seen
 }
@@ -291,6 +370,26 @@ func (s *session) send(method string, params fields) (int, error) {
 	return s.last, nil
 }
 
+// note keeps the address of a request, unless what it asks for is in the page.
+func (s *session) note(event json.RawMessage) {
+	var sent struct {
+		Request struct {
+			URL string `json:"url"`
+		} `json:"request"`
+	}
+
+	err := json.Unmarshal(event, &sent)
+	address := sent.Request.URL
+
+	if err != nil || strings.HasPrefix(address, "data:") || strings.HasPrefix(address, "blob:") {
+		return
+	}
+
+	if len(s.asked) < maxRefused && !slices.Contains(s.asked, address) {
+		s.asked = append(s.asked, address)
+	}
+}
+
 // next returns the next message, and sees to the events among them.
 func (s *session) next(ctx context.Context) (message, error) {
 	select {
@@ -302,6 +401,8 @@ func (s *session) next(ctx context.Context) (message, error) {
 		switch got.Method {
 		case "Page.loadEventFired":
 			s.loaded = true
+		case "Network.requestWillBeSent":
+			s.note(got.Params)
 		case "Page.javascriptDialogOpening":
 			// A page waits for the answer to its dialog.
 			_, err := s.send("Page.handleJavaScriptDialog", fields{"accept": false})

@@ -82,6 +82,7 @@ func build(ctx context.Context, host module.Host, allowed func(netip.AddrPort) b
 		files: files, usage: bot.usage, log: host.Log, tts: host.TTS,
 		voices: strings.Fields(strings.ReplaceAll(host.Env.String("YUNTA_VOICES", defaultVoices), ",", " ")),
 	}
+	taken := &pictures{log: host.Log}
 	shared := &stickers{
 		shelf: shelf{database: host.Database}, switches: host.Switches, usage: bot.usage, log: host.Log, direct: bot.direct,
 		model: model, modelName: name, files: files,
@@ -100,7 +101,7 @@ func build(ctx context.Context, host module.Host, allowed func(netip.AddrPort) b
 		return module.Module{}, fmt.Errorf("YUNTA_TIME_ZONE: %w", noZone)
 	}
 
-	err := errors.Join(shared.equip(ctx, host.TTS), sent.equip(ctx))
+	err := errors.Join(shared.equip(ctx, host.TTS), sent.equip(ctx), taken.equip(ctx, openweb.Dialer(allowed)))
 	if err != nil {
 		return module.Module{}, err
 	}
@@ -129,7 +130,7 @@ func build(ctx context.Context, host module.Host, allowed func(netip.AddrPort) b
 			reminders{database: host.Database, zone: zone, carryOut: bot.carryOut}.module(),
 			reactions{log: host.Log}.module(),
 			bot.usage.module(),
-		}, sent.modules(), shared.modules()),
+		}, sent.modules(), taken.modules(), shared.modules()),
 	}, nil
 }
 

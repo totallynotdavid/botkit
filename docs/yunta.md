@@ -80,6 +80,8 @@ People ask for all of these in their own words:
   [from the web](#files-and-voice-notes).
 - **Voice notes.** It says something aloud.
 - **Polls.** It asks the chat to vote, with 2 to 12 options.
+- **Layouts.** It draws a table, a timetable or a card as a picture.
+- **Screenshots.** It sends a picture of [a web page](#layouts-and-screenshots).
 
 A reminder that comes due while the bot is stopped runs when it starts again.
 One that runs once is tried up to 3 times, 10 minutes apart, unless the bot
@@ -123,12 +125,24 @@ A voice note has up to 4,000 characters. It needs `ffmpeg` and
 there. The default model, `tts-1`, ignores the manner, and `gpt-4o-mini-tts`
 follows it.
 
+## Layouts and screenshots
+
+Both need Google Chrome or Chromium on the `PATH`. The bot takes one picture at
+a time, in a browser that has no logins and forgets everything after it.
+
+The model writes the HTML of a layout. That page has no network, so all it shows
+must be in the HTML. It is 720 pixels wide unless the model says otherwise, and
+up to 4,000 high.
+
+A screenshot shows the top of a page, or on request the page down to 4,000
+pixels. It asks for the page in Spanish.
+
 ## Addresses that the model chooses
 
 The model chooses the addresses that the bot opens. They are on the open web
 only, but a page that the model read could have it open an address that carries
-words of the chat. Switch `files`, `sticker making` and `sticker sound` off
-where that matters.
+words of the chat. Switch `files`, `screenshots`, `sticker making` and
+`sticker sound` off where that matters.
 
 ## The website
 
@@ -154,6 +168,8 @@ Set `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD`
 | `files`              | The bot sends none from the web.                     |
 | `voice notes`        | The bot does not speak.                              |
 | `polls`              | The bot asks nobody to vote.                         |
+| `layouts`            | The bot draws no tables or cards.                    |
+| `screenshots`        | The bot sends no pictures of web pages.              |
 
 These have a page:
 
