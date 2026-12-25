@@ -250,8 +250,8 @@ func moveDigest(ctx context.Context, change *sql.Tx, move module.Move) error {
 }
 
 // hear keeps msg when its chat has a digest.
-func (d digests) hear(ctx context.Context, msg messaging.Message) error {
-	text := said(msg)
+func (d digests) hear(ctx context.Context, msg messaging.Overheard) error {
+	text := said(msg.Message)
 	if !msg.Group || text == "" {
 		return nil
 	}
@@ -307,7 +307,8 @@ func (d digests) order(ctx context.Context, now time.Time) error {
 		return errors.Join(append(failures, err, d.postpone(ctx, orders, now.Add(digestRetry)))...)
 	}
 
-	for _, made := range orders {
+	for index := range orders {
+		made := &orders[index]
 		_, err := module.Change(ctx, d.database,
 			`INSERT INTO assistant_batches (chat, batch, hold, upto, at) VALUES (?, ?, ?, ?, ?)`,
 			made.chat, batch, made.hold, made.upto, now.Unix())
@@ -438,7 +439,8 @@ func (d digests) heard(ctx context.Context, chat messaging.Address) (transcript,
 func (d digests) postpone(ctx context.Context, orders []order, next time.Time) error {
 	failures := make([]error, 0, 2*len(orders)) //nolint:mnd // the two changes below.
 
-	for _, made := range orders {
+	for index := range orders {
+		made := &orders[index]
 		_, err := module.Change(ctx, d.database, `UPDATE assistant_digests SET next_at = min(next_at, ?) WHERE chat = ?`,
 			next.Unix(), made.chat)
 		failures = append(failures, err, d.spending.settle(ctx, made.hold, 0))

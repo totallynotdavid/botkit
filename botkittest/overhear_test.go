@@ -23,12 +23,23 @@ func TestOverhearReadsWhatNobodyAskedTheBot(t *testing.T) {
 					return req.Reply(ctx, "%s", strings.Join(heard, "|"))
 				},
 			}},
-			Overhear: func(_ context.Context, msg messaging.Message) error {
+			Overhear: func(ctx context.Context, msg messaging.Overheard) error {
 				if msg.Text == "bad" {
 					panic("bad")
 				}
 
-				heard = append(heard, msg.PushName+": "+msg.WithoutTag())
+				said := msg.WithoutTag()
+
+				if msg.Media != nil {
+					data, err := msg.Download(ctx, msg.Media)
+					if err != nil {
+						return err
+					}
+
+					said = "<" + string(data) + ">"
+				}
+
+				heard = append(heard, msg.PushName+": "+said)
 
 				return nil
 			},
@@ -40,9 +51,10 @@ func TestOverhearReadsWhatNobodyAskedTheBot(t *testing.T) {
 	}
 
 	room.WriteDirect("luis", "four")
+	room.WriteImage(ana, messaging.Image{Data: []byte("five")})
 
 	for range 2 {
-		if got, want := room.Write(ana, "!heard").Text(), "ana: one|ana: two|ana: three|luis: four"; got != want {
+		if got, want := room.Write(ana, "!heard").Text(), "ana: one|ana: two|ana: three|luis: four|ana: <five>"; got != want {
 			t.Errorf("the module heard %q, want %q", got, want)
 		}
 	}

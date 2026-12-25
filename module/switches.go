@@ -177,13 +177,13 @@ func (g gate) screen(look screen) screen {
 	}
 }
 
-func (g gate) overhear(read func(context.Context, messaging.Message) error) func(context.Context, messaging.Message) error {
-	return func(ctx context.Context, msg messaging.Message) error {
+func (g gate) overhear(read func(context.Context, messaging.Overheard) error) func(context.Context, messaging.Overheard) error {
+	return func(ctx context.Context, heard messaging.Overheard) error {
 		if !g() {
 			return nil
 		}
 
-		return read(ctx, msg)
+		return read(ctx, heard)
 	}
 }
 

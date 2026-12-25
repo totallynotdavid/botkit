@@ -12,30 +12,27 @@ import (
 	"strings"
 
 	"github.com/risinghq/botkit/internal/media"
+	"github.com/risinghq/botkit/internal/sticker"
 	"github.com/risinghq/botkit/internal/typst"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
 
 const (
-	megabyte    = 1 << 20
-	maxMediaMiB = 25
 	commandName = "sticker"
 	libraryName = "stickers"
 )
 
 type stickers struct {
-	converter *media.Converter
-	library   library
-	// tts is nil in a bot that cannot speak.
-	tts module.Synthesizer
+	maker   *sticker.Maker
+	library library
 	// drawer is nil on a machine without typst.
 	drawer *typst.Runner
 }
 
 // New is a module.New. Without ffmpeg on PATH the module registers no commands.
 func New(ctx context.Context, host module.Host) (module.Module, error) {
-	converter, err := media.New()
+	maker, err := sticker.NewMaker(host.TTS)
 	if errors.Is(err, media.ErrNoFFmpeg) {
 		host.Log.InfoContext(ctx, "stickers disabled: ffmpeg not found on PATH")
 
@@ -43,7 +40,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	}
 
 	if err != nil {
-		return module.Module{}, fmt.Errorf("set up stickers: %w", err)
+		return module.Module{}, err
 	}
 
 	shelves, err := openLibrary(ctx, host.Database)
@@ -51,7 +48,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		return module.Module{}, err
 	}
 
-	feature := &stickers{converter: converter, library: shelves, tts: host.TTS}
+	feature := &stickers{maker: maker, library: shelves}
 
 	drawer, err := typst.New("typst", "", typst.DefaultLimits())
 
@@ -151,21 +148,21 @@ func (s *stickers) run(ctx context.Context, req module.Request) error {
 		return s.sendKept(ctx, req, req.Args)
 	}
 
-	visual := attachedTo(req.Message, isVisual)
+	visual := sticker.AttachedTo(req.Message, sticker.IsVisual)
 	if visual == nil {
 		return messaging.Refuse("Attach or reply to an image, GIF or short video with `%ssticker`.", req.Prefix)
 	}
 
-	sticker, err := s.convert(ctx, req, visual)
+	made, err := s.maker.Convert(ctx, req.Chat, visual)
 	if err != nil {
 		return err
 	}
 
-	return send(ctx, req, sticker)
+	return send(ctx, req, made)
 }
 
 func (s *stickers) make(ctx context.Context, req module.Request, asked making) (string, error) {
-	sticker, err := s.pictured(ctx, req, asked.Name)
+	made, err := s.pictured(ctx, req, asked.Name)
 	if err != nil {
 		return "", err
 	}
@@ -176,10 +173,10 @@ func (s *stickers) make(ctx context.Context, req module.Request, asked making) (
 	}
 
 	if sound != nil {
-		sticker.Sound = sound
+		made.Sound = sound
 	}
 
-	return sentAs(sticker), send(ctx, req, sticker)
+	return sentAs(made), send(ctx, req, made)
 }
 
 // pictured is the kept sticker of that name, or else the attached picture as one.
@@ -188,12 +185,12 @@ func (s *stickers) pictured(ctx context.Context, req module.Request, name string
 		return s.library.find(ctx, shelfOf(req.Message), name)
 	}
 
-	visual := attachedTo(req.Message, isStickerOrVisual)
+	visual := sticker.AttachedTo(req.Message, isStickerOrVisual)
 	if visual == nil {
 		return messaging.Sticker{}, messaging.Refuse("There is no image, GIF or short video in the message or in the one it replies to.")
 	}
 
-	return s.convert(ctx, req, visual)
+	return s.maker.Convert(ctx, req.Chat, visual)
 }
 
 func (s *stickers) manage(ctx context.Context, req module.Request) error {
@@ -235,30 +232,30 @@ func (s *stickers) keep(ctx context.Context, req module.Request, name string) er
 		return err
 	}
 
-	source := attachedTo(req.Message, isStickerOrVisual)
+	source := sticker.AttachedTo(req.Message, isStickerOrVisual)
 	if source == nil {
 		return messaging.Refuse("Attach or reply to the sticker, image, GIF or short video to keep.")
 	}
 
-	sticker, err := s.convert(ctx, req, source)
+	made, err := s.maker.Convert(ctx, req.Chat, source)
 	if err != nil {
 		return err
 	}
 
-	return s.library.keep(ctx, req.Message, name, sticker)
+	return s.library.keep(ctx, req.Message, name, made)
 }
 
 func (s *stickers) sendKept(ctx context.Context, req module.Request, name string) error {
-	sticker, err := s.library.find(ctx, shelfOf(req.Message), name)
+	found, err := s.library.find(ctx, shelfOf(req.Message), name)
 	if err != nil {
 		return err
 	}
 
-	return send(ctx, req, sticker)
+	return send(ctx, req, found)
 }
 
-func send(ctx context.Context, req module.Request, sticker messaging.Sticker) error {
-	err := req.Chat.SendSticker(ctx, sticker)
+func send(ctx context.Context, req module.Request, made messaging.Sticker) error {
+	err := req.Chat.SendSticker(ctx, made)
 	if err != nil {
 		return fmt.Errorf("send sticker: %w", err)
 	}
@@ -266,83 +263,6 @@ func send(ctx context.Context, req module.Request, sticker messaging.Sticker) er
 	return nil
 }
 
-// convert makes a sticker of source, which keeps the sound of a sticker that has one.
-func (s *stickers) convert(ctx context.Context, req module.Request, source *messaging.Media) (messaging.Sticker, error) {
-	data, err := download(ctx, req, source)
-	if err != nil {
-		return messaging.Sticker{}, err
-	}
-
-	sticker, err := s.encode(ctx, data, source.MIME)
-	if err != nil || source.Sound == nil {
-		return sticker, err
-	}
-
-	sound, err := download(ctx, req, source.Sound)
-	if err != nil {
-		return messaging.Sticker{}, err
-	}
-
-	sticker.Sound, err = s.encodeSound(ctx, sound, media.ReceivedSoundSeconds)
-
-	return sticker, err
-}
-
-func download(ctx context.Context, req module.Request, source *messaging.Media) ([]byte, error) {
-	data, err := req.Chat.Download(ctx, source)
-	if err != nil {
-		return nil, fmt.Errorf("fetch media: %w", err)
-	}
-
-	if len(data) > maxMediaMiB*megabyte {
-		return nil, messaging.Refuse("That file is too large for a sticker. Keep it under %d MB.", maxMediaMiB)
-	}
-
-	return data, nil
-}
-
-func (s *stickers) encode(ctx context.Context, data []byte, mime string) (messaging.Sticker, error) {
-	made, err := s.converter.ToSticker(ctx, data, mime)
-	if errors.Is(err, media.ErrTooLarge) {
-		return messaging.Sticker{}, messaging.Refuse("Even after compressing, that clip is too large for a sticker. Try a shorter one.")
-	}
-
-	if errors.Is(err, media.ErrUnsupported) {
-		return messaging.Sticker{}, messaging.Refuse("I can only turn images, GIFs and short videos into stickers.")
-	}
-
-	if err != nil {
-		return messaging.Sticker{}, fmt.Errorf("make sticker: %w", err)
-	}
-
-	return messaging.Sticker{Data: made.Data, Animated: made.Animated}, nil
-}
-
-// attachedTo returns the first attachment that is wanted, of msg or of the
-// message it replies to.
-func attachedTo(msg messaging.Message, wanted func(*messaging.Media) bool) *messaging.Media {
-	for _, candidate := range []*messaging.Media{msg.Media, msg.QuotedMedia()} {
-		if candidate != nil && wanted(candidate) {
-			return candidate
-		}
-	}
-
-	return nil
-}
-
 func isStickerOrVisual(candidate *messaging.Media) bool {
-	return candidate.Kind == messaging.MediaSticker || isVisual(candidate)
-}
-
-func isVisual(candidate *messaging.Media) bool {
-	switch candidate.Kind {
-	case messaging.MediaImage, messaging.MediaVideo:
-		return true
-	case messaging.MediaDocument:
-		return strings.HasPrefix(candidate.MIME, "image/") || strings.HasPrefix(candidate.MIME, "video/")
-	case messaging.MediaAudio, messaging.MediaSticker:
-		return false
-	default:
-		return false
-	}
+	return candidate.Kind == messaging.MediaSticker || sticker.IsVisual(candidate)
 }

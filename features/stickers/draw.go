@@ -45,19 +45,19 @@ func (s *stickers) draw(ctx context.Context, req module.Request, asked drawing) 
 		return "", err
 	}
 
-	sticker, err := s.encode(ctx, picture, "image/png")
+	made, err := s.maker.Draw(ctx, picture, "image/png")
 	if err != nil {
 		return "", err
 	}
 
 	if asked.Say != "" {
-		sticker.Sound, err = s.spoken(ctx, asked.Say, asked.Language)
+		made.Sound, err = s.maker.Speak(ctx, asked.Say, asked.Language, maxSpokenRunes)
 		if err != nil {
 			return "", err
 		}
 	}
 
-	return sentAs(sticker), send(ctx, req, sticker)
+	return sentAs(made), send(ctx, req, made)
 }
 
 func (s *stickers) render(ctx context.Context, svg string) ([]byte, error) {

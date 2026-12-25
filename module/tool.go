@@ -53,6 +53,8 @@ type ToolRun struct {
 // the answer. The Request acts for the person who wrote to the AI: Authorize
 // checks what that person may do. It has no Args.
 //
+// Tools that share fields embed a struct with them.
+//
 // A T of another shape is a programming error, and Takes panics.
 func Takes[T any](run func(ctx context.Context, req Request, input T) (string, error)) ToolRun {
 	takes := ToolRun{
@@ -75,7 +77,12 @@ func Takes[T any](run func(ctx context.Context, req Request, input T) (string, e
 		},
 	}
 
-	for field := range reflect.TypeFor[T]().Fields() {
+	for _, field := range reflect.VisibleFields(reflect.TypeFor[T]()) {
+		// The fields of an embedded struct are visible too.
+		if field.Anonymous {
+			continue
+		}
+
 		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 		if name == "" {
 			name = strings.ToLower(field.Name)
@@ -100,7 +107,9 @@ func (r ToolRun) Schema() (properties map[string]any, required []string) {
 // checkChoices refuses a value that is not among the choices of its field. An AI
 // does not always keep to the schema.
 func checkChoices(input reflect.Value) error {
-	for field, value := range input.Fields() {
+	for _, field := range reflect.VisibleFields(input.Type()) {
+		value := input.FieldByIndex(field.Index)
+
 		choices := field.Tag.Get("choices")
 		if choices == "" || value.Kind() != reflect.String || value.String() == "" && field.Tag.Get("optional") == "true" {
 			continue

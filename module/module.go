@@ -124,8 +124,8 @@ type Module struct {
 	Wants func(msg messaging.Message) bool
 	// Overhear reads every message that is no command, in groups and in direct
 	// chats, whether or not Wants takes it. It gets them one at a time, in order,
-	// and cannot answer. Keep it short: the next message waits for it.
-	Overhear func(ctx context.Context, msg messaging.Message) error
+	// and cannot answer. The next message waits for it.
+	Overhear func(ctx context.Context, heard messaging.Overheard) error
 	// OnJoin runs when a member joins a community. The other modules' run even
 	// when it fails.
 	OnJoin func(ctx context.Context, join messaging.MemberJoined, chat *messaging.Chat) error
@@ -358,7 +358,7 @@ type app struct {
 	directory *directory
 	screens   []screen
 	listeners []listener
-	overhear  []func(ctx context.Context, msg messaging.Message) error
+	overhear  []func(ctx context.Context, heard messaging.Overheard) error
 	onJoin    []func(ctx context.Context, join messaging.MemberJoined, chat *messaging.Chat) error
 }
 
@@ -427,13 +427,13 @@ func (a *app) Handle(ctx context.Context, msg messaging.Message, chat *messaging
 }
 
 // Observe implements messaging.Observer.
-func (a *app) Observe(ctx context.Context, msg messaging.Message) error {
-	if len(a.overhear) == 0 || a.IsCommand(msg) {
+func (a *app) Observe(ctx context.Context, heard messaging.Overheard) error {
+	if len(a.overhear) == 0 || a.IsCommand(heard.Message) {
 		return nil
 	}
 
-	if msg.Group {
-		err := a.places.settle(ctx, msg.Chat, msg.Community)
+	if heard.Group {
+		err := a.places.settle(ctx, heard.Chat, heard.Community)
 		if err != nil {
 			return err
 		}
@@ -441,7 +441,7 @@ func (a *app) Observe(ctx context.Context, msg messaging.Message) error {
 
 	failures := make([]error, 0, len(a.overhear))
 	for _, read := range a.overhear {
-		failures = append(failures, read(ctx, msg))
+		failures = append(failures, read(ctx, heard))
 	}
 
 	return errors.Join(failures...)

@@ -67,8 +67,8 @@ version = "2"
     # subcommand's Run return errors that already say what failed.
     [linters.settings.wrapcheck]
       extra-ignore-sigs = ["botkit/messaging.Refuse(", "botkit/messaging.Deny(", "botkit/messaging.Operator).Table(", "field Run func(ctx context.Context, op"]
-      # Errors of this package already say what failed.
-      ignore-package-globs = ["github.com/risinghq/botkit/module"]
+      # Errors of these packages already say what failed.
+      ignore-package-globs = ["github.com/risinghq/botkit/module", "github.com/risinghq/botkit/internal/sticker"]
 
     [linters.settings.revive]
       rules = [

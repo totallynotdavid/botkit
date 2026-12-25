@@ -250,8 +250,8 @@ func moveJoining(ctx context.Context, change *sql.Tx, move module.Move) error {
 
 // hear holds msg when the bot joins in its chat. What people ask the bot is left
 // out, because it answers that.
-func (j joining) hear(ctx context.Context, msg messaging.Message) error {
-	text := said(msg)
+func (j joining) hear(ctx context.Context, msg messaging.Overheard) error {
+	text := said(msg.Message)
 	if !msg.Group || text == "" || msg.ForBot() {
 		return nil
 	}

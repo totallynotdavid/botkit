@@ -249,9 +249,9 @@ func digestsOf(t *testing.T, api *batches) (kept digests, spent func() ai.Dollar
 		t.Fatal(err)
 	}
 
-	said := messaging.Message{
+	said := messaging.Overheard{Message: messaging.Message{
 		Chat: "general", Community: "community", User: "ana", PushName: "ana", Group: true, Text: "hi", Time: saturday,
-	}
+	}}
 	for range fewest {
 		err := kept.hear(t.Context(), said)
 		if err != nil {
@@ -260,7 +260,7 @@ func digestsOf(t *testing.T, api *batches) (kept digests, spent func() ai.Dollar
 	}
 
 	return kept, func() ai.Dollars {
-		used, err := kept.spending.used(t.Context(), said)
+		used, err := kept.spending.used(t.Context(), said.Message)
 		if err != nil {
 			t.Fatal(err)
 		}

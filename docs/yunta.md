@@ -16,15 +16,18 @@ It runs on WhatsApp unless `BOTKIT_PLATFORMS` says otherwise. It needs an
 YUNTA_API_KEY=... mise exec -- bin/botkit-yunta run
 ```
 
-| Variable             | Default                     | Meaning                                                       |
-| -------------------- | --------------------------- | ------------------------------------------------------------- |
-| `YUNTA_API_KEY`      | none                        | Key of the Claude API. The bot does not start without it.     |
-| `YUNTA_API_URL`      | `https://api.anthropic.com` | Address of the API.                                           |
-| `YUNTA_MODEL`        | `claude-haiku-5-5`          | Model that answers.                                           |
-| `YUNTA_TIME_ZONE`    | `UTC`                       | Time zone of the group, such as `America/Lima`.               |
-| `YUNTA_PER_MINUTE`   | `1`                         | Messages a minute that each person gets answered, at least 1. |
-| `YUNTA_DIRECT_CHATS` | `false`                     | Answer in private chats too, without a tag.                   |
-| `YUNTA_TIMEOUT`      | `3m`                        | Longest time for one answer, at least 1s.                     |
+| Variable              | Default                     | Meaning                                                       |
+| --------------------- | --------------------------- | ------------------------------------------------------------- |
+| `YUNTA_API_KEY`       | none                        | Key of the Claude API. The bot does not start without it.     |
+| `YUNTA_API_URL`       | `https://api.anthropic.com` | Address of the API.                                           |
+| `YUNTA_MODEL`         | `claude-haiku-5-5`          | Model that answers.                                           |
+| `YUNTA_TIME_ZONE`     | `UTC`                       | Time zone of the group, such as `America/Lima`.               |
+| `YUNTA_PER_MINUTE`    | `1`                         | Messages a minute that each person gets answered, at least 1. |
+| `YUNTA_DIRECT_CHATS`  | `false`                     | Answer in private chats too, without a tag.                   |
+| `YUNTA_TIMEOUT`       | `3m`                        | Longest time for one answer, at least 1s.                     |
+| `YUNTA_IMAGE_API_KEY` | none                        | Key of an image model. Without it the bot draws no stickers.  |
+| `YUNTA_IMAGE_API_URL` | `https://api.openai.com/v1` | Address of an API that speaks the OpenAI images protocol.     |
+| `YUNTA_IMAGE_MODEL`   | `gpt-image-1`               | Model that draws.                                             |
 
 The settings [shared by the bots](configuration.md#shared-by-the-bots) apply
 too, except `BOTKIT_RATE_LIMIT_*`: this bot has limits of its own.
@@ -69,27 +72,65 @@ People ask for all of these in their own words:
 - **Reactions.** It reacts to the message that asks, or to the one that message
   replies to.
 - **Usage report.** It says how many tokens it used and about what they cost,
-  today, in the last 7 days, and in all.
+  today, in the last 7 days, and in all. It counts the characters it spoke and
+  the stickers it drew, but not what those cost.
+- **Stickers.** It sends one of [those it keeps](#stickers), or makes one.
 
 A reminder that comes due while the bot is stopped runs when it starts again.
 One that runs once is tried up to 3 times, 10 minutes apart, unless the bot
 already did something before it failed.
+
+## Stickers
+
+The bot keeps every sticker that people send in its groups, and in private chats
+when `YUNTA_DIRECT_CHATS` is `true`. All chats share them. It says nothing when
+it keeps one, so tell the group. Within about a minute the model looks at a new
+sticker once, and gives it a name and a description. That is one paid call for
+each new sticker.
+
+It leaves out stickers of more than 2 MB and the vector animations of Telegram.
+A sound of more than 1 MB stays out, and the sticker is kept without it.
+
+The model chooses among the newest 60. People ask for a new one in these ways:
+
+- **From a message.** A picture, a GIF or a video, attached or replied to.
+- **From the web.** The model searches for a file and opens its address. A page
+  about one GIF, picture or sound works too: the bot takes the file that the
+  page names for its preview. The file has at most 25 MB.
+- **Drawn.** This needs `YUNTA_IMAGE_API_KEY`.
+- **With a sound.** Up to 200 characters that it speaks, a recording from the
+  web or from the chat, or the sound that a video has. Speaking needs
+  [`BOTKIT_TTS_URL`](configuration.md). The silent sticker stays beside the new
+  one.
+
+All but keeping, sending and naming need `ffmpeg`.
+
+The model chooses the addresses that the bot opens. They are on the open web
+only, but a page that the model read could have it open an address that carries
+words of the chat. Switch `sticker making` and `sticker sound` off where that
+matters.
 
 ## The website
 
 Set `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD`
 ([how](configuration.md#website)). The operator turns these off and on there:
 
-| Feature           | While it is off                                      |
-| ----------------- | ---------------------------------------------------- |
-| `limits`          | Nobody has a limit.                                  |
-| `quoted messages` | The bot does not see the message someone replies to. |
-| `web search`      | The bot answers without searching the web.           |
-| `memory`          | The bot neither uses nor changes what it remembers.  |
-| `checklist`       | The bot neither sees nor changes the lists.          |
-| `reminders`       | Those that come due wait until it is on again.       |
-| `reactions`       | The bot does not react when asked to.                |
-| `usage report`    | The bot does not say what it used. It still counts.  |
+| Feature              | While it is off                                      |
+| -------------------- | ---------------------------------------------------- |
+| `limits`             | Nobody has a limit.                                  |
+| `quoted messages`    | The bot does not see the message someone replies to. |
+| `web search`         | The bot answers without searching the web.           |
+| `memory`             | The bot neither uses nor changes what it remembers.  |
+| `checklist`          | The bot neither sees nor changes the lists.          |
+| `reminders`          | Those that come due wait until it is on again.       |
+| `reactions`          | The bot does not react when asked to.                |
+| `usage report`       | The bot does not say what it used. It still counts.  |
+| `sticker collecting` | The bot keeps no more stickers that people send.     |
+| `sticker sending`    | The bot does not send those it keeps.                |
+| `sticker making`     | The bot makes none of a file or a link.              |
+| `sticker drawing`    | The bot draws none.                                  |
+| `sticker sound`      | Every sticker is silent.                             |
+| `sticker names`      | Nobody renames one by asking for it.                 |
 
 These have a page:
 
@@ -99,3 +140,5 @@ These have a page:
   chat, or all.
 - `reminders` lists what is planned. The operator cancels any of them.
 - `usage report` shows the cost of each day, and what each model was used for.
+- `sticker collecting` shows every sticker. The operator renames and deletes
+  them. A deleted one comes back when someone sends it again.
