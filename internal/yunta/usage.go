@@ -64,6 +64,11 @@ type spent struct {
 	characters, pictures int64
 }
 
+// spoke is the use of the speech server for a text of so many characters.
+func spoke(characters int) *spent {
+	return &spent{kind: forSpeech, model: "text to speech", characters: int64(characters)}
+}
+
 // total adds up some calls.
 type total struct {
 	spent

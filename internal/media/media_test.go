@@ -117,6 +117,58 @@ func TestToStickerAnimatedVideo(t *testing.T) {
 	}
 }
 
+func TestToVideoFitsInWhatAServiceTakes(t *testing.T) {
+	t.Parallel()
+
+	converter, err := media.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	clip := runFFmpegFixture(t,
+		"-f", "lavfi", "-i", "testsrc=duration=2:size=1281x721:rate=15",
+		"-f", "lavfi", "-i", "sine=duration=2", "-c:v", "libvpx", "-b:v", "1M", "clip.webm",
+	)
+
+	video, err := converter.ToVideo(t.Context(), clip, 16<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertPlays(t, converter, video)
+
+	smaller, err := converter.ToVideo(t.Context(), clip, len(video.Data)-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if smaller.Width >= video.Width {
+		t.Errorf("the smaller video is %d wide, want less than %d", smaller.Width, video.Width)
+	}
+
+	_, err = converter.ToVideo(t.Context(), clip, 1)
+	if !errors.Is(err, media.ErrTooLarge) {
+		t.Errorf("err = %v, want ErrTooLarge", err)
+	}
+}
+
+func assertPlays(t *testing.T, converter *media.Converter, video media.Video) {
+	t.Helper()
+
+	info, err := converter.Probe(t.Context(), video.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if info.VideoCodec != "h264" || info.AudioCodec != "aac" {
+		t.Errorf("the video is %+v, want H.264 and AAC", info)
+	}
+
+	if video.Width != 720 || video.Seconds != 2 || video.Cut {
+		t.Errorf("the video is told as %+v, want 720 wide, 2 seconds and whole", video.Video)
+	}
+}
+
 func TestToStickerRejectsUnsupportedMIME(t *testing.T) {
 	t.Parallel()
 

@@ -412,8 +412,18 @@ func (c *Chat) SendAudio(ctx context.Context, audio Audio) error {
 	return nil
 }
 
+// Limits are those of the service of this chat.
+func (c *Chat) Limits() (Limits, error) {
+	err := c.check()
+	if err != nil {
+		return Limits{}, err
+	}
+
+	return LimitsOf(c.client, c.msg.Chat)
+}
+
 // SendFile answers the message with a video or a document. A *RefusalError tells
-// the user that it is larger than MaxFile.
+// the user that it is larger than the File of Limits.
 func (c *Chat) SendFile(ctx context.Context, file File) error {
 	err := c.check()
 	if err != nil {

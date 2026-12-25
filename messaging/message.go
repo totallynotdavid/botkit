@@ -150,6 +150,15 @@ type File struct {
 	Data    []byte
 	MIME    string
 	Caption string
+	// Video is what a reader sees of a video before they download it, or nil.
+	Video *Video
+}
+
+// Video describes the picture of a video.
+type Video struct {
+	Seconds, Width, Height uint32
+	// Cover is a JPEG of up to 320 pixels a side and 200 kB, or nil.
+	Cover []byte
 }
 
 // Plays reports whether every service plays the file in the chat, as a video. The

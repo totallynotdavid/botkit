@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	_ "time/tzdata" // for a host without the timezone database.
@@ -76,9 +77,14 @@ func build(ctx context.Context, host module.Host, allowed func(netip.AddrPort) b
 		log:      host.Log,
 	}
 	bot.about = about{model: name, perMinute: bot.limits.perMinute, direct: bot.direct}
+	files := openweb.NewFiles(allowed)
+	sent := &sending{
+		files: files, usage: bot.usage, log: host.Log, tts: host.TTS,
+		voices: strings.Fields(strings.ReplaceAll(host.Env.String("YUNTA_VOICES", defaultVoices), ",", " ")),
+	}
 	shared := &stickers{
 		shelf: shelf{database: host.Database}, switches: host.Switches, usage: bot.usage, log: host.Log, direct: bot.direct,
-		model: model, modelName: name, files: openweb.NewFiles(allowed),
+		model: model, modelName: name, files: files,
 		artist: drawing.New(
 			host.Env.String("YUNTA_IMAGE_API_KEY", ""), host.Env.String("YUNTA_IMAGE_API_URL", "https://api.openai.com/v1"),
 			host.Env.String("YUNTA_IMAGE_MODEL", "gpt-image-1"),
@@ -94,7 +100,7 @@ func build(ctx context.Context, host module.Host, allowed func(netip.AddrPort) b
 		return module.Module{}, fmt.Errorf("YUNTA_TIME_ZONE: %w", noZone)
 	}
 
-	err := shared.equip(ctx, host.TTS)
+	err := errors.Join(shared.equip(ctx, host.TTS), sent.equip(ctx))
 	if err != nil {
 		return module.Module{}, err
 	}
@@ -114,7 +120,7 @@ func build(ctx context.Context, host module.Host, allowed func(netip.AddrPort) b
 			{Name: "forget old calls", Every: keepCalls, Always: true, Run: bot.limits.prune},
 			{Name: "look at new stickers", Every: lookAtStickers, Run: shared.lookAtNew},
 		},
-		Parts: append([]module.Module{
+		Parts: slices.Concat([]module.Module{
 			{Name: limitsFeature, About: "Limits how many messages a minute each person gets answered.", Page: bot.limits.page()},
 			{Name: quotedFeature, About: "Sees the message that someone replies to when they tag the bot."},
 			{Name: searchFeature, About: "Searches the web for what may have changed."},
@@ -123,7 +129,7 @@ func build(ctx context.Context, host module.Host, allowed func(netip.AddrPort) b
 			reminders{database: host.Database, zone: zone, carryOut: bot.carryOut}.module(),
 			reactions{log: host.Log}.module(),
 			bot.usage.module(),
-		}, shared.modules()...),
+		}, sent.modules(), shared.modules()),
 	}, nil
 }
 

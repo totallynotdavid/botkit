@@ -365,9 +365,9 @@ failing, the bot says so and leaves. The bot needs
 ## Polls
 
 `!poll When do we meet? | Friday | Saturday` sends a poll of the platform, which
-counts the votes and shows them. A poll takes 2 to 10 options of up to 55
-characters, the least that every platform allows, and a person chooses one. On
-Discord it ends after a week.
+counts the votes and shows them. A person chooses one option. A poll takes 2 to
+12 options of up to 100 characters. On Discord it takes 10 options of up to 55
+characters, and ends after a week.
 
 ## Stickers
 

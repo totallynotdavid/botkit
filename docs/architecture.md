@@ -246,10 +246,12 @@ some platforms can do, such as replying to a slash command or managing a
 community, stays on their own transports. The hub is a
 [`messaging.Joined`](../messaging/client.go): `messaging.ServiceFor` gets the
 owner's transport from it, and `messaging.ReplyText`, `messaging.CommunityAt`,
-and the other helpers look for the ability there. A platform whose session ends
-is left out until the next start, and the others go on. The session of the bot
-ends when the last one does. Any other failure to connect stops the bot, and the
-service manager starts it again.
+and the other helpers look for the ability there. How large a file or a poll can
+be also depends on the service: `messaging.LimitsOf` tells it for an address,
+and a transport that says nothing gets the limits that every service takes. A
+platform whose session ends is left out until the next start, and the others go
+on. The session of the bot ends when the last one does. Any other failure to
+connect stops the bot, and the service manager starts it again.
 
 An app writes its commands once, as text. An app that implements
 [`messaging.CommandLister`](../messaging/menu.go) also describes them, and a

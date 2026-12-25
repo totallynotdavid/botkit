@@ -68,10 +68,22 @@ type Transcriber interface {
 	Transcribe(ctx context.Context, audio []byte, mimeType string) (string, error)
 }
 
-// Synthesizer speaks text, as audio. The language is two letters, or empty when
-// it is unknown.
+// Synthesizer speaks, as audio.
 type Synthesizer interface {
-	Synthesize(ctx context.Context, text, language string) ([]byte, error)
+	Synthesize(ctx context.Context, words Utterance) ([]byte, error)
+}
+
+// Utterance is what a Synthesizer says, and how.
+type Utterance struct {
+	Text string
+	// Language is two letters, or empty when it is unknown.
+	Language string
+	// Voice is what the server calls one, or empty for the voice that the operator
+	// set.
+	Voice string
+	// Manner tells how to speak, such as slowly and warmly, or is empty. Not every
+	// model follows it.
+	Manner string
 }
 
 // IsOwner reports whether user is one of the people who run the bot.

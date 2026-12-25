@@ -344,6 +344,12 @@ func (c *Client) SendAudio(ctx context.Context, recipient messaging.Address, aud
 	return nil
 }
 
+// Limits are those of the WhatsApp apps. A document may be larger, but the library
+// holds the whole file in memory.
+func (*Client) Limits() messaging.Limits {
+	return messaging.Limits{File: 64 << 20, PollOptions: 12, PollQuestion: 255, PollOption: 100} //nolint:mnd // The fields name them.
+}
+
 // SendFile sends a video or a document.
 func (c *Client) SendFile(ctx context.Context, recipient messaging.Address, file messaging.File) error {
 	jid, err := parseJID(recipient)
@@ -380,7 +386,7 @@ func fileMessage(file messaging.File, uploaded *whatsmeow.UploadResponse) *waE2E
 	}
 
 	if file.Plays() {
-		return &waE2E.Message{VideoMessage: &waE2E.VideoMessage{
+		video := &waE2E.VideoMessage{
 			Mimetype:      new(file.MIME),
 			Caption:       caption,
 			URL:           &uploaded.URL,
@@ -389,7 +395,14 @@ func fileMessage(file messaging.File, uploaded *whatsmeow.UploadResponse) *waE2E
 			FileEncSHA256: uploaded.FileEncSHA256,
 			FileSHA256:    uploaded.FileSHA256,
 			FileLength:    new(uint64(len(file.Data))),
-		}}
+		}
+
+		if shown := file.Video; shown != nil {
+			video.Seconds, video.Width, video.Height = &shown.Seconds, &shown.Width, &shown.Height
+			video.JPEGThumbnail = shown.Cover
+		}
+
+		return &waE2E.Message{VideoMessage: video}
 	}
 
 	document := &waE2E.Message{DocumentMessage: &waE2E.DocumentMessage{

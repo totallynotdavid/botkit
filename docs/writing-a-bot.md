@@ -237,8 +237,10 @@ _, err = req.Chat.Edit(ctx, sent, answer)
 return err
 ```
 
-`SendFile` sends a video or a document of up to `messaging.MaxFile`, which every
-platform takes. Anything but an MP4 arrives as a document:
+`SendFile` sends a video or a document. Anything but an MP4 arrives as a
+document. Each platform has its own largest file and longest poll, and
+`req.Chat.Limits()` tells those of this chat. What is over them is refused in
+words for the user:
 
 ```go
 err := req.Chat.SendFile(ctx, messaging.File{Name: "orders.csv", MIME: "text/csv", Data: table})

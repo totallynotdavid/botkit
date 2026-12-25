@@ -281,6 +281,11 @@ func (c *Client) SendImage(ctx context.Context, recipient messaging.Address, ima
 	return c.sendRest(ctx, recipient, rest)
 }
 
+// Limits are those of the Bot API.
+func (*Client) Limits() messaging.Limits {
+	return messaging.Limits{File: 50 << 20, PollOptions: 12, PollQuestion: 300, PollOption: 100} //nolint:mnd // The fields name them.
+}
+
 // SendFile sends a video or a document, and the part of a caption that does not
 // fit under it as text.
 func (c *Client) SendFile(ctx context.Context, recipient messaging.Address, file messaging.File) error {
@@ -295,10 +300,13 @@ func (c *Client) SendFile(ctx context.Context, recipient messaging.Address, file
 		data := &models.InputFileUpload{Filename: file.Name, Data: bytes.NewReader(file.Data)}
 
 		if file.Plays() {
-			return api.SendVideo(ctx, &telegram.SendVideoParams{
+			video := &telegram.SendVideoParams{
 				ChatID: dest.chat, MessageThreadID: dest.topic, Video: data,
 				Caption: caption, ParseMode: models.ParseModeHTML, SupportsStreaming: true,
-			})
+			}
+			show(video, file.Video)
+
+			return api.SendVideo(ctx, video)
 		}
 
 		return api.SendDocument(ctx, &telegram.SendDocumentParams{
@@ -311,6 +319,19 @@ func (c *Client) SendFile(ctx context.Context, recipient messaging.Address, file
 	}
 
 	return c.sendRest(ctx, recipient, rest)
+}
+
+// show adds what readers see of a video before they download it.
+func show(params *telegram.SendVideoParams, video *messaging.Video) {
+	if video == nil {
+		return
+	}
+
+	params.Duration, params.Width, params.Height = int(video.Seconds), int(video.Width), int(video.Height)
+
+	if video.Cover != nil {
+		params.Thumbnail = upload("cover", "image/jpeg", video.Cover)
+	}
 }
 
 // SendSticker sends a WebP sticker.

@@ -122,7 +122,7 @@ func (m *Maker) Speak(ctx context.Context, text, language string, most int) (*me
 		return nil, messaging.Refuse("A sticker says at most %d characters.", most)
 	}
 
-	voice, err := m.tts.Synthesize(ctx, text, language)
+	voice, err := m.tts.Synthesize(ctx, module.Utterance{Text: text, Language: language})
 	if errors.Is(err, speech.ErrLanguage) {
 		return nil, messaging.Refuse("I can't speak that language.")
 	}

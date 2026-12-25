@@ -151,9 +151,17 @@ func unopened(ctx context.Context, err error) error {
 }
 
 func typeOf(data []byte, declared string) string {
-	const unknown = "application/octet-stream"
+	const (
+		unknown = "application/octet-stream"
+		// An Ogg file is a recording far more often than a video.
+		ogg = "application/ogg"
+	)
 
 	seen, _, _ := mime.ParseMediaType(http.DetectContentType(data)) //nolint:errcheck // it is always one.
+	if seen == ogg {
+		return "audio/ogg"
+	}
+
 	if seen != unknown && seen != "text/plain" {
 		return seen
 	}

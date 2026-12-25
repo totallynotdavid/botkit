@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/risinghq/botkit/internal/config"
 	"github.com/risinghq/botkit/internal/speech"
+	"github.com/risinghq/botkit/module"
 )
 
 const testTTSModel = "tts-1"
@@ -41,12 +43,7 @@ func assertTTSRequest(t *testing.T, req *http.Request) {
 		return
 	}
 
-	var payload struct {
-		Model          string `json:"model"`
-		Input          string `json:"input"`
-		Voice          string `json:"voice"`
-		ResponseFormat string `json:"response_format"` //nolint:tagliatelle // OpenAI API field name.
-	}
+	var payload map[string]string
 
 	err = json.Unmarshal(body, &payload)
 	if err != nil {
@@ -55,14 +52,12 @@ func assertTTSRequest(t *testing.T, req *http.Request) {
 		return
 	}
 
-	// OpenAI may refuse a field it does not know, so none goes to a server without languages.
-	if bytes.Contains(body, []byte("language")) {
-		t.Errorf("body = %s, want no language", body)
+	// OpenAI may refuse a field it does not know, so no language goes to a server without them.
+	want := map[string]string{
+		"model": testTTSModel, "input": "hello world", "voice": "nova", "response_format": "wav", "instructions": "slowly",
 	}
-
-	if payload.Model != testTTSModel || payload.Input != "hello world" ||
-		payload.Voice != "nova" || payload.ResponseFormat != "wav" {
-		t.Errorf("payload = %+v, unexpected fields", payload)
+	if !maps.Equal(payload, want) {
+		t.Errorf("payload = %v, want %v", payload, want)
 	}
 }
 
@@ -82,10 +77,12 @@ func TestSynthesizeRequestAndResponse(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	client := speech.NewTTS(config.TTS{
-		URL: server.URL + "/v1/", Key: "tts-secret", Model: testTTSModel, Voice: "nova",
+		URL: server.URL + "/v1/", Key: "tts-secret", Model: testTTSModel, Voice: "alloy",
 	})
 
-	got, err := client.Synthesize(t.Context(), "hello world", "en")
+	got, err := client.Synthesize(t.Context(), module.Utterance{
+		Text: "hello world", Language: "en", Voice: "nova", Manner: "slowly",
+	})
 	if err != nil {
 		t.Fatalf("Synthesize() error = %v", err)
 	}
@@ -120,7 +117,7 @@ func TestSynthesizeErrors(t *testing.T) {
 
 			client := speech.NewTTS(config.TTS{URL: server.URL, Model: testTTSModel, Voice: "alloy"})
 
-			_, err := client.Synthesize(t.Context(), "hello", "")
+			_, err := client.Synthesize(t.Context(), module.Utterance{Text: "hello"})
 			if !errors.Is(err, speech.ErrTTSServer) {
 				t.Errorf("err = %v, want ErrTTSServer", err)
 			}

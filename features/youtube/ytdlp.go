@@ -33,7 +33,7 @@ const (
 	infoFile = "info.json"
 	fileMode = 0o600
 
-	// Together they stay within messaging.MaxFile. Every platform plays H.264 and AAC.
+	// Together they stay within messaging.SmallestLimits. Every platform plays H.264 and AAC.
 	videoFormat = "bv[vcodec^=avc1][filesize<8M]+ba[ext=m4a][filesize<2M]/b[ext=mp4][vcodec^=avc1][filesize<10M]"
 	audioFormat = "ba[ext=m4a][filesize<10M]"
 
