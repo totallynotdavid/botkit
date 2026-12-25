@@ -18,7 +18,6 @@ const (
 	// What a call was for.
 	forAnswer  = "answer"
 	forLooking = "looking at stickers"
-	forDrawing = "drawing"
 	forSpeech  = "speech"
 	forVideos  = "reading long videos"
 	forPhotos  = "looking at pictures"
@@ -36,8 +35,7 @@ const (
 )
 
 // A row is one call of a model, of the kind that says what for. micros has no price
-// for the characters that were spoken and the pictures that were drawn. Times are
-// Unix seconds.
+// for the characters that were spoken. Times are Unix seconds.
 const usageSchema = `
 CREATE TABLE IF NOT EXISTS yunta_usage (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -49,7 +47,6 @@ CREATE TABLE IF NOT EXISTS yunta_usage (
     searches INTEGER NOT NULL,
     micros INTEGER NOT NULL,
     characters INTEGER NOT NULL,
-    pictures INTEGER NOT NULL,
     at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS yunta_usage_at ON yunta_usage (at);
@@ -66,8 +63,8 @@ type usage struct {
 type spent struct {
 	ai.Usage
 
-	kind, model          string
-	characters, pictures int64
+	kind, model string
+	characters  int64
 }
 
 // spoke is the use of the speech server for a text of so many characters.
@@ -94,10 +91,6 @@ func (t total) String() string {
 
 	if t.characters > 0 {
 		said += fmt.Sprintf("; %d characters spoken, not in the cost", t.characters)
-	}
-
-	if t.pictures > 0 {
-		said += "; " + counted(int(t.pictures), "picture") + " drawn, not in the cost"
 	}
 
 	return said
@@ -132,10 +125,10 @@ func (u usage) count(ctx context.Context, took *spent, at time.Time) {
 
 func (u usage) save(ctx context.Context, took *spent, at time.Time) error {
 	_, err := u.database.ExecContext(ctx, `
-INSERT INTO yunta_usage (kind, model, input, cached, output, searches, micros, characters, pictures, at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+INSERT INTO yunta_usage (kind, model, input, cached, output, searches, micros, characters, at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		took.kind, took.model, took.Input, took.Cached, took.Output, took.Searches, took.Cost,
-		took.characters, took.pictures, at.Unix())
+		took.characters, at.Unix())
 	if err != nil {
 		return fmt.Errorf("save what a call used: %w", err)
 	}
@@ -186,14 +179,14 @@ func (u usage) query(ctx context.Context, which string, args ...any) ([]total, e
 		)
 
 		err := rows.Scan(&sum.kind, &sum.model, &sum.calls, &sum.Input, &sum.Cached, &sum.Output, &sum.Cost,
-			&sum.characters, &sum.pictures, &last)
+			&sum.characters, &last)
 		sum.last = time.Unix(last, 0)
 
 		return sum, err
 	}, `
 SELECT coalesce(max(kind), ''), coalesce(max(model), ''), count(*), coalesce(sum(input), 0), coalesce(sum(cached), 0),
        coalesce(sum(output), 0), coalesce(sum(micros), 0),
-       coalesce(sum(characters), 0), coalesce(sum(pictures), 0), coalesce(max(at), 0)
+       coalesce(sum(characters), 0), coalesce(max(at), 0)
 FROM yunta_usage `+which, args...)
 }
 
@@ -266,7 +259,7 @@ func (u usage) readModels(ctx context.Context, _ module.Visit) (module.Content, 
 		sum := &sums[index]
 
 		cost := "$" + sum.Cost.String()
-		if sum.characters > 0 || sum.pictures > 0 {
+		if sum.characters > 0 {
 			cost = "not known"
 		}
 

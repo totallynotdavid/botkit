@@ -29,7 +29,7 @@ func (r roadmap) page() []module.Section {
 		RowActions: []module.Action{r.moves("Approve", open), decline, remove},
 	}, {
 		Title: "Open for votes",
-		About: fmt.Sprintf("Each supporter backs up to %d of these. A vote weighs as many points as they gave coffees, up to %d.",
+		About: fmt.Sprintf("Each supporter backs up to %d of these. A vote is worth the points that you gave them, up to %d.",
 			maxVotes, maxPoints),
 		Read: r.showOpen,
 		Actions: []module.Action{{
@@ -85,7 +85,7 @@ func (r roadmap) showOpen(ctx context.Context, visit module.Visit) (module.Conte
 	for _, one := range all {
 		if one.identities != "" {
 			voters++
-			points += min(one.coffees, maxPoints)
+			points += min(one.weight, maxPoints)
 		}
 	}
 

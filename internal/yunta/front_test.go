@@ -17,8 +17,6 @@ func TestTheFrontPageSaysWhatTheBotDoesNow(t *testing.T) {
 	expectPart(t, page, "<dt>Polls</dt>")
 	expectPart(t, page, `>Coffee: <a href="https://coffee.example/yunta">coffee.example/yunta</a`)
 	expectPart(t, page, `. &lt;3</p>`)
-	// It needs a key that this bot does not have.
-	expectNoPart(t, page, "<dt>Sticker drawing</dt>")
 	expectNoPart(t, page, "What gets built next")
 
 	support(room, "Luis", "luis", "4")

@@ -16,29 +16,23 @@ It runs on WhatsApp unless `BOTKIT_PLATFORMS` says otherwise. It needs an
 YUNTA_API_KEY=... mise exec -- bin/botkit-yunta run
 ```
 
-| Variable                      | Default                                      | Meaning                                                                                                              |
-| ----------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `YUNTA_API_KEY`               | none                                         | Key of the Claude API. The bot does not start without it.                                                            |
-| `YUNTA_API_URL`               | `https://api.anthropic.com`                  | Address of the API.                                                                                                  |
-| `YUNTA_MODEL`                 | `claude-haiku-5-5`                           | Model that answers.                                                                                                  |
-| `YUNTA_TIME_ZONE`             | `UTC`                                        | Time zone of the group, such as `America/Lima`.                                                                      |
-| `YUNTA_PER_MINUTE`            | `1`                                          | Messages a minute that each person gets answered, at least 1.                                                        |
-| `YUNTA_DIRECT_CHATS`          | `false`                                      | Answer in private chats too, without a tag.                                                                          |
-| `YUNTA_TIMEOUT`               | `3m`                                         | Longest time for one answer, at least 1s.                                                                            |
-| `YUNTA_VOICES`                | `alloy,echo,fable,onyx,nova,shimmer`         | Voices that people can ask for, by the names of the speech server.                                                   |
-| `YUNTA_IMAGE_API_KEY`         | none                                         | Key of an image model. Without it the bot draws no stickers.                                                         |
-| `YUNTA_IMAGE_API_URL`         | `https://api.openai.com/v1`                  | Address of an API that speaks the OpenAI images protocol.                                                            |
-| `YUNTA_IMAGE_MODEL`           | `gpt-image-1`                                | Model that draws.                                                                                                    |
-| `YUNTA_PER_MINUTE_SUPPORTERS` | `5`                                          | Messages a minute that a [supporter](#supporters-and-the-roadmap) gets answered. Never less than `YUNTA_PER_MINUTE`. |
-| `YUNTA_CHIP_IN`               | none                                         | What the bot says to someone who wants to help, such as a link.                                                      |
-| `YUNTA_COFFEE_SECRET`         | none                                         | Signing secret of the webhook of Buy Me a Coffee.                                                                    |
-| `YUNTA_COFFEE_TOKEN`          | none                                         | Token for the API of Buy Me a Coffee.                                                                                |
-| `YUNTA_COFFEE_API_URL`        | `https://developers.buymeacoffee.com/api/v1` | Address of that API.                                                                                                 |
-| `YUNTA_GITHUB_API_URL`        | `https://api.github.com`                     | Address of the API of GitHub.                                                                                        |
-| `YUNTA_BOARD_URL`             | none                                         | Address of a [public vote](#the-leaderboard) that your project takes part in.                                        |
-| `YUNTA_BOARD_PROJECT`         | none                                         | The `slug` of your project there. Set both or neither.                                                               |
-| `YUNTA_BOARD_VOTE_URL`        | none                                         | Where people vote for it.                                                                                            |
-| `YUNTA_BOARD_CUT_AFTER`       | none                                         | CSS selector of the last element that a picture of the board shows.                                                  |
+| Variable                      | Default                              | Meaning                                                                                                              |
+| ----------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `YUNTA_API_KEY`               | none                                 | Key of the Claude API. The bot does not start without it.                                                            |
+| `YUNTA_API_URL`               | `https://api.anthropic.com`          | Address of the API.                                                                                                  |
+| `YUNTA_MODEL`                 | `claude-haiku-5-5`                   | Model that answers.                                                                                                  |
+| `YUNTA_TIME_ZONE`             | `UTC`                                | Time zone of the group, such as `America/Lima`.                                                                      |
+| `YUNTA_PER_MINUTE`            | `1`                                  | Messages a minute that each person gets answered, at least 1.                                                        |
+| `YUNTA_DIRECT_CHATS`          | `false`                              | Answer in private chats too, without a tag.                                                                          |
+| `YUNTA_TIMEOUT`               | `3m`                                 | Longest time for one answer, at least 1s.                                                                            |
+| `YUNTA_VOICES`                | `alloy,echo,fable,onyx,nova,shimmer` | Voices that people can ask for, by the names of the speech server.                                                   |
+| `YUNTA_PER_MINUTE_SUPPORTERS` | `5`                                  | Messages a minute that a [supporter](#supporters-and-the-roadmap) gets answered. Never less than `YUNTA_PER_MINUTE`. |
+| `YUNTA_CHIP_IN`               | none                                 | What the bot says to someone who wants to help, such as a link.                                                      |
+| `YUNTA_GITHUB_API_URL`        | `https://api.github.com`             | Address of the API of GitHub.                                                                                        |
+| `YUNTA_BOARD_URL`             | none                                 | Address of a [public vote](#the-leaderboard) that your project takes part in.                                        |
+| `YUNTA_BOARD_PROJECT`         | none                                 | The `slug` of your project there. Set both or neither.                                                               |
+| `YUNTA_BOARD_VOTE_URL`        | none                                 | Where people vote for it.                                                                                            |
+| `YUNTA_BOARD_CUT_AFTER`       | none                                 | CSS selector of the last element that a picture of the board shows.                                                  |
 
 The settings [shared by the bots](configuration.md#shared-by-the-bots) apply
 too, except `BOTKIT_RATE_LIMIT_*`: this bot has limits of its own.
@@ -135,7 +129,6 @@ The model chooses among the newest 60. People ask for a new one in these ways:
 - **From the web.** The model searches for a file and opens its address. A page
   about one GIF, picture or sound works too: the bot takes the file that the
   page names for its preview. The file has at most 25 MB.
-- **Drawn.** This needs `YUNTA_IMAGE_API_KEY`.
 - **With a sound.** Up to 200 characters that it speaks, a recording from the
   web or from the chat, or the sound that a video has. Speaking needs
   [`BOTKIT_TTS_URL`](configuration.md). The silent sticker stays beside the new
@@ -187,27 +180,15 @@ While it works on one, the message that asks has an ⏳.
 ## Supporters and the roadmap
 
 A supporter is someone who chipped in to run the bot. The operator adds them on
-[the website](#the-website), with how they helped and how many coffees that was
-worth. The bot tells anyone who asks their names, how they helped and the note.
-It never tells the coffees.
+[the website](#the-website), with how they helped and what their vote weighs.
+The bot tells anyone who asks their names, how they helped and the note. It
+never tells the weight.
 
 To vote, a supporter needs to be known in the chats. The operator writes their
 phone number, or their id on the platform, under "Who they are". A supporter
-backs up to 3 open items at a time. A vote weighs one point for each coffee, up
-to 5. When an item is shipped or declined, its votes are free again. A
-suggestion waits until the operator approves it.
-
-Buy Me a Coffee can add who pays:
-
-- **At once.** Set `BOTKIT_HTTP_ADDR` and `BOTKIT_HTTP_URL`
-  ([how](configuration.md#website)). Create a webhook there with the address
-  `BOTKIT_HTTP_URL` followed by `/coffee`, and choose the events for a payment,
-  a start and a refund. Put its signing secret in `YUNTA_COFFEE_SECRET`. A
-  refund removes the supporter. A test event adds nobody.
-- **On request.** Set `YUNTA_COFFEE_TOKEN`. The `supporters` page then has a
-  button that reads the whole list, and adds who is missing.
-
-Neither knows who that is in the chats. The operator adds it.
+backs up to 3 open items at a time. A vote is worth 1 to 5 points. When an item
+is shipped or declined, its votes are free again. A suggestion waits until the
+operator approves it.
 
 ## GitHub
 
@@ -409,7 +390,6 @@ The operator turns these off and on:
 | `sticker collecting` | The bot keeps no more stickers that people send.        |
 | `sticker sending`    | The bot does not send those it keeps.                   |
 | `sticker making`     | The bot makes none of a file or a link.                 |
-| `sticker drawing`    | The bot draws none.                                     |
 | `sticker sound`      | Every sticker is silent.                                |
 | `sticker names`      | Nobody renames one by asking for it.                    |
 | `files`              | The bot sends none from the web.                        |

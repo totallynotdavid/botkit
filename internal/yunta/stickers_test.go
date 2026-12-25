@@ -2,7 +2,6 @@ package yunta_test
 
 import (
 	"bytes"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -249,34 +248,12 @@ func TestAStickerGetsASound(t *testing.T) {
 	}
 }
 
-func TestABotWithAnImageModelDraws(t *testing.T) {
+func TestAStickerIsSilentWhileSoundsAreOff(t *testing.T) {
 	t.Parallel()
 
-	answer, err := json.Marshal(map[string]any{"data": []map[string]any{{"b64_json": still(t, "drawn.png")}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	room, model := newGroup(t, unlimited(),
-		botkittest.Setting("YUNTA_IMAGE_API_KEY", "image-key"), botkittest.Setting("YUNTA_IMAGE_API_URL", serve(t, answer)))
-
-	sticker(t, room, model, "draw_sticker", `{"prompt": "A red square"}`)
-	expectPart(t, situation(room, model), "- [s1] A red square: A red square")
-	expectPart(t, tell(room, model, ana, "check_usage", `{}`), "1 picture drawn")
-
+	room, model := openGroup(t, yunta.LocalBot(), unlimited())
 	room.Switch(soundFeature, false)
-	expectPart(t, tell(room, model, ana, "draw_sticker", `{"prompt": "A red square", "say": "hi"}`), "It is silent")
-}
 
-func TestABotWithoutAnImageModelDoesNotOfferToDraw(t *testing.T) {
-	t.Parallel()
-
-	room, model := newGroup(t)
-	situation(room, model)
-
-	for _, tool := range model.Heard().Tools {
-		if tool == "draw_sticker" {
-			t.Error("the model can draw")
-		}
-	}
+	link := `{"address": "` + serve(t, still(t, "square.png")) + `", "say": "hi"}`
+	expectPart(t, tell(room, model, ana, "sticker_from_link", link), "It is silent")
 }

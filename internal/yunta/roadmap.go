@@ -288,7 +288,7 @@ func (r roadmap) query(ctx context.Context, which, order string, args ...any) ([
 		return &one, err
 	}, fmt.Sprintf(`
 SELECT i.id, i.title, i.detail, i.state, coalesce(p.name, ''), i.created_at,
-       count(s.id), coalesce(sum(min(s.coffees, %d)), 0) AS points
+       count(s.id), coalesce(sum(min(s.weight, %d)), 0) AS points
 FROM yunta_roadmap i
 LEFT JOIN yunta_supporters p ON p.id = i.proposer
 LEFT JOIN yunta_votes v ON v.item = i.id
