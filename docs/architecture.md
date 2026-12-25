@@ -50,6 +50,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`internal/yunta`](../internal/yunta)           | The yunta bot: when it answers and what it says to the model, its limits, its stickers, and what it keeps for a chat.                           |
 | [`internal/sticker`](../internal/sticker)       | Making stickers and their sounds of what a message brings, for the ready module and for yunta.                                                  |
 | [`internal/youtube`](../internal/youtube)       | Running `yt-dlp` to find, describe, read and download videos, for the ready module and for yunta.                                               |
+| [`internal/cron`](../internal/cron)             | Reading the five fields of a cron schedule, and telling whether one was due in a span of time.                                                  |
 | [`internal/drawing`](../internal/drawing)       | The client of an image model that speaks the OpenAI images API.                                                                                 |
 | [`internal/aitest`](../internal/aitest)         | A made-up Claude for the tests of a bot that answers with one.                                                                                  |
 | [`internal/speech`](../internal/speech)         | The clients of the transcription and speech synthesis servers.                                                                                  |

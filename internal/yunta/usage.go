@@ -21,6 +21,9 @@ const (
 	forDrawing = "drawing"
 	forSpeech  = "speech"
 	forVideos  = "reading long videos"
+	forPhotos  = "looking at pictures"
+	// The summaries that the operator schedules.
+	forSummaries = "summaries"
 
 	week = 7 * 24 * time.Hour
 

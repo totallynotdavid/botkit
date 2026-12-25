@@ -16,9 +16,9 @@ func (r roadmap) page() []module.Section {
 	}
 
 	remove := module.Action{
-		Label: "Delete", Confirm: "Delete this item and its votes?",
+		Label: labelDelete, Confirm: "Delete this item and its votes?",
 		Run: module.Submits(func(ctx context.Context, _ module.Visit, number string, _ struct{}) (string, error) {
-			return "Deleted.", r.remove(ctx, number)
+			return saidDeleted, r.remove(ctx, number)
 		}),
 	}
 	decline, reopen := r.moves("Decline", declined), r.moves("Reopen", open)

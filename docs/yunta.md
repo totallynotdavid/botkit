@@ -104,6 +104,8 @@ People ask for all of these in their own words:
 - **Supporters and the roadmap.** It says who helps to run it and what gets
   built next. Supporters [vote and suggest](#supporters-and-the-roadmap).
 
+The operator can also have it send [summaries](#summaries) of a group.
+
 A reminder that comes due while the bot is stopped runs when it starts again.
 One that runs once is tried up to 3 times, 10 minutes apart, unless the bot
 already did something before it failed.
@@ -242,6 +244,35 @@ stays in the repository.
 GitHub publishes websites from public repositories, and from private ones only
 for accounts that pay. Such a website is public either way.
 
+## Summaries
+
+The operator picks a group, the chat that gets its summary, and the times. The
+summary says what people decided, asked and shared since the last one, and up to
+4 pictures that matter follow it. The first one covers the last day, as far as
+the bot kept it.
+
+The times are five fields: minute, hour, day, month and weekday, in
+`YUNTA_TIME_ZONE`. Each is `*`, a number, a range, a list or a step. Sunday is 0
+or 7.
+
+| When           | Runs                               |
+| -------------- | ---------------------------------- |
+| `0 9 * * *`    | Every day at 9:00.                 |
+| `30 18 * * 5`  | On Fridays at 18:30.               |
+| `0 9,21 * * *` | Every day at 9:00 and 21:00.       |
+| `0 */6 * * *`  | At 0:00, 6:00, 12:00 and 18:00.    |
+| `0 8 1 * 1`    | On the 1st and on Mondays at 8:00. |
+
+- For this the bot reads along. In a group with a summary that is on, it keeps
+  every message and picture for 14 days, tagged or not. It says so when someone
+  asks. It keeps nothing of other groups.
+- Everyone in the chat that gets the summary reads what the group wrote. The
+  text and pictures go to the model too.
+- When nobody wrote, the summary says so. When more than 600 messages came, it
+  covers the last 600 and says so.
+- When one fails, the page says why, and the next one covers its time too. One
+  that was due while the bot was stopped still goes out within 10 minutes.
+
 ## Addresses that the model chooses
 
 The model chooses the addresses that the bot opens. They are on the open web
@@ -281,6 +312,7 @@ Set `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD`
 | `github`             | The bot neither reads nor changes anything on GitHub.  |
 | `supporters`         | The bot does not say who helps. They keep their limit. |
 | `roadmap`            | Nobody sees it, votes or suggests.                     |
+| `summaries`          | The bot sends none, and keeps no messages for them.    |
 
 These have a page:
 
@@ -302,3 +334,5 @@ These have a page:
 - `supporters` lists who helped. The operator adds, changes and removes them.
 - `roadmap` lists the suggestions, the open items with their points, and what is
   finished or declined. The operator adds items and moves them between these.
+- `summaries` lists the [summaries](#summaries) with their times, when each was
+  last sent and what went wrong. The operator adds, changes and deletes them.
