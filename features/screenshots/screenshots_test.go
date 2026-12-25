@@ -61,7 +61,9 @@ func serve(t *testing.T) *served {
 		mux.HandleFunc("GET "+path, func(writer http.ResponseWriter, _ *http.Request) {
 			writer.Header().Set("Content-Type", "text/html")
 
-			_, err := writer.Write([]byte("<!doctype html><title>Paint</title><style>body{margin:0}div{height:1000px}</style>" + body))
+			// The empty drawing tells the browser that the page has drawn itself.
+			_, err := writer.Write([]byte("<!doctype html><title>Paint</title><style>body{margin:0}div{height:1000px}</style>" +
+				`<canvas style="position:absolute"></canvas>` + body))
 			if err != nil {
 				t.Errorf("write a page: %v", err)
 			}
