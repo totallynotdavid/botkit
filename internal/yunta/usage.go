@@ -20,6 +20,7 @@ const (
 	forLooking = "looking at stickers"
 	forDrawing = "drawing"
 	forSpeech  = "speech"
+	forVideos  = "reading long videos"
 
 	week = 7 * 24 * time.Hour
 

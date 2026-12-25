@@ -15,6 +15,7 @@ import (
 	"github.com/risinghq/botkit/ai"
 	"github.com/risinghq/botkit/internal/drawing"
 	"github.com/risinghq/botkit/internal/openweb"
+	"github.com/risinghq/botkit/internal/youtube"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -53,12 +54,20 @@ type answers struct {
 
 // newAnswers is a module.New.
 func newAnswers(ctx context.Context, host module.Host) (module.Module, error) {
-	return build(ctx, host, openweb.IsPublic)
+	return build(ctx, host, outside{allowed: openweb.IsPublic, ytdlp: youtube.Find()})
 }
 
-// build puts the bot together, which opens only the addresses that allowed accepts.
-// Its module has no name, because a bot that does not answer is one that is off.
-func build(ctx context.Context, host module.Host, allowed func(netip.AddrPort) bool) (module.Module, error) {
+// outside is what the bot reaches the web through.
+type outside struct {
+	// allowed accepts the addresses that the bot may open.
+	allowed func(netip.AddrPort) bool
+	// ytdlp is the path of yt-dlp, or "" without one.
+	ytdlp string
+}
+
+// build puts the bot together. Its module has no name, because a bot that does not
+// answer is one that is off.
+func build(ctx context.Context, host module.Host, world outside) (module.Module, error) {
 	name := host.Env.String("YUNTA_MODEL", "claude-haiku-5-5")
 	model, unknown := ai.New(
 		host.Env.Required("YUNTA_API_KEY"), host.Env.String("YUNTA_API_URL", "https://api.anthropic.com"), name,
@@ -77,7 +86,7 @@ func build(ctx context.Context, host module.Host, allowed func(netip.AddrPort) b
 		log:      host.Log,
 	}
 	bot.about = about{model: name, perMinute: bot.limits.perMinute, direct: bot.direct}
-	files := openweb.NewFiles(allowed)
+	files := openweb.NewFiles(world.allowed)
 	sent := &sending{
 		files: files, usage: bot.usage, log: host.Log, tts: host.TTS,
 		voices: strings.Fields(strings.ReplaceAll(host.Env.String("YUNTA_VOICES", defaultVoices), ",", " ")),
@@ -101,10 +110,15 @@ func build(ctx context.Context, host module.Host, allowed func(netip.AddrPort) b
 		return module.Module{}, fmt.Errorf("YUNTA_TIME_ZONE: %w", noZone)
 	}
 
-	err := errors.Join(shared.equip(ctx, host.TTS), sent.equip(ctx), taken.equip(ctx, openweb.Dialer(allowed)))
+	watched := &videos{usage: bot.usage, log: host.Log, model: model, modelName: name, stickers: shared}
+
+	err := errors.Join(shared.equip(ctx, host.TTS), sent.equip(ctx),
+		taken.equip(ctx, openweb.Dialer(world.allowed)), watched.equip(ctx, world.ytdlp))
 	if err != nil {
 		return module.Module{}, err
 	}
+
+	watched.converter = sent.converter
 
 	_, err = host.Database.ExecContext(ctx,
 		historySchema+limitsSchema+memorySchema+checklistSchema+remindersSchema+usageSchema+shelfSchema)
@@ -130,7 +144,7 @@ func build(ctx context.Context, host module.Host, allowed func(netip.AddrPort) b
 			reminders{database: host.Database, zone: zone, carryOut: bot.carryOut}.module(),
 			reactions{log: host.Log}.module(),
 			bot.usage.module(),
-		}, sent.modules(), taken.modules(), shared.modules()),
+		}, sent.modules(), watched.modules(), taken.modules(), shared.modules()),
 	}, nil
 }
 
