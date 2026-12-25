@@ -68,7 +68,7 @@ version = "2"
     [linters.settings.wrapcheck]
       extra-ignore-sigs = ["botkit/messaging.Refuse(", "botkit/messaging.Deny(", "botkit/messaging.Operator).Table(", "field Run func(ctx context.Context, op"]
       # Errors of these packages already say what failed.
-      ignore-package-globs = ["github.com/risinghq/botkit/module", "github.com/risinghq/botkit/internal/sticker"]
+      ignore-package-globs = ["github.com/risinghq/botkit/module", "github.com/risinghq/botkit/internal/sticker", "github.com/risinghq/botkit/internal/youtube"]
 
     [linters.settings.revive]
       rules = [
@@ -84,7 +84,7 @@ version = "2"
 
     # GitHub, Notion and yt-dlp name their fields in snake_case.
     [[linters.exclusions.rules]]
-      path = "features/(github/(api|github)|notion/(api|values)|youtube/ytdlp)\\.go"
+      path = "(features/(github/(api|github)|notion/(api|values))|internal/youtube/youtube)\\.go"
       linters = ["tagliatelle"]
 
     # The made-up Discord and Telegram answer in JSON. Constants for its field

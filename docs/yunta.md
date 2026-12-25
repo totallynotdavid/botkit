@@ -42,8 +42,9 @@ too, except `BOTKIT_RATE_LIMIT_*`: this bot has limits of its own.
   as read.
 
 It sees the picture or sticker of the message, or else that of the message it
-replies to. It does not hear recordings or watch videos. When it searched the
-web, the links it used come after the answer.
+replies to. It does not hear recordings or watch videos: of a YouTube video it
+reads [the captions](#youtube). When it searched the web, the links it used come
+after the answer.
 
 When no answer comes, it says that it got tangled up.
 
@@ -82,6 +83,8 @@ People ask for all of these in their own words:
 - **Polls.** It asks the chat to vote, with 2 to 12 options.
 - **Layouts.** It draws a table, a timetable or a card as a picture.
 - **Screenshots.** It sends a picture of [a web page](#layouts-and-screenshots).
+- **YouTube.** It finds a video, says what is in it, or sends it, its audio or a
+  sticker of it ([how](#youtube)).
 
 A reminder that comes due while the bot is stopped runs when it starts again.
 One that runs once is tried up to 3 times, 10 minutes apart, unless the bot
@@ -137,6 +140,22 @@ up to 4,000 high.
 A screenshot shows the top of a page, or on request the page down to 4,000
 pixels. It asks for the page in Spanish.
 
+## YouTube
+
+This needs `yt-dlp` on the `PATH` of the bot, and `ffmpeg` to send anything of a
+video. Without `yt-dlp` the bot has none of it. Update `yt-dlp` when YouTube
+starts to refuse it. The terms of YouTube forbid downloads, so switch `youtube`
+off where that matters.
+
+The bot knows what a video says from its captions. It reads up to 48,000 bytes
+as they are. The model first makes notes of longer ones, one call for every
+30,000 bytes, which the usage report names "reading long videos".
+
+It sends a video of up to 10 minutes, and the audio of one of up to an hour,
+both in at most 16 MB or what the platform takes. It also makes a sticker of a
+moment. Each person gets 6 of these an hour, and a restart starts the hour anew.
+While it works on one, the message that asks has an ⏳.
+
 ## Addresses that the model chooses
 
 The model chooses the addresses that the bot opens. They are on the open web
@@ -170,6 +189,7 @@ Set `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD`
 | `polls`              | The bot asks nobody to vote.                         |
 | `layouts`            | The bot draws no tables or cards.                    |
 | `screenshots`        | The bot sends no pictures of web pages.              |
+| `youtube`            | The bot finds, reads and sends no videos of YouTube. |
 
 These have a page:
 

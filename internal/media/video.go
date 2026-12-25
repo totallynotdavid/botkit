@@ -64,15 +64,7 @@ func (c *Converter) ToVideo(ctx context.Context, input []byte, most int) (video 
 		return Video{}, err
 	}
 
-	video = Video{Data: data}
-	video.Cover = c.cover(ctx, dir)
-
-	// Without ffprobe the video goes without its size and length.
-	made, probeErr := c.Probe(ctx, data)
-	if probeErr == nil {
-		video.Seconds = seconds(made.Duration)
-		video.Width, video.Height = uint32(max(made.Width, 0)), uint32(max(made.Height, 0)) // #nosec G115 -- of a small picture.
-	}
+	video = c.watch(ctx, dir, filepath.Join(dir, videoFile), data)
 
 	given, probeErr := c.Probe(ctx, input)
 	if probeErr == nil {
@@ -93,15 +85,9 @@ func (c *Converter) encodeVideo(ctx context.Context, dir, inPath string, most in
 	var size int
 
 	for _, step := range videoSteps() {
-		data, err := c.runAndRead(ctx, dir, filepath.Join(dir, videoFile), slices.Concat(from(inPath), []string{
-			"-map", "0:v:0", "-map", "0:a:0?",
+		data, err := c.runAndRead(ctx, dir, filepath.Join(dir, videoFile), slices.Concat(from(inPath), playable(step.width, "128k"), []string{
 			"-t", strconv.Itoa(VideoSeconds),
-			// H.264 takes only even sizes.
-			"-vf", fmt.Sprintf("scale='trunc(min(%d,iw)/2)*2':-2", step.width),
-			"-c:v", "libx264", "-profile:v", "baseline", "-level", "3.1", "-pix_fmt", "yuv420p",
-			"-preset", "veryfast", "-crf", strconv.Itoa(step.loss),
-			"-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
-			"-movflags", "+faststart",
+			"-profile:v", "baseline", "-level", "3.1", "-crf", strconv.Itoa(step.loss),
 			videoFile,
 		})...)
 		if err != nil && strings.Contains(err.Error(), "matches no streams") {
@@ -121,11 +107,23 @@ func (c *Converter) encodeVideo(ctx context.Context, dir, inPath string, most in
 	return nil, fmt.Errorf("%w: video is %d bytes, limit is %d", ErrTooLarge, size, most)
 }
 
-// cover is a picture of the video in dir, or nil when there is none to make.
-func (c *Converter) cover(ctx context.Context, dir string) []byte {
+// playable are the options of an MP4 of H.264 and AAC that is up to so many pixels
+// wide. H.264 takes only even sizes.
+func playable(width int, soundRate string) []string {
+	return []string{
+		"-map", "0:v:0", "-map", "0:a:0?",
+		"-vf", fmt.Sprintf("scale='trunc(min(%d,iw)/2)*2':-2", width),
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast",
+		"-c:a", "aac", "-b:a", soundRate, "-ar", "44100", "-ac", "2",
+		"-movflags", "+faststart",
+	}
+}
+
+// cover is a picture of the video at path, or nil when there is none to make.
+func (c *Converter) cover(ctx context.Context, dir, path string) []byte {
 	const name = "cover.jpg"
 
-	data, err := c.runAndRead(ctx, dir, filepath.Join(dir, name), slices.Concat(from(videoFile), []string{
+	data, err := c.runAndRead(ctx, dir, filepath.Join(dir, name), slices.Concat(from(path), []string{
 		"-vf", coverFilter, "-frames:v", "1", "-q:v", "6", name,
 	})...)
 	if err != nil {

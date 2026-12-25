@@ -229,7 +229,7 @@ func TestAFailedAnswerSaysSo(t *testing.T) {
 func TestASwitchedOffFeatureIsGoneFromTheAnswers(t *testing.T) {
 	t.Parallel()
 
-	room, model := newGroup(t)
+	room, model := openGroup(t, yunta.LocalBot())
 	model.Next(aitest.Says("one"), aitest.Says("two"), aitest.Says("three"))
 
 	room.Write(ana, tag+" one")
