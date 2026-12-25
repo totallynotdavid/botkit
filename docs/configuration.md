@@ -150,10 +150,15 @@ keep.
 | ---------------------- | ------- | ---------------------------------------------------------------------------------- |
 | `BOTKIT_HTTP_ADDR`     | none    | Address to open it at, such as `127.0.0.1:8080`. Empty opens none.                 |
 | `BOTKIT_SITE_PASSWORD` | none    | The password, at least 16 characters. The bot does not start with only an address. |
+| `BOTKIT_HTTP_URL`      | none    | Where the web reaches that address, such as `https://bot.example.org`.             |
 
 The connection is not encrypted, so keep the address on `127.0.0.1`. To reach it
-from elsewhere, put a proxy or a tunnel that adds TLS in front. A new password
-signs everybody out.
+from elsewhere, put a proxy or a tunnel that adds TLS in front, and set
+`BOTKIT_HTTP_URL` to its address. Only a bot that other services answer to needs
+that setting.
+
+A new password signs everybody out. It also protects the keys that you type on
+the website, so after a change you type those again.
 
 While the website is on, the bot keeps the names of the people who write to it,
 to show them there.

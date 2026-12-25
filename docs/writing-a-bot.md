@@ -88,16 +88,16 @@ A `module.New` function runs once when the bot starts. It gets a `module.Host`
 with the database, the log, and the command prefix, and returns a
 `module.Module`. Every field of it is optional:
 
-| Field       | Runs                                                                         |
-| ----------- | ---------------------------------------------------------------------------- |
-| `Commands`  | When somebody writes `!name`, or picks `/name` in the menu.                  |
-| `OnMessage` | On a message that is no command. `Wants` narrows which messages it gets.     |
-| `Overhear`  | On every message that is no command, to read it and not answer.              |
-| `OnJoin`    | When somebody joins a community, and again for each WhatsApp group in it.    |
-| `OnMove`    | When a WhatsApp group is linked to a community, or unlinked from it.         |
-| `OnDelete`  | When the bot deletes a place it made.                                        |
-| `Jobs`      | Every so often, with no message to answer. The REPL runs none.               |
-| `Hooks`     | When another program sends an HTTP request. Needs `HTTP: true` in the `Bot`. |
+| Field       | Runs                                                                      |
+| ----------- | ------------------------------------------------------------------------- |
+| `Commands`  | When somebody writes `!name`, or picks `/name` in the menu.               |
+| `OnMessage` | On a message that is no command. `Wants` narrows which messages it gets.  |
+| `Overhear`  | On every message that is no command, to read it and not answer.           |
+| `OnJoin`    | When somebody joins a community, and again for each WhatsApp group in it. |
+| `OnMove`    | When a WhatsApp group is linked to a community, or unlinked from it.      |
+| `OnDelete`  | When the bot deletes a place it made.                                     |
+| `Jobs`      | Every so often, with no message to answer. The REPL runs none.            |
+| `Hooks`     | When another program sends an [HTTP request](#hooks).                     |
 
 Give it a `Name` and an `About`, one sentence on what it does, and the operator
 can [switch it off](#switches).
@@ -181,6 +181,36 @@ there.
 
 An AI module takes `Toolbox.In(ctx, chat)` again for each answer, because what
 is in it changes with the switches and the chat.
+
+### Hooks
+
+A hook answers requests that carry the operator's token. Set `HTTP: true` in the
+`Bot` for them.
+
+With `Public: true` it answers without the token, in a bot with a website too.
+That is for a service that signs what it sends, or for a browser that comes back
+from one. The hook must check the signature, or a code that it gave out, before
+it does anything.
+
+The answer is a `Body`, sent as JSON, or a `Notice`, a page with a title and a
+sentence for a person. `host.URL` is where the web reaches the bot, to tell a
+service where to send. It is empty until the operator
+[sets it](configuration.md#website).
+
+### Secrets
+
+`host.Vault` encrypts a key that somebody gives the bot, before your module
+writes it to the database:
+
+```go
+sealed, err := host.Vault.Seal("answers key", key)
+key, err := host.Vault.Open("answers key", sealed)
+```
+
+The password of the website protects it. After the operator changes that, `Open`
+fails with `module.ErrSealed`, and your module asks for the key again. In a bot
+without a password `host.Vault` is nil, and the module has nowhere safe to keep
+a key.
 
 ### Settings of a module
 

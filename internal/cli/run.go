@@ -88,6 +88,8 @@ func prepare(ctx context.Context, cfg settings, log *slog.Logger) (prepared, err
 // host is what cfg and the open store give the modules.
 func host(cfg settings, database *sql.DB, log *slog.Logger) module.Host {
 	return module.Host{
+		URL:      cfg.http.URL,
+		Password: cfg.http.Password,
 		Database: database,
 		Log:      log,
 		Prefix:   cmp.Or(cfg.setup.Prefix, defaultPrefix),
