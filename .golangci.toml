@@ -84,7 +84,7 @@ version = "2"
 
     # GitHub, Notion and yt-dlp name their fields in snake_case.
     [[linters.exclusions.rules]]
-      path = "(features/(github/(api|github)|notion/(api|values))|internal/youtube/youtube)\\.go"
+      path = "(features/(github/(api|github)|notion/(api|login|values))|internal/youtube/youtube)\\.go"
       linters = ["tagliatelle"]
 
     # The made-up Discord and Telegram answer in JSON. Constants for its field

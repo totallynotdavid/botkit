@@ -1,5 +1,5 @@
 // Package notion is the module that lets an AI read and write Notion, in the
-// chats that the operator connects.
+// chats that are connected to it. The operator connects them, or the people there.
 package notion
 
 import (
@@ -7,10 +7,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
-	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/risinghq/botkit/internal/rest"
@@ -23,57 +22,77 @@ const (
 
 	// version fixes the shape of what Notion answers.
 	version = "2026-12-01"
-
-	schema = `CREATE TABLE IF NOT EXISTS notion_chats (
-	chat      TEXT PRIMARY KEY,
-	workspace TEXT NOT NULL
-)`
 )
 
-var errTokens = errors.New("NOTION_TOKENS needs a name for each token, such as work=TOKEN,home=TOKEN")
+var (
+	errTokens = errors.New("NOTION_TOKENS needs a name for each token, such as work=TOKEN,home=TOKEN")
+
+	errNotConnected = messaging.Refuse("This chat is not connected to Notion. " +
+		"Whoever runs the bot can connect it on the bot's website.")
+	errUnlinked  = messaging.Refuse("This chat is not connected to Notion. Ask me to connect it, and I send a link for that.")
+	errExpired   = messaging.Refuse("Notion no longer lets me in from this chat. Ask me to connect it again.")
+	errOperators = messaging.Refuse("Whoever runs the bot connected this chat to Notion, and can change that on the bot's website.")
+)
 
 type notion struct {
 	database *sql.DB
+	address  string
 	// workspaces are the connections to Notion, by the names that the operator chose.
 	workspaces map[string]api
+	// login is nil in a bot where only the operator connects chats.
+	login *login
+	// renewing keeps two answers from renewing the same key.
+	renewing sync.Mutex
 }
 
-// New is a module.New. NOTION_TOKENS has the tokens of the connections to
-// Notion. Without any, the module has nothing to offer.
+// New is a module.New. NOTION_TOKENS has the tokens of the operator's connections
+// to Notion. NOTION_CLIENT_ID and NOTION_CLIENT_SECRET are the keys of a public
+// connection, with which people connect their own chats. Without either, the
+// module has nothing to offer.
 func New(ctx context.Context, host module.Host) (module.Module, error) {
 	tokens, err := readTokens(host.Env.String("NOTION_TOKENS", ""))
 	if err != nil {
 		return module.Module{}, err
 	}
 
-	if len(tokens) == 0 {
-		host.Log.InfoContext(ctx, "notion disabled: NOTION_TOKENS is empty")
+	address := host.Env.String("NOTION_API_URL", "https://api.notion.com/v1")
+
+	entrance, err := newLogin(host, address)
+	if err != nil {
+		return module.Module{}, err
+	}
+
+	if len(tokens) == 0 && entrance == nil {
+		host.Log.InfoContext(ctx, "notion disabled: NOTION_TOKENS and NOTION_CLIENT_ID are empty")
 
 		return module.Module{}, nil
 	}
 
-	_, err = host.Database.ExecContext(ctx, schema)
+	err = createChats(ctx, host.Database)
 	if err != nil {
-		return module.Module{}, fmt.Errorf("create the table of Notion: %w", err)
+		return module.Module{}, err
 	}
 
-	feature := &notion{database: host.Database, workspaces: map[string]api{}}
-
+	feature := &notion{database: host.Database, address: address, workspaces: map[string]api{}, login: entrance}
 	for name, token := range tokens {
-		feature.workspaces[name] = api{rest.Client{
-			HTTP:   &http.Client{Timeout: timeout},
-			URL:    host.Env.String("NOTION_API_URL", "https://api.notion.com/v1"),
-			Header: http.Header{"Authorization": {"Bearer " + token}, "Notion-Version": {version}},
-		}}
+		feature.workspaces[name] = feature.open(token)
 	}
 
-	return module.Module{
+	built := module.Module{
 		Name:     "notion",
-		About:    "Reads and writes Notion, in the chats that you connect.",
+		About:    "Reads and writes Notion, in the chats that are connected to it.",
 		Tools:    feature.tools(),
+		Knows:    feature.knows,
 		Page:     feature.page(),
 		OnDelete: forgetChat,
-	}, nil
+	}
+
+	if entrance != nil {
+		built.Tools = append(built.Tools, feature.loginTools()...)
+		built.Hooks = []module.Hook{{Pattern: "GET " + callbackPath, Public: true, Handle: feature.callback}}
+	}
+
+	return built, nil
 }
 
 // readTokens reads "work=TOKEN,home=TOKEN". A token on its own is called notion.
@@ -102,105 +121,69 @@ func readTokens(setting string) (map[string]string, error) {
 	return tokens, nil
 }
 
-// workspaceOf is the connection that the operator gave the chat of msg.
-func (n *notion) workspaceOf(ctx context.Context, msg messaging.Message) (api, error) {
-	var name string
+func (n *notion) open(token string) api {
+	return api{Client: rest.Client{
+		HTTP:   &http.Client{Timeout: timeout},
+		URL:    n.address,
+		Header: http.Header{"Authorization": {"Bearer " + token}, "Notion-Version": {version}},
+	}}
+}
 
-	err := n.database.QueryRowContext(ctx, `SELECT workspace FROM notion_chats WHERE chat = ?`, msg.Chat).Scan(&name)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return api{}, fmt.Errorf("find the Notion of a chat: %w", err)
+// workspaceOf is the connection of the chat of msg.
+func (n *notion) workspaceOf(ctx context.Context, msg messaging.Message) (api, error) {
+	found, err := n.find(ctx, msg.Chat)
+	if err != nil {
+		return api{}, err
 	}
 
-	workspace, ok := n.workspaces[name]
-	if !ok {
-		return api{}, messaging.Refuse("This chat is not connected to Notion. Whoever runs the bot can connect it on the bot's website.")
+	if found.isOwn() && n.login != nil {
+		return n.ownWorkspace(msg.Chat, found)
+	}
+
+	workspace, ok := n.workspaces[found.workspace]
+
+	switch {
+	case ok && !found.isOwn():
+		return workspace, nil
+	case n.login != nil:
+		return api{}, errUnlinked
+	default:
+		return api{}, errNotConnected
+	}
+}
+
+func (n *notion) ownWorkspace(chat messaging.Address, found connected) (api, error) {
+	access, err := n.login.vault.Open(accessOf(chat), found.access)
+	if err != nil {
+		return api{}, errExpired
+	}
+
+	workspace := n.open(access)
+	workspace.renew = func(ctx context.Context) (api, error) {
+		renewed, err := n.renew(ctx, chat, access)
+
+		return n.open(renewed), err
 	}
 
 	return workspace, nil
 }
 
-type connection struct {
-	Chat      messaging.Address `label:"Chat"`
-	Workspace string            `about:"A name from NOTION_TOKENS. Empty takes the only one." label:"Notion" optional:"true"`
-}
-
-func (n *notion) page() []module.Section {
-	return []module.Section{{
-		Title: "Connected chats",
-		About: "Everyone in a connected chat can have the bot read and change what its Notion connection reaches. " +
-			"You choose those pages in Notion.",
-		Read:    n.read,
-		Actions: []module.Action{{Label: "Connect", Run: module.Submits(n.connect)}},
-		RowActions: []module.Action{{
-			Label: "Disconnect", Confirm: "Take Notion away from this chat?",
-			Run: module.Submits(func(ctx context.Context, _ module.Visit, chat string, _ struct{}) (string, error) {
-				_, err := n.database.ExecContext(ctx, `DELETE FROM notion_chats WHERE chat = ?`, chat)
-				if err != nil {
-					return "", fmt.Errorf("disconnect a chat from Notion: %w", err)
-				}
-
-				return "Disconnected.", nil
-			}),
-		}},
-	}}
-}
-
-func (n *notion) connect(ctx context.Context, _ module.Visit, _ string, asked connection) (string, error) {
-	names := slices.Sorted(maps.Keys(n.workspaces))
-
-	if asked.Workspace == "" && len(names) == 1 {
-		asked.Workspace = names[0]
-	}
-
-	if _, ok := n.workspaces[asked.Workspace]; !ok {
-		return "", messaging.Refuse("Choose one of: %s.", strings.Join(names, ", "))
-	}
-
-	_, err := n.database.ExecContext(ctx, `INSERT INTO notion_chats (chat, workspace) VALUES (?, ?)
-ON CONFLICT (chat) DO UPDATE SET workspace = excluded.workspace`, asked.Chat, asked.Workspace)
+// knows tells the AI whether chat is connected, so that it offers the link only
+// where one is missing.
+func (n *notion) knows(ctx context.Context, chat messaging.Address) (string, error) {
+	found, err := n.find(ctx, chat)
 	if err != nil {
-		return "", fmt.Errorf("connect a chat to Notion: %w", err)
+		return "", err
 	}
 
-	return "Connected.", nil
-}
-
-func (n *notion) read(ctx context.Context, visit module.Visit) (module.Content, error) {
-	rows, err := n.database.QueryContext(ctx, `SELECT chat, workspace FROM notion_chats ORDER BY workspace, chat`)
-	if err != nil {
-		return module.Content{}, fmt.Errorf("read the chats of Notion: %w", err)
-	}
-	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
-
-	content := module.Content{Columns: []string{"Chat", "Notion"}, Empty: "No chat reaches Notion yet. Connect the first."}
-
-	for rows.Next() {
-		var (
-			chat      messaging.Address
-			workspace string
-		)
-
-		err := rows.Scan(&chat, &workspace)
-		if err != nil {
-			return module.Content{}, fmt.Errorf("read a chat of Notion: %w", err)
+	if found.workspace == "" {
+		if n.login == nil {
+			return "", nil
 		}
 
-		content.Rows = append(content.Rows, module.Row{ID: string(chat), Cells: []any{visit.Chat(ctx, chat), workspace}})
+		return "This chat is not connected to Notion. When someone wants something from there, offer connect_notion.", nil
 	}
 
-	err = rows.Err()
-	if err != nil {
-		return module.Content{}, fmt.Errorf("read the chats of Notion: %w", err)
-	}
-
-	return content, nil
-}
-
-func forgetChat(ctx context.Context, change *sql.Tx, place messaging.Address) error {
-	_, err := change.ExecContext(ctx, `DELETE FROM notion_chats WHERE chat = ?`, place)
-	if err != nil {
-		return fmt.Errorf("forget the Notion of a chat: %w", err)
-	}
-
-	return nil
+	return fmt.Sprintf("This chat is connected to Notion (%q). You see only the pages that were shared with you. "+
+		"When one is missing, say that, and not that it does not exist.", found.workspace), nil
 }

@@ -16,6 +16,24 @@ to, so connect only chats whose members may see it.
    `work=TOKEN,home=TOKEN`.
 4. Start the bot, and connect a chat on the Notion page of its website.
 
+### Let people connect their own chats
+
+People can also connect a chat to a Notion of their own, by asking the bot. It
+answers with a link that works once, for 15 minutes. Whoever opens it chooses
+which pages to share. Anyone in the chat can end that connection or replace it.
+A connection that you made changes only on the website.
+
+1. Set up the bot's website ([how](configuration.md#website)), with
+   `BOTKIT_HTTP_URL` as the address that the web reaches it at.
+2. In [Developer connections](https://app.notion.com/developers/connections),
+   make a public connection. Its redirect address is `BOTKIT_HTTP_URL` followed
+   by `/notion/callback`.
+3. Set `NOTION_CLIENT_ID` and `NOTION_CLIENT_SECRET` to the keys of that
+   connection. `NOTION_TOKENS` can stay empty.
+
+The bot encrypts the keys that Notion gives it with `BOTKIT_SITE_PASSWORD`.
+After you change that password, people connect their chats again.
+
 ## Google Sheets
 
 A public sheet needs no setup. For private ones, and to write:
