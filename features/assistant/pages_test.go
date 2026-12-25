@@ -112,7 +112,7 @@ func TestTheWebsiteShowsWhoSpentTheMoney(t *testing.T) {
 		t.Errorf("there were %s answers, want 4", got)
 	}
 
-	days := total.Days
+	days := total.Days.Bars
 	if today, earlier := days[len(days)-1].Amount, days[len(days)-3].Amount; len(days) != spendingDays || earlier <= 0 || today <= earlier {
 		t.Errorf("of %d days, today shows %v and two days ago %v", len(days), today, earlier)
 	}

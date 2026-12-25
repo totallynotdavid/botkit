@@ -33,7 +33,7 @@ type Section struct {
 // optional.
 type Content struct {
 	Figures []Figure
-	Days    []Day
+	Days    Days
 	// Columns are the titles of the cells of Rows.
 	Columns []string
 	Rows    []Row
@@ -51,12 +51,19 @@ type Figure struct {
 	Used float64 `json:"used,omitempty"`
 }
 
-// Day is a bar of a chart with one for each day.
+// Days is a chart with a bar for each day, the earliest first.
+type Days struct {
+	// Unit is "$", "%", or a word such as "answers".
+	Unit string
+	// Decimals is how many digits an amount shows after the point.
+	Decimals int
+	Bars     []Day
+}
+
+// Day is a bar of Days.
 type Day struct {
 	Day    time.Time
 	Amount float64
-	// Text is Amount as people read it, such as "$0.12".
-	Text string
 }
 
 // Row is a line of a table.

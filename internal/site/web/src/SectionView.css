@@ -63,28 +63,6 @@
   }
 }
 
-/* The hidden arrow of a header would lift its words when it comes first. */
-.part [data-slot="table-sort"] {
-  vertical-align: middle;
-}
-
-.used {
-  height: 0.375rem;
-  border-radius: 1rem;
-  background:
-    linear-gradient(var(--fill, var(--accent-fill)) 0 0) 0 /
-      calc(var(--used) * 100%) 100% no-repeat,
-    var(--border);
-
-  &[data-level="warning"] {
-    --fill: var(--warning);
-  }
-
-  &[data-level="danger"] {
-    --fill: var(--danger);
-  }
-}
-
 .figures {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));

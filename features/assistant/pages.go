@@ -19,6 +19,8 @@ const (
 
 	// spendingDays is how many bars the chart of the spending has.
 	spendingDays = 30
+	// spendingDecimals show an answer that costs less than a cent.
+	spendingDecimals = 4
 )
 
 // The website shows what every chat keeps, so a row there needs its chat as well
@@ -309,10 +311,10 @@ func (s spending) total(ctx context.Context, visit module.Visit) (module.Content
 		{Label: "Answers in 30 days", Value: strconv.Itoa(answers)},
 	}}
 
+	content.Days = module.Days{Unit: "$", Decimals: spendingDecimals}
 	for ago := spendingDays - 1; ago >= 0; ago-- {
-		cost := perDay[ago]
-		content.Days = append(content.Days, module.Day{
-			Day: midnight(ago), Amount: float64(cost) / microPerDollar, Text: "$" + cost.String(),
+		content.Days.Bars = append(content.Days.Bars, module.Day{
+			Day: midnight(ago), Amount: float64(perDay[ago]) / microPerDollar,
 		})
 	}
 
