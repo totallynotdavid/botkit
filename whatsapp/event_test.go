@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -198,6 +199,15 @@ func TestTranslateMessages(t *testing.T) {
 				msg.Text = "look"
 				msg.Media = &messaging.Media{Kind: messaging.MediaImage, MIME: "image/jpeg", Raw: image}
 			}),
+		},
+		{
+			"edit",
+			incoming(alice, alice, &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{
+				Type:          waE2E.ProtocolMessage_MESSAGE_EDIT.Enum(),
+				Key:           &waCommon.MessageKey{ID: new("FIRST")},
+				EditedMessage: text("new words"),
+			}}),
+			direct(func(msg *messaging.Message) { msg.ID, msg.Text, msg.Edited = "FIRST", "new words", true }),
 		},
 		{
 			"audio without text",

@@ -272,7 +272,13 @@ func (s *service) poll(writer http.ResponseWriter, request *http.Request, update
 		s.next++
 		id := s.next
 		s.mu.Unlock()
-		s.write(writer, ok([]object{{"update_id": id, "message": msg}}))
+
+		update := object{"update_id": id, "message": msg}
+		if edited, found := msg["edited_message"]; found {
+			update = object{"update_id": id, "edited_message": edited}
+		}
+
+		s.write(writer, ok([]object{update}))
 	case <-request.Context().Done():
 	case <-time.After(20 * time.Millisecond):
 		s.write(writer, ok([]object{}))

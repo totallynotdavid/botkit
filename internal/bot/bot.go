@@ -277,6 +277,13 @@ func (b *Bot) onMessage(msg messaging.Message) {
 	b.beginWork()
 
 	reason := b.filter(msg)
+	if msg.Edited && (reason != "" || b.screened == nil) {
+		// It was answered or dropped when it was new.
+		b.endWork()
+
+		return
+	}
+
 	if reason == "" && b.screened != nil {
 		b.screen(msg)
 
@@ -303,11 +310,14 @@ func (b *Bot) screenAll(ctx context.Context, screener messaging.Screener) {
 		case <-ctx.Done():
 			return
 		case msg := <-b.screened:
-			if b.keeps(ctx, screener, msg) {
-				b.dispatch(msg, "")
-			} else {
+			switch {
+			case !b.keeps(ctx, screener, msg):
 				b.endWork()
 				b.drop(msg, dropScreened)
+			case msg.Edited:
+				b.endWork()
+			default:
+				b.dispatch(msg, "")
 			}
 		}
 	}

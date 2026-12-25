@@ -73,9 +73,12 @@ func (r *rate) add(msg messaging.Message) string {
 
 // judge returns why msg is spam, or "" when it is not.
 func (f *filter) judge(ctx context.Context, msg messaging.Message) (string, error) {
-	often := f.rate.add(msg)
-	if often != "" {
-		return often, nil
+	// An edit is the same message again, so it does not count.
+	if !msg.Edited {
+		often := f.rate.add(msg)
+		if often != "" {
+			return often, nil
+		}
 	}
 
 	words, err := f.store.words(ctx, msg.Community)

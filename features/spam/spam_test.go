@@ -133,3 +133,18 @@ func TestAnAdminMarksSpamByReplying(t *testing.T) {
 	room.Press("spam", "Removed", "Not spam", rows[0].ID, "{}")
 	expectRemoved(t, room.Write("luis", "Earn money from home today"), false)
 }
+
+func TestEditingAMessageIntoSpamRemovesIt(t *testing.T) {
+	t.Parallel()
+
+	room := botkittest.NewServer(t, bouncer())
+	room.Write("owner", "!blockword add casino")
+
+	expectRemoved(t, room.Write("luis", "hello"), false)
+	expectRemoved(t, room.Edit("luis", "hello again"), false)
+	expectRemoved(t, room.Edit("luis", "casino"), true)
+
+	if got := room.Edit("owner", "!blockword list"); got.Text() != "" {
+		t.Errorf("an edited command ran: %q", got.Text())
+	}
+}

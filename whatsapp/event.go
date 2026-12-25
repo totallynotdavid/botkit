@@ -81,7 +81,15 @@ func toMessage(evt *events.Message, bot self) (messaging.Message, bool) {
 		return messaging.Message{}, false
 	}
 
-	msg := unwrap(evt.Message)
+	messageID, msg := info.ID, unwrap(evt.Message)
+
+	// An edit is a protocol message that names the first version.
+	edit := msg.GetProtocolMessage()
+	edited := edit.GetType() == waE2E.ProtocolMessage_MESSAGE_EDIT
+
+	if edited {
+		messageID, msg = edit.GetKey().GetID(), unwrap(edit.GetEditedMessage())
+	}
 
 	text, media := content(msg)
 	if strings.TrimSpace(text) == "" && media == nil {
@@ -92,7 +100,7 @@ func toMessage(evt *events.Message, bot self) (messaging.Message, bool) {
 	refers := contextInfo(msg)
 
 	return messaging.Message{
-		ID:       info.ID,
+		ID:       messageID,
 		Chat:     address(chatJID(info.MessageSource)),
 		Sender:   address(info.Sender),
 		User:     user,
@@ -105,6 +113,7 @@ func toMessage(evt *events.Message, bot self) (messaging.Message, bool) {
 		Media:    media,
 		Quoted:   bot.quoted(refers),
 		Time:     info.Timestamp,
+		Edited:   edited,
 	}, true
 }
 

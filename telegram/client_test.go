@@ -93,6 +93,18 @@ func TestReceive(t *testing.T) {
 	}
 }
 
+func TestReceivesAnEditAsTheSameMessage(t *testing.T) {
+	t.Parallel()
+
+	service := connected(t)
+	edit := fromAna(object{"text": "new words", "edit_date": 1700000060})
+
+	got, isMessage := service.receive(object{"edited_message": edit}).(messaging.MessageReceived)
+	if !isMessage || !got.Message.Edited || got.Message.Text != "new words" || got.Message.Time.Unix() != 1700000060 {
+		t.Errorf("got %+v, want the edit", got)
+	}
+}
+
 // Anyone can write as a channel, and an anonymous admin has no ID to check.
 func TestIgnoresMessagesWithoutAPerson(t *testing.T) {
 	t.Parallel()

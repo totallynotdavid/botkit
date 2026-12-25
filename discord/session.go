@@ -79,6 +79,7 @@ func (c *Client) open(ctx context.Context, handle func(messaging.Event)) (*sessi
 		disgobot.WithEventListenerFunc(func(*events.Ready) { started.onReady() }),
 		disgobot.WithEventListenerFunc(func(*events.Resumed) { started.onReady() }),
 		disgobot.WithEventListenerFunc(started.onMessage),
+		disgobot.WithEventListenerFunc(started.onEdit),
 		disgobot.WithEventListenerFunc(started.onJoin),
 		// Discord sends GuildReady for each server it has the bot in, and GuildJoin
 		// when somebody adds it to one. The check asks Discord for the bot's roles,
