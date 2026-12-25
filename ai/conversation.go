@@ -89,7 +89,7 @@ func conversation(past []Exchange, asked Question, zone *time.Location) []anthro
 		}
 
 		if pictures > maxPictures {
-			made.Question = made.Question.withoutPicture()
+			made.Question = made.Question.WithoutPicture()
 		}
 	}
 
@@ -108,7 +108,9 @@ func conversation(past []Exchange, asked Question, zone *time.Location) []anthro
 	return append(turns, asked.turn(zone))
 }
 
-func (q Question) withoutPicture() Question {
+// WithoutPicture is q with a note in place of its picture, for a conversation that
+// is kept without them.
+func (q Question) WithoutPicture() Question {
 	if q.Picture.Data == nil {
 		return q
 	}

@@ -36,6 +36,9 @@ type Bot struct {
 	// commands of the modules, and the help. A bot that people only talk to names
 	// few, or has an empty list.
 	Commands []string
+	// OwnLimits is set for a bot whose modules limit how much each person may ask.
+	// The bot then has no limit of its own, and BOTKIT_RATE_LIMIT_* do nothing.
+	OwnLimits bool
 	// HTTP lets other programs reach the modules' hooks, once the operator sets
 	// BOTKIT_HTTP_ADDR.
 	HTTP bool

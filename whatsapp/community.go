@@ -354,13 +354,20 @@ func (c *Client) joins(ctx context.Context, change *events.GroupInfo) []messagin
 }
 
 // textMessage builds the message for text, which is Markdown. A mention in a group is only a link,
-// and only notifies, when the message lists the member's JID.
-func (c *Client) textMessage(ctx context.Context, recipient types.JID, text string) *waE2E.Message {
+// and only notifies, when the message lists the member's JID. The members in notified are listed
+// without a mention in the text, which notifies them too.
+func (c *Client) textMessage(ctx context.Context, recipient types.JID, text string, notified ...types.JID) *waE2E.Message {
 	text = format(text)
 
 	var mentioned []string
 	if recipient.Server == types.GroupServer {
 		mentioned = c.mentioned(ctx, recipient, text)
+
+		for _, member := range notified {
+			if listed := member.ToNonAD().String(); !slices.Contains(mentioned, listed) {
+				mentioned = append(mentioned, listed)
+			}
+		}
 	}
 
 	if len(mentioned) == 0 {

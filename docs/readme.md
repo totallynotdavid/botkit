@@ -27,6 +27,8 @@ Read these documents in order when operating or changing botkit:
 15. [The helpdesk bot](helpdesk.md) covers tickets and their transcripts.
 16. [The lighthouse bot](lighthouse.md) gives the rules of the game.
 17. [The jukebox bot](jukebox.md) covers its music and its queue.
-18. [Architecture](architecture.md) maps the code and its boundaries.
+18. [The yunta bot](yunta.md) covers when it answers, its limits, and its
+    website.
+19. [Architecture](architecture.md) maps the code and its boundaries.
 
 To change botkit, read [contributing](../.github/contributing.md).

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,12 +45,18 @@ var (
 	_ messaging.Stickers    = (*Client)(nil)
 	_ messaging.AudioSender = (*Client)(nil)
 	_ messaging.FileSender  = (*Client)(nil)
+	_ messaging.Notifier    = (*Client)(nil)
+	_ messaging.ReadMarker  = (*Client)(nil)
 )
 
-// Sent is one message the bot sent. Exactly one of its other fields is set.
+// Sent is one message the bot sent. It has a text or exactly one of the fields
+// after Notifies.
 type Sent struct {
-	To      messaging.Address
-	Text    string
+	To   messaging.Address
+	Text string
+	// Notifies is whom the text notifies without naming them, or empty.
+	Notifies messaging.Address
+
 	Image   *messaging.Image
 	Sticker *messaging.Sticker
 	Audio   *messaging.Audio
@@ -82,6 +89,7 @@ type Client struct {
 	buttons   map[int][]messaging.Button // by the place in sent
 	reactions []Reaction
 	deleted   []string
+	read      []string
 	lastID    int
 	now       func() time.Time
 	activity  chan struct{}
@@ -275,21 +283,30 @@ func (c *Client) FailSends(err error) {
 func (c *Client) SendText(
 	_ context.Context, recipient messaging.Address, text string,
 ) (messaging.Sent, error) {
-	sent := messaging.Sent{Chat: recipient}
+	return c.sendText(Sent{To: recipient, Text: text})
+}
 
-	err := c.reachable(recipient)
-	if err != nil {
-		return sent, err
-	}
+// NotifyText implements messaging.Notifier.
+func (c *Client) NotifyText(_ context.Context, msg messaging.Message, text string) (messaging.Sent, error) {
+	return c.sendText(Sent{To: msg.Chat, Text: text, Notifies: msg.Sender})
+}
 
-	err = c.record(func() {
-		id := c.nextID()
-		c.texts[id] = len(c.sent)
-		c.sent = append(c.sent, Sent{To: recipient, Text: text})
-		sent.IDs = []string{id}
-	})
+// MarkRead implements messaging.ReadMarker.
+func (c *Client) MarkRead(_ context.Context, msg messaging.Message) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
-	return sent, err
+	c.read = append(c.read, msg.ID)
+
+	return nil
+}
+
+// Read returns the IDs of the messages the bot marked as read.
+func (c *Client) Read() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return slices.Clone(c.read)
 }
 
 // EditText changes the text that Sent returns for sent, as its reader sees it.
@@ -506,6 +523,24 @@ func (c *Client) BlockDirect(user messaging.Address) {
 }
 
 // nextID returns the ID of a new message. c.mu must be held.
+func (c *Client) sendText(message Sent) (messaging.Sent, error) {
+	sent := messaging.Sent{Chat: message.To}
+
+	err := c.reachable(message.To)
+	if err != nil {
+		return sent, err
+	}
+
+	err = c.record(func() {
+		id := c.nextID()
+		c.texts[id] = len(c.sent)
+		c.sent = append(c.sent, message)
+		sent.IDs = []string{id}
+	})
+
+	return sent, err
+}
+
 func (c *Client) nextID() string {
 	c.lastID++
 

@@ -55,6 +55,11 @@ type Answer struct {
 	// Reaction is the emoji the bot left on the message: ✅ when a command
 	// worked, ❌ when it did not, and "" when the bot ignored it.
 	Reaction string
+	// Notified is the member whom the newest text notified without naming them, or
+	// empty.
+	Notified string
+	// Read is set when the bot marked a message as read.
+	Read bool
 	// Deleted is set when the bot deleted a message.
 	Deleted bool
 	// Kicked and Banned are the members the bot removed.
@@ -296,7 +301,7 @@ func (r *Room) answer(act func()) Answer {
 	r.t.Helper()
 
 	sent, reactions := len(r.server.Sent()), len(r.server.Reactions())
-	deleted := len(r.server.Deleted())
+	deleted, read := len(r.server.Deleted()), len(r.server.Read())
 	kicked, banned := r.server.Removed()
 
 	act()
@@ -317,10 +322,11 @@ func (r *Room) answer(act func()) Answer {
 
 	for i, message := range r.server.Sent()[sent:] {
 		answer.Messages = append(answer.Messages, Message{
-			ID: ids[sent+i], To: string(message.To), Text: message.Text, Image: message.Image,
-			Audio: message.Audio, Sticker: message.Sticker, File: message.File,
+			ID: ids[sent+i], To: string(message.To), Text: message.Text,
+			Image: message.Image, Audio: message.Audio, Sticker: message.Sticker, File: message.File,
 			Buttons: buttons[sent+i],
 		})
+		answer.Notified = string(message.Notifies)
 	}
 
 	for _, reaction := range r.server.Reactions()[reactions:] {
@@ -328,6 +334,7 @@ func (r *Room) answer(act func()) Answer {
 	}
 
 	answer.Deleted = len(r.server.Deleted()) > deleted
+	answer.Read = len(r.server.Read()) > read
 
 	nowKicked, nowBanned := r.server.Removed()
 	answer.Kicked = names(nowKicked[len(kicked):])

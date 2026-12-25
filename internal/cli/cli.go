@@ -53,6 +53,8 @@ type Command struct {
 	// BOTKIT_RATE_LIMIT_* keys still override. The zero value keeps the shared
 	// default.
 	RateLimit config.RateLimit
+	// OwnLimits is as in botkit.Bot.
+	OwnLimits bool
 	// Subcommands are the bot's own tasks for the operator, beside run and the
 	// platforms'.
 	Subcommands []messaging.Subcommand
@@ -92,6 +94,7 @@ type settings struct {
 	links     []link
 	store     []sqlite.Option
 	community bool
+	ownLimits bool
 	name      string
 	site      bool
 	http      config.HTTP
@@ -130,6 +133,7 @@ func read(cmd Command, env *config.Env) settings {
 		links:     links(all, env),
 		store:     cmd.Store,
 		community: cmd.Community,
+		ownLimits: cmd.OwnLimits,
 		setup:     cmd.Configure(env),
 		lookup:    env.Lookup,
 		startJobs: cmd.StartJobs,

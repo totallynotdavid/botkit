@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -36,6 +37,8 @@ var (
 	_ messaging.FileSender  = (*Client)(nil)
 	_ messaging.Polls       = (*Client)(nil)
 	_ messaging.Self        = (*Client)(nil)
+	_ messaging.Notifier    = (*Client)(nil)
+	_ messaging.ReadMarker  = (*Client)(nil)
 )
 
 // Client is a WhatsApp session whose keys live in the bot's SQLite database.
@@ -163,25 +166,42 @@ func (c *Client) SelfAddress() messaging.Address { return c.OwnAddress() }
 func (c *Client) SendText(
 	ctx context.Context, recipient messaging.Address, text string,
 ) (messaging.Sent, error) {
-	jid, err := parseJID(recipient)
+	return c.sendText(ctx, recipient, text)
+}
+
+// NotifyText implements messaging.Notifier.
+func (c *Client) NotifyText(ctx context.Context, msg messaging.Message, text string) (messaging.Sent, error) {
+	sender, err := parseJID(msg.Sender)
 	if err != nil {
 		return messaging.Sent{}, err
 	}
 
-	// Asked again for a scheduled post, which may be older than the setting.
-	if jid.Server == types.NewsletterServer {
-		err = c.checkChannel(ctx, jid)
-		if err != nil {
-			return messaging.Sent{}, err
-		}
-	}
+	return c.sendText(ctx, msg.Chat, text, sender)
+}
 
-	response, err := c.wa.SendMessage(ctx, jid, c.textMessage(ctx, jid, text))
+// MarkRead implements messaging.ReadMarker.
+func (c *Client) MarkRead(ctx context.Context, msg messaging.Message) error {
+	sender, err := parseJID(msg.Sender)
 	if err != nil {
-		return messaging.Sent{}, fmt.Errorf("send text to %s: %w", recipient, err)
+		return err
 	}
 
-	return messaging.Sent{Chat: recipient, IDs: []string{response.ID}}, nil
+	chat, err := parseJID(msg.Chat)
+	if err != nil {
+		return err
+	}
+
+	chat, err = c.chatOnWhatsApp(ctx, chat)
+	if err != nil {
+		return err
+	}
+
+	err = c.wa.MarkRead(ctx, []types.MessageID{msg.ID}, time.Now(), chat, sender)
+	if err != nil {
+		return fmt.Errorf("send a read receipt: %w", err)
+	}
+
+	return nil
 }
 
 // EditText replaces the text of sent. WhatsApp drops an edit that arrives more
@@ -474,6 +494,31 @@ func (c *Client) Download(ctx context.Context, media *messaging.Media) ([]byte, 
 	}
 
 	return data, nil
+}
+
+// sendText sends text, and notifies members of a group whom it does not name.
+func (c *Client) sendText(
+	ctx context.Context, recipient messaging.Address, text string, notified ...types.JID,
+) (messaging.Sent, error) {
+	jid, err := parseJID(recipient)
+	if err != nil {
+		return messaging.Sent{}, err
+	}
+
+	// Asked again for a scheduled post, which may be older than the setting.
+	if jid.Server == types.NewsletterServer {
+		err = c.checkChannel(ctx, jid)
+		if err != nil {
+			return messaging.Sent{}, err
+		}
+	}
+
+	response, err := c.wa.SendMessage(ctx, jid, c.textMessage(ctx, jid, text, notified...))
+	if err != nil {
+		return messaging.Sent{}, fmt.Errorf("send text to %s: %w", recipient, err)
+	}
+
+	return messaging.Sent{Chat: recipient, IDs: []string{response.ID}}, nil
 }
 
 func (c *Client) uploadAudio(ctx context.Context, recipient messaging.Address, audio messaging.Audio) (*waE2E.AudioMessage, error) {

@@ -24,6 +24,7 @@ type ModuleBot struct {
 	Modules   []module.New
 	Prefix    string
 	Commands  []string
+	OwnLimits bool
 	HTTP      bool
 	Site      bool
 }
@@ -34,6 +35,7 @@ func (b ModuleBot) Command() Command {
 		Name:      b.Name,
 		Platforms: b.Platforms,
 		Community: true,
+		OwnLimits: b.OwnLimits,
 		HTTP:      b.HTTP,
 		Site:      b.Site,
 		RateLimit: config.RateLimit{Requests: requestsPerMinute, Period: time.Minute, Cooldown: time.Minute},

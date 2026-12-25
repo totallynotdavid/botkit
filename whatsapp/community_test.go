@@ -376,6 +376,14 @@ func TestAMentionInAGroupListsTheMember(t *testing.T) {
 		t.Errorf("sent %v, want the greeting mentioning only %s", extended, aliceLID)
 	}
 
+	// Whom a message notifies is listed once, named in it or not.
+	for _, text := range []string{greeting, "Hi"} {
+		notifies := client.TextMessage(t.Context(), jid(groupChat), text, jid(aliceLID)).GetExtendedTextMessage()
+		if notifies.GetText() != text || !slices.Equal(notifies.GetContextInfo().GetMentionedJID(), []string{aliceLID}) {
+			t.Errorf("sent %v, want %q to notify only %s", notifies, text, aliceLID)
+		}
+	}
+
 	// A failed lookup must not cost the message.
 	server.err = whatsmeow.ErrIQRateOverLimit
 

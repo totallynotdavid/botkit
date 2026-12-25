@@ -45,6 +45,42 @@ func (v Visit) Person(ctx context.Context, address messaging.Address) string {
 	return cmp.Or(v.directory.person(ctx, address), short(address))
 }
 
+// NamedPerson is someone who has written to the bot.
+type NamedPerson struct {
+	Address messaging.Address `json:"address"`
+	Name    string            `json:"name"`
+}
+
+// People are all who have written to the bot, by name.
+func (v Visit) People(ctx context.Context) ([]NamedPerson, error) {
+	rows, err := v.directory.database.QueryContext(ctx,
+		`SELECT address, name FROM module_people ORDER BY name COLLATE NOCASE, address`)
+	if err != nil {
+		return nil, fmt.Errorf("read the people: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
+
+	people := []NamedPerson{}
+
+	for rows.Next() {
+		var one NamedPerson
+
+		err := rows.Scan(&one.Address, &one.Name)
+		if err != nil {
+			return nil, fmt.Errorf("read a person: %w", err)
+		}
+
+		people = append(people, one)
+	}
+
+	err = rows.Err()
+	if err != nil {
+		return nil, fmt.Errorf("read the people: %w", err)
+	}
+
+	return people, nil
+}
+
 // NamedChat is a chat that the bot knows.
 type NamedChat struct {
 	Address messaging.Address `json:"address"`
