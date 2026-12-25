@@ -38,9 +38,6 @@ type CommandSpec struct {
 	Typed  string
 	Scope  Scope
 	Params []Param
-	// Does are the actions the bot itself carries out in a community for this
-	// command. A service that gives each bot its own permissions asks for these.
-	Does []Action
 }
 
 // Scope says where a command works.

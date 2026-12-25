@@ -34,7 +34,7 @@ type session struct {
 	client *disgobot.Client
 	// offered are the slash commands.
 	offered []messaging.CommandSpec
-	// needed are the permissions the offered commands take.
+	// needed are the permissions the bot's duties take.
 	needed []rule
 
 	// mu orders the events and guards the fields below.
@@ -49,7 +49,7 @@ type session struct {
 
 // open connects to Discord. It returns once the bot is authenticated.
 func (c *Client) open(ctx context.Context, handle func(messaging.Event)) (*session, error) {
-	started := &session{handle: handle, offered: c.offered, needed: permissionsFor(c.offered)}
+	started := &session{handle: handle, offered: c.offered, needed: permissionsFor(c.duties)}
 	log := slog.New(withoutDebug{next: c.log.Handler()})
 
 	options := append([]disgobot.ConfigOpt{

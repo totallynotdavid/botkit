@@ -12,25 +12,27 @@ import (
 	"github.com/risinghq/botkit/messaging"
 )
 
-// permissionsFor returns what the bot needs in a server to run the offered
-// commands. A bot that works only in direct messages needs nothing.
-func permissionsFor(offered []messaging.CommandSpec) []rule {
-	var needed []rule
+// TakeDuties keeps what the next Connect asks permissions for.
+func (c *Client) TakeDuties(duties messaging.Duties) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
-	for _, spec := range offered {
-		if spec.Scope == messaging.OnlyDirect {
-			continue
-		}
+	c.duties = duties
+}
 
-		if needed == nil {
-			needed = everyday()
-		}
+// permissionsFor returns what the bot needs in a server for its duties. A bot
+// that works only in direct messages needs nothing.
+func permissionsFor(duties messaging.Duties) []rule {
+	if !duties.InCommunities {
+		return nil
+	}
 
-		for _, action := range spec.Does {
-			needs, known := ruleOf(action)
-			if known && !slices.ContainsFunc(needed, needs.same) {
-				needed = append(needed, needs)
-			}
+	needed := everyday()
+
+	for _, action := range duties.Does {
+		needs, known := ruleOf(action)
+		if known && !slices.ContainsFunc(needed, needs.same) {
+			needed = append(needed, needs)
 		}
 	}
 
@@ -38,7 +40,7 @@ func permissionsFor(offered []messaging.CommandSpec) []rule {
 }
 
 // everyday are the permissions to read a channel and to answer in it with text,
-// an image or a reaction, which any command may do.
+// an image or a reaction, which any bot may do.
 func everyday() []rule {
 	return []rule{
 		viewChannel(), sendMessages(),

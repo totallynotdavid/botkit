@@ -62,6 +62,7 @@ var (
 	_ messaging.TimeOuts       = (*Client)(nil)
 	_ messaging.Calls          = (*Client)(nil)
 	_ messaging.CommandMenu    = (*Client)(nil)
+	_ messaging.DutyTaker      = (*Client)(nil)
 	_ messaging.Replier        = (*Client)(nil)
 	_ messaging.Publisher      = (*Client)(nil)
 	_ messaging.Invites        = (*Client)(nil)
@@ -86,10 +87,11 @@ type Client struct {
 	// options are added to disgo's. Tests use them to reach a local server.
 	options []disgobot.ConfigOpt
 
-	// mu orders Connect and Disconnect, and guards offered. It is held through
-	// the dial.
+	// mu orders Connect and Disconnect, and guards offered and duties. It is held
+	// through the dial.
 	mu      sync.Mutex
 	offered []messaging.CommandSpec
+	duties  messaging.Duties
 	// session is read without mu, so a send never waits for a dial.
 	session atomic.Pointer[session]
 

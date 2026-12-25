@@ -120,6 +120,7 @@ func (r *removals) module() module.Module {
 			Name: "remove_from_group",
 			Description: "Remove from this group the person who wrote the message that yours replies to. " +
 				"It checks first whether that may be done, and can end in a warning or a refusal.",
+			Does: []messaging.Action{messaging.KickMember},
 			Run: module.Takes(func(ctx context.Context, req module.Request, asked removal) (string, error) {
 				return r.remove(ctx, &req, firstOf(asked.Reason, maxWhy))
 			}),

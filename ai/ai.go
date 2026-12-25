@@ -151,9 +151,11 @@ func join(between string, texts ...string) string {
 
 // offered is what the API is told of the tools.
 func offered(tools module.Toolbox, search bool) []anthropic.ToolUnionParam {
-	offered := []anthropic.ToolUnionParam{}
+	all := tools.Tools()
+	offered := make([]anthropic.ToolUnionParam, 0, len(all))
 
-	for _, tool := range tools.Tools() {
+	for index := range all {
+		tool := &all[index]
 		properties, required := tool.Run.Schema()
 
 		offered = append(offered, anthropic.ToolUnionParam{OfTool: &anthropic.ToolParam{

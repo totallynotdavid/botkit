@@ -232,6 +232,8 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 
 	for _, equip := range all.equip {
 		equip(all.toolbox)
+
+		all.app.tools = all.toolbox.tools
 	}
 
 	all.app.router = newRouter(host, all.commands)
@@ -358,7 +360,8 @@ func (a *assembly) addUpkeep(built *Module) {
 }
 
 func (a *assembly) addTools(tools []Tool, isOn gate, within *reach) {
-	for _, tool := range tools {
+	for index := range tools {
+		tool := tools[index]
 		if slices.ContainsFunc(a.toolbox.tools, func(other Tool) bool { return other.Name == tool.Name }) {
 			panic(fmt.Sprintf("module: tool %q registered twice", tool.Name))
 		}
@@ -379,7 +382,9 @@ func (a *assembly) close() error {
 
 // app is the messaging.App of a list of modules.
 type app struct {
-	router    *command.Router
+	router *command.Router
+	// tools are those an AI of the bot can use. A bot without an AI has none.
+	tools     []Tool
 	places    *places
 	directory *directory
 	screens   []screen
@@ -403,6 +408,7 @@ var (
 	_ messaging.App           = (*app)(nil)
 	_ messaging.Selective     = (*app)(nil)
 	_ messaging.CommandLister = (*app)(nil)
+	_ messaging.DutyLister    = (*app)(nil)
 	_ messaging.Observer      = (*app)(nil)
 	_ messaging.Screener      = (*app)(nil)
 	_ messaging.JoinHandler   = (*app)(nil)
@@ -421,6 +427,27 @@ func (a *app) ListCommands() []messaging.CommandSpec {
 	}
 
 	return a.router.ListCommands()
+}
+
+// ListDuties implements messaging.DutyLister. It counts what is switched off too,
+// because the operator can switch it on while the bot runs.
+func (a *app) ListDuties() messaging.Duties {
+	var duties messaging.Duties
+	if a.router != nil {
+		duties = a.router.ListDuties()
+	}
+
+	for index := range a.tools {
+		tool := &a.tools[index]
+		if tool.Place == InDirect {
+			continue
+		}
+
+		duties.InCommunities = true
+		duties.Does = append(duties.Does, tool.Does...)
+	}
+
+	return duties
 }
 
 // Handle implements messaging.App.

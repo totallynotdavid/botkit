@@ -295,6 +295,12 @@ and role order, `whatsapp` from the group's admins, and `telegram` from the
 permissions of each admin, so the community's own settings stay the only list of
 moderators.
 
+What the bot itself does is a separate question, because Discord gives each bot
+permissions of its own. An app lists its
+[`messaging.Duties`](../messaging/duties.go): whether it works in communities at
+all, and the actions its commands and the tools of its AI carry out. `discord`
+turns them into the invite link.
+
 ## Modules
 
 A [`module.Module`](../module/module.go) is one feature of a bot: its commands,

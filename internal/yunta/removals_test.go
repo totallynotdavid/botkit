@@ -7,6 +7,7 @@ import (
 
 	"github.com/risinghq/botkit/botkittest"
 	"github.com/risinghq/botkit/internal/aitest"
+	"github.com/risinghq/botkit/messaging"
 )
 
 const (
@@ -30,6 +31,16 @@ func strictGroup(t *testing.T, rules string) (*botkittest.Room, *aitest.Model) {
 	expectSaid(t, room.Press(removals, groups, "Add", "", rules), "Added.")
 
 	return room, model
+}
+
+func TestYuntaAsksForThePermissionToRemovePeople(t *testing.T) {
+	t.Parallel()
+
+	room, _ := newGroup(t)
+
+	if duties := room.Duties(); !slices.Contains(duties.Does, messaging.KickMember) {
+		t.Errorf("the bot asks permissions for %+v, want KickMember among them", duties)
+	}
 }
 
 // triesToRemove has the model ask for a removal, and then say that it is done.
