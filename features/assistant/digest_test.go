@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/risinghq/botkit/ai"
 	"github.com/risinghq/botkit/botkittest"
 	"github.com/risinghq/botkit/messaging"
 )
@@ -221,7 +222,7 @@ func TestADigestIsDueInTheMorningOfItsChat(t *testing.T) {
 // digestsOf is a chat with enough messages for the daily digest that is due on
 // saturday, and what its community spent, without a room, which fails a test when
 // a job does.
-func digestsOf(t *testing.T, api *batches) (kept digests, spent func() dollars) {
+func digestsOf(t *testing.T, api *batches) (kept digests, spent func() ai.Dollars) {
 	t.Helper()
 
 	mux := http.NewServeMux()
@@ -230,7 +231,7 @@ func digestsOf(t *testing.T, api *batches) (kept digests, spent func() dollars) 
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 
-	cost, err := priceOf("claude-haiku-5-5")
+	model, err := ai.New("test-key", server.URL, "claude-haiku-5-5")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,8 +239,8 @@ func digestsOf(t *testing.T, api *batches) (kept digests, spent func() dollars) 
 	database := databaseOf(t, digestsSchema+spendingSchema+zonesSchema)
 	kept = digests{
 		database: database, zones: zones{database: database},
-		spending: spending{database: database, person: cents(1), community: cents(1)},
-		model:    newModel("test-key", server.URL, "claude-haiku-5-5", cost), log: slog.New(slog.DiscardHandler),
+		spending: spending{database: database, person: ai.Cents(1), community: ai.Cents(1)},
+		model:    model, log: slog.New(slog.DiscardHandler),
 	}
 
 	_, err = database.ExecContext(t.Context(),
@@ -258,7 +259,7 @@ func digestsOf(t *testing.T, api *batches) (kept digests, spent func() dollars) 
 		}
 	}
 
-	return kept, func() dollars {
+	return kept, func() ai.Dollars {
 		used, err := kept.spending.used(t.Context(), said)
 		if err != nil {
 			t.Fatal(err)
@@ -295,7 +296,7 @@ func TestADigestThatFailsIsToldInTheNextOne(t *testing.T) {
 		down     bool
 		again    time.Time
 		attempts int
-		cost     dollars
+		cost     ai.Dollars
 	}{
 		"the API takes no batch": {api: &batches{refuses: true}, again: saturday.Add(digestRetry), attempts: 1, cost: 1250},
 		"the API writes none": {

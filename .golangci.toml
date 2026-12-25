@@ -57,6 +57,12 @@ version = "2"
         { pkg = "github.com/go-telegram", desc = "only telegram talks to Telegram; use the messaging package types" }
       ]
 
+    [linters.settings.depguard.rules.anthropic]
+      files = ["**/*.go", "!**/ai/*.go"]
+      deny = [
+        { pkg = "github.com/anthropics/anthropic-sdk-go", desc = "only ai talks to Claude; use its Model" }
+      ]
+
     # Refuse and Deny create an error, as errors.New does. Table and a
     # subcommand's Run return errors that already say what failed.
     [linters.settings.wrapcheck]
@@ -105,8 +111,12 @@ version = "2"
 
     # The made-up model answers in JSON.
     [[linters.exclusions.rules]]
+      path = "(^ai|features/assistant)/.*_test\\.go$"
+      linters = ["goconst", "tagliatelle"]
+
+    [[linters.exclusions.rules]]
       path = "features/assistant/.*_test\\.go$"
-      linters = ["goconst", "tagliatelle", "testpackage"]
+      linters = ["testpackage"]
 
     # This test writes a Go module in its own temporary directory and runs go on
     # it. No path or argument comes from outside.

@@ -473,9 +473,52 @@ Three more fields of the module are for the AI:
 `Serves` also covers the `Parts`. It limits only the AI: commands and messages
 still reach the module everywhere.
 
-A module with an AI of its own gets all of this for the whole bot in `Equip`.
-`Toolbox.In` leaves out what does not serve the chat, and then `Tools`, `Guides`
-and `Known` are what to tell the AI.
+### Write your own assistant
+
+When `assistant.New` decides something in another way than your bot should,
+write the module that answers yourself, and let [`ai`](../ai) ask Claude.
+`Equip` gives it the tools of the whole bot:
+
+```go
+func newButler(_ context.Context, host module.Host) (module.Module, error) {
+	model, err := ai.New(host.Env.Required("BUTLER_API_KEY"), "https://api.anthropic.com", "claude-haiku-5-5")
+	if err != nil {
+		return module.Module{}, err
+	}
+
+	var tools module.Toolbox
+
+	return module.Module{
+		Equip: func(all module.Toolbox) { tools = all },
+		Wants: messaging.Message.ForBot,
+		OnMessage: func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) error {
+			reply, err := model.Answer(ctx, ai.Prompt{
+				Rules: "You are the butler of this chat. Answer in one sentence.",
+				Asked: ai.Question{At: msg.Time, From: msg.PushName, Text: msg.WithoutTag()},
+				Tools: tools, Message: msg, Chat: chat,
+			})
+			if err != nil {
+				return err
+			}
+
+			if reply.Answer == "" {
+				return nil
+			}
+
+			return chat.Send(ctx, reply.Answer)
+		},
+	}, nil
+}
+```
+
+- `Answer` gives the model the tools that the chat has, with the `Guide` and the
+  `Knows` of their modules, and runs the ones it calls for whoever wrote.
+- `Answer` is empty in the reply when a tool gave the answer, such as a sticker.
+- `reply.Usage` is what the answer cost, also when it failed. Nothing here
+  limits that. `Model.Hold` is what to set aside before you ask, when a limit is
+  yours to keep.
+- To go on with a conversation, keep each `reply.Exchange` and pass them in
+  `Past`, oldest first.
 
 ## Choose the commands
 

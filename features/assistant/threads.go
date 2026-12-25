@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/risinghq/botkit/ai"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -45,17 +46,10 @@ const (
 	pause = 5 * time.Minute
 )
 
-// exchange has an empty answer when a tool gave it, such as a sticker.
-type exchange struct {
-	question question
-	used     []toolUse
-	answer   string
-}
-
 // thread is what was said before a message, oldest first. last is the ID of its
 // newest exchange, or 0 without one.
 type thread struct {
-	exchanges []exchange
+	exchanges []ai.Exchange
 	last      int64
 }
 
@@ -91,7 +85,7 @@ func (t threads) behind(ctx context.Context, msg messaging.Message) (thread, err
 	return past, err
 }
 
-func (t threads) upTo(ctx context.Context, last int64) ([]exchange, error) {
+func (t threads) upTo(ctx context.Context, last int64) ([]ai.Exchange, error) {
 	rows, err := t.database.QueryContext(ctx, `
 WITH RECURSIVE thread(id, parent, depth) AS (
     SELECT id, parent, 1 FROM assistant_exchanges WHERE id = ?1
@@ -107,26 +101,23 @@ SELECT asker, question, mime, picture, used, answer, at FROM thread JOIN assista
 	}
 	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
 
-	var past []exchange
+	var past []ai.Exchange
 
 	for rows.Next() {
 		var (
-			made  exchange
-			used  string
-			asked int64
+			made    ai.Exchange
+			seconds int64
 		)
 
-		err := rows.Scan(&made.question.from, &made.question.text, &made.question.picture.mime, &made.question.picture.data, &used, &made.answer, &asked)
+		asked := &made.Question
+
+		err := rows.Scan(&asked.From, &asked.Text, &asked.Picture.Mime, &asked.Picture.Data, &made.Used, &made.Answer, &seconds)
 		if err != nil {
 			return nil, fmt.Errorf("read an exchange: %w", err)
 		}
 
-		made.used, err = decodeUses(used)
-		if err != nil {
-			return nil, err
-		}
+		asked.At = time.Unix(seconds, 0)
 
-		made.question.at = time.Unix(asked, 0)
 		past = append(past, made)
 	}
 
@@ -140,13 +131,8 @@ SELECT asker, question, mime, picture, used, answer, at FROM thread JOIN assista
 
 // save keeps the exchange that msg started and sent answered, after parent.
 func (t threads) save(
-	ctx context.Context, msg messaging.Message, sent messaging.Sent, parent int64, made exchange,
+	ctx context.Context, msg messaging.Message, sent messaging.Sent, parent int64, made ai.Exchange,
 ) error {
-	used, err := encodeUses(made.used)
-	if err != nil {
-		return err
-	}
-
 	change, err := t.database.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("save an exchange: %w", err)
@@ -155,11 +141,13 @@ func (t threads) save(
 
 	var saved int64
 
+	asked := made.Question
+
 	err = change.QueryRowContext(ctx, `
 INSERT INTO assistant_exchanges (chat, parent, asker, question, mime, picture, used, answer, at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		msg.Chat, parent, made.question.from, made.question.text, made.question.picture.mime, made.question.picture.data, used, made.answer,
-		made.question.at.Unix()).Scan(&saved)
+		msg.Chat, parent, asked.From, asked.Text, asked.Picture.Mime, asked.Picture.Data, made.Used, made.Answer,
+		asked.At.Unix()).Scan(&saved)
 	if err != nil {
 		return fmt.Errorf("save an exchange: %w", err)
 	}

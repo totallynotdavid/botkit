@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/risinghq/botkit/ai"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -73,8 +74,8 @@ type joining struct {
 	recent   *recent
 	log      *slog.Logger
 	// think answers one turn without the tools that act for a person.
-	think func(ctx context.Context, transport messaging.Transport, due restraint, text string, now time.Time) (exchange, error)
-	save  func(ctx context.Context, msg messaging.Message, sent messaging.Sent, parent int64, made exchange) error
+	think func(ctx context.Context, transport messaging.Transport, due restraint, text string, now time.Time) (ai.Exchange, error)
+	save  func(ctx context.Context, msg messaging.Message, sent messaging.Sent, parent int64, made ai.Exchange) error
 }
 
 // manners are what the operator can change for a chat.
@@ -346,11 +347,11 @@ func (j joining) look(ctx context.Context, transport messaging.Transport, due re
 		j.log.InfoContext(ctx, "no money to join in", "chat", due.chat, "reason", refusal.Text)
 
 		return nil
-	case errors.Is(err, errNoAnswer):
+	case errors.Is(err, ai.ErrNoAnswer):
 		return nil
 	case err != nil:
 		return err
-	case len(parts) == 0 && !acted(made.used):
+	case len(parts) == 0 && !made.Used.Acted():
 		return nil
 	default:
 		return j.speak(ctx, transport, due, made, parts, now)
@@ -360,7 +361,7 @@ func (j joining) look(ctx context.Context, transport messaging.Transport, due re
 // ask shows the model what people said, and returns the messages it wants to send.
 func (j joining) ask(
 	ctx context.Context, transport messaging.Transport, due restraint, now time.Time,
-) (exchange, []string, error) {
+) (ai.Exchange, []string, error) {
 	heard := j.recent.take(due.chat)
 
 	text := fmt.Sprintf(invitation, heard.tell(now.Location()))
@@ -370,18 +371,18 @@ func (j joining) ask(
 
 	made, err := j.think(ctx, transport, due, text, now)
 	if err != nil {
-		return exchange{}, nil, err
+		return ai.Exchange{}, nil, err
 	}
 
 	// A reply to it needs what people said, and no longer the invitation.
-	made.question.text = joined + "\n\n" + heard.tell(now.Location())
+	made.Question.Text = joined + "\n\n" + heard.tell(now.Location())
 
-	return made, partsOf(heard.names().replace(made.answer)), nil
+	return made, partsOf(heard.names().replace(made.Answer)), nil
 }
 
 // speak sends the parts and keeps them, so that people can reply to each.
 func (j joining) speak(
-	ctx context.Context, transport messaging.Transport, due restraint, made exchange, parts []string, now time.Time,
+	ctx context.Context, transport messaging.Transport, due restraint, made ai.Exchange, parts []string, now time.Time,
 ) error {
 	_, err := module.Change(ctx, j.database,
 		`UPDATE assistant_joining SET spoken = CASE day WHEN ?1 THEN spoken + 1 ELSE 1 END, day = ?1 WHERE chat = ?2`,
@@ -401,7 +402,7 @@ func (j joining) speak(
 		all.IDs = append(all.IDs, sent.IDs...)
 	}
 
-	made.answer = strings.Join(parts, "\n\n")
+	made.Answer = strings.Join(parts, "\n\n")
 
 	saving, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
 	defer cancel()

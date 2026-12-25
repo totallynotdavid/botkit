@@ -10,9 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anthropics/anthropic-sdk-go/v2"
-
 	"github.com/risinghq/botkit"
+	"github.com/risinghq/botkit/ai"
 	"github.com/risinghq/botkit/botkittest"
 	"github.com/risinghq/botkit/discord"
 	"github.com/risinghq/botkit/features/polls"
@@ -75,7 +74,7 @@ func (a asked) String() string {
 			}
 
 			// The time differs in each run of a test.
-			if block.Text != "" && !strings.HasPrefix(block.Text, sentAt) {
+			if block.Text != "" && !strings.HasPrefix(block.Text, "(Sent ") {
 				turn.WriteString(" " + block.Text)
 			}
 
@@ -326,35 +325,6 @@ func TestAReplyToAnAnswerContinuesItsThread(t *testing.T) {
 	}
 }
 
-func TestALongThreadShowsOnlyItsNewestPictures(t *testing.T) {
-	t.Parallel()
-
-	names := []string{"a", "b", "c", "d"}
-	past := make([]exchange, 0, len(names))
-
-	for _, name := range names {
-		past = append(past, exchange{question: question{picture: picture{mime: "image/png", data: []byte(name)}}, answer: name})
-	}
-
-	sent, err := json.Marshal(block{"messages": conversation(past, past[0].question, time.UTC)})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var got asked
-
-	err = json.Unmarshal(sent, &got)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	const want = "user: (There was a picture here.) | assistant: a | user: <image/png b> | assistant: b | " +
-		"user: <image/png c> | assistant: c | user: <image/png d> | assistant: d | user: <image/png a>"
-	if got.String() != want {
-		t.Errorf("the model was sent %q, want %q", got, want)
-	}
-}
-
 func TestATagInAReplyAsksAboutThatMessage(t *testing.T) {
 	t.Parallel()
 
@@ -463,9 +433,9 @@ func TestTheUserHearsBackWithoutAnAnswer(t *testing.T) {
 		"the model refuses":    {text: " a secret", want: failed},
 		"the service fails":    {text: " a storm", want: failed},
 		"always empty":         {text: " say nothing", want: failed},
-		"empty at first":       {text: " mumble", want: "user: mumble | user: " + askAgain},
+		"empty at first":       {text: " mumble", want: "user: mumble | user: (You wrote nothing, and the person still waits. Answer now.)"},
 		"an unknown picture":   {picture: []byte("cat"), want: "I cannot open that picture. Send it as JPEG, PNG, GIF or WebP."},
-		"a picture is too big": {picture: make([]byte, maxPicture+1), want: "That picture is too big. I can look at one of up to 5 MB."},
+		"a picture is too big": {picture: make([]byte, ai.MaxPicture+1), want: "That picture is too big. I can look at one of up to 5 MB."},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -532,52 +502,8 @@ func TestTheBotStopsSearchingAtHalfOfALimit(t *testing.T) {
 			expect(t, room.Write("ana", botkittest.Tag+" costly"), "done")
 			room.Advance(pause)
 
-			if got := room.Write(writer, news).Text(); !strings.HasSuffix(got, noSearch) {
+			if got := room.Write(writer, news).Text(); !strings.Contains(got, noSearch) {
 				t.Errorf("above half, the bot said %q", got)
-			}
-		})
-	}
-}
-
-func TestACostCountsEachKindOfToken(t *testing.T) {
-	t.Parallel()
-
-	tests := map[string]struct {
-		model string
-		took  anthropic.Usage
-		want  dollars
-	}{
-		"each kind": {
-			model: "claude-haiku-5-5",
-			took: anthropic.Usage{
-				InputTokens: 10_000, CacheCreationInputTokens: 10_000, CacheReadInputTokens: 10_000, OutputTokens: 1000,
-				ServerToolUse: anthropic.ServerToolUsage{WebSearchRequests: 2},
-			},
-			want: 1000 + 1250 + 100 + 500 + 2*searchPrice,
-		},
-		"a part of a millionth": {model: "claude-haiku-5-5", took: anthropic.Usage{InputTokens: 1}, want: 1},
-		"a long prompt": {
-			model: "claude-haiku-5-5", took: anthropic.Usage{InputTokens: 1000, CacheReadInputTokens: longPrompt}, want: 5500,
-		},
-		"a long prompt at one price": {
-			model: "claude-opus-5-6", took: anthropic.Usage{InputTokens: 2 * longPrompt}, want: 800_000,
-		},
-	}
-	for name, test := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			rates, err := priceOf(test.model)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			var total usage
-
-			total.add(test.took, rates)
-
-			if total.cost != test.want {
-				t.Errorf("it cost %d, want %d", total.cost, test.want)
 			}
 		})
 	}
