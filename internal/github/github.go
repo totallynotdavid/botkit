@@ -34,11 +34,16 @@ var (
 	errPlan      = messaging.Refuse("GitHub publishes websites from public repositories only, unless the account pays for more.")
 	errForbidden = messaging.Refuse("The token of the bot may not do that there. A fine-grained token needs access to that very " +
 		"repository, with write permission for this kind of change. A classic one needs the scope repo, or public_repo for " +
-		"public repositories, and the account has to be able to push.")
+		"public repositories, and the account has to be able to push. A GitHub App needs that very permission, and has to be " +
+		"installed on the repository.")
 )
 
-// Client acts as the account of its token.
-type Client struct{ api rest.Client }
+// Client acts as the account of its token, or as an App.
+type Client struct {
+	api rest.Client
+	// app is nil for a token.
+	app *App
+}
 
 // New returns a Client of the API at address. Without a token it sees what is
 // public.
@@ -57,6 +62,15 @@ func New(address, token string) Client {
 
 // ask reads the answer into the value that into points to, unless into is nil.
 func (c Client) ask(ctx context.Context, method, path string, body, into any) error {
+	if c.app != nil {
+		token, err := c.app.token(ctx)
+		if err != nil {
+			return err
+		}
+
+		return New(c.app.address, token).ask(ctx, method, path, body, into)
+	}
+
 	answer, err := c.api.Send(ctx, method, path, body)
 	if err != nil {
 		return explain(method, err)

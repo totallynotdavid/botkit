@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -56,6 +57,10 @@ type Account struct {
 
 // Account asks who the token belongs to, which also shows that it works.
 func (c Client) Account(ctx context.Context) (Account, error) {
+	if c.app != nil {
+		return c.app.account(ctx)
+	}
+
 	var own Account
 
 	answer, err := c.api.Send(ctx, http.MethodGet, "/user", nil)
@@ -77,8 +82,12 @@ func (c Client) Account(ctx context.Context) (Account, error) {
 	return own, nil
 }
 
-// Organizations are those of the account that the token shows.
+// Organizations are those of the account that the token shows. An App is in none.
 func (c Client) Organizations(ctx context.Context) ([]string, error) {
+	if c.app != nil {
+		return nil, nil
+	}
+
 	found, err := fetch[[]Account](ctx, c, "/user/orgs?per_page="+strconv.Itoa(MaxListed))
 	if err != nil {
 		return nil, err
@@ -100,10 +109,43 @@ func (c Client) Repository(ctx context.Context, name string) (Repository, error)
 // Repositories lists up to most of those that the account works on, the last
 // changed first.
 func (c Client) Repositories(ctx context.Context, most int) ([]Repository, error) {
+	if c.app != nil {
+		found, err := c.installed(ctx)
+
+		return found[:min(len(found), most)], err
+	}
+
 	query := listing("pushed", most)
 	query.Set("affiliation", "owner,collaborator,organization_member")
 
 	return fetch[[]Repository](ctx, c, "/user/repos?"+query.Encode())
+}
+
+// installed lists every repository that the App was given, the last changed first.
+// GitHub does not sort these, so all pages are needed.
+func (c Client) installed(ctx context.Context) ([]Repository, error) {
+	type page struct {
+		Repositories []Repository `json:"repositories"`
+	}
+
+	var all []Repository
+
+	for number := 1; ; number++ {
+		found, err := fetch[page](ctx, c, fmt.Sprintf("/installation/repositories?per_page=%d&page=%d", MaxListed, number))
+		if err != nil {
+			return nil, err
+		}
+
+		all = append(all, found.Repositories...)
+
+		if len(found.Repositories) < MaxListed {
+			break
+		}
+	}
+
+	slices.SortFunc(all, func(one, other Repository) int { return other.Pushed.Compare(one.Pushed) })
+
+	return all, nil
 }
 
 // Release looks up the last one of a repository. It fails with ErrMissing when

@@ -219,6 +219,15 @@ func (a *account) verdict(found *github.Repository, isGranted bool) string {
 		return "The account cannot see it"
 	case found.IsArchived:
 		return "It is archived, so nobody can change it"
+	case a.isApp:
+		return verdictOfApp(found, isGranted)
+	default:
+		return a.verdictOfToken(found, isGranted)
+	}
+}
+
+func (a *account) verdictOfToken(found *github.Repository, isGranted bool) string {
+	switch {
 	case !a.isClassic() && !isGranted:
 		return "The token was not given this repository"
 	case !a.reaches(found):
@@ -231,6 +240,19 @@ func (a *account) verdict(found *github.Repository, isGranted bool) string {
 		return "Ready, for what the token allows"
 	default:
 		return "Ready"
+	}
+}
+
+// verdictOfApp leaves out whether the account may push. GitHub says of every
+// repository that an App may not, even when it may.
+func verdictOfApp(found *github.Repository, isGranted bool) string {
+	switch {
+	case !isGranted:
+		return "The GitHub App is not installed on it"
+	case !found.HasIssues:
+		return "Files only. Its issues are switched off"
+	default:
+		return "Ready, for what the GitHub App may do"
 	}
 }
 

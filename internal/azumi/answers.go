@@ -111,10 +111,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 		model: model, modelName: name, files: files,
 	}
 	folder := host.Env.String("AZUMI_STICKERS", "")
-	coding := hub{
-		database: host.Database, vault: host.Vault, shelf: shared.shelf, log: host.Log,
-		address: host.Env.String("AZUMI_GITHUB_API_URL", "https://api.github.com"),
-	}
+	coding, noApp := newHub(host, shared.shelf)
 
 	notes := &journal{database: host.Database, model: model, modelName: name, usage: bot.usage, log: host.Log}
 	bot.journal = notes
@@ -136,6 +133,10 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 
 	if noZone != nil {
 		return module.Module{}, fmt.Errorf("AZUMI_TIME_ZONE: %w", noZone)
+	}
+
+	if noApp != nil {
+		return module.Module{}, noApp
 	}
 
 	if halfABoard != nil {

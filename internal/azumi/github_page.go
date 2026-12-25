@@ -39,8 +39,9 @@ func (h hub) page() []module.Section {
 func (h hub) repositorySection() module.Section {
 	return module.Section{
 		Title: "Repositories it may change",
-		About: "The bot changes no others. One that it creates is added by itself.",
-		Read:  h.showRepositories,
+		About: "The bot changes no others. One that it creates is added by itself. " +
+			"As a GitHub App, it also reads no other private ones, and anyone in a chat can ask about these.",
+		Read: h.showRepositories,
 		Actions: []module.Action{{
 			Label: labelAdd,
 			Run: module.Submits(func(ctx context.Context, visit module.Visit, _ string, asked struct {
@@ -120,14 +121,9 @@ func (h hub) showAccount(ctx context.Context, _ module.Visit) (module.Content, e
 		return lacking(err)
 	}
 
-	kind := "Fine-grained"
-	if own.isClassic() {
-		kind = "Classic, with " + own.scopes
-	}
-
 	return module.Content{
 		Columns: []string{"Account", "Token", "Kind", "Connected"},
-		Rows:    []module.Row{{ID: own.login, Cells: []any{own.login, "…" + own.hint, kind, own.since}}},
+		Rows:    []module.Row{{ID: own.login, Cells: []any{own.login, own.hint, own.kind(), own.since}}},
 	}, nil
 }
 

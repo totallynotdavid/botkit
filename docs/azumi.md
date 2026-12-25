@@ -30,6 +30,8 @@ AZUMI_API_KEY=... mise exec -- bin/botkit-azumi run
 | `AZUMI_CHIP_IN`               | none                                 | What the bot says to someone who wants to help, such as a link.                                                      |
 | `AZUMI_STICKERS`              | none                                 | Folder with a [library of stickers](#the-library).                                                                   |
 | `AZUMI_GITHUB_API_URL`        | `https://api.github.com`             | Address of the API of GitHub.                                                                                        |
+| `GITHUB_APP_ID`               | none                                 | Number of the [GitHub App](assistant-bot.md#a-github-app) that the bot can act as.                                   |
+| `GITHUB_APP_KEY`              | none                                 | Path of its private key. Set both or neither.                                                                        |
 | `AZUMI_BOARD_URL`             | none                                 | Address of a [public vote](#the-leaderboard) that your project takes part in.                                        |
 | `AZUMI_BOARD_PROJECT`         | none                                 | The `slug` of your project there. Set both or neither.                                                               |
 | `AZUMI_BOARD_VOTE_URL`        | none                                 | Where people vote for it.                                                                                            |
@@ -224,6 +226,20 @@ The operator connects one account on the `github` page of
 reads all that the token sees, and tells it to any chat that asks. The database
 keeps the token encrypted with the website password. After a change of that
 password, connect the account again.
+
+Or the bot acts as a [GitHub App](assistant-bot.md#a-github-app): set
+`GITHUB_APP_ID` and `GITHUB_APP_KEY`, and connect without a token. An App often
+sees every private repository of an organization. So the bot reads only public
+repositories and those on the operator's list, whoever asks. Each kind of change
+needs a permission of the App:
+
+| Change                               | Permission, "Read and write" |
+| ------------------------------------ | ---------------------------- |
+| Open issues, comment                 | Issues                       |
+| Comment on pull requests             | Pull requests                |
+| Commit files                         | Contents                     |
+| Publish websites                     | Pages                        |
+| Create repositories, change who sees | Administration               |
 
 A new account only reads. The operator allows each kind of change on that page:
 
