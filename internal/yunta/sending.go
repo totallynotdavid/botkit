@@ -81,7 +81,7 @@ func (s *sending) modules() []module.Module {
 	files := module.Module{
 		Name: filesFeature, About: "Sends pictures, videos, recordings and documents from the web.", Guide: filesGuide,
 		Tools: []module.Tool{{
-			Name:        "send_from_link",
+			Name: "send_from_link", Unasked: true,
 			Description: "Send a file from the web to the chat. The chat sees it, so do not describe it.",
 			Place:       module.InBoth, Run: module.Takes(s.fromLink),
 		}},
@@ -90,7 +90,7 @@ func (s *sending) modules() []module.Module {
 	polls := module.Module{
 		Name: pollsFeature, About: "Asks a chat to vote.", Guide: pollsGuide,
 		Tools: []module.Tool{{
-			Name:        "create_poll",
+			Name: "create_poll", Unasked: true,
 			Description: "Ask the chat to vote. The chat shows the poll and its votes, so do not repeat it.",
 			Place:       module.InBoth, Run: module.Takes(ask),
 		}},
@@ -103,7 +103,7 @@ func (s *sending) modules() []module.Module {
 	voice := module.Module{
 		Name: voiceFeature, About: "Speaks.", Guide: s.voiceGuide(),
 		Tools: []module.Tool{{
-			Name: "send_voice_note",
+			Name: "send_voice_note", Unasked: true,
 			Description: "Say something aloud as a voice note, when someone asks to hear it or when it is better heard, " +
 				"such as a story or how a word sounds. The chat hears it, so do not write it too.",
 			Place: module.InBoth, Run: module.Takes(s.speak),

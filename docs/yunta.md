@@ -42,7 +42,7 @@ too, except `BOTKIT_RATE_LIMIT_*`: this bot has limits of its own.
 ## When it answers
 
 - In a group, it answers a message that tags it or replies to it. It ignores the
-  rest.
+  rest, except where the operator lets it [join in](#joining-in).
 - It ignores private chats unless `YUNTA_DIRECT_CHATS` is `true`.
 - On WhatsApp, the answer notifies the person who asked, and their message shows
   as read.
@@ -104,7 +104,8 @@ People ask for all of these in their own words:
 - **Supporters and the roadmap.** It says who helps to run it and what gets
   built next. Supporters [vote and suggest](#supporters-and-the-roadmap).
 
-The operator can also have it send [summaries](#summaries) of a group.
+The operator can also have it send [summaries](#summaries) of a group, and
+[join in](#joining-in) without a tag.
 
 A reminder that comes due while the bot is stopped runs when it starts again.
 One that runs once is tried up to 3 times, 10 minutes apart, unless the bot
@@ -265,13 +266,38 @@ or 7.
 
 - For this the bot reads along. In a group with a summary that is on, it keeps
   every message and picture for 14 days, tagged or not. It says so when someone
-  asks. It keeps nothing of other groups.
+  asks. It does the same where it [joins in](#joining-in), and keeps nothing of
+  other groups.
 - Everyone in the chat that gets the summary reads what the group wrote. The
   text and pictures go to the model too.
 - When nobody wrote, the summary says so. When more than 600 messages came, it
   covers the last 600 and says so.
 - When one fails, the page says why, and the next one covers its time too. One
   that was due while the bot was stopped still goes out within 10 minutes.
+
+## Joining in
+
+In the groups that the operator picks, the bot now and then says something that
+nobody asked for. It looks at what people wrote, and says something or stays
+silent. These are the settings of a group:
+
+| Setting                   | Usual         | Bounds     |
+| ------------------------- | ------------- | ---------- |
+| Minutes between two looks | 90            | 15 to 1440 |
+| New messages it takes     | 8             | 2 to 100   |
+| Quiet hours               | 23:00 to 8:00 | Any        |
+| Times a day at most       | 4             | 1 to 12    |
+
+A note says what the group is about or how to behave in it. The hours are those
+of `YUNTA_TIME_ZONE`.
+
+- It joins only a conversation whose last message is at most 25 minutes old. It
+  considers each message once, and sends up to 3 short ones at a time.
+- With nobody asking, it changes nothing for anyone, and reads no Notion and no
+  sheets. It can look things up and send stickers, files and polls.
+- For this the bot reads along, and keeps messages as it does for
+  [summaries](#summaries).
+- When a look fails, the page says why, and the next one covers its messages.
 
 ## Addresses that the model chooses
 
@@ -313,6 +339,7 @@ Set `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD`
 | `supporters`         | The bot does not say who helps. They keep their limit. |
 | `roadmap`            | Nobody sees it, votes or suggests.                     |
 | `summaries`          | The bot sends none, and keeps no messages for them.    |
+| `joining in`         | The bot speaks only when someone asks it.              |
 
 These have a page:
 
@@ -336,3 +363,5 @@ These have a page:
   finished or declined. The operator adds items and moves them between these.
 - `summaries` lists the [summaries](#summaries) with their times, when each was
   last sent and what went wrong. The operator adds, changes and deletes them.
+- `joining in` lists the groups where the bot [joins in](#joining-in), whether
+  it may speak now, and the last 20 things it said in them.

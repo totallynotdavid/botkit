@@ -109,15 +109,15 @@ func (v *videos) modules() []module.Module {
 
 	feature.Guide += clipGuide
 	feature.Tools = append(feature.Tools, module.Tool{
-		Name:        "send_youtube_video",
+		Name: "send_youtube_video", Unasked: true,
 		Description: "Send a YouTube video of up to 10 minutes as a video that plays in the chat.",
 		Place:       module.InBoth, Run: module.Takes(v.sendVideo),
 	}, module.Tool{
-		Name:        "send_youtube_audio",
+		Name: "send_youtube_audio", Unasked: true,
 		Description: "Send only the audio of a YouTube video of up to 1 hour, such as a song or a talk.",
 		Place:       module.InBoth, Run: module.Takes(v.sendAudio),
 	}, module.Tool{
-		Name: "sticker_from_youtube",
+		Name: "sticker_from_youtube", Unasked: true,
 		Description: "Make a sticker of 6 seconds of a YouTube video, with their sound, and send it. " +
 			"The chat sees it, so do not describe it.",
 		Place: module.InBoth, Run: module.Takes(v.sticker),

@@ -31,7 +31,7 @@ func (s summaries) page() []module.Section {
 			}),
 		}},
 		RowActions: []module.Action{{
-			Label: "Change",
+			Label: labelChange,
 			Run: module.Submits(func(ctx context.Context, visit module.Visit, row string, input summaryForm) (string, error) {
 				found, err := s.query(ctx, `WHERE id = ?`, row)
 				if err == nil && len(found) == 0 {
@@ -117,7 +117,7 @@ func (s summaries) read(ctx context.Context, visit module.Visit) (module.Content
 	}
 
 	content := module.Content{
-		Columns: []string{"Group", "Sent to", "When", "State", "Messages kept", "Last sent", "Last problem"},
+		Columns: []string{columnGroup, "Sent to", columnWhen, "State", "Messages kept", "Last sent", "Last problem"},
 		Empty:   "No summaries.",
 		Values:  map[string]any{"on": true},
 	}

@@ -94,7 +94,7 @@ func (s *stickers) making() module.Module {
 				"The chat sees it, so do not describe it.",
 			Place: module.InBoth, Run: module.Takes(s.fromMessage),
 		}, {
-			Name: "sticker_from_link",
+			Name: "sticker_from_link", Unasked: true,
 			Description: "Make a sticker of a picture, a GIF or a video on the web and send it. The chat sees it, so do not describe it. " +
 				"It is for anything that someone wants a sticker of, characters of films and games, famous people and memes included: " +
 				"search the web for one and pass its address.",
@@ -121,7 +121,7 @@ func (s *stickers) drawing() module.Module {
 		Name: drawingFeature, About: "Draws new stickers.",
 		Guide: drawingGuide,
 		Tools: []module.Tool{{
-			Name:        "draw_sticker",
+			Name: "draw_sticker", Unasked: true,
 			Description: "Draw a new sticker and send it. The chat sees it, so do not describe it.",
 			Place:       module.InBoth, Run: module.Takes(s.draw),
 		}},

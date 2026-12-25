@@ -70,14 +70,14 @@ func (p *pictures) modules() []module.Module {
 	return []module.Module{{
 		Name: layoutsFeature, About: "Draws tables, timetables and cards as a picture.", Guide: layoutsGuide,
 		Tools: []module.Tool{{
-			Name:        "render_html",
+			Name: "render_html", Unasked: true,
 			Description: "Send HTML as a picture of the page. The chat sees it, so do not describe it.",
 			Place:       module.InBoth, Run: module.Takes(p.draw),
 		}},
 	}, {
 		Name: screenshotsFeature, About: "Sends a picture of a web page.", Guide: screenshotsGuide,
 		Tools: []module.Tool{{
-			Name:        "screenshot_page",
+			Name: "screenshot_page", Unasked: true,
 			Description: "Send a picture of how a web page looks. The chat sees it and you do not, so do not describe it.",
 			Place:       module.InBoth, Run: module.Takes(p.shoot),
 		}},

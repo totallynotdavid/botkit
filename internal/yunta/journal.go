@@ -31,14 +31,16 @@ Lead with what carries information: what a screenshot, a document or a poster sa
 )
 
 // A row is a message that someone wrote in a chat that the bot reads along in. kind
-// is empty for a text. note says what is in the picture, once the model looked at it.
+// is empty for a text. for_bot is set when the bot was asked, so that it answered. note says what is in the picture, once the model looked at it.
 // at is Unix seconds.
 const journalSchema = `
 CREATE TABLE IF NOT EXISTS yunta_journal (
     number INTEGER PRIMARY KEY AUTOINCREMENT,
     chat TEXT NOT NULL,
+    community TEXT NOT NULL,
     id TEXT NOT NULL,
     name TEXT NOT NULL,
+    for_bot INTEGER NOT NULL,
     kind TEXT NOT NULL,
     text TEXT NOT NULL,
     picture BLOB,
@@ -66,10 +68,28 @@ type journal struct {
 // entry is one message.
 type entry struct {
 	number           int64
+	community        messaging.Address
 	name, kind, text string
 	note             string
 	hasPicture       bool
+	isForBot         bool
 	at               time.Time
+}
+
+// line is what the model reads of one, with the time and what to call a picture.
+func (e *entry) line(at, picture string) string {
+	line := at + " " + e.name + ": " + e.text
+
+	switch {
+	case e.hasPicture && e.note != "":
+		return line + " [" + picture + ": " + e.note + "]"
+	case e.hasPicture:
+		return line + " [" + picture + "]"
+	case e.kind != "":
+		return line + " [" + e.kind + "]"
+	default:
+		return line
+	}
 }
 
 func (j *journal) module() module.Module {
@@ -101,7 +121,7 @@ func (j *journal) known(ctx context.Context, chat messaging.Address) (string, er
 	}
 
 	return fmt.Sprintf("Your operator has you read along in this chat. You keep what everyone writes here for %d days, "+
-		"with the pictures. Say so when someone asks. What you see here is only the conversation with you.", keepDays), nil
+		"with the pictures. Say so when someone asks. You do not see all of it in this conversation.", keepDays), nil
 }
 
 func (j *journal) write(ctx context.Context, heard messaging.Overheard) error {
@@ -116,8 +136,8 @@ func (j *journal) write(ctx context.Context, heard messaging.Overheard) error {
 	}
 
 	_, err = j.database.ExecContext(ctx, `
-INSERT OR IGNORE INTO yunta_journal (chat, id, name, kind, text, picture, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		heard.Chat, heard.ID, module.Preview(heard.PushName), kind, firstOf(heard.Text, maxEntry),
+INSERT OR IGNORE INTO yunta_journal (chat, community, id, name, for_bot, kind, text, picture, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		heard.Chat, heard.Community, heard.ID, module.Preview(heard.PushName), heard.ForBot(), kind, firstOf(heard.Text, maxEntry),
 		j.pictureWith(ctx, heard), heard.Time.Unix())
 	if err != nil {
 		return fmt.Errorf("keep a message: %w", err)
@@ -163,6 +183,12 @@ func (j *journal) pictureWith(ctx context.Context, heard messaging.Overheard) []
 // write, because the next message waits for it.
 func (j *journal) lookAtNew(ctx context.Context, _ messaging.Transport, now time.Time) error {
 	return j.lookAt(ctx, now, `ORDER BY number LIMIT ?`, photosAtOnce)
+}
+
+// lookAtAfter does so now for the last ones of chat since the message with the number,
+// because someone is about to read them.
+func (j *journal) lookAtAfter(ctx context.Context, chat messaging.Address, number int64, now time.Time) error {
+	return j.lookAt(ctx, now, `AND chat = ? AND number > ? ORDER BY number DESC LIMIT ?`, chat, number, photosAtOnce)
 }
 
 // lookAt does so for those that the end of a query picks.
@@ -253,15 +279,34 @@ func (j *journal) after(ctx context.Context, chat messaging.Address, number int6
 			seconds int64
 		)
 
-		err := rows.Scan(&one.number, &one.name, &one.kind, &one.text, &one.note, &one.hasPicture, &seconds)
+		err := rows.Scan(&one.number, &one.community, &one.name, &one.isForBot, &one.kind, &one.text, &one.note,
+			&one.hasPicture, &seconds)
 		one.at = time.Unix(seconds, 0)
 
 		return one, err
 	}, `
-SELECT number, name, kind, text, note, has_picture, at FROM (
-    SELECT number, name, kind, text, note, picture IS NOT NULL AS has_picture, at FROM yunta_journal
+SELECT number, community, name, for_bot, kind, text, note, has_picture, at FROM (
+    SELECT number, community, name, for_bot, kind, text, note, picture IS NOT NULL AS has_picture, at FROM yunta_journal
     WHERE chat = ? AND number > ? ORDER BY number DESC LIMIT ?
 ) ORDER BY number`, chat, number, most)
+}
+
+// amongThemselves is how many messages people wrote to each other in chat since the
+// one with the number, and when the last of them was.
+func (j *journal) amongThemselves(ctx context.Context, chat messaging.Address, number int64) (int, time.Time, error) {
+	var (
+		count  int
+		newest int64
+	)
+
+	err := j.database.QueryRowContext(ctx, `
+SELECT count(*), coalesce(max(at), 0) FROM yunta_journal WHERE chat = ? AND number > ? AND NOT for_bot`,
+		chat, number).Scan(&count, &newest)
+	if err != nil {
+		return 0, time.Time{}, fmt.Errorf("count what people wrote: %w", err)
+	}
+
+	return count, time.Unix(newest, 0), nil
 }
 
 // before is the number of the last message of chat that is older than at, or 0.
