@@ -215,6 +215,13 @@ fails with `module.ErrSealed`, and your module asks for the key again. In a bot
 without a password `host.Vault` is nil, and the module has nowhere safe to keep
 a key.
 
+### Names of chats
+
+A module keeps the address of a chat, never its name, which people change.
+`host.NameChat(ctx, transport, chat)` gives the name of now, such as "#general,
+Plaza", to a job that writes about one chat in another. A page has the same in
+`visit.Chat`.
+
 ### Settings of a module
 
 `host.Env` reads what the operator of the bot sets in the environment or in

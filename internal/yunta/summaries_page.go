@@ -82,21 +82,21 @@ func (s summaries) save(ctx context.Context, visit module.Visit, one *summary, i
 	}
 
 	return s.store(ctx, &summary{
-		id: one.id, source: input.Source, name: visit.Chat(ctx, input.Source), target: input.Target, pattern: input.When,
+		id: one.id, source: input.Source, target: input.Target, pattern: input.When,
 		isOn: input.On, upto: one.upto, since: one.since, looked: visit.Now,
 	})
 }
 
 func (s summaries) store(ctx context.Context, one *summary) error {
 	values := []any{
-		one.source, one.name, one.target, one.pattern, one.isOn, one.upto, one.since.Unix(), one.looked.Unix(),
+		one.source, one.target, one.pattern, one.isOn, one.upto, one.since.Unix(), one.looked.Unix(),
 	}
 	statement := `
-INSERT INTO yunta_summaries (source, source_name, target, pattern, is_on, upto, since, looked) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+INSERT INTO yunta_summaries (source, target, pattern, is_on, upto, since, looked) VALUES (?, ?, ?, ?, ?, ?, ?)`
 
 	if one.id != 0 {
 		statement = `
-UPDATE yunta_summaries SET source = ?, source_name = ?, target = ?, pattern = ?, is_on = ?, upto = ?, since = ?, looked = ?
+UPDATE yunta_summaries SET source = ?, target = ?, pattern = ?, is_on = ?, upto = ?, since = ?, looked = ?
 WHERE id = ?`
 
 		values = append(values, one.id)
@@ -111,7 +111,7 @@ WHERE id = ?`
 }
 
 func (s summaries) read(ctx context.Context, visit module.Visit) (module.Content, error) {
-	all, err := s.query(ctx, `ORDER BY source_name, id`)
+	all, err := s.query(ctx, `ORDER BY source, id`)
 	if err != nil {
 		return module.Content{}, err
 	}
