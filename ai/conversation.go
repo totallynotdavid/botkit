@@ -97,7 +97,15 @@ func conversation(past []Exchange, asked Question, zone *time.Location) []anthro
 
 	for index := range past {
 		made := &past[index]
-		turns = append(turns, made.Question.turn(zone))
+		question := made.Question.blocks(zone)
+
+		// It stands with the question, because the model copies the manner of its own
+		// answers and would write such a note itself.
+		if searches := made.Used.searches(); searches != "" {
+			question = append(question, anthropic.NewTextBlock(searches))
+		}
+
+		turns = append(turns, anthropic.NewUserMessage(question...))
 		turns = append(turns, made.Used.turns()...)
 
 		if made.Answer != "" {
@@ -122,6 +130,10 @@ func (q Question) WithoutPicture() Question {
 }
 
 func (q Question) turn(zone *time.Location) anthropic.MessageParam {
+	return anthropic.NewUserMessage(q.blocks(zone)...)
+}
+
+func (q Question) blocks(zone *time.Location) []anthropic.ContentBlockParamUnion {
 	var blocks []anthropic.ContentBlockParamUnion
 
 	if stamp := q.stamp(zone); stamp != "" {
@@ -137,7 +149,7 @@ func (q Question) turn(zone *time.Location) anthropic.MessageParam {
 		blocks = append(blocks, anthropic.NewTextBlock(q.Text))
 	}
 
-	return anthropic.NewUserMessage(blocks...)
+	return blocks
 }
 
 // stamp is the time of the question and who asked it. It stays the same when the
