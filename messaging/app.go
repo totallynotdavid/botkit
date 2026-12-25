@@ -219,6 +219,15 @@ func (c *Chat) DeleteQuoted(ctx context.Context) error {
 	return nil
 }
 
+// In is another chat of the same community, for what the bot says there on its
+// own. Like the chat of a job, it cannot Ask or Go.
+func (c *Chat) In(place Address) *Chat {
+	other := NewUnaskedChat(c.client, Message{Chat: place, Community: c.msg.Community, Group: true, Time: c.msg.Time})
+	other.runtime.Ended = c.runtime.Ended
+
+	return other
+}
+
 // SendTo sends text to another chat, such as a channel of the community.
 func (c *Chat) SendTo(ctx context.Context, recipient Address, text string) error {
 	err := c.check()

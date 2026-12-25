@@ -2,8 +2,8 @@
 
 Give the bot an account on each platform it runs on: [pair](pairing.md) it with
 WhatsApp, or create its user on [Discord](discord.md) or
-[Telegram](telegram.md). The community, the team, the assistant and the bouncer
-bot run on Discord and the others on WhatsApp, unless
+[Telegram](telegram.md). The community, the team, the assistant, the bouncer and
+the helpdesk bot run on Discord and the others on WhatsApp, unless
 [`BOTKIT_PLATFORMS`](configuration.md#shared-by-the-bots) says otherwise. Then
 start it:
 
@@ -12,6 +12,7 @@ mise exec -- bin/botkit-community run
 mise exec -- bin/botkit-team run
 mise exec -- bin/botkit-assistant run
 mise exec -- bin/botkit-bouncer run
+mise exec -- bin/botkit-helpdesk run
 mise exec -- bin/botkit-flow run
 mise exec -- bin/botkit-latex run
 ```

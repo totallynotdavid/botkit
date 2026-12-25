@@ -134,6 +134,12 @@ type ChatSpec struct {
 	// Announcements makes a chat that every member reads and only the people who
 	// run the community and the bot write in.
 	Announcements bool
+	// Private makes a chat that only Members, the holders of Roles, the people
+	// who run the community and the bot can see. Only Discord has such chats,
+	// and it excludes Announcements.
+	Private bool
+	Members []Address
+	Roles   []Address
 }
 
 // ChatLinker is a Community that takes in chats which already exist, such as a

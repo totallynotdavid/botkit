@@ -24,6 +24,7 @@ Read these documents in order when operating or changing botkit:
     limits, and what it stores.
 13. [Notion and Sheets](notion-and-sheets.md) connects the assistant to them.
 14. [The bouncer bot](bouncer.md) covers what it removes as spam.
-15. [Architecture](architecture.md) maps the code and its boundaries.
+15. [The helpdesk bot](helpdesk.md) covers tickets and their transcripts.
+16. [Architecture](architecture.md) maps the code and its boundaries.
 
 To change botkit, read [contributing](../.github/contributing.md).

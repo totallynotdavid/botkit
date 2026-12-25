@@ -71,6 +71,7 @@ Each is a package under [`features`](../features).
 | `stickers.New`    | Stickers from pictures and short videos or drawn by an AI, kept by name. Needs `ffmpeg`, and `typst` to draw. |
 | `tables.New`      | Tables as pictures, for an AI to send. Needs `typst` and `prlimit`.                                           |
 | `tasks.New`       | Tasks for members, from the chat or over HTTP. Set `HTTP` in the bot.                                         |
+| `tickets.New`     | A private channel with the staff, on Discord. [What](helpdesk.md)                                             |
 | `transcribe.New`  | Voice messages and Discord calls as text, on request. Needs a [server](configuration.md#transcription).       |
 | `web.New`         | A web search, and the pages that people link, for an AI to read. [Settings](assistant-bot.md#web-search).     |
 | `welcome.New`     | A greeting for whoever joins.                                                                                 |
@@ -312,6 +313,13 @@ up to 64 bytes, so put an ID in it and keep the rest in the database. A button
 stays after a restart. Anyone who sees it can press it, so the command checks
 who they are.
 
+## Private chats
+
+A `ChatSpec` with `Private` set makes a channel that only its `Members`, its
+`Roles`, the bot and those who manage the server can see. Only Discord has them,
+and the other platforms refuse. `req.Chat.In(address)` writes to it, or to any
+other chat of the community.
+
 ## A message that is no command
 
 `OnMessage` gets the message and its chat, for each message that `Wants`
@@ -480,6 +488,10 @@ Both take options, and a room does more than read commands:
 - `room.Page("notes", "Notes")` is what a section of the website shows, and
   `room.Press("notes", "Notes", "Delete", row, "{}")` presses a button there.
   Neither needs the website to be on.
+
+`room.In(chat)` is the same room, writing in another of its chats, and
+`room.Sees("ben", chat)` says whether a member can see it. A test fails when a
+member writes where they cannot see.
 
 ## What differs between platforms
 

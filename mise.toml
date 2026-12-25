@@ -22,7 +22,7 @@ depends = ["build"]
 run = '''
 prefix="${PREFIX:-/usr/local}"
 install -d "$prefix/bin"
-install -m 0755 bin/botkit-latex bin/botkit-flow bin/botkit-community bin/botkit-team bin/botkit-assistant bin/botkit-bouncer "$prefix/bin"
+install -m 0755 bin/botkit-latex bin/botkit-flow bin/botkit-community bin/botkit-team bin/botkit-assistant bin/botkit-bouncer bin/botkit-helpdesk "$prefix/bin"
 '''
 
 [tasks."install:units"]
@@ -56,6 +56,10 @@ run = "go run ./cmd/assistant"
 [tasks."dev:bouncer"]
 description = "Start the bouncer bot locally"
 run = "go run ./cmd/bouncer"
+
+[tasks."dev:helpdesk"]
+description = "Start the helpdesk bot locally"
+run = "go run ./cmd/helpdesk"
 
 [tasks."env:example"]
 description = "Rewrite .env.example from the settings the bots read"
@@ -149,9 +153,13 @@ run = "go build -o bin/botkit-assistant ./cmd/assistant"
 description = "Build the bouncer bot into bin/"
 run = "go build -o bin/botkit-bouncer ./cmd/bouncer"
 
+[tasks."build:helpdesk"]
+description = "Build the helpdesk bot into bin/"
+run = "go build -o bin/botkit-helpdesk ./cmd/helpdesk"
+
 [tasks.build]
 description = "Build the bots into bin/"
-depends = ["build:latex", "build:flow", "build:community", "build:team", "build:assistant", "build:bouncer"]
+depends = ["build:latex", "build:flow", "build:community", "build:team", "build:assistant", "build:bouncer", "build:helpdesk"]
 
 [tasks.lint]
 description = "Check the Go code, Markdown, YAML and JSON without changing them"

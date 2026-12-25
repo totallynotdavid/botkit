@@ -41,6 +41,8 @@ type Room struct {
 	server *fake.Server
 	clock  *clock
 	jobs   *jobs
+	// channel is where members write.
+	channel messaging.Address
 }
 
 // Tag is how a member mentions the bot. A text that contains it tags the bot.
@@ -112,18 +114,32 @@ func NewGroup(tb testing.TB, b botkit.Bot, opts ...Option) *Room {
 	return start(tb, b, server, server.Group(), opts)
 }
 
+// In is the room with its members writing in chat, such as a channel the bot
+// made.
+func (r *Room) In(chat string) *Room {
+	other := *r
+	other.channel = messaging.Address(chat)
+
+	return &other
+}
+
+// Sees reports whether member can see chat.
+func (r *Room) Sees(member, chat string) bool {
+	return r.server.Sees(messaging.Address(member), messaging.Address(chat))
+}
+
 // Write sends text to the channel general, or to the group, as the member from.
 func (r *Room) Write(from, text string) Answer {
 	r.t.Helper()
 
-	return r.answer(func() { r.server.Deliver(written(from, text)) })
+	return r.answer(func() { r.server.Deliver(r.written(from, text)) })
 }
 
 // WriteImage is Write for a picture, with its caption as the text.
 func (r *Room) WriteImage(from string, img messaging.Image) Answer {
 	r.t.Helper()
 
-	message := written(from, img.Caption)
+	message := r.written(from, img.Caption)
 	message.Media = attached(Message{Image: &img})
 
 	return r.answer(func() { r.server.Deliver(message) })
@@ -133,7 +149,7 @@ func (r *Room) WriteImage(from string, img messaging.Image) Answer {
 func (r *Room) Edit(from, text string) Answer {
 	r.t.Helper()
 
-	message := written(from, text)
+	message := r.written(from, text)
 	message.Edited = true
 
 	return r.answer(func() { r.server.Deliver(message) })
@@ -148,7 +164,7 @@ func (r *Room) Tap(from string, message Message, label string) Answer {
 			continue
 		}
 
-		press := written(from, button.Command)
+		press := r.In(message.To).written(from, button.Command)
 		press.Pressed = true
 
 		return r.answer(func() { r.server.Deliver(press) })
@@ -163,7 +179,7 @@ func (r *Room) Tap(from string, message Message, label string) Answer {
 func (r *Room) Reply(from string, quoted Message, text string) Answer {
 	r.t.Helper()
 
-	message := written(from, text)
+	message := r.written(from, text)
 	message.Quoted = &messaging.Quoted{
 		ID: quoted.ID, User: messaging.Address(quoted.From), FromBot: quoted.From == "", Text: quoted.Text,
 		Media: attached(quoted),
@@ -203,10 +219,16 @@ func (r *Room) Join(name string) Answer {
 	return r.answer(func() { r.server.Join(name) })
 }
 
-// written is a message of from to the channel general, or to the group.
-func written(from, text string) messaging.Message {
+// written is a message of from in the channel of the room.
+func (r *Room) written(from, text string) messaging.Message {
+	r.t.Helper()
+
+	if r.channel != fake.General && !r.server.Sees(messaging.Address(from), r.channel) {
+		r.t.Fatalf("botkittest: %s cannot write in %s", from, r.channel)
+	}
+
 	return messaging.Message{
-		Chat: fake.General, Sender: messaging.Address(from), PushName: from,
+		Chat: r.channel, Sender: messaging.Address(from), PushName: from,
 		Group: true, Community: fake.Community, Text: text,
 	}
 }
@@ -284,7 +306,7 @@ func start(tb testing.TB, bot botkit.Bot, server *fake.Server, transport messagi
 		opt(&chosen)
 	}
 
-	room := &Room{t: tb, server: server, clock: &clock{now: chosen.start}, jobs: &jobs{}}
+	room := &Room{t: tb, server: server, clock: &clock{now: chosen.start}, jobs: &jobs{}, channel: fake.General}
 	server.SetClock(room.Now)
 
 	cmd := cli.ModuleBot(bot).Command()
