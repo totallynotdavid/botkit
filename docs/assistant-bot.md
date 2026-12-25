@@ -32,6 +32,8 @@ To run it on Discord, [create its Discord user](discord.md), then start it with
   [send the file](#youtube).
 - Ask about a GitHub repository or its issues. It can [open issues](#github) in
   the repositories that you name.
+- Ask it about your [Notion pages and Google Sheets](notion-and-sheets.md), and
+  to change them.
 - Ask it for a reminder, once, every day or every week. It mentions you when the
   time comes. It asks which city you are in when it needs the timezone and does
   not know it yet.
@@ -83,6 +85,8 @@ off and on. The page of each feature shows what it keeps, in every chat:
 | `digests`   | The chats with a digest                                   | Stops a digest and deletes its messages     |
 | `joining`   | The chats where it joins in                               | Changes how often, and stops it             |
 | `stickers`  | The stickers that each community keeps                    | Removes a sticker                           |
+| `notion`    | The chats connected to a Notion workspace                 | Connects and disconnects chats              |
+| `sheets`    | The sheets connected to each chat                         | Connects and disconnects sheets             |
 
 Whoever has the password also sees the memories and reminders of direct chats,
 so tell the people who use the bot. A digest and joining in start only in their
