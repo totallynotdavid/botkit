@@ -60,6 +60,7 @@ Each is a package under [`features`](../features).
 | `files.New`       | Text files that an AI writes, such as a CSV.                                                                  |
 | `github.New`      | GitHub repositories and their issues, for an AI. [Settings](assistant-bot.md#github).                         |
 | `identity.New`    | Linked accounts: one person, several platforms.                                                               |
+| `lighthouse.New`  | A game of hidden roles. [Rules](lighthouse.md)                                                                |
 | `moderation.New`  | Warnings, timeouts, kicks, and a log of them.                                                                 |
 | `places.New`      | Groups, channels, and WhatsApp communities, made and deleted from the chat.                                   |
 | `polls.New`       | Polls of the platform, with `!poll`.                                                                          |
@@ -320,6 +321,16 @@ A `ChatSpec` with `Private` set makes a channel that only its `Members`, its
 and the other platforms refuse. `req.Chat.In(address)` writes to it, or to any
 other chat of the community.
 
+## Private messages
+
+`req.Chat.Direct(ctx, user)` is the direct chat with a member, for what only
+they should read. Sending there fails with a `*messaging.RefusalError` when they
+take no message from the bot. On Telegram a person must have written to the bot
+first. Return the error, and they read why.
+
+`req.Chat.Aloud()` answers in the chat for everyone, also after a press, whose
+answer only the presser sees on Discord.
+
 ## A message that is no command
 
 `OnMessage` gets the message and its chat, for each message that `Wants`
@@ -485,6 +496,7 @@ Both take options, and a room does more than read commands:
   `room.SpeakDirect("ana", messaging.Audio{Data: ogg})` a voice message in
   private. To reply to one, set `Image` or `Audio` in the `botkittest.Message`.
 - `room.Tap("ana", got.Messages[0], "Join")` presses a button.
+- `room.CloseDirect("ben")` makes a member take no private message.
 - `room.Page("notes", "Notes")` is what a section of the website shows, and
   `room.Press("notes", "Notes", "Delete", row, "{}")` presses a button there.
   Neither needs the website to be on.

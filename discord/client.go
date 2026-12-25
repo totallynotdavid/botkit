@@ -529,6 +529,11 @@ func (c *Client) send(
 		messages[i].AllowedMentions = pingUsers()
 
 		message, err := disgo.Rest.CreateMessage(channel, messages[i], rest.WithCtx(ctx))
+		if rest.IsJSONErrorCode(err, rest.JSONErrorCodeCannotSendMessagesToThisUser) {
+			return sent, messaging.Refuse(
+				"I can't write to you in private. Allow direct messages from members of this server.")
+		}
+
 		if err != nil {
 			return sent, fmt.Errorf("create message: %w", err)
 		}

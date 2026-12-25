@@ -32,6 +32,8 @@ const (
 	goneChannelID   = "778"
 	lockedChannelID = "779"
 	rulesChannelID  = "780"
+	// closedDMID is the direct channel of a member who takes no message.
+	closedDMID = "781"
 	// inviteCode is the code of the invite the server makes on request.
 	inviteCode = "abc123"
 	// refusedName is the channel name the server takes for invalid.
@@ -132,9 +134,10 @@ func neverDone(endpoint, body string) (object, bool) {
 	}
 
 	refused, known := map[string]object{
-		"DELETE /channels/" + goneChannelID:   {"code": 10003, "message": "Unknown Channel"},
-		"DELETE /channels/" + lockedChannelID: {"code": 50013, "message": "Missing Permissions"},
-		"DELETE /channels/" + rulesChannelID:  {"code": 50074, "message": "Cannot delete a required channel"},
+		"DELETE /channels/" + goneChannelID:          {"code": 10003, "message": "Unknown Channel"},
+		"DELETE /channels/" + lockedChannelID:        {"code": 50013, "message": "Missing Permissions"},
+		"DELETE /channels/" + rulesChannelID:         {"code": 50074, "message": "Cannot delete a required channel"},
+		"POST /channels/" + closedDMID + "/messages": {"code": 50007, "message": "Cannot send messages to this user"},
 	}[endpoint]
 
 	return refused, known

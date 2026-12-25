@@ -75,6 +75,8 @@ type Client struct {
 	dialUp    chan struct{}         // closed once a Connect is stalled
 	up        chan struct{}         // closed while connected
 	sendErr   error
+	// blocked are the users who take no direct message.
+	blocked   map[messaging.Address]bool
 	sent      []Sent
 	texts     map[string]int             // the place in sent of each text, by message ID
 	buttons   map[int][]messaging.Button // by the place in sent
@@ -102,6 +104,7 @@ func newClient(paired bool) *Client {
 		paired:   paired,
 		now:      time.Now,
 		texts:    make(map[string]int),
+		blocked:  make(map[messaging.Address]bool),
 		buttons:  make(map[int][]messaging.Button),
 		up:       make(chan struct{}),
 		dialUp:   make(chan struct{}),
@@ -273,7 +276,13 @@ func (c *Client) SendText(
 	_ context.Context, recipient messaging.Address, text string,
 ) (messaging.Sent, error) {
 	sent := messaging.Sent{Chat: recipient}
-	err := c.record(func() {
+
+	err := c.reachable(recipient)
+	if err != nil {
+		return sent, err
+	}
+
+	err = c.record(func() {
 		id := c.nextID()
 		c.texts[id] = len(c.sent)
 		c.sent = append(c.sent, Sent{To: recipient, Text: text})
@@ -488,6 +497,14 @@ func (c *Client) WaitForQuiescence(ctx context.Context, sent, reactions int, set
 	}
 }
 
+// BlockDirect makes user take no direct message from the bot.
+func (c *Client) BlockDirect(user messaging.Address) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.blocked[user] = true
+}
+
 // nextID returns the ID of a new message. c.mu must be held.
 func (c *Client) nextID() string {
 	c.lastID++
@@ -545,4 +562,15 @@ func (c *Client) attach(handle func(messaging.Event)) (stalled bool, queued []me
 	close(c.up)
 
 	return false, c.onConnect, nil
+}
+
+func (c *Client) reachable(recipient messaging.Address) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.blocked[recipient] {
+		return messaging.Refuse("I can't write to you in private.")
+	}
+
+	return nil
 }
