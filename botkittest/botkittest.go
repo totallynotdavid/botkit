@@ -152,6 +152,16 @@ func (r *Room) WriteImage(from string, img messaging.Image) Answer {
 	return r.answer(func() { r.server.Deliver(message) })
 }
 
+// WriteSticker is Write for a sticker, which has no text.
+func (r *Room) WriteSticker(from string, sticker messaging.Sticker) Answer {
+	r.t.Helper()
+
+	message := r.written(from, "")
+	message.Media = attached(Message{Sticker: &sticker})
+
+	return r.answer(func() { r.server.Deliver(message) })
+}
+
 // Edit is Write for the new version of a message that from had written.
 func (r *Room) Edit(from, text string) Answer {
 	r.t.Helper()
@@ -295,7 +305,10 @@ func attached(message Message) *messaging.Media {
 	case message.Audio != nil:
 		return &messaging.Media{Kind: messaging.MediaAudio, MIME: message.Audio.MIME, Raw: message.Audio.Data}
 	case message.Sticker != nil:
-		return &messaging.Media{Kind: messaging.MediaSticker, MIME: "image/webp", Raw: message.Sticker.Data}
+		return &messaging.Media{
+			Kind: messaging.MediaSticker, MIME: "image/webp", Raw: message.Sticker.Data,
+			Sound: attached(Message{Audio: message.Sticker.Sound}),
+		}
 	default:
 		return nil
 	}

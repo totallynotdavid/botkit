@@ -44,7 +44,24 @@ type Commander interface {
 // or not, one at a time and in the order they came. It counts against nobody's
 // rate limit, because it has no Chat to answer with.
 type Observer interface {
-	Observe(ctx context.Context, m Message) error
+	Observe(ctx context.Context, m Overheard) error
+}
+
+// Overheard is a message as an Observer gets it.
+type Overheard struct {
+	Message
+
+	chat *Chat
+}
+
+// NewOverheard returns the message of chat for an Observer. Only a runtime calls
+// it.
+func NewOverheard(chat *Chat) Overheard { return Overheard{Message: chat.msg, chat: chat} }
+
+// Download fetches the bytes of an attachment of the message. The next message
+// waits for it.
+func (o Overheard) Download(ctx context.Context, media *Media) ([]byte, error) {
+	return o.chat.Download(ctx, media)
 }
 
 // Screener is an optional App interface for a bot that looks at messages before

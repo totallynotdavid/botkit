@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/risinghq/botkit"
 	"github.com/risinghq/botkit/botkittest"
 	"github.com/risinghq/botkit/internal/aitest"
 	"github.com/risinghq/botkit/internal/yunta"
@@ -23,9 +24,15 @@ const (
 func newGroup(t *testing.T, opts ...botkittest.Option) (*botkittest.Room, *aitest.Model) {
 	t.Helper()
 
+	return openGroup(t, yunta.Bot(), opts...)
+}
+
+func openGroup(t *testing.T, bot botkit.Bot, opts ...botkittest.Option) (*botkittest.Room, *aitest.Model) {
+	t.Helper()
+
 	model := aitest.New(t)
 
-	return botkittest.NewGroup(t, yunta.Bot(), append([]botkittest.Option{
+	return botkittest.NewGroup(t, bot, append([]botkittest.Option{
 		botkittest.Setting("YUNTA_API_KEY", "test-key"),
 		botkittest.Setting("YUNTA_API_URL", model.URL),
 	}, opts...)...), model
@@ -233,6 +240,7 @@ func TestASwitchedOffFeatureIsGoneFromTheAnswers(t *testing.T) {
 
 	for _, feature := range []string{
 		"limits", "quoted messages", "web search", "memory", "checklist", "reminders", "reactions", "usage report",
+		"sticker collecting", "sticker sending", "sticker making", soundFeature, "sticker names",
 	} {
 		room.Switch(feature, false)
 	}

@@ -47,7 +47,9 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`telegram`](../telegram)                       | The Telegram platform, and the only package that imports go-telegram: long polling, addresses, event translation, formatting, and group admins. |
 | [`internal/community`](../internal/community)   | The community bot's platforms and modules.                                                                                                      |
 | [`internal/team`](../internal/team)             | The team bot's platforms and modules.                                                                                                           |
-| [`internal/yunta`](../internal/yunta)           | The yunta bot: when it answers and what it says to the model, its limits, and what it keeps for a chat.                                         |
+| [`internal/yunta`](../internal/yunta)           | The yunta bot: when it answers and what it says to the model, its limits, its stickers, and what it keeps for a chat.                           |
+| [`internal/sticker`](../internal/sticker)       | Making stickers and their sounds of what a message brings, for the ready module and for yunta.                                                  |
+| [`internal/drawing`](../internal/drawing)       | The client of an image model that speaks the OpenAI images API.                                                                                 |
 | [`internal/aitest`](../internal/aitest)         | A made-up Claude for the tests of a bot that answers with one.                                                                                  |
 | [`internal/speech`](../internal/speech)         | The clients of the transcription and speech synthesis servers.                                                                                  |
 | [`internal/media`](../internal/media)           | Converting images, GIFs, video and audio via `ffmpeg` and `ffprobe` for stickers and voice notes.                                               |
@@ -57,7 +59,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`internal/command`](../internal/command)       | Routing `!name args` to commands, reactions, and `help`.                                                                                        |
 | [`internal/latex`](../internal/latex)           | The latex module: the `latex` command, its limits, the embedded Mitex package, and the welcome.                                                 |
 | [`internal/chrome`](../internal/chrome)         | Taking a picture of a web page with Chrome, whose connections all pass through a proxy that refuses private addresses.                          |
-| [`internal/openweb`](../internal/openweb)       | The links of a message, and a dialer that opens public addresses only.                                                                          |
+| [`internal/openweb`](../internal/openweb)       | The links of a message, files by their address, and a dialer that opens public addresses only.                                                  |
 | [`internal/typst`](../internal/typst)           | Running the `typst` binary under resource limits in a private directory.                                                                        |
 | [`internal/flow`](../internal/flow)             | The flow module: user state, conversation history, actions, templates, and replies.                                                             |
 | [`internal/flow/fsm`](../internal/flow/fsm)     | Parsing and validating a flow, and choosing the next node.                                                                                      |

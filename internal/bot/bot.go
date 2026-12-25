@@ -390,7 +390,7 @@ func (b *Bot) observeAll(ctx context.Context, observer messaging.Observer) {
 		case <-ctx.Done():
 			return
 		case msg := <-b.observed:
-			err := b.guard(ctx, func() error { return observer.Observe(ctx, msg) })
+			err := b.guard(ctx, func() error { return observer.Observe(ctx, messaging.NewOverheard(b.chat(msg))) })
 			if err != nil && ctx.Err() == nil {
 				b.log.ErrorContext(ctx, "observer failed", "id", msg.ID, "chat", msg.Chat, "error", err)
 			}

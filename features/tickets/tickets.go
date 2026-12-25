@@ -42,7 +42,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 }
 
 // overhear keeps what is written in a ticket, for its transcript.
-func (d *desk) overhear(ctx context.Context, msg messaging.Message) error {
+func (d *desk) overhear(ctx context.Context, msg messaging.Overheard) error {
 	open, found, err := d.store.ticketIn(ctx, msg.Chat)
 	if err != nil || !found {
 		return err

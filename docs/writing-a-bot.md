@@ -384,8 +384,10 @@ It then has no other limit, and `BOTKIT_RATE_LIMIT_*` do nothing.
 
 `Overhear` reads what people write without tagging the bot, such as for a count
 or a summary. It gets one message at a time, in order, and has no chat to answer
-in, so it costs nobody their rate limit. Keep it short, because the next message
-waits for it. A bot that stores what it overhears should say so in the chat.
+in, so it costs nobody their rate limit. `heard.Download` fetches a file of the
+message. Leave slow work such as a call of a model to a `Job`, because the next
+message waits for `Overhear`. A bot that stores what it overhears should say so
+in the chat.
 
 ## Screen messages
 

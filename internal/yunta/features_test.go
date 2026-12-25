@@ -287,9 +287,9 @@ func TestTheUsageReportCountsEveryAnswer(t *testing.T) {
 	situation(room, model)
 
 	report := tell(room, model, ana, "check_usage", `{}`)
-	expectPart(t, report, "Today: 2 tokens in 1 call (1 read, 0 of them from the cache, 1 written), under $0.01")
-	expectPart(t, report, "Last 7 days: 4 tokens in 2 calls")
-	expectPart(t, report, "In all: 4 tokens in 2 calls")
+	expectPart(t, report, "Today: 1 call, 2 tokens (1 read, 0 of them from the cache, 1 written), under $0.01")
+	expectPart(t, report, "Last 7 days: 2 calls, 4 tokens")
+	expectPart(t, report, "In all: 2 calls, 4 tokens")
 
 	if rows := room.Page("usage report", "Models").Rows; len(rows) != 1 {
 		t.Errorf("the page shows %v", rows)

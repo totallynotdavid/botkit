@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"regexp"
 	"strings"
 	"time"
 	_ "time/tzdata" // for a host without the timezone database.
 
 	"github.com/risinghq/botkit/ai"
+	"github.com/risinghq/botkit/internal/drawing"
+	"github.com/risinghq/botkit/internal/openweb"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -47,9 +50,14 @@ type answers struct {
 	log     *slog.Logger
 }
 
-// newAnswers is a module.New. The module has no name, because a bot that does not
-// answer is one that is off.
+// newAnswers is a module.New.
 func newAnswers(ctx context.Context, host module.Host) (module.Module, error) {
+	return build(ctx, host, openweb.IsPublic)
+}
+
+// build puts the bot together, which opens only the addresses that allowed accepts.
+// Its module has no name, because a bot that does not answer is one that is off.
+func build(ctx context.Context, host module.Host, allowed func(netip.AddrPort) bool) (module.Module, error) {
 	name := host.Env.String("YUNTA_MODEL", "claude-haiku-5-5")
 	model, unknown := ai.New(
 		host.Env.Required("YUNTA_API_KEY"), host.Env.String("YUNTA_API_URL", "https://api.anthropic.com"), name,
@@ -61,13 +69,21 @@ func newAnswers(ctx context.Context, host module.Host) (module.Module, error) {
 		switches: host.Switches,
 		history:  history{database: host.Database},
 		limits:   limits{database: host.Database, perMinute: host.Env.Int("YUNTA_PER_MINUTE", 1, 1)},
-		usage:    usage{database: host.Database, zone: zone},
+		usage:    usage{database: host.Database, zone: zone, log: host.Log},
 		zone:     zone,
 		direct:   host.Env.Bool("YUNTA_DIRECT_CHATS", false),
 		timeout:  host.Env.Duration("YUNTA_TIMEOUT", defaultTimeout, time.Second),
 		log:      host.Log,
 	}
 	bot.about = about{model: name, perMinute: bot.limits.perMinute, direct: bot.direct}
+	shared := &stickers{
+		shelf: shelf{database: host.Database}, switches: host.Switches, usage: bot.usage, log: host.Log, direct: bot.direct,
+		model: model, modelName: name, files: openweb.NewFiles(allowed),
+		artist: drawing.New(
+			host.Env.String("YUNTA_IMAGE_API_KEY", ""), host.Env.String("YUNTA_IMAGE_API_URL", "https://api.openai.com/v1"),
+			host.Env.String("YUNTA_IMAGE_MODEL", "gpt-image-1"),
+		),
+	}
 
 	// Only now, so that the bot names every other bad setting with these.
 	if unknown != nil {
@@ -78,8 +94,13 @@ func newAnswers(ctx context.Context, host module.Host) (module.Module, error) {
 		return module.Module{}, fmt.Errorf("YUNTA_TIME_ZONE: %w", noZone)
 	}
 
-	_, err := host.Database.ExecContext(ctx,
-		historySchema+limitsSchema+memorySchema+checklistSchema+remindersSchema+usageSchema)
+	err := shared.equip(ctx, host.TTS)
+	if err != nil {
+		return module.Module{}, err
+	}
+
+	_, err = host.Database.ExecContext(ctx,
+		historySchema+limitsSchema+memorySchema+checklistSchema+remindersSchema+usageSchema+shelfSchema)
 	if err != nil {
 		return module.Module{}, fmt.Errorf("create the tables: %w", err)
 	}
@@ -89,8 +110,11 @@ func newAnswers(ctx context.Context, host module.Host) (module.Module, error) {
 		Wants:     bot.wants,
 		OnMessage: bot.handle,
 		OnDelete:  deleteConversation,
-		Jobs:      []module.Job{{Name: "forget old calls", Every: keepCalls, Always: true, Run: bot.limits.prune}},
-		Parts: []module.Module{
+		Jobs: []module.Job{
+			{Name: "forget old calls", Every: keepCalls, Always: true, Run: bot.limits.prune},
+			{Name: "look at new stickers", Every: lookAtStickers, Run: shared.lookAtNew},
+		},
+		Parts: append([]module.Module{
 			{Name: limitsFeature, About: "Limits how many messages a minute each person gets answered.", Page: bot.limits.page()},
 			{Name: quotedFeature, About: "Sees the message that someone replies to when they tag the bot."},
 			{Name: searchFeature, About: "Searches the web for what may have changed."},
@@ -99,7 +123,7 @@ func newAnswers(ctx context.Context, host module.Host) (module.Module, error) {
 			reminders{database: host.Database, zone: zone, carryOut: bot.carryOut}.module(),
 			reactions{log: host.Log}.module(),
 			bot.usage.module(),
-		},
+		}, shared.modules()...),
 	}, nil
 }
 
@@ -241,25 +265,12 @@ func (a *answers) think(ctx context.Context, msg messaging.Message, chat *messag
 	a.log.InfoContext(ctx, "asked the model",
 		"dollars", took.Cost.String(), "input", took.Input, "cached", took.Cached, "output", took.Output,
 		"searches", took.Searches, "exchanges", len(past), "answered", err == nil)
-	a.count(ctx, forAnswer, took, msg.Time)
+
+	if took != (ai.Usage{}) {
+		a.usage.count(ctx, &spent{Usage: took, kind: forAnswer, model: a.about.model}, msg.Time)
+	}
 
 	return reply, err
-}
-
-// count adds what a call took to the usage report. A failure to do so must not
-// cost the answer.
-func (a *answers) count(ctx context.Context, kind string, took ai.Usage, now time.Time) {
-	if took == (ai.Usage{}) {
-		return
-	}
-
-	saving, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
-	defer cancel()
-
-	err := a.usage.save(saving, kind, a.about.model, took, now)
-	if err != nil {
-		a.log.ErrorContext(ctx, "could not count a call of the model", "error", err)
-	}
 }
 
 // apologize says that there is no answer, unless a tool has already done what the

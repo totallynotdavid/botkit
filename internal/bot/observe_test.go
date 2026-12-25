@@ -20,9 +20,9 @@ type reader struct {
 
 func (reader) Wants(messaging.Message) bool { return false }
 
-func (r reader) Observe(ctx context.Context, msg messaging.Message) error {
+func (r reader) Observe(ctx context.Context, heard messaging.Overheard) error {
 	select {
-	case r.read <- msg.Text:
+	case r.read <- heard.Text:
 		return nil
 	case <-ctx.Done():
 		return fmt.Errorf("observe: %w", context.Cause(ctx))

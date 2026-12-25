@@ -17,8 +17,14 @@ type Order struct {
 	ID    string
 	Rules string
 	Text  string
+	// Picture is what the text is about, if it is about one.
+	Picture Picture
 	// MaxTokens also covers what the model thinks.
 	MaxTokens int
+}
+
+func (o Order) turns() []anthropic.MessageParam {
+	return []anthropic.MessageParam{Question{Text: o.Text, Picture: o.Picture}.turn(nil)}
 }
 
 // Done is what became of an Order.
@@ -30,11 +36,33 @@ type Done struct {
 
 // HoldOrder is what an order costs at most.
 func (m Model) HoldOrder(one Order) Dollars {
-	const bytesPerToken = 2
+	const (
+		bytesPerToken = 2
+		pictureTokens = 5000
+	)
 
 	input := Dollars((len(one.Rules) + len(one.Text)) / bytesPerToken)
+	if one.Picture.Data != nil {
+		input += pictureTokens
+	}
 
 	return perThousand(input*m.price.input + Dollars(one.MaxTokens)*m.price.output).half()
+}
+
+// Write asks for the text of an order now, which costs twice as much as in a batch.
+func (m Model) Write(ctx context.Context, one Order) Done {
+	message, err := m.client.Messages.New(ctx, anthropic.MessageNewParams{
+		Model:        m.name,
+		MaxTokens:    int64(one.MaxTokens),
+		System:       []anthropic.TextBlockParam{{Text: one.Rules}},
+		Messages:     one.turns(),
+		OutputConfig: anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffortLow},
+	})
+	if err != nil {
+		return Done{Usage: Usage{Cost: m.lost(err)}, Err: fmt.Errorf("write a text: %w", err)}
+	}
+
+	return m.read(message)
 }
 
 // Order sends a batch and returns its ID.
@@ -48,7 +76,7 @@ func (m Model) Order(ctx context.Context, orders []Order) (string, error) {
 				Model:        m.name,
 				MaxTokens:    int64(one.MaxTokens),
 				System:       []anthropic.TextBlockParam{{Text: one.Rules}},
-				Messages:     []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(one.Text))},
+				Messages:     one.turns(),
 				OutputConfig: anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffortLow},
 			},
 		})
@@ -99,19 +127,25 @@ func (m Model) done(result anthropic.MessageBatchResultUnion) Done {
 		return Done{Err: fmt.Errorf("%w: %s %s", errNotWritten, result.Type, result.Error.Error.Message)}
 	}
 
+	made := m.read(&succeeded.Message)
+	made.Usage.Cost = made.Usage.Cost.half()
+
+	return made
+}
+
+// read is what the model wrote, at the price of a request that is not in a batch.
+func (m Model) read(message *anthropic.Message) Done {
 	var (
 		made Done
 		text written
 	)
 
-	made.Usage.add(succeeded.Message.Usage, m.price)
-	made.Usage.Cost = made.Usage.Cost.half()
-
-	text.add(succeeded.Message.Content)
+	made.Usage.add(message.Usage, m.price)
+	text.add(message.Content)
 	made.Text = text.String()
 
-	if succeeded.Message.StopReason != anthropic.StopReasonEndTurn || made.Text == "" {
-		made.Err = fmt.Errorf("%w: it stopped with %q", ErrNoAnswer, succeeded.Message.StopReason)
+	if message.StopReason != anthropic.StopReasonEndTurn || made.Text == "" {
+		made.Err = fmt.Errorf("%w: it stopped with %q", ErrNoAnswer, message.StopReason)
 	}
 
 	return made

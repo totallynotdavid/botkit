@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -14,8 +15,11 @@ import (
 const (
 	usageFeature = "usage report"
 
-	// forAnswer is the kind of a call that answers someone.
-	forAnswer = "answer"
+	// What a call was for.
+	forAnswer  = "answer"
+	forLooking = "looking at stickers"
+	forDrawing = "drawing"
+	forSpeech  = "speech"
 
 	week = 7 * 24 * time.Hour
 
@@ -25,8 +29,9 @@ const (
 	usageDecimals = 4
 )
 
-// A row is one call of a model, of the kind that says what for. Times are Unix
-// seconds.
+// A row is one call of a model, of the kind that says what for. micros has no price
+// for the characters that were spoken and the pictures that were drawn. Times are
+// Unix seconds.
 const usageSchema = `
 CREATE TABLE IF NOT EXISTS yunta_usage (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -37,6 +42,8 @@ CREATE TABLE IF NOT EXISTS yunta_usage (
     output INTEGER NOT NULL,
     searches INTEGER NOT NULL,
     micros INTEGER NOT NULL,
+    characters INTEGER NOT NULL,
+    pictures INTEGER NOT NULL,
     at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS yunta_usage_at ON yunta_usage (at);
@@ -46,15 +53,23 @@ CREATE INDEX IF NOT EXISTS yunta_usage_at ON yunta_usage (at);
 type usage struct {
 	database *sql.DB
 	zone     *time.Location
+	log      *slog.Logger
+}
+
+// spent is what one call took. Only that of Claude has tokens and a cost.
+type spent struct {
+	ai.Usage
+
+	kind, model          string
+	characters, pictures int64
 }
 
 // total adds up some calls.
 type total struct {
-	ai.Usage
+	spent
 
-	kind, model string
-	calls       int64
-	last        time.Time
+	calls int64
+	last  time.Time
 }
 
 func (t total) String() string {
@@ -63,8 +78,18 @@ func (t total) String() string {
 		cost = "under $0.01"
 	}
 
-	return fmt.Sprintf("%d tokens in %s (%d read, %d of them from the cache, %d written), %s",
-		t.Input+t.Output, counted(int(t.calls), "call"), t.Input, t.Cached, t.Output, cost)
+	said := fmt.Sprintf("%s, %d tokens (%d read, %d of them from the cache, %d written), %s",
+		counted(int(t.calls), "call"), t.Input+t.Output, t.Input, t.Cached, t.Output, cost)
+
+	if t.characters > 0 {
+		said += fmt.Sprintf("; %d characters spoken, not in the cost", t.characters)
+	}
+
+	if t.pictures > 0 {
+		said += "; " + counted(int(t.pictures), "picture") + " drawn, not in the cost"
+	}
+
+	return said
 }
 
 func (u usage) module() module.Module {
@@ -82,10 +107,23 @@ func (u usage) module() module.Module {
 	}
 }
 
-func (u usage) save(ctx context.Context, kind, model string, took ai.Usage, at time.Time) error {
+// count adds what a call took. A failure to do so must not cost what it was for.
+func (u usage) count(ctx context.Context, took *spent, at time.Time) {
+	saving, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
+	defer cancel()
+
+	err := u.save(saving, took, at)
+	if err != nil {
+		u.log.ErrorContext(ctx, "could not count a call of a model", "error", err)
+	}
+}
+
+func (u usage) save(ctx context.Context, took *spent, at time.Time) error {
 	_, err := u.database.ExecContext(ctx, `
-INSERT INTO yunta_usage (kind, model, input, cached, output, searches, micros, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		kind, model, took.Input, took.Cached, took.Output, took.Searches, took.Cost, at.Unix())
+INSERT INTO yunta_usage (kind, model, input, cached, output, searches, micros, characters, pictures, at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		took.kind, took.model, took.Input, took.Cached, took.Output, took.Searches, took.Cost,
+		took.characters, took.pictures, at.Unix())
 	if err != nil {
 		return fmt.Errorf("save what a call used: %w", err)
 	}
@@ -135,13 +173,15 @@ func (u usage) query(ctx context.Context, which string, args ...any) ([]total, e
 			last int64
 		)
 
-		err := rows.Scan(&sum.kind, &sum.model, &sum.calls, &sum.Input, &sum.Cached, &sum.Output, &sum.Cost, &last)
+		err := rows.Scan(&sum.kind, &sum.model, &sum.calls, &sum.Input, &sum.Cached, &sum.Output, &sum.Cost,
+			&sum.characters, &sum.pictures, &last)
 		sum.last = time.Unix(last, 0)
 
 		return sum, err
 	}, `
 SELECT coalesce(max(kind), ''), coalesce(max(model), ''), count(*), coalesce(sum(input), 0), coalesce(sum(cached), 0),
-       coalesce(sum(output), 0), coalesce(sum(micros), 0), coalesce(max(at), 0)
+       coalesce(sum(output), 0), coalesce(sum(micros), 0),
+       coalesce(sum(characters), 0), coalesce(sum(pictures), 0), coalesce(max(at), 0)
 FROM yunta_usage `+which, args...)
 }
 
@@ -185,13 +225,21 @@ func (u usage) readModels(ctx context.Context, _ module.Visit) (module.Content, 
 	}
 
 	content := module.Content{
-		Columns: []string{"For", "Model", "Calls", "Tokens read", "Tokens written", "Cost", "Last"}, Empty: "Nothing used yet.",
+		Columns: []string{"For", "Model", "Calls", "Tokens read", "Tokens written", "Characters", "Cost", "Last"},
+		Empty:   "Nothing used yet.",
 	}
 
-	for _, sum := range sums {
+	for index := range sums {
+		sum := &sums[index]
+
+		cost := "$" + sum.Cost.String()
+		if sum.characters > 0 || sum.pictures > 0 {
+			cost = "not known"
+		}
+
 		content.Rows = append(content.Rows, module.Row{
 			ID:    sum.kind + " " + sum.model,
-			Cells: []any{sum.kind, sum.model, sum.calls, sum.Input, sum.Output, "$" + sum.Cost.String(), sum.last},
+			Cells: []any{sum.kind, sum.model, sum.calls, sum.Input, sum.Output, sum.characters, cost, sum.last},
 		})
 	}
 
