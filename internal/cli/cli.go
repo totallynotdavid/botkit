@@ -76,6 +76,8 @@ type Setup struct {
 	Modules []module.New
 	// Prefix starts a command. Empty means "!".
 	Prefix string
+	// Commands are as in module.Host.
+	Commands []string
 	// Speech and TTS are the speech servers, nil where none is set.
 	Speech module.Transcriber
 	TTS    module.Synthesizer

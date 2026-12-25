@@ -176,8 +176,8 @@ The page works while the module is off.
 A module with several abilities can list them as `Parts`, which are modules with
 a switch of their own. They are off while the whole is off.
 
-An AI module reads `Toolbox.Tools()` again for each answer, because the list
-changes with the switches.
+An AI module takes `Toolbox.In(ctx, chat)` again for each answer, because what
+is in it changes with the switches and the chat.
 
 ### Settings of a module
 
@@ -462,7 +462,35 @@ func newOrders(context.Context, module.Host) (module.Module, error) {
 - Each tool makes every question cost a little more. Leave a module out of the
   list, and its tools are gone.
 
-A module with an AI of its own gets the tools of the whole bot in `Equip`.
+Three more fields of the module are for the AI:
+
+| Field    | What it gives                                                                                             |
+| -------- | --------------------------------------------------------------------------------------------------------- |
+| `Guide`  | A rule for using the tools, the same in every chat. The AI reads it only while it has one of the tools.   |
+| `Knows`  | What the AI should know in this chat, such as the open orders. It is asked for each answer.               |
+| `Serves` | Whether the AI has the module in this chat. Where it does not, it hears of neither the tools nor `Knows`. |
+
+`Serves` also covers the `Parts`. It limits only the AI: commands and messages
+still reach the module everywhere.
+
+A module with an AI of its own gets all of this for the whole bot in `Equip`.
+`Toolbox.In` leaves out what does not serve the chat, and then `Tools`, `Guides`
+and `Known` are what to tell the AI.
+
+## Choose the commands
+
+A bot offers every command of its modules, and `!help`. A bot that people only
+talk to can offer fewer:
+
+```go
+return botkit.Bot{
+	Name:     "helper",
+	Prefix:   "/",
+	Commands: []string{"reset"},
+```
+
+There is no help then, and any other word after the prefix is a message like any
+other. An empty list offers none. `BOTKIT_PREFIX` still wins over `Prefix`.
 
 ## Test it
 

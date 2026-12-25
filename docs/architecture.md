@@ -79,7 +79,9 @@ breaks a new bot fails there.
 [`features/assistant`](../features/assistant) is the only package that imports
 the Claude SDK. A `module.Tool` names nothing of it, so a feature offers tools
 without knowing which AI uses them. `module.Build` collects the tools of all
-modules and hands them to each `Equip`.
+modules, with what each tells an AI, and hands them to each `Equip`. The toolbox
+itself refuses a tool that is off or does not serve the chat, so no AI module
+has to.
 
 How to use it is in [writing a bot](writing-a-bot.md).
 

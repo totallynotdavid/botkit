@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"time"
 
 	"github.com/risinghq/botkit/internal/config"
@@ -21,6 +22,8 @@ type ModuleBot struct {
 	Name      string
 	Platforms []messaging.Platform
 	Modules   []module.New
+	Prefix    string
+	Commands  []string
 	HTTP      bool
 	Site      bool
 }
@@ -39,7 +42,11 @@ func (b ModuleBot) Command() Command {
 }
 
 func (b ModuleBot) configure(env *config.Env) Setup {
-	setup := Setup{Modules: b.Modules, Prefix: env.String(config.KeyPrefix, defaultPrefix)}
+	setup := Setup{
+		Modules:  b.Modules,
+		Prefix:   env.String(config.KeyPrefix, cmp.Or(b.Prefix, defaultPrefix)),
+		Commands: b.Commands,
+	}
 
 	// A nil client in the interface would read as a server that is set.
 	transcriber := speech.New(env.Speech())

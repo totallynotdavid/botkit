@@ -86,6 +86,7 @@ func host(cfg settings, database *sql.DB, log *slog.Logger) module.Host {
 		Database: database,
 		Log:      log,
 		Prefix:   cmp.Or(cfg.setup.Prefix, defaultPrefix),
+		Commands: cfg.setup.Commands,
 		Speech:   cfg.setup.Speech,
 		TTS:      cfg.setup.TTS,
 		Site:     cfg.site,
