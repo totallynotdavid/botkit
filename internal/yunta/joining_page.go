@@ -32,7 +32,7 @@ const sayingsShown = 20
 
 func (j joiner) page() []module.Section {
 	return []module.Section{{
-		Title: "Groups",
+		Title: titleGroups,
 		About: fmt.Sprintf("Here the bot says something without a tag, when it has something to add. "+
 			"It keeps what is written in these groups for %d days. The hours are those of %s.", keepDays, j.zone),
 		Read: j.read,
@@ -134,7 +134,7 @@ func (j joiner) read(ctx context.Context, visit module.Visit) (module.Content, e
 
 	usual := unasked.Usual()
 	content := module.Content{
-		Columns: []string{columnGroup, "Now", "New messages", "Today", "Last looked", "About the chat", "Last problem"},
+		Columns: []string{columnGroup, columnNow, "New messages", columnToday, "Last looked", "About the chat", columnProblem},
 		Empty:   "The bot only speaks when someone tags it.",
 		Values:  valuesOf(&usual, true),
 	}

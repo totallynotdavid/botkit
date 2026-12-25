@@ -26,6 +26,13 @@ const (
 	return { title: document.title, width: root.scrollWidth, height: Math.ceil(root.getBoundingClientRect().height) };
 })()`
 
+	// findCut returns a little below the bottom of the first element of a selector, or 0
+	// without one.
+	findCut = `(() => {
+	const last = document.querySelector(%q);
+	return last ? Math.ceil(last.getBoundingClientRect().bottom + scrollY) + 12 : 0;
+})()`
+
 	// noteHeights and keepHeights go around a change of the height of the screen. What
 	// is as high as the screen would grow with it.
 	noteHeights = `globalThis.botkitHeights = [...document.querySelectorAll("body, body *")].slice(0, 20000).map((part) => {

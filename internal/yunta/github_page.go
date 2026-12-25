@@ -151,7 +151,7 @@ func (h hub) showPermissions(ctx context.Context, visit module.Visit) (module.Co
 		Figures: []module.Figure{{
 			Label: "Changes in 24 hours", Value: strconv.Itoa(used), Of: strconv.Itoa(own.PerDay), Used: share,
 		}},
-		Columns: []string{"Setting", "Now"},
+		Columns: []string{"Setting", columnNow},
 		Values: map[string]any{
 			"open": own.Open, "comment": own.Comment, "create": own.Create, "commit": own.Commit, "publish": own.Publish,
 			"public": own.Public, "perday": own.PerDay, "owner": own.Owner, "onlychosen": own.OnlyChosen,

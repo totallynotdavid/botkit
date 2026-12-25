@@ -17,6 +17,8 @@ import (
 const (
 	// maxHeight is how much of a long page a picture shows, in pixels.
 	maxHeight = 4000
+	// minCut is how high a picture stays that ends below an element.
+	minCut = 200
 	// maxWidth is how far a page of Draw widens for a table.
 	maxWidth   = 1200
 	maxRefused = 10
@@ -56,6 +58,9 @@ type Screen struct {
 	Phone bool
 	// TopOnly leaves out what someone would scroll to.
 	TopOnly bool
+	// CutAfter is a CSS selector. The picture ends just below the first element that it
+	// finds, whatever TopOnly says. It changes nothing when it finds none.
+	CutAfter string
 	// Languages are those that the page is asked for in, as in an Accept-Language
 	// header.
 	Languages string

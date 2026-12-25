@@ -83,14 +83,22 @@ func (s *session) shoot(ctx context.Context, address string, screen Screen) (Pic
 		return Picture{}, err
 	}
 
-	if screen.TopOnly {
-		seen := s.settle(ctx, screen.Height)
-
-		return s.capture(ctx, seen.Title, screen)
+	reach := maxHeight
+	if screen.TopOnly && screen.CutAfter == "" {
+		reach = screen.Height
 	}
 
-	seen := s.settle(ctx, maxHeight)
-	screen.Height = min(max(seen.Height, screen.Height), maxHeight)
+	seen := s.settle(ctx, reach)
+	cut := s.findCut(ctx, screen.CutAfter)
+
+	switch {
+	case cut > 0:
+		screen.Height = min(max(cut, minCut), maxHeight)
+	case screen.TopOnly:
+		return s.capture(ctx, seen.Title, screen)
+	default:
+		screen.Height = min(max(seen.Height, screen.Height), maxHeight)
+	}
 
 	err = s.grow(ctx, screen)
 	if err != nil {
@@ -285,6 +293,20 @@ func (s *session) settle(ctx context.Context, reach int) look {
 	s.evaluate(ctx, fmt.Sprintf(settle, reach), &seen)
 
 	return seen
+}
+
+// findCut returns where the picture ends below the element of selector, or 0 without
+// one.
+func (s *session) findCut(ctx context.Context, selector string) int {
+	if selector == "" {
+		return 0
+	}
+
+	var bottom int
+
+	s.evaluate(ctx, fmt.Sprintf(findCut, selector), &bottom)
+
+	return bottom
 }
 
 // measure returns how large what the page shows is, even when that is less than

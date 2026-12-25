@@ -126,6 +126,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 		database: host.Database, journal: notes, switches: host.Switches, zone: zone, log: host.Log, joinIn: bot.joinIn,
 	}
 	removing := &removals{database: host.Database, log: host.Log}
+	voted, halfABoard := newLeaderboard(host)
 
 	notes.readers = append(notes.readers, summed.reads, joining.reads)
 
@@ -137,6 +138,12 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 	if noZone != nil {
 		return module.Module{}, fmt.Errorf("YUNTA_TIME_ZONE: %w", noZone)
 	}
+
+	if halfABoard != nil {
+		return module.Module{}, halfABoard
+	}
+
+	voted.journal, voted.history, voted.pictures, voted.zone = notes, bot.history, taken, zone
 
 	watched := &videos{usage: bot.usage, log: host.Log, model: model, modelName: name, stickers: shared}
 
@@ -150,7 +157,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 
 	_, err = host.Database.ExecContext(ctx,
 		historySchema+limitsSchema+memorySchema+checklistSchema+remindersSchema+usageSchema+shelfSchema+
-			supportersSchema+roadmapSchema+githubSchema+journalSchema+summariesSchema+joiningSchema+removalsSchema)
+			supportersSchema+roadmapSchema+githubSchema+journalSchema+summariesSchema+joiningSchema+removalsSchema+leaderboardSchema)
 	if err != nil {
 		return module.Module{}, fmt.Errorf("create the tables: %w", err)
 	}
@@ -179,7 +186,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 			summed.module(),
 			joining.module(),
 			removing.module(),
-		}, sent.modules(), watched.modules(), taken.modules(), shared.modules(), coding.modules(ctx)),
+		}, sent.modules(), watched.modules(), taken.modules(), shared.modules(), coding.modules(ctx), voted.modules()),
 	}, nil
 }
 

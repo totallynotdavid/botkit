@@ -24,7 +24,7 @@ const removalsShown = 20
 
 func (r *removals) page() []module.Section {
 	return []module.Section{{
-		Title: "Groups",
+		Title: titleGroups,
 		About: "Here the bot can remove people. The bot has to be an admin of the group, and never removes another admin.",
 		Read:  r.read,
 		Actions: []module.Action{{

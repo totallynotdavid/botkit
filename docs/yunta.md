@@ -35,6 +35,10 @@ YUNTA_API_KEY=... mise exec -- bin/botkit-yunta run
 | `YUNTA_COFFEE_TOKEN`          | none                                         | Token for the API of Buy Me a Coffee.                                                                                |
 | `YUNTA_COFFEE_API_URL`        | `https://developers.buymeacoffee.com/api/v1` | Address of that API.                                                                                                 |
 | `YUNTA_GITHUB_API_URL`        | `https://api.github.com`                     | Address of the API of GitHub.                                                                                        |
+| `YUNTA_BOARD_URL`             | none                                         | Address of a [public vote](#the-leaderboard) that your project takes part in.                                        |
+| `YUNTA_BOARD_PROJECT`         | none                                         | The `slug` of your project there. Set both or neither.                                                               |
+| `YUNTA_BOARD_VOTE_URL`        | none                                         | Where people vote for it.                                                                                            |
+| `YUNTA_BOARD_CUT_AFTER`       | none                                         | CSS selector of the last element that a picture of the board shows.                                                  |
 
 The settings [shared by the bots](configuration.md#shared-by-the-bots) apply
 too, except `BOTKIT_RATE_LIMIT_*`: this bot has limits of its own.
@@ -103,9 +107,12 @@ People ask for all of these in their own words:
   [allows it](#github).
 - **Supporters and the roadmap.** It says who helps to run it and what gets
   built next. Supporters [vote and suggest](#supporters-and-the-roadmap).
+- **Leaderboard.** It says how your project stands in
+  [a public vote](#the-leaderboard).
 
-The operator can also have it send [summaries](#summaries) of a group, and
-[join in](#joining-in) without a tag.
+The operator can also have it send [summaries](#summaries) of a group,
+[join in](#joining-in) without a tag, and tell a group when the standing in the
+vote changes.
 
 A reminder that comes due while the bot is stopped runs when it starts again.
 One that runs once is tried up to 3 times, 10 minutes apart, unless the bot
@@ -325,6 +332,47 @@ A note says what is out of line in the group.
 - The page keeps what the bot did or refused, also after the operator deletes
   the settings of the group.
 
+## The leaderboard
+
+The bot follows one project in one public vote. `YUNTA_BOARD_URL` is the page of
+the board. The bot reads the votes from `/api/leaderboard` below it, which sends
+this:
+
+```json
+{
+  "updatedAt": "2027-01-31T10:00:00Z",
+  "live": true,
+  "projects": [{ "slug": "moss", "name": "Moss", "votes": 12 }]
+}
+```
+
+`updatedAt` and `live` are optional. A project whose count is old has
+`"stale": true`. Without the two settings the feature does not exist.
+
+Anyone can ask how the project stands. The groups that the operator picks also
+hear it without asking. These are the settings of a group:
+
+| Setting                        | Usual            | Bounds             |
+| ------------------------------ | ---------------- | ------------------ |
+| When to look                   | Every 10 minutes | A cron schedule    |
+| Quiet from, to                 | 23 to 8          | Hours              |
+| Times a day at most            | 6                | 1 to 48            |
+| Only when the standing changed | On               |                    |
+| With a picture of the board    | On               |                    |
+| Language                       | Spanish          | Spanish, English   |
+| Tone                           | none             | 300 characters     |
+| Until                          | none             | The last day of it |
+
+- The message has the votes, the position, and what separates the project from
+  those around it. The bot calculates all of that itself. The model writes only
+  the last line, and gets no figure. When that line has a figure or a link, or
+  the model fails, the bot sends a line of its own.
+- The standing changed when the position, the votes or the distance to the next
+  place did. What changes in the quiet hours is told at the first look after
+  them.
+- Without Chrome, or when the picture fails, the message goes without one.
+- _Send now_ asks for no change and no quiet hours. It counts for the day.
+
 ## Addresses that the model chooses
 
 The model chooses the addresses that the bot opens. They are on the open web
@@ -337,36 +385,37 @@ words of the chat. Switch `files`, `screenshots`, `sticker making` and
 Set `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD`
 ([how](configuration.md#website)). The operator turns these off and on there:
 
-| Feature              | While it is off                                        |
-| -------------------- | ------------------------------------------------------ |
-| `limits`             | Nobody has a limit.                                    |
-| `quoted messages`    | The bot does not see the message someone replies to.   |
-| `web search`         | The bot answers without searching the web.             |
-| `memory`             | The bot neither uses nor changes what it remembers.    |
-| `checklist`          | The bot neither sees nor changes the lists.            |
-| `reminders`          | Those that come due wait until it is on again.         |
-| `reactions`          | The bot does not react when asked to.                  |
-| `usage report`       | The bot does not say what it used. It still counts.    |
-| `sticker collecting` | The bot keeps no more stickers that people send.       |
-| `sticker sending`    | The bot does not send those it keeps.                  |
-| `sticker making`     | The bot makes none of a file or a link.                |
-| `sticker drawing`    | The bot draws none.                                    |
-| `sticker sound`      | Every sticker is silent.                               |
-| `sticker names`      | Nobody renames one by asking for it.                   |
-| `files`              | The bot sends none from the web.                       |
-| `voice notes`        | The bot does not speak.                                |
-| `polls`              | The bot asks nobody to vote.                           |
-| `layouts`            | The bot draws no tables or cards.                      |
-| `screenshots`        | The bot sends no pictures of web pages.                |
-| `youtube`            | The bot finds, reads and sends no videos of YouTube.   |
-| `notion`             | The bot reaches no Notion, and connects no chat.       |
-| `sheets`             | The bot neither reads nor changes a Google sheet.      |
-| `github`             | The bot neither reads nor changes anything on GitHub.  |
-| `supporters`         | The bot does not say who helps. They keep their limit. |
-| `roadmap`            | Nobody sees it, votes or suggests.                     |
-| `summaries`          | The bot sends none, and keeps no messages for them.    |
-| `joining in`         | The bot speaks only when someone asks it.              |
-| `removals`           | The bot removes nobody.                                |
+| Feature              | While it is off                                         |
+| -------------------- | ------------------------------------------------------- |
+| `limits`             | Nobody has a limit.                                     |
+| `quoted messages`    | The bot does not see the message someone replies to.    |
+| `web search`         | The bot answers without searching the web.              |
+| `memory`             | The bot neither uses nor changes what it remembers.     |
+| `checklist`          | The bot neither sees nor changes the lists.             |
+| `reminders`          | Those that come due wait until it is on again.          |
+| `reactions`          | The bot does not react when asked to.                   |
+| `usage report`       | The bot does not say what it used. It still counts.     |
+| `sticker collecting` | The bot keeps no more stickers that people send.        |
+| `sticker sending`    | The bot does not send those it keeps.                   |
+| `sticker making`     | The bot makes none of a file or a link.                 |
+| `sticker drawing`    | The bot draws none.                                     |
+| `sticker sound`      | Every sticker is silent.                                |
+| `sticker names`      | Nobody renames one by asking for it.                    |
+| `files`              | The bot sends none from the web.                        |
+| `voice notes`        | The bot does not speak.                                 |
+| `polls`              | The bot asks nobody to vote.                            |
+| `layouts`            | The bot draws no tables or cards.                       |
+| `screenshots`        | The bot sends no pictures of web pages.                 |
+| `youtube`            | The bot finds, reads and sends no videos of YouTube.    |
+| `notion`             | The bot reaches no Notion, and connects no chat.        |
+| `sheets`             | The bot neither reads nor changes a Google sheet.       |
+| `github`             | The bot neither reads nor changes anything on GitHub.   |
+| `supporters`         | The bot does not say who helps. They keep their limit.  |
+| `roadmap`            | Nobody sees it, votes or suggests.                      |
+| `summaries`          | The bot sends none, and keeps no messages for them.     |
+| `joining in`         | The bot speaks only when someone asks it.               |
+| `removals`           | The bot removes nobody.                                 |
+| `leaderboard`        | The bot neither reads the vote nor tells a group of it. |
 
 These have a page:
 
@@ -394,3 +443,6 @@ These have a page:
   it may speak now, and the last 20 things it said in them.
 - `removals` lists the groups where the bot [removes people](#removals), and the
   last 20 things it did or refused, with who asked and why.
+- `leaderboard` shows how the project stands in [the vote](#the-leaderboard),
+  and the groups that hear of it: why the bot is silent, what it last said, and
+  what went wrong.
