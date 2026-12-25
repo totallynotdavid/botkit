@@ -130,11 +130,13 @@ It checks its own password and session, never the token of the hooks. It knows
 no module: it shows the switches, figures and pages that `module.Build`
 collected, and the accounts that the transport says it runs as. It takes things
 from one chat to another through `module.Carrier`, which gives each its own
-transaction and holds off the events that change the chats. Its browser side is
-in `internal/site/web`, and the build of it in `internal/site/dist` is
-committed, so a Go program that imports botkit has the website without a
-JavaScript tool. After a change there run `mise run site`; `mise run check`
-fails when the two differ.
+transaction and holds off the events that change the chats. The public page is
+the one thing it does not draw: a module writes it whole as `module.Front`, so
+that each bot has a look of its own. The browser side of the rest is in
+`internal/site/web`, and the build of it in `internal/site/dist` is committed,
+so a Go program that imports botkit has the website without a JavaScript tool.
+After a change there run `mise run site`; `mise run check` fails when the two
+differ.
 
 ## Runtime boundary
 

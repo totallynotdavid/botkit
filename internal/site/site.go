@@ -42,7 +42,9 @@ type Bot struct {
 	Pages    []module.Page
 	Glances  []module.Glance
 	Carrier  *module.Carrier
-	Visit    func() module.Visit
+	// Front is the page that anyone sees, or nil.
+	Front *module.Front
+	Visit func() module.Visit
 }
 
 type site struct {
@@ -51,8 +53,8 @@ type site struct {
 	log      *slog.Logger
 }
 
-// New serves the website. What the browser reads and writes is under /site/, and
-// any other path is the app.
+// New serves the website. What the browser reads and writes is under /site/, the
+// public page of a bot that has one is at /, and any other path is the app.
 func New(bot Bot, log *slog.Logger) http.Handler {
 	served := &site{bot: bot, sessions: newSessions(bot.Password), log: log}
 	mux := http.NewServeMux()
@@ -76,6 +78,11 @@ func New(bot Bot, log *slog.Logger) http.Handler {
 	mux.Handle("GET /site/pictures/{feature}/{section}", served.signedIn(http.HandlerFunc(served.picture)))
 	mux.HandleFunc("/site/", http.NotFound)
 	mux.Handle("/", app())
+
+	if bot.Front != nil {
+		public := &front{Front: *bot.Front, log: log}
+		public.serve(mux)
+	}
 
 	return guarded(policy(), http.NewCrossOriginProtection().Handler(mux))
 }

@@ -177,6 +177,9 @@ type Module struct {
 	// Glance is what the first page of the website shows of the module: a number or
 	// two. It is not read while the module is off.
 	Glance func(ctx context.Context, visit Visit) ([]Figure, error)
+	// Front is the public page of the bot, while the module is off too. One module at
+	// most has it. Without it, the address of the website opens the dashboard.
+	Front *Front
 	// Close releases what the module holds, after its last use. Nil when it
 	// holds nothing.
 	Close func() error
@@ -196,6 +199,8 @@ type Built struct {
 	// Pages are what the website shows, and Visit is the operator looking at it.
 	Pages   []Page
 	Glances []Glance
+	// Front is the public page, or nil.
+	Front *Front
 	// Carrier takes what the modules keep for a chat to another one.
 	Carrier *Carrier
 	Visit   func(transport messaging.Transport, now time.Time) Visit
@@ -259,7 +264,7 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 
 	return Built{
 		App: all.app, Jobs: all.jobs, Hooks: all.hooks, Switches: switches, Close: all.close,
-		Pages: all.pages, Glances: all.glances, Carrier: &all.carrier,
+		Pages: all.pages, Glances: all.glances, Front: all.front, Carrier: &all.carrier,
 		Visit: func(transport messaging.Transport, now time.Time) Visit {
 			return Visit{Transport: transport, Now: now, directory: directory}
 		},
@@ -308,6 +313,7 @@ type assembly struct {
 	hooks    []Hook
 	pages    []Page
 	glances  []Glance
+	front    *Front
 	carrier  Carrier
 	closers  []func() error
 }
@@ -348,6 +354,7 @@ func (a *assembly) add(built *Module, whole string, open gate, around *reach) {
 	a.addUpkeep(built)
 	a.page(built)
 	a.glance(built)
+	a.addFront(built)
 	a.carrier.add(built)
 
 	for _, job := range built.Jobs {
