@@ -107,6 +107,10 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 			host.Env.String("YUNTA_IMAGE_MODEL", "gpt-image-1"),
 		),
 	}
+	coding := hub{
+		database: host.Database, vault: host.Vault, shelf: shared.shelf, log: host.Log,
+		address: host.Env.String("YUNTA_GITHUB_API_URL", "https://api.github.com"),
+	}
 
 	// Only now, so that the bot names every other bad setting with these.
 	if unknown != nil {
@@ -129,7 +133,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 
 	_, err = host.Database.ExecContext(ctx,
 		historySchema+limitsSchema+memorySchema+checklistSchema+remindersSchema+usageSchema+shelfSchema+
-			supportersSchema+roadmapSchema)
+			supportersSchema+roadmapSchema+githubSchema)
 	if err != nil {
 		return module.Module{}, fmt.Errorf("create the tables: %w", err)
 	}
@@ -154,7 +158,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 			bot.usage.module(),
 			helped.module(paid),
 			roadmap{database: host.Database, supporters: helped}.module(),
-		}, sent.modules(), watched.modules(), taken.modules(), shared.modules()),
+		}, sent.modules(), watched.modules(), taken.modules(), shared.modules(), coding.modules(ctx)),
 	}, nil
 }
 

@@ -40,6 +40,8 @@ type Content struct {
 	Rows    []Row
 	// Empty is what to say while there are no rows, such as how to add the first.
 	Empty string
+	// Values fill the forms of the Actions in, by the names of their fields.
+	Values map[string]any
 }
 
 // Figure is a number that matters.
@@ -111,11 +113,16 @@ const (
 	FieldSwitch = "switch"
 	FieldChoice = "choice"
 	FieldChat   = "chat"
+	FieldSecret = "secret"
 )
 
+// Secret is a field of a form for a key or a password. The website does not show
+// what is typed into it. Keep it with Host.Vault.
+type Secret string
+
 // Submits makes an ActionRun whose form has the fields of T, a struct. A field is
-// a string, an int, a bool or a messaging.Address, which is one of the chats that
-// the bot knows. The tags choices, about and optional work as they do for Takes,
+// a string, an int, a bool, a Secret or a messaging.Address, which is one of the
+// chats that the bot knows. The tags choices, about and optional work as they do for Takes,
 // and label names the input:
 //
 //	type tone struct {
@@ -206,6 +213,8 @@ func kindOf(field reflect.StructField) string {
 	switch {
 	case field.Type == reflect.TypeFor[messaging.Address]():
 		return FieldChat
+	case field.Type == reflect.TypeFor[Secret]():
+		return FieldSecret
 	case field.Tag.Get("choices") != "":
 		return FieldChoice
 	}

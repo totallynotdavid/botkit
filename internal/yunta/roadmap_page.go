@@ -33,9 +33,9 @@ func (r roadmap) page() []module.Section {
 			maxVotes, maxPoints),
 		Read: r.showOpen,
 		Actions: []module.Action{{
-			Label: "Add",
+			Label: labelAdd,
 			Run: module.Submits(func(ctx context.Context, visit module.Visit, _ string, input added) (string, error) {
-				return "Added.", r.add(ctx, &wish{title: input.Title, detail: input.Detail, state: open, since: visit.Now}, 0)
+				return saidAdded, r.add(ctx, &wish{title: input.Title, detail: input.Detail, state: open, since: visit.Now}, 0)
 			}),
 		}},
 		RowActions: []module.Action{r.moves("Shipped", shipped), decline, remove},
@@ -55,7 +55,7 @@ func (r roadmap) showing(state, empty string) func(context.Context, module.Visit
 		}
 
 		content := module.Content{
-			Columns: []string{"Item", "Detail", "Points", "Backers", "Suggested by", "Added"}, Empty: empty,
+			Columns: []string{"Item", "Detail", "Points", "Backers", "Suggested by", columnAdded}, Empty: empty,
 		}
 
 		for _, one := range items {

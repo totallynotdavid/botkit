@@ -34,21 +34,21 @@ func (s supporters) page(paid *coffee) []module.Section {
 		About: "Who has chipped in. The bot tells anyone who asks their names, how they helped and the note.",
 		Read:  s.read,
 		Actions: []module.Action{{
-			Label: "Add",
+			Label: labelAdd,
 			Run: module.Submits(func(ctx context.Context, visit module.Visit, _ string, input added) (string, error) {
 				own := input.supporter()
 				own.via, own.since = input.Via, visit.Now
 
-				return "Added.", s.create(ctx, own)
+				return saidAdded, s.create(ctx, own)
 			}),
 		}},
 		RowActions: []module.Action{{
 			Label: "Edit",
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, number string, input profile) (string, error) {
-				return "Saved.", s.change(ctx, number, input.supporter())
+				return saidSaved, s.change(ctx, number, input.supporter())
 			}),
 		}, {
-			Label: "Remove", Confirm: "Remove this supporter? Their votes go too.",
+			Label: labelRemove, Confirm: "Remove this supporter? Their votes go too.",
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, number string, _ struct{}) (string, error) {
 				return "Removed.", s.remove(ctx, number)
 			}),
@@ -69,7 +69,7 @@ func (s supporters) read(ctx context.Context, _ module.Visit) (module.Content, e
 	}
 
 	content := module.Content{
-		Columns: []string{"Name", "How they helped", "Who they are", "Coffees", "Note", "Added"},
+		Columns: []string{"Name", "How they helped", "Who they are", "Coffees", "Note", columnAdded},
 		Empty:   "Nobody yet. Add the first.",
 	}
 

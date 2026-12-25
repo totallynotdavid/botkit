@@ -38,7 +38,7 @@ export type Field = {
   name: string;
   label: string;
   hint?: string;
-  kind: "text" | "number" | "switch" | "choice" | "chat";
+  kind: "text" | "number" | "switch" | "choice" | "chat" | "secret";
   choices?: string[];
   optional?: boolean;
 };
@@ -54,6 +54,8 @@ export type Section = {
   rows: Row[];
   empty?: string;
   pictures?: boolean;
+  /** What the forms of the actions start with. */
+  values?: Record<string, FieldValue>;
   actions?: Action[];
   rowActions?: Action[];
 };

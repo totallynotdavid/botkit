@@ -384,7 +384,7 @@ func (r reminders) read(ctx context.Context, visit module.Visit) (module.Content
 	}
 
 	content := module.Content{
-		Columns: []string{"Task", "Of", "Chat", "Next", "Repeats", "Runs"}, Empty: "No reminders.",
+		Columns: []string{"Task", "Of", columnChat, "Next", "Repeats", "Runs"}, Empty: "No reminders.",
 	}
 
 	for index := range planned {
