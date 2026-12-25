@@ -67,7 +67,7 @@ func (f *filter) report(ctx context.Context, req module.Request) error {
 	}
 
 	err = f.store.record(ctx, removal{
-		community: community, user: quoted.User, name: string(quoted.User), reason: "marked by an admin",
+		community: community, user: quoted.User, name: known(ctx, req, quoted.User), reason: "marked by an admin",
 		text: quoted.Text, at: req.Message.Time,
 	})
 	if err != nil {
@@ -75,6 +75,17 @@ func (f *filter) report(ctx context.Context, req module.Request) error {
 	}
 
 	return expel(ctx, req.Server, community, quoted.User, "marked by an admin")
+}
+
+// known is what people call user. A quote carries no name, and one who already
+// left has only the address.
+func known(ctx context.Context, req module.Request, user messaging.Address) string {
+	member, err := req.Member(ctx, string(user))
+	if err != nil {
+		return string(user)
+	}
+
+	return member.Name
 }
 
 // authorize refuses unless the author of req may delete the messages of target
