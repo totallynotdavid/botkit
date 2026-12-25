@@ -5,12 +5,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/risinghq/botkit/internal/unasked"
 	"github.com/risinghq/botkit/messaging"
 )
 
 const (
 	// maxRecent is how many messages of a chat the bot holds to join in.
-	maxRecent = 100
+	maxRecent = unasked.MaxFewest
 	// recentFor is how long it holds each.
 	recentFor = 2 * time.Hour
 )

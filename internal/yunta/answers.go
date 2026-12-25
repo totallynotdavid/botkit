@@ -15,6 +15,7 @@ import (
 	"github.com/risinghq/botkit/ai"
 	"github.com/risinghq/botkit/internal/drawing"
 	"github.com/risinghq/botkit/internal/openweb"
+	"github.com/risinghq/botkit/internal/unasked"
 	"github.com/risinghq/botkit/internal/youtube"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
@@ -30,6 +31,13 @@ const (
 
 	resetDone = "Done, I forgot this conversation. I still have what I was asked to remember."
 	tangled   = "I got tangled up with that one. Could you ask me again?"
+
+	// partPause is between two messages that the bot sends in one go.
+	partPause = 1200 * time.Millisecond
+	// keptLines is how much of what the bot joined stays in its conversation.
+	keptLines = 15
+	// wordless is what the operator reads when only a tool spoke.
+	wordless = "(No words, only what a tool sent.)"
 )
 
 // resetWord starts the message that ends a conversation. People type it after the
@@ -114,7 +122,10 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 
 	notes := &journal{database: host.Database, model: model, modelName: name, usage: bot.usage, log: host.Log}
 	summed := summaries{database: host.Database, journal: notes, switches: host.Switches, zone: zone, log: host.Log}
-	notes.readers = append(notes.readers, summed.reads)
+	joining := joiner{
+		database: host.Database, journal: notes, switches: host.Switches, zone: zone, log: host.Log, joinIn: bot.joinIn,
+	}
+	notes.readers = append(notes.readers, summed.reads, joining.reads)
 
 	// Only now, so that the bot names every other bad setting with these.
 	if unknown != nil {
@@ -137,7 +148,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 
 	_, err = host.Database.ExecContext(ctx,
 		historySchema+limitsSchema+memorySchema+checklistSchema+remindersSchema+usageSchema+shelfSchema+
-			supportersSchema+roadmapSchema+githubSchema+journalSchema+summariesSchema)
+			supportersSchema+roadmapSchema+githubSchema+journalSchema+summariesSchema+joiningSchema)
 	if err != nil {
 		return module.Module{}, fmt.Errorf("create the tables: %w", err)
 	}
@@ -164,6 +175,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 			roadmap{database: host.Database, supporters: helped}.module(),
 			notes.module(),
 			summed.module(),
+			joining.module(),
 		}, sent.modules(), watched.modules(), taken.modules(), shared.modules(), coding.modules(ctx)),
 	}, nil
 }
@@ -227,7 +239,9 @@ func (a *answers) answer(ctx context.Context, msg messaging.Message, chat *messa
 	stop := chat.ShowTyping(ctx)
 	defer stop()
 
-	reply, failure := a.think(ctx, msg, chat, a.question(ctx, msg, chat))
+	reply, failure := a.think(ctx, forAnswer, ai.Prompt{
+		Message: msg, Chat: chat, Asked: a.question(ctx, msg, chat), Tools: a.tools,
+	})
 
 	stop()
 
@@ -256,7 +270,9 @@ func (a *answers) carryOut(ctx context.Context, transport messaging.Transport, d
 	}
 	chat := messaging.NewUnaskedChat(transport, msg)
 
-	reply, err := a.think(ctx, msg, chat, ai.Question{At: now, From: due.name, Text: dueNow + "\n" + due.task})
+	reply, err := a.think(ctx, forAnswer, ai.Prompt{
+		Message: msg, Chat: chat, Asked: ai.Question{At: now, From: due.name, Text: dueNow + "\n" + due.task}, Tools: a.tools,
+	})
 	if err == nil && reply.Answer != "" {
 		err = chat.SendTo(ctx, due.chat, reply.Answer)
 	}
@@ -275,6 +291,73 @@ func (a *answers) carryOut(ctx context.Context, transport messaging.Transport, d
 	return true
 }
 
+// joinIn says something in the chat of place, which nobody asked for, or nothing when
+// the model has nothing to add to what it heard. It returns what it said.
+func (a *answers) joinIn(
+	ctx context.Context, transport messaging.Transport, place messaging.Message, heard, note string,
+) (string, error) {
+	chat := messaging.NewUnaskedChat(transport, place)
+
+	reply, err := a.think(ctx, forJoining, ai.Prompt{
+		Message: place, Chat: chat, Asked: ai.Question{At: place.Time, Text: unasked.Invite(heard, note)},
+		Tools: a.tools.Unasked(), Silent: true,
+	})
+
+	var said []string
+	if err == nil {
+		said, err = sayEach(ctx, chat, place.Chat, unasked.Parts(reply.Answer))
+	}
+
+	if len(said) == 0 && !reply.Used.Acted() {
+		if errors.Is(err, ai.ErrNoAnswer) {
+			return "", nil
+		}
+
+		return "", err
+	}
+
+	// What people saw counts, also when the rest of it failed.
+	reply.Question.Text = unasked.Kept(lastLines(heard, keptLines))
+	reply.Answer = strings.Join(said, "\n\n")
+
+	err = errors.Join(err, a.keep(ctx, place, reply))
+	if err != nil {
+		a.log.ErrorContext(ctx, "could not finish joining in", "error", err)
+	}
+
+	if reply.Answer == "" {
+		return wordless, nil
+	}
+
+	return reply.Answer, nil
+}
+
+// sayEach sends the parts one by one, as a person does, and returns those that went.
+func sayEach(ctx context.Context, chat *messaging.Chat, place messaging.Address, parts []string) ([]string, error) {
+	for index, part := range parts {
+		if index > 0 {
+			select {
+			case <-ctx.Done():
+				return parts[:index], fmt.Errorf("say the rest: %w", ctx.Err())
+			case <-time.After(partPause):
+			}
+		}
+
+		err := chat.SendTo(ctx, place, part)
+		if err != nil {
+			return parts[:index], err
+		}
+	}
+
+	return parts, nil
+}
+
+func lastLines(text string, most int) string {
+	lines := strings.Split(text, "\n")
+
+	return strings.Join(lines[max(0, len(lines)-most):], "\n")
+}
+
 // keep adds reply to the conversation. The person has it by now, so a stopping bot
 // still saves it.
 func (a *answers) keep(ctx context.Context, msg messaging.Message, reply ai.Reply) error {
@@ -284,31 +367,33 @@ func (a *answers) keep(ctx context.Context, msg messaging.Message, reply ai.Repl
 	return a.history.save(saving, msg, reply.Exchange)
 }
 
-// think asks the model, with everything that it may know and do in the chat of msg.
-func (a *answers) think(ctx context.Context, msg messaging.Message, chat *messaging.Chat, asked ai.Question) (ai.Reply, error) {
-	past, err := a.history.of(ctx, msg.Chat)
+// think asks the model. It adds to the prompt what is the same whatever the kind of
+// the call: the rules, the conversation of the chat, and the search.
+func (a *answers) think(ctx context.Context, kind string, prompt ai.Prompt) (ai.Reply, error) {
+	past, err := a.history.of(ctx, prompt.Message.Chat)
 	if err != nil {
 		return ai.Reply{}, err
 	}
 
+	prompt.Rules, prompt.Situation = a.rules(), a.situation(prompt.Message)
+	prompt.Past, prompt.Zone = past, a.zone
+	prompt.Search = a.switches.On(searchFeature)
+
 	thinking, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
 
-	reply, err := a.model.Answer(thinking, ai.Prompt{
-		Rules: a.rules(), Situation: a.situation(msg), Past: past, Asked: asked, Zone: a.zone,
-		Tools: a.tools, Message: msg, Chat: chat, Search: a.switches.On(searchFeature),
-	})
+	reply, err := a.model.Answer(thinking, prompt)
 	if reply.Answer != "" {
 		reply.Answer = withSources(reply.Answer, reply.Sources)
 	}
 
 	took := reply.Usage
 	a.log.InfoContext(ctx, "asked the model",
-		"dollars", took.Cost.String(), "input", took.Input, "cached", took.Cached, "output", took.Output,
+		"for", kind, "dollars", took.Cost.String(), "input", took.Input, "cached", took.Cached, "output", took.Output,
 		"searches", took.Searches, "exchanges", len(past), "answered", err == nil)
 
 	if took != (ai.Usage{}) {
-		a.usage.count(ctx, &spent{Usage: took, kind: forAnswer, model: a.about.model}, msg.Time)
+		a.usage.count(ctx, &spent{Usage: took, kind: kind, model: a.about.model}, prompt.Message.Time)
 	}
 
 	return reply, err

@@ -22,6 +22,7 @@ const (
 	forSpeech  = "speech"
 	forVideos  = "reading long videos"
 	forPhotos  = "looking at pictures"
+	forJoining = "joining in"
 	// The summaries that the operator schedules.
 	forSummaries = "summaries"
 

@@ -185,8 +185,7 @@ func (s summaries) failed(ctx context.Context, id int64, why error) error {
 }
 
 func (s summaries) send(ctx context.Context, transport messaging.Transport, one *summary, now time.Time) error {
-	err := s.journal.lookAt(ctx, now, `AND chat = ? AND number > ? ORDER BY number DESC LIMIT ?`,
-		one.source, one.upto, photosAtOnce)
+	err := s.journal.lookAtAfter(ctx, one.source, one.upto, now)
 	if err != nil {
 		return err
 	}
@@ -276,28 +275,14 @@ func (s summaries) transcribe(written []entry) (string, []*entry) {
 
 	for index := range written {
 		one := &written[index]
-		line := s.moment(one.at) + " " + one.name + ": " + one.text
-
-		switch {
-		case one.hasPicture:
+		if one.hasPicture {
 			pictures = append(pictures, one)
-			line += fmt.Sprintf(" [picture %d%s]", len(pictures), noted(one.note))
-		case one.kind != "":
-			line += " [" + one.kind + "]"
 		}
 
-		lines = append(lines, line)
+		lines = append(lines, one.line(s.moment(one.at), fmt.Sprintf("picture %d", len(pictures))))
 	}
 
 	return strings.Join(lines, "\n"), pictures
-}
-
-func noted(note string) string {
-	if note == "" {
-		return ""
-	}
-
-	return ": " + note
 }
 
 // choose takes the line with the pictures off what the model wrote.

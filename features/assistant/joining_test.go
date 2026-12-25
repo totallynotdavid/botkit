@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/risinghq/botkit/botkittest"
+	"github.com/risinghq/botkit/internal/unasked"
 	"github.com/risinghq/botkit/module"
 )
 
@@ -77,7 +78,7 @@ func TestTheBotJoinsInAndIsAnswered(t *testing.T) {
 	expect(t, said, "I like parties, ana.\nWho brings\nthe cake?")
 
 	got := room.Reply("luis", said.Messages[1], "me").Text()
-	if !strings.HasPrefix(got, "user: "+joined+"\n\n# Saturday, 26 December 2026\n10:00 ana: party 0\n") || strings.Contains(got, "hello") ||
+	if !strings.HasPrefix(got, "user: "+unasked.Kept("# Saturday, 26 December 2026\n10:00 ana: party 0\n")) || strings.Contains(got, "hello") ||
 		!strings.HasSuffix(got, "10:02 luis: party tonight\n | assistant: I like parties, ana.\n\nWho brings\nthe cake? | user: me") {
 		t.Errorf("the answer continued %q", got)
 	}
@@ -119,7 +120,7 @@ func TestWhenTheBotStaysSilent(t *testing.T) {
 			talk(room, 8, "tea")
 		}, ""},
 		"it said enough today": {func(room *botkittest.Room) {
-			for range usualManners().Most {
+			for range unasked.Usual().Most {
 				talk(room, 8, "tea")
 				room.Advance(91 * time.Minute)
 			}
@@ -127,7 +128,7 @@ func TestWhenTheBotStaysSilent(t *testing.T) {
 			talk(room, 8, "tea")
 		}, ""},
 		"a new day": {func(room *botkittest.Room) {
-			for range usualManners().Most {
+			for range unasked.Usual().Most {
 				talk(room, 8, "tea")
 				room.Advance(91 * time.Minute)
 			}
@@ -201,7 +202,7 @@ func TestTheWebsiteChangesHowTheBotJoinsIn(t *testing.T) {
 
 	talk(room, 2, "tea")
 
-	if got := room.Advance(2 * joinEvery).Text(); !strings.HasSuffix(got, aboutChat[1:]+"We love pirates") {
+	if got := room.Advance(2 * joinEvery).Text(); !strings.HasSuffix(got, "say about this chat: We love pirates") {
 		t.Errorf("the model was told %q", got)
 	}
 

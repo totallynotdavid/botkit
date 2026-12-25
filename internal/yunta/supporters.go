@@ -75,7 +75,7 @@ func (s supporters) module(paid *coffee) module.Module {
 		Tools: []module.Tool{{
 			Name:        "list_supporters",
 			Description: "Look up who has chipped in to run you, and how each of them helped.",
-			Place:       module.InBoth,
+			Place:       module.InBoth, Unasked: true,
 			Run: module.Takes(func(ctx context.Context, _ module.Request, _ struct{}) (string, error) {
 				return s.told(ctx)
 			}),

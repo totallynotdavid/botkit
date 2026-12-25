@@ -95,7 +95,7 @@ func (r roadmap) module() module.Module {
 		Tools: []module.Tool{{
 			Name:        "list_roadmap",
 			Description: "Look up what may be built next, the most wanted first, and what was finished last.",
-			Place:       module.InBoth,
+			Place:       module.InBoth, Unasked: true,
 			Run: module.Takes(func(ctx context.Context, _ module.Request, _ struct{}) (string, error) {
 				return r.told(ctx)
 			}),
