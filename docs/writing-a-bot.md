@@ -288,6 +288,30 @@ its field in the menu of Discord. Each value is one word, and the last one takes
 the rest of the text. Only the last may be optional. Without the `Required`
 ones, the user is pointed to the help of the command and `Run` is not called.
 
+## Buttons
+
+A button runs a command when somebody presses it:
+
+```go
+err := req.Chat.SendButtons(ctx, "Lunch on Friday?",
+	messaging.Button{Label: "Join", Command: req.Prefix + "join 7"},
+	messaging.Button{Label: "Leave", Command: req.Prefix + "leave 7"},
+)
+```
+
+The command runs as the member who pressed, as if they had written it. Its
+permissions, rate limits and switch apply, so it needs no code of its own for a
+press. `msg.Pressed` tells the two apart. `Screen` does not get a press.
+
+On Discord only the presser sees the answer. On Telegram the answer goes to the
+chat, and the ✅ or ❌ shows to the presser alone. WhatsApp has no buttons, so
+the message lists each label with its command to write.
+
+A message takes up to 10 buttons. A label has up to 80 characters, and a command
+up to 64 bytes, so put an ID in it and keep the rest in the database. A button
+stays after a restart. Anyone who sees it can press it, so the command checks
+who they are.
+
 ## A message that is no command
 
 `OnMessage` gets the message and its chat, for each message that `Wants`
@@ -452,7 +476,7 @@ Both take options, and a room does more than read commands:
 - `room.WriteImage("ana", messaging.Image{Data: png})` sends a picture, and
   `room.SpeakDirect("ana", messaging.Audio{Data: ogg})` a voice message in
   private. To reply to one, set `Image` or `Audio` in the `botkittest.Message`.
-
+- `room.Tap("ana", got.Messages[0], "Join")` presses a button.
 - `room.Page("notes", "Notes")` is what a section of the website shows, and
   `room.Press("notes", "Notes", "Delete", row, "{}")` presses a button there.
   Neither needs the website to be on.

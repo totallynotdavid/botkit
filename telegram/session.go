@@ -47,7 +47,10 @@ func (c *Client) open(ctx context.Context, handle func(messaging.Event)) (*sessi
 		telegram.WithServerURL(c.server),
 		telegram.WithHTTPClient(pollTime, opened),
 		telegram.WithNotAsyncHandlers(),
-		telegram.WithAllowedUpdates(telegram.AllowedUpdates{models.AllowedUpdateMessage, models.AllowedUpdateEditedMessage}),
+		telegram.WithAllowedUpdates(telegram.AllowedUpdates{
+			models.AllowedUpdateMessage, models.AllowedUpdateEditedMessage,
+			models.AllowedUpdateCallbackQuery,
+		}),
 		telegram.WithDefaultHandler(opened.onUpdate),
 		telegram.WithErrorsHandler(opened.onError),
 	)

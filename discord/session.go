@@ -97,6 +97,10 @@ func (c *Client) open(ctx context.Context, handle func(messaging.Event)) (*sessi
 			// The answer to Discord is a request, and the gateway must not wait for it.
 			go c.onCommand(started, event)
 		}),
+		//nolint:contextcheck // as above.
+		disgobot.WithEventListenerFunc(func(event *events.ComponentInteractionCreate) {
+			go c.onPress(started, event)
+		}),
 	}, c.options...)
 
 	client, err := disgo.New(c.token, options...)

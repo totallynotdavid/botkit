@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -75,7 +76,8 @@ type Client struct {
 	up        chan struct{}         // closed while connected
 	sendErr   error
 	sent      []Sent
-	texts     map[string]int // the place in sent of each text, by message ID
+	texts     map[string]int             // the place in sent of each text, by message ID
+	buttons   map[int][]messaging.Button // by the place in sent
 	reactions []Reaction
 	deleted   []string
 	lastID    int
@@ -100,6 +102,7 @@ func newClient(paired bool) *Client {
 		paired:   paired,
 		now:      time.Now,
 		texts:    make(map[string]int),
+		buttons:  make(map[int][]messaging.Button),
 		up:       make(chan struct{}),
 		dialUp:   make(chan struct{}),
 		activity: make(chan struct{}),
@@ -366,6 +369,14 @@ func (c *Client) Reactions() []Reaction {
 	defer c.mu.Unlock()
 
 	return append([]Reaction(nil), c.reactions...)
+}
+
+// Buttons are those under the texts in Sent, by their place there.
+func (c *Client) Buttons() map[int][]messaging.Button {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return maps.Clone(c.buttons)
 }
 
 // Deleted returns the IDs of the messages the bot deleted.

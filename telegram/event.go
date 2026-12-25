@@ -27,6 +27,12 @@ func (s *session) onUpdate(ctx context.Context, _ *telegram.Bot, update *models.
 		return
 	}
 
+	if update.CallbackQuery != nil {
+		s.onPress(ctx, update.CallbackQuery)
+
+		return
+	}
+
 	msg := update.Message
 	if msg == nil {
 		return

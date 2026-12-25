@@ -98,6 +98,17 @@ func NewServer() *Server {
 	}
 }
 
+// SendButtons is on Server and not on Client, so a Group has none, as WhatsApp.
+func (s *Server) SendButtons(
+	_ context.Context, recipient messaging.Address, text string, buttons []messaging.Button,
+) error {
+	return s.record(func() {
+		s.texts[s.nextID()] = len(s.sent)
+		s.buttons[len(s.sent)] = slices.Clone(buttons)
+		s.sent = append(s.sent, Sent{To: recipient, Text: text})
+	})
+}
+
 // Group is the Transport of a Server on a service whose communities hold members
 // and groups, but no roles, such as WhatsApp.
 type Group struct {

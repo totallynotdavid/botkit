@@ -356,6 +356,22 @@ func (c *Chat) SendPoll(ctx context.Context, poll Poll) error {
 	return nil
 }
 
+// SendButtons answers the message with text and buttons under it. A service
+// without buttons shows the commands to write instead.
+func (c *Chat) SendButtons(ctx context.Context, text string, buttons ...Button) error {
+	err := c.check()
+	if err != nil {
+		return err
+	}
+
+	err = ReplyButtons(ctx, c.client, c.msg, text, buttons)
+	if err != nil {
+		return fmt.Errorf("send buttons: %w", err)
+	}
+
+	return nil
+}
+
 // SendAudio answers the message with audio.
 func (c *Chat) SendAudio(ctx context.Context, audio Audio) error {
 	err := c.check()

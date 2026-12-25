@@ -137,6 +137,12 @@ A message that arrives when the queue is full is dropped as busy. A screening
 that fails lets the message through, so a broken filter does not silence the
 bot.
 
+A pressed [`messaging.Button`](../messaging/button.go) arrives as a message
+whose text is the button's command, so the command router handles it like any
+other. It skips the `Screener`. A transport without buttons implements neither
+`messaging.Buttons` nor `messaging.ButtonReplier`, and gets the commands as
+text.
+
 The runtime owns one lifetime context. A caller cancellation stops the run. A
 session end stops it and returns a [`SessionEndedError`](../messaging/event.go),
 which `internal/cli` turns into exit status 78.
