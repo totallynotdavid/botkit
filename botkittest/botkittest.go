@@ -230,6 +230,29 @@ func (r *Room) Join(name string) Answer {
 	return r.answer(func() { r.server.Join(name) })
 }
 
+// Gather makes members the ones in the call, and nobody else. With none, the
+// call is empty. Only a server has calls.
+func (r *Room) Gather(members ...string) Answer {
+	r.t.Helper()
+
+	people := make([]messaging.Address, 0, len(members))
+	for _, member := range members {
+		people = append(people, messaging.Address(member))
+	}
+
+	return r.answer(func() { r.server.Gather(people...) })
+}
+
+// Playing is the audio the bot plays in the call now, or nil.
+func (r *Room) Playing() []byte { return r.server.Playing() }
+
+// FinishPlaying lets what the bot plays come to its end.
+func (r *Room) FinishPlaying() Answer {
+	r.t.Helper()
+
+	return r.answer(r.server.FinishPlaying)
+}
+
 // written is a message of from in the channel of the room.
 func (r *Room) written(from, text string) messaging.Message {
 	r.t.Helper()
@@ -271,6 +294,11 @@ func (r *Room) answer(act func()) Answer {
 	err := r.server.WaitForWork(r.ctx)
 	if err != nil {
 		r.t.Fatalf("botkittest: wait for the bot: %v", err)
+	}
+
+	err = r.server.WaitForStage(r.ctx)
+	if err != nil {
+		r.t.Fatalf("botkittest: %v", err)
 	}
 
 	var answer Answer

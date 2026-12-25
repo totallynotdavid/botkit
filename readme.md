@@ -46,6 +46,8 @@ Eight bots are ready to run:
   staff, and keeps a transcript of it.
 - **lighthouse** runs a game of hidden roles in a group chat, on Discord,
   Telegram or WhatsApp.
+- **jukebox** plays music in the voice channels of a Discord server, with a
+  queue and votes to skip.
 - **flow** walks everyone who messages it through a conversation that you write
   as a JSON file.
 - **latex** answers `!latex <equation>` with the equation rendered as a PNG. It
@@ -70,9 +72,9 @@ mise run build
 
 The build writes `bin/botkit-community`, `bin/botkit-team`,
 `bin/botkit-assistant`, `bin/botkit-bouncer`, `bin/botkit-helpdesk`,
-`bin/botkit-lighthouse`, `bin/botkit-flow`, and `bin/botkit-latex`.
-`mise install` installs Go, Typst, and the other tools pinned in
-[`mise.toml`](mise.toml).
+`bin/botkit-lighthouse`, `bin/botkit-jukebox`, `bin/botkit-flow`, and
+`bin/botkit-latex`. `mise install` installs Go, Typst, and the other tools
+pinned in [`mise.toml`](mise.toml).
 
 ## Try a bot
 

@@ -32,6 +32,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`cmd/bouncer`](../cmd/bouncer/main.go)         | The bouncer bot: its platforms and modules.                                                                                                     |
 | [`cmd/helpdesk`](../cmd/helpdesk/main.go)       | The helpdesk bot: its platforms and modules.                                                                                                    |
 | [`cmd/lighthouse`](../cmd/lighthouse/main.go)   | The lighthouse bot: its platforms and modules.                                                                                                  |
+| [`cmd/jukebox`](../cmd/jukebox/main.go)         | The jukebox bot: its platforms and modules.                                                                                                     |
 | [`cmd/latex`](../cmd/latex/main.go)             | Starting the latex bot.                                                                                                                         |
 | [`cmd/flow`](../cmd/flow/main.go)               | Starting the flow bot, and its `handoff` subcommand.                                                                                            |
 | [`internal/cli`](../internal/cli)               | The subcommands `run`, `pair`, and `--repl`, the assembly of a bot, and the exit status. A bot adds its own subcommands, as `handoff` for flow. |
@@ -49,7 +50,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`internal/team`](../internal/team)             | The team bot's platforms and modules.                                                                                                           |
 | [`internal/speech`](../internal/speech)         | The clients of the transcription and speech synthesis servers.                                                                                  |
 | [`internal/media`](../internal/media)           | Converting images, GIFs, video and audio via `ffmpeg` and `ffprobe` for stickers and voice notes.                                               |
-| [`internal/ogg`](../internal/ogg)               | Putting the Opus packets of a call into an Ogg file.                                                                                            |
+| [`internal/ogg`](../internal/ogg)               | Putting the Opus packets of a call into an Ogg file, and taking them out of one.                                                                |
 | [`internal/sqlite`](../internal/sqlite)         | Opening the shared database with foreign keys, WAL mode, and a busy timeout, or only if it exists.                                              |
 | [`internal/ratelimit`](../internal/ratelimit)   | The per-user sliding-window limiter.                                                                                                            |
 | [`internal/command`](../internal/command)       | Routing `!name args` to commands, reactions, and `help`.                                                                                        |
@@ -216,6 +217,11 @@ a module can tell people before it hears them, and one that cannot tell them
 returns an error and hears nothing. Discord encrypts calls end to end (DAVE).
 `discord` uses [dave-go](https://github.com/thomas-vilte/dave-go) for it,
 because Discord's own library would need cgo.
+
+`messaging.Players` lets a module be heard in a call. The module hands a
+`Player` one Ogg file of Opus at a time, and the transport paces its packets.
+`Player.Audience` is who hears it, without bots, so a module can leave an empty
+call and count votes.
 
 A `messaging.Address` names a user or a chat. It ends with its service, as in
 `80351110224678912@discord`. Only the platform that made it reads the rest. The

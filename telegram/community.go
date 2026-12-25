@@ -173,7 +173,7 @@ func rightFor(action messaging.Action) (right, error) {
 		return right{name: "Ban Users", held: restricts, byBot: true, onMember: true}, nil
 	case messaging.DeleteMessages:
 		return right{name: "Delete Messages", held: func(m member) bool { return m.deletes }, byBot: true}, nil
-	case messaging.GrantRole, messaging.ArrangeChats, messaging.JoinCall:
+	case messaging.GrantRole, messaging.ArrangeChats, messaging.JoinCall, messaging.SpeakInCall:
 		return right{}, messaging.Refuse("Telegram groups don't have that.")
 	default:
 		return right{}, messaging.Deny("I don't know how to allow that.")

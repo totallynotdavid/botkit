@@ -36,15 +36,21 @@ type sound struct {
 	at     time.Time
 }
 
-// listener is the bot in one call.
-type listener struct {
+// seat is the bot in one call.
+type seat struct {
 	guild
 
-	log     *slog.Logger
 	conn    voice.Conn
 	channel api.GuildAudioChannel
-	handle  func(messaging.CallEvent) error
-	speech  *speech
+}
+
+// listener is the bot in a call it writes down.
+type listener struct {
+	seat
+
+	log    *slog.Logger
+	handle func(messaging.CallEvent) error
+	speech *speech
 	// met are the accounts that were in the call at any moment.
 	met map[snowflake.ID]*participant
 }
@@ -73,32 +79,43 @@ func (p *participant) consents(at time.Time) bool {
 func (c *Client) Listen(
 	ctx context.Context, community, user messaging.Address, handle func(messaging.CallEvent) error,
 ) error {
-	server, err := c.guild(community)
-	if err != nil {
-		return err
-	}
-
-	channel, err := server.callOf(user)
-	if err != nil {
-		return err
-	}
-
-	err = server.needs(ctx, channel, viewChannel(), sendMessages(), connect())
-	if err != nil {
-		return err
-	}
-
-	conn, err := server.join(ctx, channel, c.log)
+	taken, err := c.enter(ctx, community, user, false, viewChannel(), sendMessages(), connect())
 	if err != nil {
 		return err
 	}
 
 	joined := &listener{
-		guild: server, log: c.log, conn: conn, channel: channel, handle: handle,
-		speech: newSpeech(), met: make(map[snowflake.ID]*participant),
+		seat: taken, log: c.log, handle: handle, speech: newSpeech(), met: make(map[snowflake.ID]*participant),
 	}
 
 	return joined.listen(ctx)
+}
+
+// enter joins the call user is in, to play there or to listen.
+func (c *Client) enter(
+	ctx context.Context, community, user messaging.Address, plays bool, permissions ...rule,
+) (seat, error) {
+	server, err := c.guild(community)
+	if err != nil {
+		return seat{}, err
+	}
+
+	channel, err := server.callOf(user)
+	if err != nil {
+		return seat{}, err
+	}
+
+	err = server.needs(ctx, channel, permissions...)
+	if err != nil {
+		return seat{}, err
+	}
+
+	conn, err := server.join(ctx, channel, plays, c.log)
+	if err != nil {
+		return seat{}, err
+	}
+
+	return seat{guild: server, conn: conn, channel: channel}, nil
 }
 
 func (g guild) callOf(user messaging.Address) (api.GuildAudioChannel, error) { //nolint:ireturn // disgo has a type per kind.
@@ -125,13 +142,16 @@ func (g guild) callOf(user messaging.Address) (api.GuildAudioChannel, error) { /
 }
 
 //nolint:ireturn // disgo hands out the connection as this interface.
-func (g guild) join(ctx context.Context, channel api.GuildAudioChannel, log *slog.Logger) (voice.Conn, error) {
+func (g guild) join(
+	ctx context.Context, channel api.GuildAudioChannel, plays bool, log *slog.Logger,
+) (voice.Conn, error) {
 	conn := g.client.VoiceManager.CreateConn(g.ID)
 
 	opening, cancel := context.WithTimeout(ctx, joinTimeout)
 	defer cancel()
 
-	err := conn.Open(opening, channel.ID(), true, false)
+	// A bot that plays is muted to nobody and needs to hear nothing.
+	err := conn.Open(opening, channel.ID(), !plays, plays)
 	if err != nil {
 		log.WarnContext(ctx, "cannot join a call", "channel", channel.ID(), "error", err)
 		hangUp(ctx, conn)
@@ -272,14 +292,14 @@ func (l *listener) collect(ctx context.Context, sounds <-chan sound, look <-chan
 }
 
 // connected is false after someone disconnected the bot, or Discord did.
-func (l *listener) connected() bool { return l.client.VoiceManager.GetConn(l.ID) == l.conn }
+func (s seat) connected() bool { return s.client.VoiceManager.GetConn(s.ID) == s.conn }
 
 // moved reports whether someone dragged the bot to another call, where nobody
 // asked for it.
-func (l *listener) moved() bool {
-	channel := l.conn.ChannelID()
+func (s seat) moved() bool {
+	channel := s.conn.ChannelID()
 
-	return channel == nil || *channel != l.channel.ID()
+	return channel == nil || *channel != s.channel.ID()
 }
 
 // greet reports the people who are new in the call, and whether nobody who may
@@ -315,11 +335,11 @@ func (l *listener) greet(ctx context.Context) (alone bool, err error) {
 }
 
 // present lists the accounts in the call.
-func (l *listener) present() []snowflake.ID {
+func (s seat) present() []snowflake.ID {
 	var users []snowflake.ID
 
-	for state := range l.client.Caches.VoiceStates(l.ID) {
-		if state.ChannelID != nil && *state.ChannelID == l.channel.ID() {
+	for state := range s.client.Caches.VoiceStates(s.ID) {
+		if state.ChannelID != nil && *state.ChannelID == s.channel.ID() {
 			users = append(users, state.UserID)
 		}
 	}
@@ -343,9 +363,9 @@ func (l *listener) meet(ctx context.Context, user snowflake.ID) *participant {
 	}
 }
 
-func (l *listener) entity() messaging.Entity {
+func (s seat) entity() messaging.Entity {
 	return messaging.Entity{
-		Address: address(l.channel.ID()), Name: l.channel.Name(), Mention: api.ChannelMention(l.channel.ID()),
+		Address: address(s.channel.ID()), Name: s.channel.Name(), Mention: api.ChannelMention(s.channel.ID()),
 	}
 }
 

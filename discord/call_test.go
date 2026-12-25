@@ -42,13 +42,18 @@ type line struct {
 	packets chan *voice.Packet
 	closed  chan struct{}
 	hangUp  func()
+	// providers are those the client set to play.
+	providers chan voice.OpusFrameProvider
 
 	mu      sync.Mutex
 	channel *snowflake.ID
 }
 
 func newLine() *line {
-	made := &line{packets: make(chan *voice.Packet), closed: make(chan struct{})}
+	made := &line{
+		packets: make(chan *voice.Packet), closed: make(chan struct{}),
+		providers: make(chan voice.OpusFrameProvider, 1),
+	}
 	made.hangUp = sync.OnceFunc(func() { close(made.closed) })
 
 	return made

@@ -72,7 +72,8 @@ func (c *Client) Authorize(
 		return c.ordinary(ctx, info, target)
 	case messaging.KickMember:
 		return c.mayKick(ctx, info, target)
-	case messaging.GrantRole, messaging.TimeOutMember, messaging.BanMember, messaging.JoinCall:
+	case messaging.GrantRole, messaging.TimeOutMember, messaging.BanMember,
+		messaging.JoinCall, messaging.SpeakInCall:
 		return messaging.Refuse("WhatsApp groups don't have that.")
 	default:
 		return messaging.Deny("I don't know how to allow that.")

@@ -38,6 +38,8 @@ func ruleOf(action messaging.Action) (rule, bool) {
 		return createInvite(), true
 	case messaging.JoinCall:
 		return connect(), true
+	case messaging.SpeakInCall:
+		return speak(), true
 	default:
 		return rule{}, false
 	}
@@ -111,6 +113,8 @@ func sendMessages() rule { return rule{permission: api.PermissionSendMessages, n
 
 func connect() rule { return rule{permission: api.PermissionConnect, name: "Connect", byBot: true} }
 
+func speak() rule { return rule{permission: api.PermissionSpeak, name: "Speak", byBot: true} }
+
 func createInvite() rule {
 	return rule{permission: api.PermissionCreateInstantInvite, name: "Create Invite"}
 }
@@ -144,7 +148,8 @@ func (g guild) mayTarget(
 		return g.mayModerate(ctx, actor, self, action, target)
 	case messaging.InvitePeople:
 		return g.mayInvite(actor, target)
-	case messaging.ManageCommunity, messaging.DeleteMessages, messaging.ArrangeChats, messaging.JoinCall:
+	case messaging.ManageCommunity, messaging.DeleteMessages, messaging.ArrangeChats,
+		messaging.JoinCall, messaging.SpeakInCall:
 	}
 
 	return nil

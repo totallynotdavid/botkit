@@ -35,7 +35,7 @@ func CommunityAt(transport Transport, community Address) (Community, error) {
 //
 // Every such service has these operations. What only some have is an interface
 // of its own, which the app finds with a type assertion: Roles, Channels,
-// ChatMaker, ChatLinker, Invites, Founder, TimeOuts and Calls.
+// ChatMaker, ChatLinker, Invites, Founder, TimeOuts, Calls and Players.
 //
 // An error for the user to read, such as an unknown role or a missing
 // permission, is a *RefusalError.
@@ -200,6 +200,29 @@ type Calls interface {
 	Listen(ctx context.Context, community, user Address, handle func(CallEvent) error) error
 }
 
+// Players is a Community whose calls the bot can play sound in.
+type Players interface {
+	// Enter joins the call user is in, to play there. The bot is in one call of a
+	// community at a time, whether it listens or plays.
+	Enter(ctx context.Context, community, user Address) (Player, error)
+}
+
+// ErrCallOver says there is nobody left to play to: the last person left, or the
+// service took the bot out of the call.
+var ErrCallOver = errors.New("messaging: the call is over")
+
+// Player is the bot in a call it plays in. Call Leave when done with it.
+type Player interface {
+	Where() Entity
+	// Audience lists the people in the call, bots apart.
+	Audience(ctx context.Context) ([]Address, error)
+	// Play plays audio, an Ogg file of Opus packets of 20 ms, and returns once all
+	// of it was sent. It returns the error of ctx when that ends first, and
+	// ErrCallOver when there is nobody left to hear.
+	Play(ctx context.Context, audio []byte) error
+	Leave(ctx context.Context)
+}
+
 // CallEvent is a CallJoined or a CallSpoken.
 type CallEvent interface{ callEvent() }
 
@@ -254,6 +277,8 @@ const (
 	InvitePeople
 	// JoinCall is entering the call the actor is in.
 	JoinCall
+	// SpeakInCall is being heard in that call. See Players.
+	SpeakInCall
 )
 
 // RefusalError says no to a user in words written for them. Command answers with the
