@@ -54,7 +54,8 @@ func run(ctx context.Context, cfg settings, log *slog.Logger, open messaging.Ope
 type prepared struct {
 	database *sql.DB
 	built    module.Built
-	limiter  *ratelimit.Limiter
+	// limiter is nil for a bot whose modules limit its users.
+	limiter *ratelimit.Limiter
 }
 
 func (p prepared) close() error {
@@ -70,6 +71,10 @@ func prepare(ctx context.Context, cfg settings, log *slog.Logger) (prepared, err
 	built, err := module.Build(ctx, host(cfg, database, log), cfg.setup.Modules...)
 	if err != nil {
 		return prepared{}, errors.Join(fmt.Errorf("set up the bot: %w", err), database.Close())
+	}
+
+	if cfg.ownLimits {
+		return prepared{database: database, built: built}, nil
 	}
 
 	limiter, err := ratelimit.NewLimiter(cfg.shared.RateLimit.Requests, cfg.shared.RateLimit.Period, cfg.shared.RateLimit.Cooldown)

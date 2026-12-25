@@ -56,6 +56,16 @@ func (r *Room) Press(feature, title, label, row, input string) string {
 	return ""
 }
 
+// Switch turns a feature on or off, as the operator does on the website.
+func (r *Room) Switch(feature string, isOn bool) {
+	r.t.Helper()
+
+	err := r.jobs.built.Switches.Set(r.jobs.ctx, feature, isOn)
+	if err != nil {
+		r.t.Fatalf("botkittest: switch %s: %v", feature, err)
+	}
+}
+
 func (r *Room) section(feature, title string) module.Section {
 	r.t.Helper()
 

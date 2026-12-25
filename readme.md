@@ -31,7 +31,7 @@ go run . --repl
 [the assistant](cmd/assistant/main.go) is a bot made of a list of modules. Any
 bot becomes one with [`assistant.New`](docs/writing-a-bot.md#let-an-ai-use-it).
 
-Eight bots are ready to run:
+Ten bots are ready to run:
 
 - **community** helps run a Discord server, or a group on WhatsApp or Telegram:
   it greets members, helps moderators, and posts on a schedule. On Discord it
@@ -48,6 +48,8 @@ Eight bots are ready to run:
   Telegram or WhatsApp.
 - **jukebox** plays music in the voice channels of a Discord server, with a
   queue and votes to skip.
+- **yunta** is a member of the group that people tag to ask for things in their
+  own words. Its operator runs it from a website.
 - **flow** walks everyone who messages it through a conversation that you write
   as a JSON file.
 - **latex** answers `!latex <equation>` with the equation rendered as a PNG. It
@@ -72,9 +74,9 @@ mise run build
 
 The build writes `bin/botkit-community`, `bin/botkit-team`,
 `bin/botkit-assistant`, `bin/botkit-bouncer`, `bin/botkit-helpdesk`,
-`bin/botkit-lighthouse`, `bin/botkit-jukebox`, `bin/botkit-flow`, and
-`bin/botkit-latex`. `mise install` installs Go, Typst, and the other tools
-pinned in [`mise.toml`](mise.toml).
+`bin/botkit-lighthouse`, `bin/botkit-jukebox`, `bin/botkit-yunta`,
+`bin/botkit-flow`, and `bin/botkit-latex`. `mise install` installs Go, Typst,
+and the other tools pinned in [`mise.toml`](mise.toml).
 
 ## Try a bot
 

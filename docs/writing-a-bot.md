@@ -167,14 +167,16 @@ Page: []module.Section{{
 - `module.Submits` makes the form of an action from the fields of a struct, as
   `module.Takes` does for a command.
 - `visit.Chat` and `visit.Person` turn addresses into names, and `visit.Now` is
-  the time.
+  the time. `visit.People` are all who wrote to the bot since it has a website.
 - An error made with `messaging.Refuse` is shown to the operator. The cause of
   any other is only in the log.
 
 The page works while the module is off.
 
 A module with several abilities can list them as `Parts`, which are modules with
-a switch of their own. They are off while the whole is off.
+a switch of their own. They are off while the whole is off. For an ability that
+is a branch in the code of the whole, ask `host.Switches.On("name of the part")`
+there.
 
 An AI module takes `Toolbox.In(ctx, chat)` again for each answer, because what
 is in it changes with the switches and the chat.
@@ -369,6 +371,15 @@ stop()
 ```
 
 Discord and Telegram show the sign. On WhatsApp it does nothing.
+
+WhatsApp has two others, and on the rest these do no more than `Post` and
+nothing:
+
+- `chat.Notify` answers, and notifies who wrote the message without naming them.
+- `chat.MarkRead` shows that the bot has read the message.
+
+A bot whose modules limit people themselves sets `OwnLimits: true` in the `Bot`.
+It then has no other limit, and `BOTKIT_RATE_LIMIT_*` do nothing.
 
 `Overhear` reads what people write without tagging the bot, such as for a count
 or a summary. It gets one message at a time, in order, and has no chat to answer
@@ -579,7 +590,8 @@ Both take options, and a room does more than read commands:
 - `room.CloseDirect("ben")` makes a member take no private message.
 - `room.Page("notes", "Notes")` is what a section of the website shows, and
   `room.Press("notes", "Notes", "Delete", row, "{}")` presses a button there.
-  Neither needs the website to be on.
+  `room.Switch("notes", false)` turns a feature off. None of them needs the
+  website to be on.
 
 `room.In(chat)` is the same room, writing in another of its chats, and
 `room.Sees("ben", chat)` says whether a member can see it. A test fails when a

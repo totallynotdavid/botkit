@@ -56,9 +56,10 @@ func (c *Client) UseChannels(server newsletters, invites ...string) {
 	c.channels = invites
 }
 
-// TextMessage returns what SendText sends.
-func (c *Client) TextMessage(ctx context.Context, recipient types.JID, text string) *waE2E.Message {
-	return c.textMessage(ctx, recipient, text)
+// TextMessage returns what SendText sends, or NotifyText when notified has the
+// sender.
+func (c *Client) TextMessage(ctx context.Context, recipient types.JID, text string, notified ...types.JID) *waE2E.Message {
+	return c.textMessage(ctx, recipient, text, notified...)
 }
 
 // Dispatch hands evt to the handlers whatsmeow has registered, as its socket

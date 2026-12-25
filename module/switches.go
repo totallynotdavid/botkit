@@ -88,6 +88,24 @@ func (s *Switches) List() []Feature {
 	return features
 }
 
+// On reports whether the feature called name runs now. A part does not run while
+// the feature that it belongs to is off.
+func (s *Switches) On(name string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	for name != "" {
+		index := slices.IndexFunc(s.features, func(one Feature) bool { return one.Name == name })
+		if index < 0 || s.off[name] {
+			return false
+		}
+
+		name = s.features[index].Of
+	}
+
+	return true
+}
+
 // Set turns the feature called name on or off, from the next message on.
 func (s *Switches) Set(ctx context.Context, name string, isOn bool) error {
 	s.mu.Lock()

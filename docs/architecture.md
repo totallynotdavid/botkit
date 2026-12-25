@@ -1,13 +1,10 @@
 # Architecture
 
-botkit has five bot binaries, two utilities, and one shared runtime. A bot
+botkit has a binary for each bot, two utilities, and one shared runtime. A bot
 binary describes its bot and lists the platforms it can run on. One utility
 generates `.env.example`, and the other starts a new bot. The runtime owns the
 connection, message filtering, concurrency, shutdown, and exit status. This
-document maps the code. For what the bots do, read
-[the community bot](community-bot.md), [the team bot](team-bot.md),
-[the flow bot](flow-bot.md), [the latex bot](latex-bot.md), and
-[the assistant bot](assistant-bot.md).
+document maps the code. [The manual](readme.md) lists the page of each bot.
 
 The code, not this document, says which package imports which. Print each
 package with its imports:
@@ -34,6 +31,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`cmd/helpdesk`](../cmd/helpdesk/main.go)       | The helpdesk bot: its platforms and modules.                                                                                                    |
 | [`cmd/lighthouse`](../cmd/lighthouse/main.go)   | The lighthouse bot: its platforms and modules.                                                                                                  |
 | [`cmd/jukebox`](../cmd/jukebox/main.go)         | The jukebox bot: its platforms and modules.                                                                                                     |
+| [`cmd/yunta`](../cmd/yunta/main.go)             | Starting the yunta bot.                                                                                                                         |
 | [`cmd/latex`](../cmd/latex/main.go)             | Starting the latex bot.                                                                                                                         |
 | [`cmd/flow`](../cmd/flow/main.go)               | Starting the flow bot, and its `handoff` subcommand.                                                                                            |
 | [`internal/cli`](../internal/cli)               | The subcommands `run`, `pair`, and `--repl`, the assembly of a bot, and the exit status. A bot adds its own subcommands, as `handoff` for flow. |
@@ -49,6 +47,8 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`telegram`](../telegram)                       | The Telegram platform, and the only package that imports go-telegram: long polling, addresses, event translation, formatting, and group admins. |
 | [`internal/community`](../internal/community)   | The community bot's platforms and modules.                                                                                                      |
 | [`internal/team`](../internal/team)             | The team bot's platforms and modules.                                                                                                           |
+| [`internal/yunta`](../internal/yunta)           | The yunta bot: when it answers and what it says to the model, its conversations, and its limits.                                                |
+| [`internal/aitest`](../internal/aitest)         | A made-up Claude for the tests of a bot that answers with one.                                                                                  |
 | [`internal/speech`](../internal/speech)         | The clients of the transcription and speech synthesis servers.                                                                                  |
 | [`internal/media`](../internal/media)           | Converting images, GIFs, video and audio via `ffmpeg` and `ffprobe` for stickers and voice notes.                                               |
 | [`internal/ogg`](../internal/ogg)               | Putting the Opus packets of a call into an Ogg file, and taking them out of one.                                                                |

@@ -106,12 +106,12 @@ version = "2"
 
     # Errors of a chat already say what failed.
     [[linters.exclusions.rules]]
-      path = "features/assistant/.*"
+      path = "(features/assistant|internal/yunta)/.*"
       linters = ["wrapcheck"]
 
     # The made-up model answers in JSON.
     [[linters.exclusions.rules]]
-      path = "(^ai|features/assistant)/.*_test\\.go$"
+      path = "((^ai|features/assistant)/.*_test|internal/aitest/aitest)\\.go$"
       linters = ["goconst", "tagliatelle"]
 
     [[linters.exclusions.rules]]
