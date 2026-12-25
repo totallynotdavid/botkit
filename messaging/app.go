@@ -198,6 +198,27 @@ func (c *Chat) Delete(ctx context.Context) error {
 	return nil
 }
 
+// DeleteQuoted removes the message that this one replies to, if any. See
+// Transport.DeleteMessage.
+func (c *Chat) DeleteQuoted(ctx context.Context) error {
+	err := c.check()
+	if err != nil {
+		return err
+	}
+
+	quoted := c.msg.Quoted
+	if quoted == nil {
+		return nil
+	}
+
+	err = c.client.DeleteMessage(ctx, Message{ID: quoted.ID, Chat: c.msg.Chat, Sender: quoted.User, User: quoted.User})
+	if err != nil {
+		return fmt.Errorf("delete the quoted message: %w", err)
+	}
+
+	return nil
+}
+
 // SendTo sends text to another chat, such as a channel of the community.
 func (c *Chat) SendTo(ctx context.Context, recipient Address, text string) error {
 	err := c.check()
