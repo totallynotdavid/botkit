@@ -198,6 +198,7 @@ func (b *Bot) Run(ctx context.Context) error {
 	b.ctx, b.cancel = runCtx, cancel
 
 	b.offerCommands()
+	b.tellDuties()
 
 	if observer, ok := b.app.(messaging.Observer); ok {
 		b.spawn(func(ctx context.Context) { b.observeAll(ctx, observer) })

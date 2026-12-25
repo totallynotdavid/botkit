@@ -105,10 +105,13 @@ type menu struct {
 	*fake.Client
 
 	offered []messaging.CommandSpec
+	duties  messaging.Duties
 	replies []string
 }
 
 func (m *menu) OfferCommands(specs []messaging.CommandSpec) { m.offered = specs }
+
+func (m *menu) TakeDuties(duties messaging.Duties) { m.duties = duties }
 
 func (m *menu) ReplyText(_ context.Context, _ messaging.Message, text string) (messaging.Sent, error) {
 	m.replies = append(m.replies, text)
@@ -131,6 +134,12 @@ func TestAPlatformWithAMenuWorksBesideOneWithout(t *testing.T) {
 
 	if len(withMenu.offered) != 1 {
 		t.Errorf("offered %v, want the one command", withMenu.offered)
+	}
+
+	joined.TakeDuties(messaging.Duties{InCommunities: true})
+
+	if !withMenu.duties.InCommunities {
+		t.Error("the platform that asks for permissions was not told the duties")
 	}
 
 	err := joined.Connect(t.Context(), func(messaging.Event) {})

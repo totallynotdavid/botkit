@@ -17,8 +17,9 @@ is no pairing. Create one application for each bot.
 
 ## Invite the bot to a server
 
-Run the bot. It logs a link that asks for the permissions its commands need.
-Open the link and pick a server where you have Manage Server.
+Run the bot. It logs a link that asks for the permissions its commands need, and
+those of the tools of its AI. Open the link and pick a server where you have
+Manage Server.
 
 When a server withholds one of those permissions, the bot logs which, with a
 link for that server. The bot still runs there. A command that lacks its

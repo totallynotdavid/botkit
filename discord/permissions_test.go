@@ -56,41 +56,38 @@ func (a advised) next(t *testing.T) advice {
 	}
 }
 
-func TestTheBotAsksForThePermissionsOfItsCommands(t *testing.T) {
+func TestTheBotAsksForThePermissionsOfItsDuties(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
-		offers []messaging.CommandSpec
+		duties messaging.Duties
 		has    api.Permissions
 		asks   api.Permissions
 		// missing is what the bot says the server withholds, or nothing.
 		missing string
 	}{
-		"commands that act on the community": {
-			offers: []messaging.CommandSpec{
-				{Name: "kick", Scope: messaging.OnlyCommunity, Does: []messaging.Action{messaging.KickMember}},
-				{Name: "create", Scope: messaging.OnlyCommunity, Does: []messaging.Action{messaging.ArrangeChats}},
-				{Name: "places", Scope: messaging.OnlyCommunity, Does: []messaging.Action{messaging.ArrangeChats}},
-			},
+		"a bot that acts on the community": {
+			duties: messaging.Duties{InCommunities: true, Does: []messaging.Action{
+				messaging.KickMember, messaging.ArrangeChats, messaging.ArrangeChats,
+			}},
 			has:     everyday | api.PermissionKickMembers,
 			asks:    everyday | api.PermissionKickMembers | api.PermissionManageChannels,
 			missing: "Manage Channels",
 		},
-		"a command that plays in a call": {
-			offers: []messaging.CommandSpec{{
-				Name: "play", Scope: messaging.OnlyCommunity,
-				Does: []messaging.Action{messaging.JoinCall, messaging.SpeakInCall},
-			}},
+		"a bot that plays in a call": {
+			duties: messaging.Duties{
+				InCommunities: true, Does: []messaging.Action{messaging.JoinCall, messaging.SpeakInCall},
+			},
 			has:     everyday,
 			asks:    everyday | api.PermissionConnect | api.PermissionSpeak,
 			missing: "Connect, Speak",
 		},
-		"a command that only answers": {
-			offers: []messaging.CommandSpec{{Name: "ping"}},
+		"a bot that only answers": {
+			duties: messaging.Duties{InCommunities: true},
 			has:    api.PermissionViewChannel | api.PermissionSendMessages | api.PermissionAttachFiles,
 			asks:   everyday, missing: "Send Messages in Threads, Add Reactions, Read Message History",
 		},
-		"a bot for direct messages": {offers: []messaging.CommandSpec{{Name: "start", Scope: messaging.OnlyDirect}}},
+		"a bot for direct messages": {},
 	}
 
 	for name, test := range tests {
@@ -103,7 +100,7 @@ func TestTheBotAsksForThePermissionsOfItsCommands(t *testing.T) {
 
 			client := discord.New(validToken, slog.New(slog.NewJSONHandler(logged, nil)))
 			client.UseServer(service.url)
-			client.OfferCommands(test.offers)
+			client.TakeDuties(test.duties)
 
 			err := client.Connect(t.Context(), func(messaging.Event) {})
 			if err != nil {

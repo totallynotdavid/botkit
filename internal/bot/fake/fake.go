@@ -47,6 +47,7 @@ var (
 	_ messaging.FileSender  = (*Client)(nil)
 	_ messaging.Notifier    = (*Client)(nil)
 	_ messaging.ReadMarker  = (*Client)(nil)
+	_ messaging.DutyTaker   = (*Client)(nil)
 )
 
 // Sent is one message the bot sent. It has a text or exactly one of the fields
@@ -82,6 +83,7 @@ type Client struct {
 	dialUp    chan struct{}         // closed once a Connect is stalled
 	up        chan struct{}         // closed while connected
 	sendErr   error
+	duties    messaging.Duties
 	// blocked are the users who take no direct message.
 	blocked   map[messaging.Address]bool
 	sent      []Sent
@@ -105,6 +107,21 @@ func New() *Client {
 // with NotPaired.
 func NewUnpaired() *Client {
 	return newClient(false)
+}
+
+func (c *Client) TakeDuties(duties messaging.Duties) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.duties = duties
+}
+
+// Duties are those the bot asked permissions for.
+func (c *Client) Duties() messaging.Duties {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.duties
 }
 
 func newClient(paired bool) *Client {

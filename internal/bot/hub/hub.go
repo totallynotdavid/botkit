@@ -54,6 +54,7 @@ type link struct {
 var (
 	_ messaging.Joined      = (*Hub)(nil)
 	_ messaging.CommandMenu = (*Hub)(nil)
+	_ messaging.DutyTaker   = (*Hub)(nil)
 	_ messaging.Broadcasts  = (*Hub)(nil)
 )
 
@@ -168,6 +169,15 @@ func (h *Hub) OfferCommands(specs []messaging.CommandSpec) {
 	for _, each := range h.links {
 		if menu, ok := each.Transport.(messaging.CommandMenu); ok {
 			menu.OfferCommands(specs)
+		}
+	}
+}
+
+// TakeDuties gives the duties to each platform that asks permissions for them.
+func (h *Hub) TakeDuties(duties messaging.Duties) {
+	for _, each := range h.links {
+		if taker, ok := each.Transport.(messaging.DutyTaker); ok {
+			taker.TakeDuties(duties)
 		}
 	}
 }

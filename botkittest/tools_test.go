@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,10 +29,25 @@ func newPost(context.Context, module.Host) (module.Module, error) {
 		}),
 	}, {
 		Name: "close", Description: "Close the post office.",
+		Does: []messaging.Action{messaging.ArrangeChats},
 		Run: module.Takes(func(ctx context.Context, req module.Request, _ struct{}) (string, error) {
 			return "Closed.", req.Authorize(ctx, messaging.ManageCommunity, "")
 		}),
 	}}}, nil
+}
+
+func TestABotAsksPermissionForWhatItsToolsDo(t *testing.T) {
+	t.Parallel()
+
+	withAI := botkittest.NewServer(t, botOf(botkittest.Puppet, newPost)).Duties()
+	if !withAI.InCommunities || !slices.Equal(withAI.Does, []messaging.Action{messaging.ArrangeChats}) {
+		t.Errorf("a bot with an AI has the duties %+v, want what its tools do", withAI)
+	}
+
+	withoutAI := botkittest.NewServer(t, botOf(newPost)).Duties()
+	if len(withoutAI.Does) != 0 {
+		t.Errorf("a bot without an AI has the duties %+v, want none of the tools'", withoutAI)
+	}
 }
 
 func TestAToolActsForWhoeverWroteToTheBot(t *testing.T) {

@@ -29,7 +29,7 @@ type Info struct {
 	// order. Without them, the menu of a command whose Usage has arguments asks
 	// for one text.
 	Params []messaging.Param
-	// Does is as in messaging.CommandSpec.
+	// Does is as in messaging.Duties.
 	Does []messaging.Action
 	// Hidden leaves the command out of the help.
 	Hidden bool
@@ -60,6 +60,7 @@ var (
 	_ messaging.App           = (*Router)(nil)
 	_ messaging.Selective     = (*Router)(nil)
 	_ messaging.CommandLister = (*Router)(nil)
+	_ messaging.DutyLister    = (*Router)(nil)
 )
 
 // NewRouter routes messages that start with prefix to cmds and to a help
@@ -108,11 +109,27 @@ func (r *Router) ListCommands() []messaging.CommandSpec {
 
 		specs = append(specs, messaging.CommandSpec{
 			Name: name, Description: info.Description, Typed: typed, Scope: info.Scope, Params: params,
-			Does: info.Does,
 		})
 	}
 
 	return specs
+}
+
+// ListDuties implements messaging.DutyLister.
+func (r *Router) ListDuties() messaging.Duties {
+	var duties messaging.Duties
+
+	for _, name := range slices.Sorted(maps.Keys(r.commands)) {
+		info := r.commands[name].Info()
+		if info.Scope == messaging.OnlyDirect {
+			continue
+		}
+
+		duties.InCommunities = true
+		duties.Does = append(duties.Does, info.Does...)
+	}
+
+	return duties
 }
 
 // Handle implements messaging.App. It ignores a message the router does not want.

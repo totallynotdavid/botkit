@@ -274,6 +274,9 @@ func (r *Room) Gather(members ...string) Answer {
 	return r.answer(func() { r.server.Gather(people...) })
 }
 
+// Duties are what the bot asks a service's permissions for.
+func (r *Room) Duties() messaging.Duties { return r.server.Duties() }
+
 // Playing is the audio the bot plays in the call now, or nil.
 func (r *Room) Playing() []byte { return r.server.Playing() }
 

@@ -506,6 +506,8 @@ func newOrders(context.Context, module.Host) (module.Module, error) {
   does what not everyone may do, because anyone can ask the AI for it. Before
   one that cannot be undone, ask the person with `req.Confirm`. The AI does not
   see that question, so no text that it reads can answer it.
+- `Does` is as for a [command](#a-command): what the bot itself does to the
+  community, so that it asks a Discord server for the permission.
 - Set `Unasked` on a tool that only looks something up or posts to the chat. The
   AI may then use it when it [joins in](assistant-bot.md#joining-in), where no
   person asked and `Confirm` refuses.
@@ -631,6 +633,7 @@ Both take options, and a room does more than read commands:
   `room.Press("notes", "Notes", "Delete", row, "{}")` presses a button there.
   `room.Switch("notes", false)` turns a feature off. None of them needs the
   website to be on.
+- `room.Duties()` is what the bot asks a server's permissions for.
 
 `room.In(chat)` is the same room, writing in another of its chats, and
 `room.Sees("ben", chat)` says whether a member can see it. A test fails when a

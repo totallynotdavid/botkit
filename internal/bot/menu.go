@@ -13,3 +13,16 @@ func (b *Bot) offerCommands() {
 
 	menu.OfferCommands(lister.ListCommands())
 }
+
+// tellDuties gives the app's duties to a transport that asks permissions for
+// them.
+func (b *Bot) tellDuties() {
+	lister, lists := b.app.(messaging.DutyLister)
+	taker, takes := b.client.(messaging.DutyTaker)
+
+	if !lists || !takes {
+		return
+	}
+
+	taker.TakeDuties(lister.ListDuties())
+}

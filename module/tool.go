@@ -24,6 +24,8 @@ type Tool struct {
 	// something that nobody asked for. There is then no person to act for, so it is
 	// only for a tool that looks something up or posts to the chat.
 	Unasked bool
+	// Does is as for a Command.
+	Does []messaging.Action
 	// Run does it. Takes makes one.
 	Run ToolRun
 
@@ -178,15 +180,7 @@ type Toolbox struct {
 // Tools lists the tools, for the AI to choose from. The list changes when the
 // operator switches a module, so read it again for each answer.
 func (t Toolbox) Tools() []Tool {
-	tools := make([]Tool, 0, len(t.tools))
-
-	for _, tool := range t.tools {
-		if tool.isOn() {
-			tools = append(tools, tool)
-		}
-	}
-
-	return tools
+	return slices.DeleteFunc(slices.Clone(t.tools), func(tool Tool) bool { return !tool.isOn() })
 }
 
 // Unasked is the toolbox for when nobody asked the AI for anything.
@@ -205,7 +199,10 @@ func (t Toolbox) Has(name string) bool {
 func (t Toolbox) Use(
 	ctx context.Context, msg messaging.Message, chat *messaging.Chat, name string, input json.RawMessage,
 ) (string, error) {
-	for _, tool := range t.Tools() {
+	tools := t.Tools()
+
+	for index := range tools {
+		tool := &tools[index]
 		if tool.Name != name {
 			continue
 		}
