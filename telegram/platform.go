@@ -15,6 +15,8 @@ import (
 // KeyToken is the environment key of the bot's token.
 const KeyToken = "TELEGRAM_TOKEN"
 
+const serviceName = "Telegram"
+
 // ErrInvalidAddress is wrapped by the error for text that is not a Telegram
 // address.
 var ErrInvalidAddress = errors.New("invalid Telegram address")
@@ -26,7 +28,7 @@ const replUser messaging.Address = "1000001" + addressSuffix
 // the bot is in, and the topics of a group that has them.
 func Platform() messaging.Platform {
 	return messaging.Platform{
-		Name:       "Telegram",
+		Name:       serviceName,
 		ParseUser:  parseUserAddress,
 		ParseGroup: parseGroupAddress,
 		Owns:       func(addr messaging.Address) bool { return strings.HasSuffix(string(addr), addressSuffix) },

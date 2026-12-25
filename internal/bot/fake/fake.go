@@ -48,6 +48,7 @@ var (
 	_ messaging.Notifier    = (*Client)(nil)
 	_ messaging.ReadMarker  = (*Client)(nil)
 	_ messaging.DutyTaker   = (*Client)(nil)
+	_ messaging.Identified  = (*Client)(nil)
 )
 
 // Sent is one message the bot sent. It has a text or exactly one of the fields
@@ -227,6 +228,11 @@ func (c *Client) Connected() bool {
 	defer c.mu.Unlock()
 
 	return c.handle != nil
+}
+
+// Accounts returns the one that the client is logged in as.
+func (c *Client) Accounts() []messaging.Account {
+	return []messaging.Account{{Service: "WhatsApp", Name: "Kit", Handle: "+51900000000", Connected: c.Connected()}}
 }
 
 // Emit hands evt to the connected handler and returns once the handler does.

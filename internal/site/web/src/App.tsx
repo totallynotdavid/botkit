@@ -17,7 +17,8 @@ import { SignedOut, getBot, signOut, turn } from "./api.ts";
 import { FeatureList } from "./FeatureList.tsx";
 import { FeaturePage } from "./FeaturePage.tsx";
 import { Frame } from "./Frame.tsx";
-import { feature, followLinks } from "./route.ts";
+import { Overview } from "./Overview.tsx";
+import { HOME, feature, followLinks } from "./route.ts";
 import { SignIn } from "./SignIn.tsx";
 import { reason, titled } from "./words.ts";
 import "./App.css";
@@ -113,7 +114,7 @@ function Site() {
 
   const leave = async () => {
     await signOut().catch(() => {});
-    location.assign("/");
+    location.assign(HOME);
   };
 
   createEffect(
@@ -129,7 +130,12 @@ function Site() {
       <Show
         when={open()}
         keyed={false}
-        fallback={<FeatureList features={features()} onTurn={change} />}
+        fallback={
+          <>
+            <Overview />
+            <FeatureList features={features()} onTurn={change} />
+          </>
+        }
       >
         {(one) => <FeaturePage feature={one()} onTurn={change} />}
       </Show>

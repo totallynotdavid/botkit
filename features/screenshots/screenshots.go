@@ -18,6 +18,9 @@ import (
 )
 
 const (
+	moduleName = "screenshots"
+	about      = "Sends a picture of a web page."
+
 	perHour = 10
 
 	onPhone = "phone"
@@ -39,7 +42,7 @@ func build(ctx context.Context, host module.Host, allowed func(netip.AddrPort) b
 	if errors.Is(err, chrome.ErrNotFound) {
 		host.Log.InfoContext(ctx, "screenshots disabled: "+err.Error())
 
-		return module.Module{}, nil
+		return module.Module{Name: moduleName, About: about, Needs: "Chrome on the server"}, nil
 	}
 
 	if err != nil {
@@ -54,7 +57,7 @@ func build(ctx context.Context, host module.Host, allowed func(netip.AddrPort) b
 	feature := &screenshots{browser: browser, limit: limit}
 
 	return module.Module{
-		Name: "screenshots", About: "Sends a picture of a web page.",
+		Name: moduleName, About: about,
 		Commands: []module.Command{{
 			Name: "screenshot", Description: "Send a picture of a web page", Usage: "screenshot LINK",
 			Examples: []string{"screenshot wikipedia.org"},

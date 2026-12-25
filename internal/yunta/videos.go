@@ -79,14 +79,10 @@ func (v *videos) equip(ctx context.Context, path string) error {
 	return nil
 }
 
-// modules are the features that this bot can have on this machine.
 func (v *videos) modules() []module.Module {
-	if v.client == nil {
-		return nil
-	}
-
 	feature := module.Module{
-		Name: videosFeature, About: "Finds YouTube videos, reads what they say, and sends them or their audio.", Guide: videosGuide,
+		Needs: unmet(need{v.client != nil, "yt-dlp on the server"}),
+		Name:  videosFeature, About: "Finds YouTube videos, reads what they say, and sends them or their audio.", Guide: videosGuide,
 		Tools: []module.Tool{{
 			Name: "search_youtube", Unasked: true,
 			Description: "Find videos on YouTube, when someone asks for videos or names one without its link.",

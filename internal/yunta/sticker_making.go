@@ -87,7 +87,7 @@ type loudSticker struct {
 func (s *stickers) making() module.Module {
 	return module.Module{
 		Name: makingFeature, About: "Makes stickers of pictures, GIFs and short videos, attached or from the web.",
-		Guide: makingGuide,
+		Needs: unmet(need{s.maker != nil, needsFFmpeg}), Guide: makingGuide,
 		Tools: []module.Tool{{
 			Name: "make_sticker",
 			Description: "Make a sticker of the picture, GIF or video of this message, or of the one it replies to, and send it. " +
@@ -106,7 +106,7 @@ func (s *stickers) making() module.Module {
 func (s *stickers) sounding() module.Module {
 	return module.Module{
 		Name: soundFeature, About: "Gives stickers a sound, which recent versions of WhatsApp play.",
-		Guide: soundGuide,
+		Needs: unmet(need{s.maker != nil, needsFFmpeg}), Guide: soundGuide,
 		Tools: []module.Tool{{
 			Name: "sound_sticker",
 			Description: "Make a new sticker with the picture of one from the list and a sound, and send it. " +
@@ -119,7 +119,7 @@ func (s *stickers) sounding() module.Module {
 func (s *stickers) drawing() module.Module {
 	return module.Module{
 		Name: drawingFeature, About: "Draws new stickers.",
-		Guide: drawingGuide,
+		Needs: unmet(need{s.maker != nil, needsFFmpeg}, need{s.artist != nil, "YUNTA_IMAGE_API_KEY"}), Guide: drawingGuide,
 		Tools: []module.Tool{{
 			Name: "draw_sticker", Unasked: true,
 			Description: "Draw a new sticker and send it. The chat sees it, so do not describe it.",

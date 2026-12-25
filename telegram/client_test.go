@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -458,6 +459,17 @@ func TestConnectPublishesCommandsWhereTheyWork(t *testing.T) {
 	if !strings.Contains(groups["scope"], "all_group_chats") || !strings.Contains(groups["commands"], "warn") ||
 		strings.Contains(groups["commands"], "add_note") {
 		t.Errorf("published %v for groups", groups)
+	}
+}
+
+func TestTheAccountIsThatOfTheToken(t *testing.T) {
+	t.Parallel()
+
+	client := connected(t).client
+
+	want := []messaging.Account{{Service: "Telegram", Name: "Kit", Handle: "@kit_bot", Connected: true}}
+	if accounts := client.Accounts(); !slices.Equal(accounts, want) {
+		t.Errorf("Accounts() = %+v, want %+v", accounts, want)
 	}
 }
 

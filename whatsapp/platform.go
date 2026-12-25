@@ -13,6 +13,8 @@ import (
 	"github.com/risinghq/botkit/messaging"
 )
 
+const serviceName = "WhatsApp"
+
 // replUser is who types in the offline REPL of a WhatsApp bot.
 const replUser messaging.Address = "51900000001@s.whatsapp.net"
 
@@ -20,7 +22,7 @@ const replUser messaging.Address = "51900000001@s.whatsapp.net"
 // subcommand that links it.
 func Platform() messaging.Platform {
 	return messaging.Platform{
-		Name:        "WhatsApp",
+		Name:        serviceName,
 		ParseUser:   ParseUser,
 		ParseGroup:  ParseGroup,
 		Owns:        owns,

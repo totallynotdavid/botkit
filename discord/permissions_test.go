@@ -102,12 +102,15 @@ func TestTheBotAsksForThePermissionsOfItsDuties(t *testing.T) {
 			client.UseServer(service.url)
 			client.TakeDuties(test.duties)
 
-			err := client.Connect(t.Context(), func(messaging.Event) {})
+			received := make(chan messaging.Event, 1)
+
+			err := client.Connect(t.Context(), func(event messaging.Event) { received <- event })
 			if err != nil {
 				t.Fatal(err)
 			}
 
 			t.Cleanup(client.Disconnect)
+			await[messaging.Connected](t, received)
 
 			// The two lines come in either order.
 			said := map[string]advice{}

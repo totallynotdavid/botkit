@@ -347,7 +347,8 @@ this:
 ```
 
 `updatedAt` and `live` are optional. A project whose count is old has
-`"stale": true`. Without the two settings the feature does not exist.
+`"stale": true`. Without the two settings the feature does not run, and the
+website lists it as not set up.
 
 Anyone can ask how the project stands. The groups that the operator picks also
 hear it without asking. These are the settings of a group:
@@ -383,7 +384,12 @@ words of the chat. Switch `files`, `screenshots`, `sticker making` and
 ## The website
 
 Set `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD`
-([how](configuration.md#website)). The operator turns these off and on there:
+([how](configuration.md#website)). It opens on an overview: the accounts of the
+bot and whether they are connected, how many memories, reminders, stickers and
+open checklist items there are, and what the answers cost. A feature that lacks
+a setting or a program is listed there with what it needs.
+
+The operator turns these off and on:
 
 | Feature              | While it is off                                         |
 | -------------------- | ------------------------------------------------------- |

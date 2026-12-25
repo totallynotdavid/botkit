@@ -76,41 +76,31 @@ func (s *sending) equip(ctx context.Context) error {
 	return err
 }
 
-// modules are the features that this bot can have on this machine.
 func (s *sending) modules() []module.Module {
-	files := module.Module{
+	return []module.Module{{
 		Name: filesFeature, About: "Sends pictures, videos, recordings and documents from the web.", Guide: filesGuide,
 		Tools: []module.Tool{{
 			Name: "send_from_link", Unasked: true,
 			Description: "Send a file from the web to the chat. The chat sees it, so do not describe it.",
 			Place:       module.InBoth, Run: module.Takes(s.fromLink),
 		}},
-	}
-
-	polls := module.Module{
+	}, {
 		Name: pollsFeature, About: "Asks a chat to vote.", Guide: pollsGuide,
 		Tools: []module.Tool{{
 			Name: "create_poll", Unasked: true,
 			Description: "Ask the chat to vote. The chat shows the poll and its votes, so do not repeat it.",
 			Place:       module.InBoth, Run: module.Takes(ask),
 		}},
-	}
-
-	if s.converter == nil || s.tts == nil {
-		return []module.Module{files, polls}
-	}
-
-	voice := module.Module{
+	}, {
 		Name: voiceFeature, About: "Speaks.", Guide: s.voiceGuide(),
+		Needs: unmet(need{s.converter != nil, needsFFmpeg}, need{s.tts != nil, "BOTKIT_TTS_URL"}),
 		Tools: []module.Tool{{
 			Name: "send_voice_note", Unasked: true,
 			Description: "Say something aloud as a voice note, when someone asks to hear it or when it is better heard, " +
 				"such as a story or how a word sounds. The chat hears it, so do not write it too.",
 			Place: module.InBoth, Run: module.Takes(s.speak),
 		}},
-	}
-
-	return []module.Module{files, polls, voice}
+	}}
 }
 
 type linkedFile struct {

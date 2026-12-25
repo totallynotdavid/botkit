@@ -82,11 +82,10 @@ func (s *stickers) equip(ctx context.Context, tts module.Synthesizer) error {
 	return err
 }
 
-// modules are the features that this bot can have on this machine.
 func (s *stickers) modules() []module.Module {
-	features := []module.Module{{
+	return []module.Module{{
 		Name: collectingFeature, About: "Keeps every sticker that people send, for all chats.",
-		Overhear: s.collect, Page: s.page(),
+		Overhear: s.collect, Page: s.page(), Glance: counts(s.shelf.database, "Stickers", `yunta_stickers`),
 	}, {
 		Name: sendingFeature, About: "Sends a sticker that it keeps when one fits.",
 		Guide: sendingGuide, Knows: s.known,
@@ -102,19 +101,7 @@ func (s *stickers) modules() []module.Module {
 			Description: "Give a sticker from the list another name, only when someone asks for that.",
 			Place:       module.InBoth, Run: module.Takes(s.rename),
 		}},
-	}}
-
-	if s.maker == nil {
-		return features
-	}
-
-	features = append(features, s.making(), s.sounding())
-
-	if s.artist != nil {
-		features = append(features, s.drawing())
-	}
-
-	return features
+	}, s.making(), s.sounding(), s.drawing()}
 }
 
 // collect keeps the sticker of a message. The model looks at it later, because the

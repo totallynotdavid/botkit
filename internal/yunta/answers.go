@@ -166,6 +166,11 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 		return module.Module{}, fmt.Errorf("create the tables: %w", err)
 	}
 
+	answering := "Answers in groups when someone tags it or replies to it."
+	if bot.direct {
+		answering = "Answers in private chats, and in groups when someone tags it or replies to it."
+	}
+
 	return module.Module{
 		Equip:     func(tools module.Toolbox) { bot.tools = tools },
 		Wants:     bot.wants,
@@ -176,6 +181,9 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 			{Name: "look at new stickers", Every: lookAtStickers, Run: shared.lookAtNew},
 		},
 		Parts: slices.Concat([]module.Module{
+			{Name: "answers", Fixed: true, About: answering},
+			{Name: "about itself", Fixed: true, About: "Knows what it is, what it can do now and what it runs on, and says so when someone asks."},
+			{Name: "connection", Fixed: true, About: "Connects again on its own when a chat service drops it."},
 			{Name: limitsFeature, About: "Limits how many messages a minute each person gets answered.", Page: bot.limits.page()},
 			{Name: quotedFeature, About: "Sees the message that someone replies to when they tag the bot."},
 			{Name: searchFeature, About: "Searches the web for what may have changed."},

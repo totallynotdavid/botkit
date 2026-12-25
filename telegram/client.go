@@ -60,6 +60,7 @@ var (
 var (
 	_ messaging.Transport   = (*Client)(nil)
 	_ messaging.Self        = (*Client)(nil)
+	_ messaging.Identified  = (*Client)(nil)
 	_ messaging.CommandMenu = (*Client)(nil)
 	_ messaging.Asker       = (*Client)(nil)
 	_ messaging.Community   = (*Client)(nil)
@@ -157,6 +158,18 @@ func (c *Client) SelfAddress() messaging.Address {
 	}
 
 	return address(running.me.ID)
+}
+
+// Accounts returns the bot user.
+func (c *Client) Accounts() []messaging.Account {
+	account := messaging.Account{Service: serviceName}
+
+	if running := c.session.Load(); running != nil {
+		account.Name, account.Handle = running.me.FirstName, "@"+running.me.Username
+		account.Connected = running.isUp()
+	}
+
+	return []messaging.Account{account}
 }
 
 // SendText sends text as Markdown, in as many messages as it needs.

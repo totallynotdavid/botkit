@@ -40,6 +40,7 @@ type Bot struct {
 	Password string
 	Switches *module.Switches
 	Pages    []module.Page
+	Glances  []module.Glance
 	Visit    func() module.Visit
 }
 
@@ -50,7 +51,7 @@ type site struct {
 }
 
 // New serves the website. What the browser reads and writes is under /site/, and
-// any other path is the app, which shows the feature of that name.
+// any other path is the app.
 func New(bot Bot, log *slog.Logger) http.Handler {
 	served := &site{bot: bot, sessions: newSessions(bot.Password), log: log}
 	mux := http.NewServeMux()
@@ -60,6 +61,7 @@ func New(bot Bot, log *slog.Logger) http.Handler {
 
 	for pattern, answer := range map[string]answer{
 		"GET /site/bot":                                    served.describe,
+		"GET /site/overview":                               served.overview,
 		"PUT /site/features/{feature}":                     served.turn,
 		"GET /site/pages/{feature}":                        served.page,
 		"POST /site/pages/{feature}/{section}/{action...}": served.act,

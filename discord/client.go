@@ -75,6 +75,7 @@ var (
 	_ messaging.Polls          = (*Client)(nil)
 	_ messaging.PollReplier    = (*Client)(nil)
 	_ messaging.Self           = (*Client)(nil)
+	_ messaging.Identified     = (*Client)(nil)
 	_ messaging.Typist         = (*Client)(nil)
 )
 
@@ -255,6 +256,24 @@ func (c *Client) SelfAddress() messaging.Address {
 	}
 
 	return address(running.client.ID())
+}
+
+// Accounts returns the bot user.
+func (c *Client) Accounts() []messaging.Account {
+	account := messaging.Account{Service: serviceName}
+
+	running, err := c.running()
+	if err != nil {
+		return []messaging.Account{account}
+	}
+
+	account.Connected = running.isReady()
+
+	if self, isKnown := running.client.Caches.SelfUser(); isKnown {
+		account.Name, account.Handle = self.EffectiveName(), "@"+self.Username
+	}
+
+	return []messaging.Account{account}
 }
 
 // SendImage sends img to the channel recipient.

@@ -143,8 +143,9 @@ OpenAI's.
 
 The assistant and the community bot have a website, and so does each bot of
 yours [with `Site: true`](writing-a-bot.md#the-website). Its operator signs in
-with one password, turns features off and on, and sees and changes what they
-keep.
+with one password, sees whether the bot is connected, turns features off and on,
+and sees and changes what they keep. A feature that lacks a setting is listed
+with the name of it.
 
 | Variable               | Default | Meaning                                                                            |
 | ---------------------- | ------- | ---------------------------------------------------------------------------------- |

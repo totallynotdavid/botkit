@@ -115,6 +115,13 @@ type Module struct {
 	Name string
 	// About tells the operator in one sentence what the module does.
 	About string
+	// Fixed is for what makes the bot what it is. The operator sees the module and
+	// cannot switch it off.
+	Fixed bool
+	// Needs is what the operator has to set before the module can run, such as
+	// "GITHUB_TOKEN" or "ffmpeg on the server". While it is not empty, the module does
+	// not run, its Parts are left out, and the website says why.
+	Needs string
 	// Parts are modules inside this one, each with a switch of its own. They are off
 	// while this one is.
 	Parts    []Module
@@ -164,6 +171,9 @@ type Module struct {
 	Hooks    []Hook
 	// Page is what the website of the bot shows about the module, under its switch.
 	Page []Section
+	// Glance is what the first page of the website shows of the module: a number or
+	// two. It is not read while the module is off.
+	Glance func(ctx context.Context, visit Visit) ([]Figure, error)
 	// Close releases what the module holds, after its last use. Nil when it
 	// holds nothing.
 	Close func() error
@@ -181,8 +191,9 @@ type Built struct {
 	// Switches turn the named modules off and on.
 	Switches *Switches
 	// Pages are what the website shows, and Visit is the operator looking at it.
-	Pages []Page
-	Visit func(transport messaging.Transport, now time.Time) Visit
+	Pages   []Page
+	Glances []Glance
+	Visit   func(transport messaging.Transport, now time.Time) Visit
 	// Close releases what the modules hold.
 	Close func() error
 }
@@ -242,7 +253,7 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 	all.app.router = newRouter(host, all.commands)
 
 	return Built{
-		App: all.app, Jobs: all.jobs, Hooks: all.hooks, Switches: switches, Pages: all.pages, Close: all.close,
+		App: all.app, Jobs: all.jobs, Hooks: all.hooks, Switches: switches, Pages: all.pages, Glances: all.glances, Close: all.close,
 		Visit: func(transport messaging.Transport, now time.Time) Visit {
 			return Visit{Transport: transport, Now: now, directory: directory}
 		},
@@ -290,6 +301,7 @@ type assembly struct {
 	jobs     []Job
 	hooks    []Hook
 	pages    []Page
+	glances  []Glance
 	closers  []func() error
 }
 
@@ -297,6 +309,12 @@ type assembly struct {
 // has it at most where around lets it.
 func (a *assembly) add(built *Module, whole string, open gate, around *reach) {
 	isOn := a.switches.gate(built, whole, open)
+
+	if built.Needs != "" {
+		a.addIdle(built)
+
+		return
+	}
 
 	within := around.narrowed(built.Serves)
 
@@ -319,20 +337,10 @@ func (a *assembly) add(built *Module, whole string, open gate, around *reach) {
 		a.app.screens = append(a.app.screens, isOn.screen(built.Screen))
 	}
 
-	if built.OnMessage != nil {
-		a.app.listeners = append(a.app.listeners, isOn.listener(built))
-	}
-
-	if built.Overhear != nil {
-		a.app.overhear = append(a.app.overhear, isOn.overhear(built.Overhear))
-	}
-
-	if built.OnJoin != nil {
-		a.app.onJoin = append(a.app.onJoin, isOn.onJoin(built.OnJoin))
-	}
-
+	a.addListeners(built, isOn)
 	a.addUpkeep(built)
 	a.page(built)
+	a.glance(built)
 
 	for _, job := range built.Jobs {
 		a.jobs = append(a.jobs, isOn.job(job))
@@ -344,6 +352,32 @@ func (a *assembly) add(built *Module, whole string, open gate, around *reach) {
 
 	for i := range built.Parts {
 		a.add(&built.Parts[i], built.Name, isOn, within)
+	}
+}
+
+// addIdle takes of a module that cannot run what looks after the data it has from
+// before. The bot asks no permission for the rest.
+func (a *assembly) addIdle(built *Module) {
+	a.addUpkeep(built)
+
+	for _, job := range built.Jobs {
+		if job.Always {
+			a.jobs = append(a.jobs, job)
+		}
+	}
+}
+
+func (a *assembly) addListeners(built *Module, isOn gate) {
+	if built.OnMessage != nil {
+		a.app.listeners = append(a.app.listeners, isOn.listener(built))
+	}
+
+	if built.Overhear != nil {
+		a.app.overhear = append(a.app.overhear, isOn.overhear(built.Overhear))
+	}
+
+	if built.OnJoin != nil {
+		a.app.onJoin = append(a.app.onJoin, isOn.onJoin(built.OnJoin))
 	}
 }
 

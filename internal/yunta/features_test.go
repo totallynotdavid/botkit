@@ -295,3 +295,21 @@ func TestTheUsageReportCountsEveryAnswer(t *testing.T) {
 		t.Errorf("the page shows %v", rows)
 	}
 }
+
+func TestTheOverviewCountsWhatTheBotKeeps(t *testing.T) {
+	t.Parallel()
+
+	room, model := newGroup(t, unlimited())
+	tell(room, model, ana, "remember", `{"text":"The demo is on Friday"}`)
+	tell(room, model, ana, "add_tasks", `{"items":["Book the room","Buy the cable"]}`)
+
+	for feature, want := range map[string]string{"memory": "1", "checklist": "2", "reminders": "0"} {
+		if figures := room.Glance(feature); len(figures) != 1 || figures[0].Value != want {
+			t.Errorf("the overview shows %v of %s, want %s", figures, feature, want)
+		}
+	}
+
+	if costs := room.Glance("usage report"); len(costs) != 3 || costs[0].Label != "Cost, today" {
+		t.Errorf("the overview shows the costs %v", costs)
+	}
+}

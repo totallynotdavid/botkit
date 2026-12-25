@@ -322,6 +322,12 @@ func TestConnectGoesOnWithoutAnUnpairedPlatform(t *testing.T) {
 		t.Errorf("second Connect() = %v, want ErrAlreadyConnected", err)
 	}
 
+	accounts := joined.Accounts()
+	if len(accounts) != 2 || accounts[0].Connected || accounts[0].Remedy != fake.Remedy ||
+		!accounts[1].Connected || accounts[1].Remedy != "" {
+		t.Errorf("Accounts() = %+v, want the first with its remedy and the second connected", accounts)
+	}
+
 	joined.Disconnect()
 
 	if joined.server.Connected() {

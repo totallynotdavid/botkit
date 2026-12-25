@@ -105,7 +105,7 @@ func (t total) String() string {
 
 func (u usage) module() module.Module {
 	return module.Module{
-		Name: usageFeature, About: "Says how much it has been used and what that cost.", Page: u.page(),
+		Name: usageFeature, About: "Says how much it has been used and what that cost.", Page: u.page(), Glance: u.glance,
 		Tools: []module.Tool{{
 			Name: "check_usage",
 			Description: "Look up how many tokens you used and what they cost: today, in the last 7 days, and in all. " +
@@ -203,17 +203,38 @@ func (u usage) page() []module.Section {
 	}
 }
 
-func (u usage) readDays(ctx context.Context, visit module.Visit) (module.Content, error) {
-	content := module.Content{Days: module.Days{Unit: "$", Decimals: usageDecimals}}
+// glance says what the models cost, for a page that is about more than that.
+func (u usage) glance(ctx context.Context, visit module.Visit) ([]module.Figure, error) {
+	figures, err := u.costs(ctx, visit.Now)
+	for index := range figures {
+		figures[index].Label = "Cost, " + strings.ToLower(figures[index].Label)
+	}
 
-	for _, one := range u.spans(visit.Now) {
-		sum, err := u.between(ctx, one.since, visit.Now)
+	return figures, err
+}
+
+func (u usage) costs(ctx context.Context, now time.Time) ([]module.Figure, error) {
+	var figures []module.Figure
+
+	for _, one := range u.spans(now) {
+		sum, err := u.between(ctx, one.since, now)
 		if err != nil {
-			return module.Content{}, err
+			return nil, err
 		}
 
-		content.Figures = append(content.Figures, module.Figure{Label: one.name, Value: "$" + sum.Cost.String()})
+		figures = append(figures, module.Figure{Label: one.name, Value: "$" + sum.Cost.String()})
 	}
+
+	return figures, nil
+}
+
+func (u usage) readDays(ctx context.Context, visit module.Visit) (module.Content, error) {
+	figures, err := u.costs(ctx, visit.Now)
+	if err != nil {
+		return module.Content{}, err
+	}
+
+	content := module.Content{Figures: figures, Days: module.Days{Unit: "$", Decimals: usageDecimals}}
 
 	for ago := usageDays - 1; ago >= 0; ago-- {
 		day := midnight(visit.Now, u.zone, ago)

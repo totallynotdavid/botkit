@@ -19,7 +19,12 @@ import (
 	"github.com/risinghq/botkit/module"
 )
 
-const maxSpeechRunes = 500
+const (
+	moduleName = "say"
+	about      = "Speaks in voice messages."
+
+	maxSpeechRunes = 500
+)
 
 type say struct {
 	tts       module.Synthesizer
@@ -32,7 +37,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		host.Log.InfoContext(ctx, "say disabled: no TTS server is set",
 			slog.String("setting", config.KeyTTSURL))
 
-		return module.Module{}, nil
+		return module.Module{Name: moduleName, About: about, Needs: config.KeyTTSURL}, nil
 	}
 
 	converter, err := media.New()
@@ -42,8 +47,8 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 
 	feature := &say{tts: host.TTS, converter: converter}
 
-	return module.Module{Name: "say", About: "Speaks in voice messages.", Commands: []module.Command{{
-		Name:        "say",
+	return module.Module{Name: moduleName, About: about, Commands: []module.Command{{
+		Name:        moduleName,
 		Description: "Turn text into a voice message",
 		Place:       module.InBoth,
 		Usage:       "say <text>",

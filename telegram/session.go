@@ -140,6 +140,13 @@ func (s *session) setUp(connected bool) {
 	}
 }
 
+func (s *session) isUp() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.up
+}
+
 // onError receives the errors of asking for updates. The library tries again
 // after each, also after the ones that no retry fixes.
 func (s *session) onError(err error) {

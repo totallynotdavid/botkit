@@ -32,11 +32,17 @@ type stickers struct {
 
 // New is a module.New. Without ffmpeg on PATH the module registers no commands.
 func New(ctx context.Context, host module.Host) (module.Module, error) {
+	built := module.Module{
+		Name: "stickers", About: "Turns pictures and short videos into stickers, and keeps those of each chat.",
+	}
+
 	maker, err := sticker.NewMaker(host.TTS)
 	if errors.Is(err, media.ErrNoFFmpeg) {
 		host.Log.InfoContext(ctx, "stickers disabled: ffmpeg not found on PATH")
 
-		return module.Module{}, nil
+		built.Needs = "ffmpeg on the server"
+
+		return built, nil
 	}
 
 	if err != nil {
@@ -61,15 +67,10 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		feature.drawer = drawer.WithSystemFonts()
 	}
 
-	return module.Module{
-		Name:     "stickers",
-		About:    "Turns pictures and short videos into stickers, and keeps those of each chat.",
-		Commands: feature.commands(),
-		Tools:    feature.tools(),
-		Page:     feature.library.page(),
-		OnMove:   moveLibrary,
-		OnDelete: dropLibrary,
-	}, nil
+	built.Commands, built.Tools, built.Page = feature.commands(), feature.tools(), feature.library.page()
+	built.OnMove, built.OnDelete = moveLibrary, dropLibrary
+
+	return built, nil
 }
 
 func (s *stickers) commands() []module.Command {

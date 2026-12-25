@@ -16,6 +16,8 @@ import (
 // KeyToken is the environment key of the bot's token.
 const KeyToken = "DISCORD_TOKEN"
 
+const serviceName = "Discord"
+
 // ErrInvalidAddress is wrapped by the error for text that is not a Discord ID.
 var ErrInvalidAddress = errors.New("invalid Discord ID")
 
@@ -26,7 +28,7 @@ const replUser messaging.Address = "100000000000000001" + addressSuffix
 // of the servers the bot is in.
 func Platform() messaging.Platform {
 	return messaging.Platform{
-		Name:       "Discord",
+		Name:       serviceName,
 		ParseUser:  parseAddress,
 		ParseGroup: parseAddress,
 		Owns:       func(addr messaging.Address) bool { return strings.HasSuffix(string(addr), addressSuffix) },

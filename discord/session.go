@@ -162,6 +162,13 @@ func (s *session) onReady() {
 	s.emit(messaging.Connected{})
 }
 
+func (s *session) isReady() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.ready
+}
+
 // onDrop runs each time a gateway socket closes.
 func (s *session) onDrop() {
 	s.mu.Lock()
