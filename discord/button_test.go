@@ -63,8 +63,10 @@ func TestAPressIsAnsweredOnlyToWhoPressed(t *testing.T) {
 
 	// 64 is the flag of a message only the user sees.
 	want := []call{
-		{"POST", "/interactions/60/made-up/callback", `"flags":64`},
-		{"PATCH", asked + "/messages/@original", firstText},
+		// 6 acknowledges a press without showing anything, so a press that
+		// nothing answers leaves no notice behind.
+		{"POST", "/interactions/60/made-up/callback", `"type":6`},
+		{"POST", asked, `"flags":64`},
 		{"POST", asked, `"flags":64`},
 	}
 
