@@ -110,6 +110,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 		shelf: shelf{database: host.Database}, switches: host.Switches, usage: bot.usage, log: host.Log, direct: bot.direct,
 		model: model, modelName: name, files: files,
 	}
+	folder := host.Env.String("YUNTA_STICKERS", "")
 	coding := hub{
 		database: host.Database, vault: host.Vault, shelf: shared.shelf, log: host.Log,
 		address: host.Env.String("YUNTA_GITHUB_API_URL", "https://api.github.com"),
@@ -158,6 +159,11 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 			supportersSchema+roadmapSchema+githubSchema+journalSchema+summariesSchema+joiningSchema+removalsSchema+leaderboardSchema)
 	if err != nil {
 		return module.Module{}, fmt.Errorf("create the tables: %w", err)
+	}
+
+	shared.library, err = openLibrary(ctx, shared.shelf, folder)
+	if err != nil {
+		return module.Module{}, fmt.Errorf("YUNTA_STICKERS: %w", err)
 	}
 
 	answering := "Answers in groups when someone tags it or replies to it."

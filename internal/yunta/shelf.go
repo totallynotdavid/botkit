@@ -62,6 +62,21 @@ func (k *kept) title() string {
 	return k.name
 }
 
+// line is how the model reads of it in a list.
+func (k *kept) line() string {
+	line := "- [" + k.number() + "] " + k.title()
+
+	if k.hasSound {
+		line += " (plays a sound)"
+	}
+
+	if k.about != "" {
+		line += ": " + k.about
+	}
+
+	return line
+}
+
 // numbered reads what number wrote, and the forms that a model makes of it.
 func numbered(written string) (int64, error) {
 	id, err := strconv.ParseInt(strings.TrimPrefix(strings.ToLower(strings.Trim(written, "[] ")), "s"), 10, 64)
@@ -131,8 +146,8 @@ SELECT chat, name, about, picture, animated, sound, sound_mime, seconds FROM yun
 	return one, made, nil
 }
 
-// newest lists up to most stickers, or all with -1.
-func (s shelf) newest(ctx context.Context, most int) ([]kept, error) {
+// newest lists up to most stickers, or all with -1, and leaves out those of except.
+func (s shelf) newest(ctx context.Context, most int, except ...int64) ([]kept, error) {
 	return module.Read(ctx, s.database, func(rows *sql.Rows) (kept, error) {
 		var (
 			one kept
@@ -143,7 +158,9 @@ func (s shelf) newest(ctx context.Context, most int) ([]kept, error) {
 		one.at = time.Unix(at, 0)
 
 		return one, err
-	}, `SELECT id, chat, name, about, sound IS NOT NULL, at FROM yunta_stickers ORDER BY id DESC LIMIT ?`, most)
+	}, `
+SELECT id, chat, name, about, sound IS NOT NULL, at FROM yunta_stickers
+WHERE id NOT IN (SELECT value FROM json_each(?)) ORDER BY id DESC LIMIT ?`, list(except), most)
 }
 
 // unseen lists up to most stickers that the model should look at now.

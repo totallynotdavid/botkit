@@ -28,6 +28,7 @@ YUNTA_API_KEY=... mise exec -- bin/botkit-yunta run
 | `YUNTA_VOICES`                | `alloy,echo,fable,onyx,nova,shimmer` | Voices that people can ask for, by the names of the speech server.                                                   |
 | `YUNTA_PER_MINUTE_SUPPORTERS` | `5`                                  | Messages a minute that a [supporter](#supporters-and-the-roadmap) gets answered. Never less than `YUNTA_PER_MINUTE`. |
 | `YUNTA_CHIP_IN`               | none                                 | What the bot says to someone who wants to help, such as a link.                                                      |
+| `YUNTA_STICKERS`              | none                                 | Folder with a [library of stickers](#the-library).                                                                   |
 | `YUNTA_GITHUB_API_URL`        | `https://api.github.com`             | Address of the API of GitHub.                                                                                        |
 | `YUNTA_BOARD_URL`             | none                                 | Address of a [public vote](#the-leaderboard) that your project takes part in.                                        |
 | `YUNTA_BOARD_PROJECT`         | none                                 | The `slug` of your project there. Set both or neither.                                                               |
@@ -123,7 +124,8 @@ each new sticker.
 It leaves out stickers of more than 2 MB and the vector animations of Telegram.
 A sound of more than 1 MB stays out, and the sticker is kept without it.
 
-The model chooses among the newest 60. People ask for a new one in these ways:
+The model chooses among the newest 60 and the [library](#the-library). People
+ask for a new one in these ways:
 
 - **From a message.** A picture, a GIF or a video, attached or replied to.
 - **From the web.** The model searches for a file and opens its address. A page
@@ -135,6 +137,31 @@ The model chooses among the newest 60. People ask for a new one in these ways:
   one.
 
 All but keeping, sending and naming need `ffmpeg`.
+
+### The library
+
+Give a new bot stickers to start with: set `YUNTA_STICKERS` to a folder with
+WebP files and this `stickers.json`.
+
+```json
+[
+  {
+    "picture": "stickers/red-alert.webp",
+    "name": "Red alert",
+    "about": "A dog looks sideways while an alarm flashes. Something went wrong."
+  }
+]
+```
+
+`about` says what the sticker shows and the feeling it stands for, which is what
+the model picks it by. The model can always choose from all of them, and never
+looks at the pictures. Each one makes every question about 40 tokens longer, and
+most of those come from the cache of the API.
+
+The bot reads the folder when it starts, and does not start when an entry is
+wrong. It keeps a copy of each sticker. One that you take out of the folder
+stays with the bot like those that people sent, until the operator deletes it.
+Nobody renames or deletes a sticker of the library from a chat or the website.
 
 ## Files and voice notes
 

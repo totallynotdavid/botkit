@@ -239,6 +239,10 @@ func scanItem(rows *sql.Rows) (item, error) {
 
 // list is values as a query takes them, for json_each.
 func list[T string | int64](values []T) string {
+	if values == nil {
+		return "[]" // A null would be one row, which NOT IN matches with nothing.
+	}
+
 	encoded, err := json.Marshal(values)
 	if err != nil {
 		panic(fmt.Sprintf("yunta: encode a list: %v", err)) // Neither type can fail.

@@ -30,7 +30,7 @@ const (
 	maxCollected      = 2 * megabyte
 	maxCollectedSound = megabyte
 
-	// listed is how many stickers the model can choose from.
+	// listed is how many stickers the model can choose from besides the library.
 	listed = 60
 
 	lookAtStickers = 30 * time.Second
@@ -51,6 +51,7 @@ The second line is one sentence: who or what the sticker shows, the feeling or t
 // them.
 type stickers struct {
 	shelf    shelf
+	library  library
 	switches *module.Switches
 	usage    usage
 	log      *slog.Logger
@@ -85,7 +86,7 @@ func (s *stickers) modules() []module.Module {
 		Carries: []module.Cargo{{Title: titleStickers, Stays: "Every chat has all of them already."}},
 	}, {
 		Name: sendingFeature, About: "Sends a sticker that it keeps when one fits.",
-		Guide: sendingGuide, Knows: s.known,
+		Guide: sendingGuide + s.library.guide(), Knows: s.known,
 		Tools: []module.Tool{{
 			Name: "send_sticker", Unasked: true,
 			Description: "Send a sticker from the list. The chat sees it, so do not describe it.",
@@ -135,13 +136,16 @@ func (s *stickers) pictureOf(ctx context.Context, data []byte) (messaging.Sticke
 
 	switch {
 	case kind == media.StickerMIME:
-		return messaging.Sticker{Data: data, Animated: bytes.Contains(data, []byte("ANIM"))}, nil
+		return messaging.Sticker{Data: data, Animated: isAnimated(data)}, nil
 	case s.maker != nil && (strings.HasPrefix(kind, "image/") || strings.HasPrefix(kind, "video/")):
 		return s.maker.Draw(ctx, data, kind)
 	default:
 		return messaging.Sticker{}, nil
 	}
 }
+
+// isAnimated is whether a WebP file moves.
+func isAnimated(webp []byte) bool { return bytes.Contains(webp, []byte("ANIM")) }
 
 // soundWith is the sound of a sticker that someone sent. The sticker is worth
 // keeping without it.
@@ -228,33 +232,24 @@ func firstOf(text string, most int) string {
 	return string(runes[:min(len(runes), most)])
 }
 
-// known is the list that the model chooses from.
+// known is the part of the list that changes, without the library.
 func (s *stickers) known(ctx context.Context, _ messaging.Address) (string, error) {
-	newest, err := s.shelf.newest(ctx, listed)
+	newest, err := s.shelf.newest(ctx, listed, s.library.ids...)
 	if err != nil {
 		return "", err
 	}
 
 	if len(newest) == 0 {
-		return "You keep no stickers yet.", nil
+		return "Nobody has sent a sticker yet.", nil
 	}
 
-	lines := []string{"The stickers you keep, the newest first:"}
+	lines := []string{"The stickers that people sent or had made, the newest first:"}
 	isLoud := s.switches.On(soundFeature)
 
 	for index := range newest {
 		one := &newest[index]
-		line := "- [" + one.number() + "] " + one.title()
-
-		if one.hasSound && isLoud {
-			line += " (plays a sound)"
-		}
-
-		if one.about != "" {
-			line += ": " + one.about
-		}
-
-		lines = append(lines, line)
+		one.hasSound = one.hasSound && isLoud
+		lines = append(lines, one.line())
 	}
 
 	return strings.Join(lines, "\n"), nil
@@ -321,6 +316,11 @@ func (s *stickers) nameTo(ctx context.Context, wanted int64, written string) (st
 	name := module.Preview(written)
 	if name == "" {
 		return "", messaging.Refuse("Write a name.")
+	}
+
+	err := s.library.refuse(wanted)
+	if err != nil {
+		return "", err
 	}
 
 	return name, s.shelf.rename(ctx, wanted, name)

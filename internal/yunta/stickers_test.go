@@ -157,6 +157,41 @@ func TestTheOperatorManagesTheStickers(t *testing.T) {
 	}
 }
 
+func TestTheLibraryIsAlwaysOffered(t *testing.T) {
+	t.Parallel()
+
+	const fromLibrary = "- [s1] Red alert: A red square. Something is wrong."
+
+	var (
+		folder  = t.TempDir()
+		picture = still(t, "red.webp")
+		index   = []byte(`[{"picture": "red.webp", "name": "Red alert", "about": "A red square. Something is wrong."}]`)
+	)
+
+	for name, data := range map[string][]byte{"red.webp": picture, "stickers.json": index} {
+		err := os.WriteFile(filepath.Join(folder, name), data, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	room, model := newGroup(t, unlimited(), botkittest.Setting("YUNTA_STICKERS", folder))
+
+	// The model would fail the test if it were asked to look at the sticker.
+	room.Advance(time.Minute)
+
+	// Someone sends the same one, which is no news.
+	room.WriteSticker(ana, messaging.Sticker{Data: picture})
+	expectPart(t, situation(room, model), "Nobody has sent a sticker yet.")
+	expectPart(t, model.Heard().Rules, fromLibrary)
+
+	if sent := sticker(t, room, model, "send_sticker", sendFirst); !bytes.Equal(sent.Data, picture) {
+		t.Error("the bot sent another sticker than that of the library")
+	}
+
+	expectPart(t, tell(room, model, ana, "name_sticker", `{"id": "s1", "name": "Mine"}`), "s1 belongs to the library.")
+}
+
 func TestTheSoundOfAStickerStaysWithIt(t *testing.T) {
 	t.Parallel()
 
