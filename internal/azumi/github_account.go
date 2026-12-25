@@ -2,7 +2,6 @@ package azumi
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -24,43 +23,6 @@ const (
 	// shownOfToken is how many letters of a token tell the operator which one it is.
 	shownOfToken = 4
 )
-
-// There is one account. The log has every change that the bot made or is making, and
-// times are Unix seconds.
-const githubSchema = `
-CREATE TABLE IF NOT EXISTS azumi_github (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    token TEXT NOT NULL,
-    hint TEXT NOT NULL,
-    login TEXT NOT NULL,
-    scopes TEXT NOT NULL,
-    since INTEGER NOT NULL,
-    owner TEXT NOT NULL DEFAULT '',
-    only_chosen INTEGER NOT NULL DEFAULT 0,
-    may_open INTEGER NOT NULL DEFAULT 0,
-    may_comment INTEGER NOT NULL DEFAULT 0,
-    may_create INTEGER NOT NULL DEFAULT 0,
-    may_commit INTEGER NOT NULL DEFAULT 0,
-    may_publish INTEGER NOT NULL DEFAULT 0,
-    may_be_public INTEGER NOT NULL DEFAULT 0,
-    per_day INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS azumi_github_chats (chat TEXT PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS azumi_github_repos (
-    name TEXT PRIMARY KEY COLLATE NOCASE,
-    since INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS azumi_github_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    at INTEGER NOT NULL,
-    chat TEXT NOT NULL,
-    who TEXT NOT NULL,
-    action TEXT NOT NULL,
-    repo TEXT NOT NULL,
-    detail TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS azumi_github_log_at ON azumi_github_log (at);
-`
 
 var errNoAccount = messaging.Refuse("No GitHub account is connected. The operator connects one on the website of the bot.")
 
@@ -96,12 +58,11 @@ func (p permissions) allows(action string) bool {
 	}
 }
 
+// account is the kept connection with the client that acts as it.
 type account struct {
-	permissions
+	connection
 
-	login, scopes, hint string
-	since               time.Time
-	client              github.Client
+	client github.Client
 	// isApp tells the GitHub App of the settings from a token.
 	isApp bool
 }
@@ -122,9 +83,9 @@ func (a *account) kind() string {
 
 // hub is the GitHub account of the bot.
 type hub struct {
-	database *sql.DB
-	vault    *module.Vault
-	address  string
+	store   githubStore
+	vault   *module.Vault
+	address string
 	// app is nil when the settings have none.
 	app   *github.App
 	shelf shelf
@@ -133,7 +94,7 @@ type hub struct {
 
 func newHub(host module.Host, stickers shelf) (hub, error) {
 	made := hub{
-		database: host.Database, vault: host.Vault, shelf: stickers, log: host.Log,
+		store: githubStore{database: host.Database}, vault: host.Vault, shelf: stickers, log: host.Log,
 		address: host.Env.String("AZUMI_GITHUB_API_URL", "https://api.github.com"),
 	}
 
@@ -159,7 +120,7 @@ func (h hub) clientFor(ctx context.Context, own *account, name string) (github.C
 		return own.client, nil
 	}
 
-	isListed, err := h.isListed(ctx, name)
+	isListed, err := h.store.isListed(ctx, name)
 	if err != nil {
 		return github.Client{}, err
 	}
@@ -171,31 +132,16 @@ func (h hub) clientFor(ctx context.Context, own *account, name string) (github.C
 	return own.client, nil
 }
 
-// load reads the account. It fails with errNoAccount when there is none.
+// load opens the account that is kept. It fails with errNoAccount when there is none.
 func (h hub) load(ctx context.Context) (*account, error) {
-	var (
-		own    account
-		sealed string
-		since  int64
-	)
-
-	err := h.database.QueryRowContext(ctx, `
-SELECT token, hint, login, scopes, since, owner, only_chosen,
-       may_open, may_comment, may_create, may_commit, may_publish, may_be_public, per_day FROM azumi_github`).
-		Scan(&sealed, &own.hint, &own.login, &own.scopes, &since, &own.Owner, &own.OnlyChosen,
-			&own.Open, &own.Comment, &own.Create, &own.Commit, &own.Publish, &own.Public, &own.PerDay)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, errNoAccount
-	}
-
+	kept, err := h.store.connection(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("read the GitHub account: %w", err)
+		return nil, err
 	}
 
-	own.since, own.isApp = time.Unix(since, 0), sealed == ""
-	own.client, err = h.unseal(sealed)
+	client, err := h.unseal(kept.sealed)
 
-	return &own, err
+	return &account{connection: kept, client: client, isApp: kept.sealed == ""}, err
 }
 
 // unseal returns the client of what connect kept.
@@ -229,8 +175,7 @@ type connecting struct {
 	Token module.Secret `about:"Make one on github.com under Settings, Developer settings. The bot can do at most what it allows. Leave it empty to use the GitHub App of the settings." label:"Token" optional:"true"`
 }
 
-// connect keeps the token once GitHub accepts it, or an empty one for the App. What
-// the bot may do stays.
+// connect keeps the token once GitHub accepts it, or an empty one for the App.
 func (h hub) connect(ctx context.Context, visit module.Visit, _ string, asked connecting) (string, error) {
 	var sealed, hint string
 
@@ -255,26 +200,15 @@ func (h hub) connect(ctx context.Context, visit module.Visit, _ string, asked co
 		return "", err
 	}
 
-	_, err = h.database.ExecContext(ctx, `
-INSERT INTO azumi_github (id, token, hint, login, scopes, since, per_day) VALUES (1, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (id) DO UPDATE SET token = excluded.token, hint = excluded.hint, login = excluded.login,
-    scopes = excluded.scopes, since = excluded.since`,
-		sealed, hint, own.Login, strings.Join(own.Scopes, ", "), visit.Now.Unix(), changesPerDay)
+	err = h.store.connect(ctx, connection{
+		permissions: permissions{PerDay: changesPerDay},
+		sealed:      sealed, hint: hint, login: own.Login, scopes: strings.Join(own.Scopes, ", "), since: visit.Now,
+	})
 	if err != nil {
-		return "", fmt.Errorf("keep the GitHub account: %w", err)
+		return "", err
 	}
 
 	return "Connected as " + own.Login + ".", nil
-}
-
-// disconnect also forgets what the bot was allowed to do.
-func (h hub) disconnect(ctx context.Context) error {
-	_, err := h.database.ExecContext(ctx, `DELETE FROM azumi_github`)
-	if err != nil {
-		return fmt.Errorf("disconnect GitHub: %w", err)
-	}
-
-	return nil
 }
 
 func (h hub) permit(ctx context.Context, _ module.Visit, _ string, asked permissions) (string, error) {
@@ -292,16 +226,7 @@ func (h hub) permit(ctx context.Context, _ module.Visit, _ string, asked permiss
 		return "", err
 	}
 
-	_, err = h.database.ExecContext(ctx, `
-UPDATE azumi_github SET owner = ?, only_chosen = ?, may_open = ?, may_comment = ?, may_create = ?, may_commit = ?,
-    may_publish = ?, may_be_public = ?, per_day = ?`,
-		asked.Owner, asked.OnlyChosen, asked.Open, asked.Comment, asked.Create, asked.Commit,
-		asked.Publish, asked.Public, asked.PerDay)
-	if err != nil {
-		return "", fmt.Errorf("change what the bot may do on GitHub: %w", err)
-	}
-
-	return saidSaved, nil
+	return saidSaved, h.store.permit(ctx, asked)
 }
 
 // ownerCalled returns the organization called name, or empty for the account itself.
@@ -323,80 +248,4 @@ func (a *account) ownerCalled(ctx context.Context, name string) (string, error) 
 	}
 
 	return names[index], nil
-}
-
-// serves reports whether the bot uses GitHub in chat.
-func (h hub) serves(ctx context.Context, chat messaging.Address) (bool, error) {
-	var isServed bool
-
-	err := h.database.QueryRowContext(ctx, `
-SELECT NOT EXISTS (SELECT 1 FROM azumi_github WHERE only_chosen)
-    OR EXISTS (SELECT 1 FROM azumi_github_chats WHERE chat = ?)`, chat).Scan(&isServed)
-	if err != nil {
-		return false, fmt.Errorf("look up where GitHub is used: %w", err)
-	}
-
-	return isServed, nil
-}
-
-// forgetGithubChat keeps the changes in the log, because they count for the day.
-func forgetGithubChat(ctx context.Context, change *sql.Tx, place messaging.Address) error {
-	for _, query := range []string{
-		`DELETE FROM azumi_github_chats WHERE chat = ?`,
-		`UPDATE azumi_github_log SET chat = '', who = '' WHERE chat = ?`,
-	} {
-		_, err := change.ExecContext(ctx, query, place)
-		if err != nil {
-			return fmt.Errorf("forget the GitHub of a chat: %w", err)
-		}
-	}
-
-	return nil
-}
-
-// repository is one that the bot may change.
-type repository struct {
-	name  string
-	since time.Time
-}
-
-func (h hub) repositories(ctx context.Context) ([]repository, error) {
-	found, err := module.Read(ctx, h.database, func(rows *sql.Rows) (repository, error) {
-		var (
-			one   repository
-			since int64
-		)
-
-		err := rows.Scan(&one.name, &since)
-		one.since = time.Unix(since, 0)
-
-		return one, err
-	}, `SELECT name, since FROM azumi_github_repos ORDER BY name`)
-	if err != nil {
-		return nil, fmt.Errorf("list the GitHub repositories: %w", err)
-	}
-
-	return found, nil
-}
-
-func (h hub) isListed(ctx context.Context, name string) (bool, error) {
-	var isListed bool
-
-	err := h.database.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM azumi_github_repos WHERE name = ?)`, name).Scan(&isListed)
-	if err != nil {
-		return false, fmt.Errorf("look up a GitHub repository: %w", err)
-	}
-
-	return isListed, nil
-}
-
-func (h hub) enlist(ctx context.Context, name string, now time.Time) error {
-	_, err := h.database.ExecContext(ctx,
-		`INSERT OR IGNORE INTO azumi_github_repos (name, since) VALUES (?, ?)`, name, now.Unix())
-	if err != nil {
-		return fmt.Errorf("let the bot change a GitHub repository: %w", err)
-	}
-
-	return nil
 }

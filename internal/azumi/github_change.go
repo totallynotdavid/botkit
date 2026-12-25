@@ -3,11 +3,8 @@ package azumi
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
-	"time"
 
 	"github.com/risinghq/botkit/internal/github"
 	"github.com/risinghq/botkit/messaging"
@@ -56,23 +53,23 @@ func (h hub) change(
 		return err
 	}
 
-	entry, err := h.reserve(ctx, req, own, wanted)
+	entry, err := h.store.reserve(ctx, logged{
+		at: req.Message.Time, chat: req.Message.Chat, who: req.Message.PushName, action: wanted.action, repo: wanted.repo,
+	}, own.PerDay)
+	if errors.Is(err, errDayIsFull) {
+		return messaging.Refuse("The bot may make %s a day on GitHub, and they are used up.", counted(own.PerDay, "change"))
+	}
+
 	if err != nil {
 		return err
 	}
 
 	done, err := run(own)
 	if err != nil {
-		return errors.Join(err, h.giveBack(ctx, entry))
+		return errors.Join(err, h.store.giveBack(ctx, entry))
 	}
 
-	_, err = h.database.ExecContext(ctx, `UPDATE azumi_github_log SET repo = ?, detail = ? WHERE id = ?`,
-		cmp.Or(done.repo, wanted.repo), cut(done.detail, maxDetail), entry)
-	if err != nil {
-		return fmt.Errorf("log a change on GitHub: %w", err)
-	}
-
-	return nil
+	return h.store.finish(ctx, entry, cmp.Or(done.repo, wanted.repo), cut(done.detail, maxDetail))
 }
 
 func (h hub) check(ctx context.Context, own *account, wanted change) error {
@@ -84,46 +81,13 @@ func (h hub) check(ctx context.Context, own *account, wanted change) error {
 		return nil
 	}
 
-	isListed, err := h.isListed(ctx, wanted.repo)
+	isListed, err := h.store.isListed(ctx, wanted.repo)
 	if err != nil {
 		return err
 	}
 
 	if !isListed {
 		return messaging.Refuse("%s is not one of the repositories that the operator lets the bot change.", wanted.repo)
-	}
-
-	return nil
-}
-
-// reserve logs the change before it is made, so that changes at the same time cannot
-// pass the limit of the day together.
-func (h hub) reserve(ctx context.Context, req module.Request, own *account, wanted change) (int64, error) {
-	var entry int64
-
-	err := h.database.QueryRowContext(ctx, `
-INSERT INTO azumi_github_log (at, chat, who, action, repo, detail)
-SELECT ?, ?, ?, ?, ?, 'not finished' WHERE (SELECT count(*) FROM azumi_github_log WHERE at > ?) < ?
-RETURNING id`,
-		req.Message.Time.Unix(), req.Message.Chat, req.Message.PushName, wanted.action, wanted.repo,
-		req.Message.Time.Add(-changesWindow).Unix(), own.PerDay).Scan(&entry)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, messaging.Refuse("The bot may make %s a day on GitHub, and they are used up.", counted(own.PerDay, "change"))
-	}
-
-	if err != nil {
-		return 0, fmt.Errorf("log a change on GitHub: %w", err)
-	}
-
-	return entry, nil
-}
-
-// giveBack takes a change that failed out of the log. It does so too when the time
-// for the answer is over.
-func (h hub) giveBack(ctx context.Context, entry int64) error {
-	_, err := h.database.ExecContext(context.WithoutCancel(ctx), `DELETE FROM azumi_github_log WHERE id = ?`, entry)
-	if err != nil {
-		return fmt.Errorf("log that a change on GitHub failed: %w", err)
 	}
 
 	return nil
@@ -171,44 +135,6 @@ func plain(name string) string {
 	}, name)
 
 	return strings.Join(strings.Fields(kept), " ")
-}
-
-// logged is a change in the log.
-type logged struct {
-	id                        int64
-	at                        time.Time
-	chat                      messaging.Address
-	who, action, repo, detail string
-}
-
-func (h hub) lastChanges(ctx context.Context, most int) ([]logged, error) {
-	found, err := module.Read(ctx, h.database, func(rows *sql.Rows) (logged, error) {
-		var (
-			one logged
-			at  int64
-		)
-
-		err := rows.Scan(&one.id, &at, &one.chat, &one.who, &one.action, &one.repo, &one.detail)
-		one.at = time.Unix(at, 0)
-
-		return one, err
-	}, `SELECT id, at, chat, who, action, repo, detail FROM azumi_github_log ORDER BY id DESC LIMIT ?`, most)
-	if err != nil {
-		return nil, fmt.Errorf("list the changes on GitHub: %w", err)
-	}
-
-	return found, nil
-}
-
-func (h hub) changesSince(ctx context.Context, start time.Time) (int, error) {
-	var count int
-
-	err := h.database.QueryRowContext(ctx, `SELECT count(*) FROM azumi_github_log WHERE at > ?`, start.Unix()).Scan(&count)
-	if err != nil {
-		return 0, fmt.Errorf("count the changes on GitHub: %w", err)
-	}
-
-	return count, nil
 }
 
 // verdict says whether the bot can really change a repository that the operator

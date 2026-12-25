@@ -449,6 +449,13 @@ features           the tables of each module:
 
 The CLI opens one SQLite database for the session and the app's data.
 
+Inside a feature, one store owns each table. It lives in a file whose name ends
+in `store.go`, such as [`github_store.go`](../internal/azumi/github_store.go),
+and only that file runs SQL. Its methods take and return values of the feature.
+The code that talks to a chat, a page or the model calls them, and decides what
+to tell people. The linter enforces this. The files that are older than the rule
+are listed in [`.golangci.toml`](../.golangci.toml).
+
 A second process writes to that database while the bot runs: the operator
 command `handoff` (flow bot). It owns one transition, and the package that owns
 the table still defines it:

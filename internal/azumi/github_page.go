@@ -3,9 +3,7 @@ package azumi
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -24,7 +22,7 @@ func (h hub) page() []module.Section {
 		RowActions: []module.Action{{
 			Label: "Disconnect", Confirm: "Disconnect it? The bot also forgets what it may do on GitHub.",
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, _ string, _ struct{}) (string, error) {
-				return "Disconnected.", h.disconnect(ctx)
+				return "Disconnected.", h.store.disconnect(ctx)
 			}),
 		}},
 	}, {
@@ -53,13 +51,13 @@ func (h hub) repositorySection() module.Section {
 					return "", err
 				}
 
-				return saidAdded, h.enlist(ctx, name, visit.Now)
+				return saidAdded, h.store.addRepository(ctx, name, visit.Now)
 			}),
 		}},
 		RowActions: []module.Action{{
 			Label: labelRemove,
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, name string, _ struct{}) (string, error) {
-				return "Removed. It stays on GitHub.", h.remove(ctx, `DELETE FROM azumi_github_repos WHERE name = ?`, name)
+				return "Removed. It stays on GitHub.", h.store.removeRepository(ctx, name)
 			}),
 		}},
 	}
@@ -75,30 +73,16 @@ func (h hub) chatSection() module.Section {
 				Chat messaging.Address `label:"Chat"`
 			},
 			) (string, error) {
-				_, err := h.database.ExecContext(ctx, `INSERT OR IGNORE INTO azumi_github_chats (chat) VALUES (?)`, asked.Chat)
-				if err != nil {
-					return "", fmt.Errorf("use GitHub in a chat: %w", err)
-				}
-
-				return saidAdded, nil
+				return saidAdded, h.store.addChat(ctx, asked.Chat)
 			}),
 		}},
 		RowActions: []module.Action{{
 			Label: labelRemove,
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, chat string, _ struct{}) (string, error) {
-				return "Removed.", h.remove(ctx, `DELETE FROM azumi_github_chats WHERE chat = ?`, chat)
+				return "Removed.", h.store.removeChat(ctx, chat)
 			}),
 		}},
 	}
-}
-
-func (h hub) remove(ctx context.Context, query, row string) error {
-	_, err := h.database.ExecContext(ctx, query, row)
-	if err != nil {
-		return fmt.Errorf("take a row off a list of GitHub: %w", err)
-	}
-
-	return nil
 }
 
 // lacking shows why there is no account to show, unless err is a real failure.
@@ -133,7 +117,7 @@ func (h hub) showPermissions(ctx context.Context, visit module.Visit) (module.Co
 		return lacking(err)
 	}
 
-	used, err := h.changesSince(ctx, visit.Now.Add(-changesWindow))
+	used, err := h.store.changesSince(ctx, visit.Now.Add(-changesWindow))
 	if err != nil {
 		return module.Content{}, err
 	}
@@ -192,7 +176,7 @@ func (h hub) showRepositories(ctx context.Context, _ module.Visit) (module.Conte
 		return lacking(err)
 	}
 
-	listed, err := h.repositories(ctx)
+	listed, err := h.store.repositories(ctx)
 	if err != nil {
 		return module.Content{}, err
 	}
@@ -256,15 +240,9 @@ func (a *account) lookUp(ctx context.Context, name string, isGranted bool) strin
 }
 
 func (h hub) showChats(ctx context.Context, visit module.Visit) (module.Content, error) {
-	chats, err := module.Read(ctx, h.database, func(rows *sql.Rows) (messaging.Address, error) {
-		var chat messaging.Address
-
-		err := rows.Scan(&chat)
-
-		return chat, err
-	}, `SELECT chat FROM azumi_github_chats ORDER BY chat`)
+	chats, err := h.store.chats(ctx)
 	if err != nil {
-		return module.Content{}, fmt.Errorf("list the chats that use GitHub: %w", err)
+		return module.Content{}, err
 	}
 
 	content := module.Content{Columns: []string{columnChat}, Empty: "No chats are chosen."}
@@ -276,7 +254,7 @@ func (h hub) showChats(ctx context.Context, visit module.Visit) (module.Content,
 }
 
 func (h hub) showChanges(ctx context.Context, visit module.Visit) (module.Content, error) {
-	changes, err := h.lastChanges(ctx, changesShown)
+	changes, err := h.store.lastChanges(ctx, changesShown)
 	if err != nil {
 		return module.Content{}, err
 	}

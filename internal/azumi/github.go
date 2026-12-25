@@ -44,7 +44,7 @@ func (h hub) modules(ctx context.Context) []module.Module {
 
 	return []module.Module{{
 		Name: githubFeature, About: "Reads GitHub, and changes there what you allow.",
-		Knows: h.known, Serves: h.serves, Page: h.page(), OnDelete: forgetGithubChat,
+		Knows: h.known, Serves: h.store.serves, Page: h.page(), OnDelete: forgetGithubChat,
 		Tools: append(h.reading(), h.writing()...),
 	}}
 }
@@ -62,7 +62,7 @@ func (h hub) known(ctx context.Context, _ messaging.Address) (string, error) {
 		return "", err
 	}
 
-	listed, err := h.repositories(ctx)
+	listed, err := h.store.repositories(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -298,7 +298,7 @@ func (h hub) shown(ctx context.Context, own *account, most int) ([]github.Reposi
 		return nil, err
 	}
 
-	listed, err := h.repositories(ctx)
+	listed, err := h.store.repositories(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -458,7 +458,7 @@ func (h hub) create(ctx context.Context, req module.Request, asked repoDrafted) 
 		return "", err
 	}
 
-	err = h.enlist(ctx, repo.Name, req.Message.Time)
+	err = h.store.addRepository(ctx, repo.Name, req.Message.Time)
 	if err != nil {
 		return "", err
 	}
