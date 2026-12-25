@@ -38,8 +38,8 @@ func New(context.Context, module.Host) (module.Module, error) {
 
 type vote struct {
 	Question string   `about:"What to vote on"`
-	Options  []string `about:"2 to 10 options, each of up to 55 characters"`
-	Several  bool     `about:"Whether a person may choose more than one"    optional:"true"`
+	Options  []string `about:"2 to 12 options, each of a few words. Discord takes up to 10"`
+	Several  bool     `about:"Whether a person may choose more than one"                    optional:"true"`
 }
 
 func ask(ctx context.Context, req module.Request, asked vote) (string, error) {

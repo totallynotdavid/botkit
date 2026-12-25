@@ -2,6 +2,7 @@ package speech
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,11 +13,12 @@ import (
 	"time"
 
 	"github.com/risinghq/botkit/internal/config"
+	"github.com/risinghq/botkit/module"
 )
 
 const (
 	ttsTimeout    = 2 * time.Minute
-	maxAudioBytes = 16 << 20
+	maxAudioBytes = 64 << 20 // over ten minutes of WAV.
 )
 
 // ErrTTSServer is wrapped by errors for a failed text-to-speech request.
@@ -45,22 +47,24 @@ type speechRequest struct {
 	Input          string `json:"input"`
 	Voice          string `json:"voice"`
 	ResponseFormat string `json:"response_format"` //nolint:tagliatelle // OpenAI speech API field name.
+	Instructions   string `json:"instructions,omitempty"`
 	// Language is not in the OpenAI API, whose server may refuse it.
 	Language string `json:"language,omitempty"`
 }
 
-// Synthesize turns text into WAV audio from the configured speech endpoint.
-func (c *TTSClient) Synthesize(ctx context.Context, text, language string) ([]byte, error) {
-	spoken, err := c.languageFor(language)
+// Synthesize turns words into WAV audio from the configured speech endpoint.
+func (c *TTSClient) Synthesize(ctx context.Context, words module.Utterance) ([]byte, error) {
+	spoken, err := c.languageFor(words.Language)
 	if err != nil {
 		return nil, err
 	}
 
 	payload, err := json.Marshal(speechRequest{
 		Model:          c.cfg.Model,
-		Input:          text,
-		Voice:          c.cfg.Voice,
+		Input:          words.Text,
+		Voice:          cmp.Or(words.Voice, c.cfg.Voice),
 		ResponseFormat: "wav", // More servers have it than opus.
+		Instructions:   words.Manner,
 		Language:       spoken,
 	})
 	if err != nil {

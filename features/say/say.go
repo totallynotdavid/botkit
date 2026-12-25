@@ -85,7 +85,7 @@ func (s *say) speak(ctx context.Context, req module.Request, asked speech) error
 		return messaging.Refuse("That text is too long to speak. Keep it under %d characters.", maxSpeechRunes)
 	}
 
-	rawAudio, err := s.tts.Synthesize(ctx, text, asked.Language)
+	rawAudio, err := s.tts.Synthesize(ctx, module.Utterance{Text: text, Language: asked.Language})
 	if errors.Is(err, synthesis.ErrLanguage) {
 		return messaging.Refuse("I can't speak that language.")
 	}

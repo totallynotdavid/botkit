@@ -331,6 +331,24 @@ func TestSendFile(t *testing.T) {
 	}
 }
 
+func TestAVideoIsShownBeforeItIsDownloaded(t *testing.T) {
+	t.Parallel()
+
+	service := connected(t)
+
+	err := service.client.SendFile(t.Context(), group, messaging.File{
+		Name: "cat.mp4", Data: []byte("mp4"), MIME: "video/mp4", Video: &messaging.Video{Seconds: 7, Width: 640, Height: 360},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sent := service.sent("sendVideo")
+	if len(sent) != 1 || sent[0].fields["duration"] != "7" || sent[0].fields["width"] != "640" || sent[0].fields["height"] != "360" {
+		t.Errorf("sent %v, want a video of 7 seconds and 640 by 360", sent)
+	}
+}
+
 func TestSendImageTooLongForAPhoto(t *testing.T) {
 	t.Parallel()
 

@@ -5,9 +5,6 @@ import (
 	"errors"
 )
 
-// MaxFile is the size in bytes of the largest File that every service takes.
-const MaxFile = 10 << 20
-
 var (
 	// ErrNoAudio is returned when a transport does not support sending audio.
 	ErrNoAudio = errors.New("the transport cannot send audio")
@@ -51,10 +48,16 @@ type FileReplier interface {
 }
 
 // ReplyFile answers msg with file. It returns a *RefusalError for one larger than
-// MaxFile, and ErrNoFiles when the transport does not support sending files.
+// the service takes, and ErrNoFiles when the transport does not support sending
+// files.
 func ReplyFile(ctx context.Context, client Transport, msg Message, file File) error {
-	if len(file.Data) > MaxFile {
-		return Refuse("The file is too large. It can have up to %d MB.", MaxFile>>20) //nolint:mnd // bytes in a MB.
+	limits, err := LimitsOf(client, msg.Chat)
+	if err != nil {
+		return err
+	}
+
+	if len(file.Data) > limits.File {
+		return Refuse("The file is too large. It can have up to %d MB.", limits.File>>20) //nolint:mnd // bytes in a MB.
 	}
 
 	service, err := ServiceFor(client, msg.Chat)

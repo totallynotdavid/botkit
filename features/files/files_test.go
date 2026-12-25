@@ -31,10 +31,10 @@ func TestAnAISendsAFile(t *testing.T) {
 	}
 
 	for input, want := range map[string]string{
-		`{"name": "a", "kind": "exe", "content": "a"}`:                                                "error: ",
-		`{"name": "/", "kind": "txt", "content": "a"}`:                                                "error: The name must have",
-		`{"name": "a", "kind": "txt", "content": " "}`:                                                "error: The file is empty.",
-		`{"name": "a", "kind": "txt", "content": "` + strings.Repeat("a", messaging.MaxFile+1) + `"}`: "error: ",
+		`{"name": "a", "kind": "exe", "content": "a"}`:                                                              "error: ",
+		`{"name": "/", "kind": "txt", "content": "a"}`:                                                              "error: The name must have",
+		`{"name": "a", "kind": "txt", "content": " "}`:                                                              "error: The file is empty.",
+		`{"name": "a", "kind": "txt", "content": "` + strings.Repeat("a", messaging.SmallestLimits().File+1) + `"}`: "error: ",
 	} {
 		if text := room.Write("ana", "use send_text_file "+input).Text(); !strings.HasPrefix(text, want) {
 			t.Errorf("%.60s: the tool said %q, want %q", input, text, want)

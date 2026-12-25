@@ -34,6 +34,9 @@ const (
 	// StickerMIME is the MIME type of every converted sticker.
 	StickerMIME = "image/webp"
 
+	// PictureMIME is the MIME type of every converted picture.
+	PictureMIME = "image/jpeg"
+
 	// OpusMIME is the MIME type of a normalized voice note.
 	OpusMIME = "audio/ogg; codecs=opus"
 
@@ -52,6 +55,13 @@ const (
 	// editor of WhatsApp, and ReceivedSoundSeconds the longest that WhatsApp plays.
 	SoundSeconds         = 10
 	ReceivedSoundSeconds = 30
+
+	// readable are the formats of ffmpeg that are opened. All hold their own content:
+	// a playlist could name other files of this machine.
+	readable = "aac,aiff,amr,apng,asf,avi,bmp_pipe,caf,flac,flv,gif,gif_pipe,image2,jpeg_pipe,jpegxl_pipe,matroska,mov,mp3," +
+		"mpeg,mpegts,ogg,png_pipe,tiff_pipe,wav,webp_anim,webp_pipe"
+
+	videoFile = "video.mp4"
 
 	compressionLvl = "6"
 	opusBitrate    = "64k"
@@ -189,6 +199,26 @@ func (c *Converter) ToSticker(ctx context.Context, input []byte, mimeType string
 	return Sticker{Data: data, MIME: StickerMIME, Animated: animated}, nil
 }
 
+// ToJPEG turns a picture, or the first one of several, into a JPEG.
+func (c *Converter) ToJPEG(ctx context.Context, input []byte) (data []byte, err error) {
+	if len(input) == 0 {
+		return nil, fmt.Errorf("%w: empty input", ErrUnsupported)
+	}
+
+	dir, inPath, err := writeInputTemp("botkit-media-", "input.bin", input)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() {
+		err = errors.Join(err, os.RemoveAll(dir))
+	}()
+
+	outPath := filepath.Join(dir, "picture.jpg")
+
+	return c.runAndRead(ctx, dir, outPath, append(from(inPath), "-frames:v", "1", "-q:v", "2", outPath)...)
+}
+
 // ToOggOpus normalizes audio bytes into a mono 48 kHz Ogg/Opus voice note.
 func (c *Converter) ToOggOpus(ctx context.Context, input []byte) (Audio, error) {
 	return c.toOpus(ctx, input, "-vn", "-application", "voip")
@@ -242,6 +272,7 @@ func (c *Converter) Probe(ctx context.Context, data []byte) (info Info, err erro
 		"-print_format", "json",
 		"-show_format",
 		"-show_streams",
+		"-format_whitelist", readable,
 		inPath,
 	)
 	if err != nil {
@@ -276,7 +307,7 @@ func (c *Converter) toOpus(ctx context.Context, input []byte, options ...string)
 
 	outPath := filepath.Join(dir, "voice.ogg")
 	// Of two settings of one kind ffmpeg takes the last, so options win.
-	args := slices.Concat([]string{"-y", "-i", inPath}, []string{
+	args := slices.Concat(from(inPath), []string{
 		"-c:a", "libopus",
 		"-ac", "1",
 		"-ar", opusRate,
@@ -300,12 +331,26 @@ func (c *Converter) audioSeconds(ctx context.Context, data []byte) uint32 {
 	}
 
 	info, err := c.Probe(ctx, data)
-	if err != nil || info.Duration <= 0 {
+	if err != nil {
 		return 0
 	}
 
-	// Opus adds a few milliseconds, which are not another second.
-	return max(uint32(math.Round(info.Duration)), 1)
+	return seconds(info.Duration)
+}
+
+// seconds rounds a length, of which 0 is an unknown one. Opus adds a few
+// milliseconds, which are not another second.
+func seconds(length float64) uint32 {
+	if length <= 0 {
+		return 0
+	}
+
+	return max(uint32(math.Round(length)), 1)
+}
+
+// from starts the arguments of ffmpeg for the input at path.
+func from(path string) []string {
+	return []string{"-y", "-format_whitelist", readable, "-i", path}
 }
 
 func writeInputTemp(prefix, filename string, data []byte) (dir, path string, err error) {
@@ -341,8 +386,7 @@ func (c *Converter) encodeStaticSticker(ctx context.Context, dir, inPath, outPat
 	var lastLen int
 
 	for _, quality := range qualities {
-		args := []string{
-			"-y", "-i", inPath,
+		args := append(from(inPath),
 			"-vf", canvasFilter,
 			"-c:v", "libwebp",
 			"-lossless", "0",
@@ -352,7 +396,7 @@ func (c *Converter) encodeStaticSticker(ctx context.Context, dir, inPath, outPat
 			"-an",
 			"-frames:v", "1",
 			outPath,
-		}
+		)
 
 		data, err := c.runAndRead(ctx, dir, outPath, args...)
 		if err != nil {
@@ -385,8 +429,7 @@ func (c *Converter) encodeAnimatedSticker(ctx context.Context, dir, inPath, outP
 
 	for _, step := range steps {
 		filter := fmt.Sprintf("fps=%d,%s", step.fps, canvasFilter)
-		args := []string{
-			"-y", "-i", inPath,
+		args := append(from(inPath),
 			"-t", strconv.Itoa(StickerSeconds),
 			"-vf", filter,
 			"-c:v", "libwebp",
@@ -397,7 +440,7 @@ func (c *Converter) encodeAnimatedSticker(ctx context.Context, dir, inPath, outP
 			"-preset", "default",
 			"-an",
 			outPath,
-		}
+		)
 
 		data, err := c.runAndRead(ctx, dir, outPath, args...)
 		if err != nil {

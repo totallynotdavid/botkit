@@ -8,14 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-// These limits are the smallest of the services that have polls, so that a poll
-// which passes Check works on all of them.
-const (
-	minOptions  = 2
-	maxOptions  = 10
-	maxOption   = 55
-	maxQuestion = 255
-)
+const minOptions = 2
 
 // Poll is a question that the people of a chat vote on. The service counts the
 // votes and shows them. On Discord a poll ends after a week.
@@ -26,18 +19,18 @@ type Poll struct {
 	Several bool
 }
 
-// Check refuses a poll that some service would not take.
-func (p Poll) Check() error {
+// Check refuses a poll that a service with these limits would not take.
+func (p Poll) Check(limits Limits) error {
 	if p.Question == "" {
 		return Refuse("A poll needs a question.")
 	}
 
-	if utf8.RuneCountInString(p.Question) > maxQuestion {
-		return Refuse("That question is too long. A poll takes one of up to %d characters.", maxQuestion)
+	if utf8.RuneCountInString(p.Question) > limits.PollQuestion {
+		return Refuse("That question is too long. A poll takes one of up to %d characters.", limits.PollQuestion)
 	}
 
-	if len(p.Options) < minOptions || len(p.Options) > maxOptions {
-		return Refuse("A poll takes %d to %d options.", minOptions, maxOptions)
+	if len(p.Options) < minOptions || len(p.Options) > limits.PollOptions {
+		return Refuse("A poll takes %d to %d options.", minOptions, limits.PollOptions)
 	}
 
 	for index, option := range p.Options {
@@ -45,8 +38,8 @@ func (p Poll) Check() error {
 			return Refuse("Option %d of the poll is empty.", index+1)
 		}
 
-		if utf8.RuneCountInString(option) > maxOption {
-			return Refuse("Option %d is too long. An option has up to %d characters.", index+1, maxOption)
+		if utf8.RuneCountInString(option) > limits.PollOption {
+			return Refuse("Option %d is too long. An option has up to %d characters.", index+1, limits.PollOption)
 		}
 
 		if slices.Contains(p.Options[:index], option) {
@@ -84,7 +77,12 @@ type PollReplier interface {
 // ReplyPoll answers msg with poll, or with its text when the service has no
 // polls. It returns the *RefusalError of Poll.Check for one that does not pass.
 func ReplyPoll(ctx context.Context, client Transport, msg Message, poll Poll) error {
-	err := poll.Check()
+	limits, err := LimitsOf(client, msg.Chat)
+	if err != nil {
+		return err
+	}
+
+	err = poll.Check(limits)
 	if err != nil {
 		return err
 	}

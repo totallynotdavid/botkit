@@ -16,18 +16,19 @@ It runs on WhatsApp unless `BOTKIT_PLATFORMS` says otherwise. It needs an
 YUNTA_API_KEY=... mise exec -- bin/botkit-yunta run
 ```
 
-| Variable              | Default                     | Meaning                                                       |
-| --------------------- | --------------------------- | ------------------------------------------------------------- |
-| `YUNTA_API_KEY`       | none                        | Key of the Claude API. The bot does not start without it.     |
-| `YUNTA_API_URL`       | `https://api.anthropic.com` | Address of the API.                                           |
-| `YUNTA_MODEL`         | `claude-haiku-5-5`          | Model that answers.                                           |
-| `YUNTA_TIME_ZONE`     | `UTC`                       | Time zone of the group, such as `America/Lima`.               |
-| `YUNTA_PER_MINUTE`    | `1`                         | Messages a minute that each person gets answered, at least 1. |
-| `YUNTA_DIRECT_CHATS`  | `false`                     | Answer in private chats too, without a tag.                   |
-| `YUNTA_TIMEOUT`       | `3m`                        | Longest time for one answer, at least 1s.                     |
-| `YUNTA_IMAGE_API_KEY` | none                        | Key of an image model. Without it the bot draws no stickers.  |
-| `YUNTA_IMAGE_API_URL` | `https://api.openai.com/v1` | Address of an API that speaks the OpenAI images protocol.     |
-| `YUNTA_IMAGE_MODEL`   | `gpt-image-1`               | Model that draws.                                             |
+| Variable              | Default                              | Meaning                                                            |
+| --------------------- | ------------------------------------ | ------------------------------------------------------------------ |
+| `YUNTA_API_KEY`       | none                                 | Key of the Claude API. The bot does not start without it.          |
+| `YUNTA_API_URL`       | `https://api.anthropic.com`          | Address of the API.                                                |
+| `YUNTA_MODEL`         | `claude-haiku-5-5`                   | Model that answers.                                                |
+| `YUNTA_TIME_ZONE`     | `UTC`                                | Time zone of the group, such as `America/Lima`.                    |
+| `YUNTA_PER_MINUTE`    | `1`                                  | Messages a minute that each person gets answered, at least 1.      |
+| `YUNTA_DIRECT_CHATS`  | `false`                              | Answer in private chats too, without a tag.                        |
+| `YUNTA_TIMEOUT`       | `3m`                                 | Longest time for one answer, at least 1s.                          |
+| `YUNTA_VOICES`        | `alloy,echo,fable,onyx,nova,shimmer` | Voices that people can ask for, by the names of the speech server. |
+| `YUNTA_IMAGE_API_KEY` | none                                 | Key of an image model. Without it the bot draws no stickers.       |
+| `YUNTA_IMAGE_API_URL` | `https://api.openai.com/v1`          | Address of an API that speaks the OpenAI images protocol.          |
+| `YUNTA_IMAGE_MODEL`   | `gpt-image-1`                        | Model that draws.                                                  |
 
 The settings [shared by the bots](configuration.md#shared-by-the-bots) apply
 too, except `BOTKIT_RATE_LIMIT_*`: this bot has limits of its own.
@@ -75,6 +76,10 @@ People ask for all of these in their own words:
   today, in the last 7 days, and in all. It counts the characters it spoke and
   the stickers it drew, but not what those cost.
 - **Stickers.** It sends one of [those it keeps](#stickers), or makes one.
+- **Files.** It sends a picture, a video, a recording or a document
+  [from the web](#files-and-voice-notes).
+- **Voice notes.** It says something aloud.
+- **Polls.** It asks the chat to vote, with 2 to 12 options.
 
 A reminder that comes due while the bot is stopped runs when it starts again.
 One that runs once is tried up to 3 times, 10 minutes apart, unless the bot
@@ -105,10 +110,25 @@ The model chooses among the newest 60. People ask for a new one in these ways:
 
 All but keeping, sending and naming need `ffmpeg`.
 
+## Files and voice notes
+
+The bot fetches files of up to 25 MB. It converts a video so that every phone
+plays it: it keeps the first 3 minutes, and makes the picture smaller until the
+file has at most 16 MB. A platform that takes less, such as Discord with 10 MB,
+gets a smaller one. Videos and recordings need `ffmpeg`.
+
+A voice note has up to 4,000 characters. It needs `ffmpeg` and
+[`BOTKIT_TTS_URL`](configuration.md#text-to-speech). People can ask for one of
+`YUNTA_VOICES`, and for a manner of speaking. Name the voices of your server
+there. The default model, `tts-1`, ignores the manner, and `gpt-4o-mini-tts`
+follows it.
+
+## Addresses that the model chooses
+
 The model chooses the addresses that the bot opens. They are on the open web
 only, but a page that the model read could have it open an address that carries
-words of the chat. Switch `sticker making` and `sticker sound` off where that
-matters.
+words of the chat. Switch `files`, `sticker making` and `sticker sound` off
+where that matters.
 
 ## The website
 
@@ -131,6 +151,9 @@ Set `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD`
 | `sticker drawing`    | The bot draws none.                                  |
 | `sticker sound`      | Every sticker is silent.                             |
 | `sticker names`      | Nobody renames one by asking for it.                 |
+| `files`              | The bot sends none from the web.                     |
+| `voice notes`        | The bot does not speak.                              |
+| `polls`              | The bot asks nobody to vote.                         |
 
 These have a page:
 

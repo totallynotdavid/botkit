@@ -156,13 +156,13 @@ func (s *stickers) fromFile(
 ) (string, error) {
 	made, err := s.maker.Draw(ctx, data, kind)
 	if err != nil {
-		return "", s.forgive(ctx, err, "That file does not open. Try another one.")
+		return "", forgive(ctx, s.log, err, "That file does not open. Try another one.")
 	}
 
 	if asked.count() == 0 && !asked.Mute && strings.HasPrefix(kind, "video/") && s.switches.On(soundFeature) {
 		made.Sound, err = s.maker.Sound(ctx, data, media.StickerSeconds)
 		if err != nil && !errors.Is(err, sticker.ErrNoSound) {
-			return "", s.forgive(ctx, err, "The sound of that video does not play. Mute it or try another one.")
+			return "", forgive(ctx, s.log, err, "The sound of that video does not play. Mute it or try another one.")
 		}
 	}
 
@@ -182,7 +182,7 @@ func (s *stickers) draw(ctx context.Context, req module.Request, asked drawnStic
 
 	picture, err := s.artist.Draw(ctx, asked.Prompt+drawingStyle)
 	if err != nil {
-		return "", s.forgive(ctx, err, "The drawing did not work. Do not try it again now.")
+		return "", forgive(ctx, s.log, err, "The drawing did not work. Do not try it again now.")
 	}
 
 	s.usage.count(ctx, &spent{kind: forDrawing, model: s.artist.Model(), pictures: 1}, req.Message.Time)
@@ -291,12 +291,10 @@ func (s *stickers) soundFor(ctx context.Context, req module.Request, asked voice
 func (s *stickers) spoken(ctx context.Context, req module.Request, text string) (*messaging.Audio, error) {
 	sound, err := s.maker.Speak(ctx, text, "", maxSpoken)
 	if err != nil {
-		return nil, s.forgive(ctx, err, "Speaking did not work. Do not try it again now.")
+		return nil, forgive(ctx, s.log, err, noSpeech)
 	}
 
-	s.usage.count(ctx, &spent{
-		kind: forSpeech, model: "text to speech", characters: int64(utf8.RuneCountInString(text)),
-	}, req.Message.Time)
+	s.usage.count(ctx, spoke(utf8.RuneCountInString(text)), req.Message.Time)
 
 	return sound, nil
 }
@@ -304,20 +302,8 @@ func (s *stickers) spoken(ctx context.Context, req module.Request, text string) 
 func (s *stickers) played(ctx context.Context, data []byte) (*messaging.Audio, error) {
 	sound, err := s.maker.Sound(ctx, data, media.SoundSeconds)
 	if err != nil {
-		return nil, s.forgive(ctx, err, "That sound does not play. Try another one.")
+		return nil, forgive(ctx, s.log, err, "That sound does not play. Try another one.")
 	}
 
 	return sound, nil
-}
-
-// forgive turns a failure of a file or of a service into words for the model, which
-// can then do something else. An answer that ran out of time stays a failure.
-func (s *stickers) forgive(ctx context.Context, err error, words string) error {
-	if _, isRefusal := errors.AsType[*messaging.RefusalError](err); isRefusal || ctx.Err() != nil {
-		return err
-	}
-
-	s.log.WarnContext(ctx, "could not make a sticker", "error", err)
-
-	return messaging.Refuse("%s", words)
 }
