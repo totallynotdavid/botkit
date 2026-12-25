@@ -15,6 +15,7 @@ require (
 	github.com/thomas-vilte/dave-go v0.6.1
 	go.mau.fi/whatsmeow v0.0.0-20261209130540-c9d56b97bb4c
 	golang.org/x/net v0.65.0
+	golang.org/x/oauth2 v0.38.0
 	golang.org/x/term v0.49.0
 	golang.org/x/text v0.45.0
 	google.golang.org/protobuf v1.36.12
@@ -22,6 +23,7 @@ require (
 )
 
 require (
+	cloud.google.com/go/compute/metadata v0.5.0 // indirect
 	filippo.io/edwards25519 v1.2.0 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/beeper/argo-go v1.1.2 // indirect
