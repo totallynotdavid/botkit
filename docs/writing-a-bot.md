@@ -67,6 +67,7 @@ Each is a package under [`features`](../features).
 | `roles.New`       | Roles that members pick, and one for whoever joins.                                                           |
 | `say.New`         | Text as voice notes. Needs a [server](configuration.md#text-to-speech).                                       |
 | `screenshots.New` | Pictures of the pages that people link, with `!screenshot`. Needs Chrome or Chromium.                         |
+| `spam.New`        | Removes floods, repeats, blocked words and links of newcomers. [What](bouncer.md)                             |
 | `stickers.New`    | Stickers from pictures and short videos or drawn by an AI, kept by name. Needs `ffmpeg`, and `typst` to draw. |
 | `tables.New`      | Tables as pictures, for an AI to send. Needs `typst` and `prlimit`.                                           |
 | `tasks.New`       | Tasks for members, from the chat or over HTTP. Set `HTTP` in the bot.                                         |
