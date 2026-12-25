@@ -51,6 +51,7 @@ type answers struct {
 	tools    module.Toolbox
 	switches *module.Switches
 	history  history
+	journal  *journal
 	limits   limits
 	usage    usage
 
@@ -121,7 +122,10 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 	}
 
 	notes := &journal{database: host.Database, model: model, modelName: name, usage: bot.usage, log: host.Log}
-	summed := summaries{database: host.Database, journal: notes, switches: host.Switches, zone: zone, log: host.Log}
+	bot.journal = notes
+	summed := summaries{
+		database: host.Database, journal: notes, switches: host.Switches, nameChat: host.NameChat, zone: zone, log: host.Log,
+	}
 	joining := joiner{
 		database: host.Database, journal: notes, switches: host.Switches, zone: zone, log: host.Log, joinIn: bot.joinIn,
 	}
@@ -368,13 +372,13 @@ func lastLines(text string, most int) string {
 	return strings.Join(lines[max(0, len(lines)-most):], "\n")
 }
 
-// keep adds reply to the conversation. The person has it by now, so a stopping bot
+// keep adds reply to the conversation, and to what the bot keeps of the chat. The person has it by now, so a stopping bot
 // still saves it.
 func (a *answers) keep(ctx context.Context, msg messaging.Message, reply ai.Reply) error {
 	saving, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
 	defer cancel()
 
-	return a.history.save(saving, msg, reply.Exchange)
+	return errors.Join(a.history.save(saving, msg, reply.Exchange), a.journal.answered(saving, msg, reply.Answer))
 }
 
 // think asks the model. It adds to the prompt what is the same whatever the kind of

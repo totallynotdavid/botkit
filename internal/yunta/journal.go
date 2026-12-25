@@ -1,11 +1,14 @@
 package yunta
 
 import (
+	"cmp"
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,14 +28,17 @@ const (
 	maxNote      = 300
 	// maxEntry is how many characters of one message the bot keeps.
 	maxEntry = 1000
+	// ownName is who wrote what the bot said.
+	ownName = "Yunta"
 
 	photoRules = `You describe pictures of a chat for someone who reads the chat later without them. Write one sentence and nothing else, in the language of the words that came with the picture, if any.
 Lead with what carries information: what a screenshot, a document or a poster says, with its names, dates and amounts. Otherwise say who or what is there.`
 )
 
 // A row is a message that someone wrote in a chat that the bot reads along in. kind
-// is empty for a text. for_bot is set when the bot was asked, so that it answered. note says what is in the picture, once the model looked at it.
-// at is Unix seconds.
+// is empty for a text. for_bot is set on what people asked the bot and on what it said,
+// which is no talk among people. note says what is in the picture, once the model
+// looked at it. at is Unix seconds.
 const journalSchema = `
 CREATE TABLE IF NOT EXISTS yunta_journal (
     number INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -141,6 +147,24 @@ INSERT OR IGNORE INTO yunta_journal (chat, community, id, name, for_bot, kind, t
 		j.pictureWith(ctx, heard), heard.Time.Unix())
 	if err != nil {
 		return fmt.Errorf("keep a message: %w", err)
+	}
+
+	return nil
+}
+
+// answered keeps what the bot said in the chat of msg, so that who reads the chat
+// later sees what people were told.
+func (j *journal) answered(ctx context.Context, msg messaging.Message, text string) error {
+	isRead, err := j.isRead(ctx, msg.Chat)
+	if err != nil || !isRead || text == "" {
+		return err
+	}
+
+	_, err = j.database.ExecContext(ctx, `
+INSERT INTO yunta_journal (chat, community, id, name, for_bot, kind, text, at) VALUES (?, ?, ?, ?, TRUE, '', ?, ?)`,
+		msg.Chat, msg.Community, "own:"+rand.Text(), ownName, firstOf(text, maxEntry), msg.Time.Unix())
+	if err != nil {
+		return fmt.Errorf("keep what the bot said: %w", err)
 	}
 
 	return nil
@@ -289,6 +313,23 @@ SELECT number, community, name, for_bot, kind, text, note, has_picture, at FROM 
     SELECT number, community, name, for_bot, kind, text, note, picture IS NOT NULL AS has_picture, at FROM yunta_journal
     WHERE chat = ? AND number > ? ORDER BY number DESC LIMIT ?
 ) ORDER BY number`, chat, number, most)
+}
+
+// asSaid orders messages as people saw them. The bot can keep its answer before the
+// question, because it reads along beside answering. Both have the same time.
+func asSaid(written []entry) []entry {
+	return slices.SortedStableFunc(slices.Values(written), func(one, other entry) int {
+		return cmp.Or(one.at.Compare(other.at), cmp.Compare(one.turn(), other.turn()))
+	})
+}
+
+// turn is 1 for what the bot said, and 0 for the others.
+func (e *entry) turn() int {
+	if e.isForBot && e.name == ownName {
+		return 1
+	}
+
+	return 0
 }
 
 // amongThemselves is how many messages people wrote to each other in chat since the

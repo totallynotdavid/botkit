@@ -38,13 +38,14 @@ const (
 
 	summaryRules = `You write a summary of a group chat for people who were not there. You get a transcript, with the time and the name before each message.
 
-What to write, leaving out what there is nothing of:
+What to write:
 - What was decided, and who said they would do what by when.
-- Questions that nobody answered.
+- Questions that nobody answered. One that ` + ownName + `, the bot of the group, answered is answered.
 - What people shared: every link in full with a few words on what it is, and pictures that matter.
 - What else they talked about, by topic and in short.
 
 How to write it:
+- Pass over in silence what there is nothing of. Never write that there were no decisions, no questions or no links.
 - Write in the language that the group writes in, and call people by their names.
 - Say only what the transcript says. When something is unclear, leave it unclear.
 - People read it on a phone. You can use bold, italics and lists, written in Markdown. Headings and tables do not show.
@@ -62,7 +63,6 @@ const summariesSchema = `
 CREATE TABLE IF NOT EXISTS yunta_summaries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source TEXT NOT NULL,
-    source_name TEXT NOT NULL,
     target TEXT NOT NULL,
     pattern TEXT NOT NULL,
     is_on INTEGER NOT NULL,
@@ -82,6 +82,7 @@ type summaries struct {
 	database *sql.DB
 	journal  *journal
 	switches *module.Switches
+	nameChat func(ctx context.Context, transport messaging.Transport, chat messaging.Address) string
 	zone     *time.Location
 	log      *slog.Logger
 }
@@ -89,7 +90,7 @@ type summaries struct {
 type summary struct {
 	id                  int64
 	source, target      messaging.Address
-	name, pattern       string
+	pattern             string
 	isOn                bool
 	upto                int64
 	since, looked, sent time.Time
@@ -204,12 +205,14 @@ func (s summaries) send(ctx context.Context, transport messaging.Transport, one 
 		return err
 	}
 
-	text, shown, err := s.compose(ctx, one, written, now)
+	name := s.nameChat(ctx, transport, one.source)
+
+	text, shown, err := s.compose(ctx, name, written, now)
 	if err != nil {
 		return err
 	}
 
-	header := fmt.Sprintf("**%s** · %s → %s", one.name, s.moment(one.since), s.moment(now))
+	header := fmt.Sprintf("**%s** · %s → %s", name, s.moment(one.since), s.moment(now))
 	if len(written) == maxSummed {
 		header += fmt.Sprintf(" (the last %d messages)", maxSummed)
 	}
@@ -246,8 +249,9 @@ func (s summaries) finish(ctx context.Context, one *summary, written []entry, no
 
 func (s summaries) moment(at time.Time) string { return at.In(s.zone).Format(shortMoment) }
 
-// compose returns the summary and the messages whose pictures go with it.
-func (s summaries) compose(ctx context.Context, one *summary, written []entry, now time.Time) (string, []*entry, error) {
+// compose returns the summary of the group with the name, and the messages whose
+// pictures go with it.
+func (s summaries) compose(ctx context.Context, name string, written []entry, now time.Time) (string, []*entry, error) {
 	if len(written) == 0 {
 		return quietChat, nil, nil
 	}
@@ -259,7 +263,7 @@ func (s summaries) compose(ctx context.Context, one *summary, written []entry, n
 
 	wrote := s.journal.ask(thinking, forSummaries, ai.Order{
 		Rules: summaryRules, MaxTokens: summaryTokens,
-		Text: fmt.Sprintf("The group is %q. It is %s now.\n\n%s", one.name, now.In(s.zone).Format(ai.Moment), transcript),
+		Text: fmt.Sprintf("The group is %q. It is %s now.\n\n%s", name, now.In(s.zone).Format(ai.Moment), transcript),
 	}, now)
 	if wrote.Err != nil {
 		return "", nil, wrote.Err
@@ -281,6 +285,8 @@ func (s summaries) transcribe(written []entry) (string, []*entry) {
 	var pictures []*entry
 
 	lines := make([]string, 0, len(written))
+
+	written = asSaid(written)
 
 	for index := range written {
 		one := &written[index]
@@ -334,13 +340,13 @@ func (s summaries) query(ctx context.Context, which string, args ...any) ([]summ
 			since, looked, sent int64
 		)
 
-		err := rows.Scan(&one.id, &one.source, &one.name, &one.target, &one.pattern, &one.isOn, &one.upto,
+		err := rows.Scan(&one.id, &one.source, &one.target, &one.pattern, &one.isOn, &one.upto,
 			&since, &looked, &sent, &one.problem)
 		one.since, one.looked, one.sent = time.Unix(since, 0), time.Unix(looked, 0), time.Unix(sent, 0)
 
 		return one, err
 	}, `
-SELECT id, source, source_name, target, pattern, is_on, upto, since, looked, sent, problem FROM yunta_summaries `+which, args...)
+SELECT id, source, target, pattern, is_on, upto, since, looked, sent, problem FROM yunta_summaries `+which, args...)
 }
 
 func deleteSummaries(ctx context.Context, change *sql.Tx, chat messaging.Address) error {

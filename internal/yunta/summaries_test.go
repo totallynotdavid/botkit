@@ -50,7 +50,7 @@ func TestASummaryCoversWhatTheGroupWroteSinceTheLastOne(t *testing.T) {
 	room.In(elsewhere).Write(luis, "a secret of the other chat")
 
 	model.Next(aitest.Says("**Ana** set the trip for Friday."))
-	expectSent(t, room.Advance(time.Hour), "**general** · 1 Mar 08:00 → 2 Mar 09:00\n\n**Ana** set the trip for Friday.")
+	expectSent(t, room.Advance(time.Hour), "**general, community** · 1 Mar 08:00 → 2 Mar 09:00\n\n**Ana** set the trip for Friday.")
 
 	asked := model.Heard().Last()
 	expectPart(t, asked, "2 Mar 08:00 ana: the trip is on Friday")
@@ -58,7 +58,7 @@ func TestASummaryCoversWhatTheGroupWroteSinceTheLastOne(t *testing.T) {
 
 	room.Write(luis, "I bring the tent")
 	model.Next(aitest.Says("Luis brings the tent."))
-	expectSent(t, room.SkipAhead(24*time.Hour), "**general** · 2 Mar 09:00 → 3 Mar 09:00\n\nLuis brings the tent.")
+	expectSent(t, room.SkipAhead(24*time.Hour), "**general, community** · 2 Mar 09:00 → 3 Mar 09:00\n\nLuis brings the tent.")
 	expectNoPart(t, model.Heard().Last(), "the trip")
 
 	// The model has no step for this one.
@@ -107,6 +107,20 @@ func TestAFailedSummaryIsCoveredByTheNext(t *testing.T) {
 	expectPart(t, model.Heard().Last(), "the trip is on Friday")
 }
 
+func TestASummaryKnowsWhatTheBotAnswered(t *testing.T) {
+	t.Parallel()
+
+	room, model := summedGroup(t)
+
+	model.Next(aitest.Says("The bus leaves at seven."))
+	room.Write(ana, tag+"when does the bus leave?")
+
+	model.Next(aitest.Says("Ana asked for the bus."))
+	room.Advance(time.Hour)
+
+	expectPart(t, model.Heard().Last(), "when does the bus leave?\n2 Mar 08:00 Yunta: The bus leaves at seven.")
+}
+
 func TestTheBotReadsAlongOnlyWhereASummaryNeedsIt(t *testing.T) {
 	t.Parallel()
 
@@ -118,8 +132,8 @@ func TestTheBotReadsAlongOnlyWhereASummaryNeedsIt(t *testing.T) {
 	expectNoPart(t, situation(room, model), readsAlong)
 
 	kept := room.Page("summaries", summaries).Rows[0].Cells[4]
-	if kept != 1 {
-		t.Errorf("the bot kept %v messages, want the 1 from before the switch", kept)
+	if kept != 2 {
+		t.Errorf("the bot kept %v messages, want the question and the answer from before the switch", kept)
 	}
 
 	room.SkipAhead(15 * 24 * time.Hour)

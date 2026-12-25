@@ -272,9 +272,9 @@ or 7.
 | `0 8 1 * 1`    | On the 1st and on Mondays at 8:00. |
 
 - For this the bot reads along. In a group with a summary that is on, it keeps
-  every message and picture for 14 days, tagged or not. It says so when someone
-  asks. It does the same where it [joins in](#joining-in), and keeps nothing of
-  other groups.
+  every message and picture for 14 days, tagged or not, and its own answers. It
+  says so when someone asks. It does the same where it [joins in](#joining-in),
+  and keeps nothing of other groups.
 - Everyone in the chat that gets the summary reads what the group wrote. The
   text and pictures go to the model too.
 - When nobody wrote, the summary says so. When more than 600 messages came, it

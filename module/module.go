@@ -51,6 +51,9 @@ type Host struct {
 	Owns func(ctx context.Context, user messaging.Address) (bool, error)
 	// Switches turn the modules of the bot off and on. Build sets it.
 	Switches *Switches
+	// NameChat names a chat or a community as people see it now, such as
+	// "#general, Plaza", or by its address when the service does not tell. Build sets it.
+	NameChat func(ctx context.Context, transport messaging.Transport, chat messaging.Address) string
 	// Site is set in a bot whose website is open. The kit then keeps the names of the
 	// people who write to the bot, to show them there.
 	Site bool
@@ -212,7 +215,7 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 		return Built{}, err
 	}
 
-	host.Switches, host.Password = switches, ""
+	host.Switches, host.NameChat, host.Password = switches, directory.chat, ""
 	all := &assembly{host: host, app: &app{places: places, directory: directory}, switches: switches}
 	all.toolbox.request = Request{Prefix: host.Prefix, isOwner: host.IsOwner, forget: places.forget}
 
