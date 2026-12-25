@@ -286,7 +286,7 @@ func (h hub) showChanges(ctx context.Context, visit module.Visit) (module.Conten
 	}
 
 	content := module.Content{
-		Columns: []string{columnWhen, "What", "Repository", "Asked by", columnChat, "Detail"}, Empty: "Nothing yet.",
+		Columns: []string{columnWhen, "What", "Repository", "Asked by", columnChat, "Detail"}, Empty: nothingYet,
 	}
 
 	for index := range changes {

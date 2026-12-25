@@ -35,7 +35,8 @@ func CommunityAt(transport Transport, community Address) (Community, error) {
 //
 // Every such service has these operations. What only some have is an interface
 // of its own, which the app finds with a type assertion: Roles, Channels,
-// ChatMaker, ChatLinker, Invites, Founder, TimeOuts, Calls and Players.
+// ChatMaker, ChatLinker, Invites, Founder, TimeOuts, Calls, Players, Self and
+// Subgroups.
 //
 // An error for the user to read, such as an unknown role or a missing
 // permission, is a *RefusalError.
@@ -59,9 +60,18 @@ type Community interface {
 }
 
 // Self is an optional Community capability that reports the bot's own address
-// on the service.
+// on the service, or "" while it has none. As the actor of Authorize, it asks what
+// the bot may do when no person asked for it.
 type Self interface {
 	SelfAddress() Address
+}
+
+// Subgroups is an optional Community capability: a service where a chat has members
+// and admins of its own, such as a group of a WhatsApp community.
+type Subgroups interface {
+	// Subgroup returns the address that makes the operations of Community reach
+	// only chat, and not the community that it belongs to.
+	Subgroup(chat Address) Address
 }
 
 // Roles is a Community whose members have roles.

@@ -382,7 +382,7 @@ func (*Server) CommunityName(_ context.Context, community messaging.Address) (st
 }
 
 func (*Server) Authorize(_ context.Context, _, actor messaging.Address, action messaging.Action, target messaging.Address) error {
-	if actor != Owner {
+	if actor != Owner && actor != OwnAddress {
 		return messaging.Deny("You don't have permission to do that here.")
 	}
 

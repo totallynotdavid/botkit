@@ -97,7 +97,7 @@ func (q quota) row(name string, isSupporter bool) module.Row {
 
 	return module.Row{
 		ID: string(q.person), Cells: []any{name, q.perMinute, q.note},
-		Values: map[string]any{"limit": q.perMinute, "note": q.note},
+		Values: map[string]any{"limit": q.perMinute, fieldNote: q.note},
 	}
 }
 

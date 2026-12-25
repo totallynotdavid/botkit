@@ -10,6 +10,8 @@ const (
 	columnChat  = "Chat"
 	columnGroup = "Group"
 	columnWhen  = "When"
+	fieldNote   = "note"
+	nothingYet  = "Nothing yet."
 	saidAdded   = "Added."
 	saidSaved   = "Saved."
 	saidDeleted = "Deleted."
