@@ -185,7 +185,7 @@ func TestAPictureBecomesAStickerThatIsKept(t *testing.T) {
 	t.Parallel()
 
 	room, model := newGroup(t, unlimited())
-	picture := messaging.Image{Data: still(t, "seen.png"), MIME: "image/png"}
+	picture := messaging.Image{Data: still(t, "seen.png"), MIME: pngType}
 
 	model.Next(calls("make_sticker", `{"name": "Red"}`), aitest.Nothing())
 

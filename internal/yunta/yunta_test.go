@@ -15,6 +15,9 @@ import (
 const (
 	tag = botkittest.Tag
 	png = "\x89PNG\r\n\x1a\n"
+	// pngType is the type of a picture that begins with png.
+	pngType = "image/png"
+
 	ana = "ana"
 	// said is what someone replies to.
 	said = "at 5"
@@ -187,7 +190,7 @@ func TestAChatHasOneConversationUntilAReset(t *testing.T) {
 func TestTheModelSeesWhatAMessageRepliesTo(t *testing.T) {
 	t.Parallel()
 
-	cat := messaging.Image{Data: []byte(png + "cat"), MIME: "image/png"}
+	cat := messaging.Image{Data: []byte(png + "cat"), MIME: pngType}
 
 	for name, test := range map[string]struct {
 		quoted botkittest.Message

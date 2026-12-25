@@ -31,14 +31,14 @@ func (s *stickers) page() []module.Section {
 				return "Renamed.", err
 			}),
 		}, {
-			Label: "Delete", Confirm: "Delete this sticker from every chat? It comes back when someone sends it again.",
+			Label: labelDelete, Confirm: "Delete this sticker from every chat? It comes back when someone sends it again.",
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, row string, _ struct{}) (string, error) {
 				id, err := numbered(row)
 				if err != nil {
 					return "", err
 				}
 
-				return "Deleted.", s.shelf.drop(ctx, id)
+				return saidDeleted, s.shelf.drop(ctx, id)
 			}),
 		}},
 	}}

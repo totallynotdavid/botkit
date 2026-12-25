@@ -112,6 +112,10 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 		address: host.Env.String("YUNTA_GITHUB_API_URL", "https://api.github.com"),
 	}
 
+	notes := &journal{database: host.Database, model: model, modelName: name, usage: bot.usage, log: host.Log}
+	summed := summaries{database: host.Database, journal: notes, switches: host.Switches, zone: zone, log: host.Log}
+	notes.readers = append(notes.readers, summed.reads)
+
 	// Only now, so that the bot names every other bad setting with these.
 	if unknown != nil {
 		return module.Module{}, fmt.Errorf("YUNTA_MODEL: %w", unknown)
@@ -133,7 +137,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 
 	_, err = host.Database.ExecContext(ctx,
 		historySchema+limitsSchema+memorySchema+checklistSchema+remindersSchema+usageSchema+shelfSchema+
-			supportersSchema+roadmapSchema+githubSchema)
+			supportersSchema+roadmapSchema+githubSchema+journalSchema+summariesSchema)
 	if err != nil {
 		return module.Module{}, fmt.Errorf("create the tables: %w", err)
 	}
@@ -158,6 +162,8 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 			bot.usage.module(),
 			helped.module(paid),
 			roadmap{database: host.Database, supporters: helped}.module(),
+			notes.module(),
+			summed.module(),
 		}, sent.modules(), watched.modules(), taken.modules(), shared.modules(), coding.modules(ctx)),
 	}, nil
 }

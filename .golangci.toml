@@ -68,7 +68,7 @@ version = "2"
     [linters.settings.wrapcheck]
       extra-ignore-sigs = ["botkit/messaging.Refuse(", "botkit/messaging.Deny(", "botkit/messaging.Operator).Table(", "field Run func(ctx context.Context, op"]
       # Errors of these packages already say what failed.
-      ignore-package-globs = ["github.com/risinghq/botkit/module", "github.com/risinghq/botkit/internal/github", "github.com/risinghq/botkit/internal/sticker", "github.com/risinghq/botkit/internal/youtube"]
+      ignore-package-globs = ["github.com/risinghq/botkit/module", "github.com/risinghq/botkit/internal/cron", "github.com/risinghq/botkit/internal/github", "github.com/risinghq/botkit/internal/sticker", "github.com/risinghq/botkit/internal/youtube"]
 
     [linters.settings.revive]
       rules = [
