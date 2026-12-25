@@ -8,6 +8,7 @@ import (
 	"github.com/risinghq/botkit"
 	"github.com/risinghq/botkit/discord"
 	"github.com/risinghq/botkit/features/notion"
+	"github.com/risinghq/botkit/features/sheets"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 	"github.com/risinghq/botkit/telegram"
@@ -19,7 +20,7 @@ func Bot() botkit.Bot {
 	return botkit.Bot{
 		Name:      "yunta",
 		Platforms: []messaging.Platform{whatsapp.Platform(), discord.Platform(), telegram.Platform()},
-		Modules:   []module.New{newAnswers, notion.New},
+		Modules:   []module.New{newAnswers, notion.New, sheets.ByLink},
 		Commands:  []string{},
 		OwnLimits: true,
 		Site:      true,

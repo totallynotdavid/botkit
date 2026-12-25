@@ -88,6 +88,9 @@ People ask for all of these in their own words:
 - **Notion.** It searches, reads and writes the pages that a chat shared with
   it. People connect their chat with a link that the bot makes
   ([how to set it up](notion-and-sheets.md#notion)).
+- **Google Sheets.** It reads a public sheet from its link. It also reads, adds
+  to and changes
+  [those shared with its account](notion-and-sheets.md#google-sheets).
 
 A reminder that comes due while the bot is stopped runs when it starts again.
 One that runs once is tried up to 3 times, 10 minutes apart, unless the bot
@@ -194,6 +197,7 @@ Set `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD`
 | `screenshots`        | The bot sends no pictures of web pages.              |
 | `youtube`            | The bot finds, reads and sends no videos of YouTube. |
 | `notion`             | The bot reaches no Notion, and connects no chat.     |
+| `sheets`             | The bot neither reads nor changes a Google sheet.    |
 
 These have a page:
 
@@ -207,3 +211,5 @@ These have a page:
   them. A deleted one comes back when someone sends it again.
 - `notion` shows the connected chats and who connected them. The operator
   disconnects any, and connects chats to the workspaces of `NOTION_TOKENS`.
+- `sheets` gives a sheet a name in a chat, so that people can ask for it without
+  its link.

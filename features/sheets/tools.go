@@ -33,6 +33,11 @@ func (s *sheets) tools() []module.Tool {
 		return []module.Tool{reads}
 	}
 
+	overwrites := "It asks the person to confirm."
+	if s.isByLink {
+		overwrites = "It writes at once, and nobody can take that back from here."
+	}
+
 	return []module.Tool{reads, {
 		Name:        "add_sheet_rows",
 		Description: "Add rows at the end of a Google sheet, when someone asks for it. Read the sheet first for its columns.",
@@ -41,7 +46,7 @@ func (s *sheets) tools() []module.Tool {
 	}, {
 		Name: "change_sheet_cells",
 		Description: "Write over cells of a Google sheet, when someone asks for it. Read the sheet first for the numbers of its rows. " +
-			"It asks the person to confirm.",
+			overwrites,
 		Place: module.InBoth,
 		Run:   module.Takes(s.change),
 	}}
@@ -142,15 +147,11 @@ func (s *sheets) change(ctx context.Context, req module.Request, asked changing)
 		return "", err
 	}
 
-	old, err := s.private.values(ctx, where.id, asked.Range)
-	if err != nil {
-		return "", err
-	}
-
-	err = req.Confirm(ctx, fmt.Sprintf("In %s, write:\n%s\n\nover:\n%s\n\nDo it?",
-		old.Range, show(rows, firstRow(old.Range)), show(old.Values, firstRow(old.Range))))
-	if err != nil {
-		return "", fmt.Errorf("confirm the change: %w", err)
+	if !s.isByLink {
+		err = s.confirm(ctx, req, where, asked.Range, rows)
+		if err != nil {
+			return "", err
+		}
 	}
 
 	place, err := s.private.update(ctx, where.id, asked.Range, rows)
@@ -159,6 +160,21 @@ func (s *sheets) change(ctx context.Context, req module.Request, asked changing)
 	}
 
 	return "Changed " + place + ".", nil
+}
+
+func (s *sheets) confirm(ctx context.Context, req module.Request, where ref, cells string, rows [][]string) error {
+	old, err := s.private.values(ctx, where.id, cells)
+	if err != nil {
+		return err
+	}
+
+	err = req.Confirm(ctx, fmt.Sprintf("In %s, write:\n%s\n\nover:\n%s\n\nDo it?",
+		old.Range, show(rows, firstRow(old.Range)), show(old.Values, firstRow(old.Range))))
+	if err != nil {
+		return fmt.Errorf("confirm the change: %w", err)
+	}
+
+	return nil
 }
 
 func parse(text string) ([][]string, error) {

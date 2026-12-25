@@ -37,18 +37,31 @@ type sheets struct {
 	// private is nil without the key of a Google account.
 	private *private
 	shelf   shelf
+	// isByLink lets the link of a sheet open it for any chat.
+	isByLink bool
 }
 
 // New is a module.New. It reads public sheets without any setting. For the rest,
 // GOOGLE_SERVICE_ACCOUNT is the path of the key of a Google service account.
 func New(ctx context.Context, host module.Host) (module.Module, error) {
+	return build(ctx, host, false)
+}
+
+// ByLink is New for a bot whose chats all trust each other. Whoever has the link
+// of a sheet that was shared with the account of the bot reads and changes it from
+// any chat, and the bot writes without asking first.
+func ByLink(ctx context.Context, host module.Host) (module.Module, error) {
+	return build(ctx, host, true)
+}
+
+func build(ctx context.Context, host module.Host, isByLink bool) (module.Module, error) {
 	_, err := host.Database.ExecContext(ctx, schema)
 	if err != nil {
 		return module.Module{}, fmt.Errorf("create the table of sheets: %w", err)
 	}
 
 	feature := &sheets{
-		shelf: shelf{database: host.Database},
+		shelf: shelf{database: host.Database}, isByLink: isByLink,
 		public: public{
 			http: &http.Client{Timeout: timeout},
 			url:  host.Env.String("SHEETS_PUBLIC_URL", "https://docs.google.com"),
@@ -62,9 +75,14 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		}
 	}
 
+	about := "Reads Google Sheets that are public, and writes in those that you connect to a chat."
+	if isByLink {
+		about = "Reads Google Sheets by their link, and writes in those that are shared with the bot."
+	}
+
 	return module.Module{
 		Name:     "sheets",
-		About:    "Reads Google Sheets that are public, and writes in those that you connect to a chat.",
+		About:    about,
 		Tools:    feature.tools(),
 		Page:     feature.page(),
 		OnDelete: forgetChat,
@@ -175,7 +193,7 @@ func (s *sheets) find(ctx context.Context, chat messaging.Address, called string
 	}
 
 	if isLink {
-		return where, false, nil
+		return where, s.isByLink && s.private != nil, nil
 	}
 
 	if len(names) == 0 {
