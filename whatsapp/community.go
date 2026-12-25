@@ -15,7 +15,10 @@ import (
 	"github.com/risinghq/botkit/messaging"
 )
 
-var _ messaging.Community = (*Client)(nil)
+var (
+	_ messaging.Community = (*Client)(nil)
+	_ messaging.Subgroups = (*Client)(nil)
+)
 
 // mentionPattern matches how WhatsApp writes a mention in a message's text: the
 // user part of the member's JID.
@@ -24,6 +27,10 @@ var mentionPattern = regexp.MustCompile(`@(\d+)`)
 // joinedFromCommunity is the JoinReason of a member of a community who enters
 // one more of its groups.
 const joinedFromCommunity = "linked_group_join"
+
+// Subgroup returns chat, because every operation here also takes one group of a
+// community.
+func (*Client) Subgroup(chat messaging.Address) messaging.Address { return chat }
 
 // FindMember takes a mention, a phone number or a JID.
 func (c *Client) FindMember(ctx context.Context, community messaging.Address, ref string) (messaging.Entity, error) {

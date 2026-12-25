@@ -299,6 +299,32 @@ of `YUNTA_TIME_ZONE`.
   [summaries](#summaries).
 - When a look fails, the page says why, and the next one covers its messages.
 
+## Removals
+
+In the groups that the operator picks, the bot can remove people. It has to be
+an admin of the group. These are the settings of a group:
+
+| Setting                    | Usual | Bounds   |
+| -------------------------- | ----- | -------- |
+| When an admin asks         | On    |          |
+| On its own judgement       | Off   |          |
+| Warn first                 | On    |          |
+| Hours that a warning lasts | 24    | 1 to 336 |
+| Removals a day at most     | 2     | 1 to 5   |
+
+A note says what is out of line in the group.
+
+- An admin replies to a message of the person and asks the bot to remove them.
+  Naming the person is not enough. When a member who is no admin asks, the bot
+  refuses. It asks for no confirmation.
+- On its own judgement, the bot removes only the person it is answering, when
+  they are abusive towards it. The first time it warns them. A warning does not
+  count as a removal.
+- It never removes an admin. On WhatsApp it removes people from that one group,
+  and not from the community around it.
+- The page keeps what the bot did or refused, also after the operator deletes
+  the settings of the group.
+
 ## Addresses that the model chooses
 
 The model chooses the addresses that the bot opens. They are on the open web
@@ -340,6 +366,7 @@ Set `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD`
 | `roadmap`            | Nobody sees it, votes or suggests.                     |
 | `summaries`          | The bot sends none, and keeps no messages for them.    |
 | `joining in`         | The bot speaks only when someone asks it.              |
+| `removals`           | The bot removes nobody.                                |
 
 These have a page:
 
@@ -365,3 +392,5 @@ These have a page:
   last sent and what went wrong. The operator adds, changes and deletes them.
 - `joining in` lists the groups where the bot [joins in](#joining-in), whether
   it may speak now, and the last 20 things it said in them.
+- `removals` lists the groups where the bot [removes people](#removals), and the
+  last 20 things it did or refused, with who asked and why.

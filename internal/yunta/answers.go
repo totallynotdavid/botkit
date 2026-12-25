@@ -125,6 +125,8 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 	joining := joiner{
 		database: host.Database, journal: notes, switches: host.Switches, zone: zone, log: host.Log, joinIn: bot.joinIn,
 	}
+	removing := &removals{database: host.Database, log: host.Log}
+
 	notes.readers = append(notes.readers, summed.reads, joining.reads)
 
 	// Only now, so that the bot names every other bad setting with these.
@@ -148,7 +150,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 
 	_, err = host.Database.ExecContext(ctx,
 		historySchema+limitsSchema+memorySchema+checklistSchema+remindersSchema+usageSchema+shelfSchema+
-			supportersSchema+roadmapSchema+githubSchema+journalSchema+summariesSchema+joiningSchema)
+			supportersSchema+roadmapSchema+githubSchema+journalSchema+summariesSchema+joiningSchema+removalsSchema)
 	if err != nil {
 		return module.Module{}, fmt.Errorf("create the tables: %w", err)
 	}
@@ -176,6 +178,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 			notes.module(),
 			summed.module(),
 			joining.module(),
+			removing.module(),
 		}, sent.modules(), watched.modules(), taken.modules(), shared.modules(), coding.modules(ctx)),
 	}, nil
 }

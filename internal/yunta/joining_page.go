@@ -205,5 +205,5 @@ func (j joiner) readSayings(ctx context.Context, visit module.Visit) (module.Con
 		}
 	}
 
-	return module.Content{Columns: []string{columnGroup, "Said", columnWhen}, Rows: rows, Empty: "Nothing yet."}, nil
+	return module.Content{Columns: []string{columnGroup, "Said", columnWhen}, Rows: rows, Empty: nothingYet}, nil
 }

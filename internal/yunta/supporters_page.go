@@ -77,7 +77,7 @@ func (s supporters) read(ctx context.Context, _ module.Visit) (module.Content, e
 		content.Rows = append(content.Rows, module.Row{
 			ID:     strconv.FormatInt(one.id, 10),
 			Cells:  []any{one.name, one.via, one.identities, one.coffees, one.note, one.since},
-			Values: map[string]any{"name": one.name, "who": one.identities, "coffees": one.coffees, "note": one.note},
+			Values: map[string]any{"name": one.name, "who": one.identities, "coffees": one.coffees, fieldNote: one.note},
 		})
 	}
 

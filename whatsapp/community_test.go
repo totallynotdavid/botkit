@@ -274,6 +274,8 @@ func TestOnlyGroupAdminsMayUseTheBot(t *testing.T) {
 		{"a member kicks nobody", newGroup(), alicePhone, messaging.KickMember, hiddenLID, false},
 		{"the bot must be an admin to kick", withoutBot, adminPhone, messaging.KickMember, alicePhone, false},
 		{"an admin is not kicked", newGroup(), adminPhone, messaging.KickMember, ownPhone, false},
+		{"the bot kicks a member on its own", newGroup(), ownPhone, messaging.KickMember, alicePhone, true},
+		{"but only as an admin", withoutBot, ownPhone, messaging.KickMember, alicePhone, false},
 		{"groups have no timeouts", newGroup(), adminPhone, messaging.TimeOutMember, alicePhone, false},
 	}
 

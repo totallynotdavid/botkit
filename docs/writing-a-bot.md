@@ -252,7 +252,8 @@ message, and `module.InBoth` is either.
   such a link.
 - `Authorize` asks the platform whether the user may do something to a member.
   Discord and Telegram answer from their permissions, and WhatsApp from the
-  admins of the group.
+  admins of the group. When the bot acts and no person asked, call it on
+  `Server` with the bot's own address, from `messaging.Self`.
 - `Incomplete` is the error to return when `Args` lacks something. The user is
   pointed to the help of the command.
 
