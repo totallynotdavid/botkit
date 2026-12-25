@@ -21,6 +21,8 @@ so. On WhatsApp, which has no bans, it kicks them. Admins are never removed.
 A member is a newcomer only if they joined while the bot was running, so those
 who were already there keep sharing links.
 
+An edited message is checked again, so nobody can slip a link in afterwards.
+
 ## Commands
 
 | Command                                  | Who      | What it does                                         |

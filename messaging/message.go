@@ -52,6 +52,9 @@ type Message struct {
 	// Quoted is the message this one replies to, if any.
 	Quoted *Quoted
 	Time   time.Time
+	// Edited is set when the author changed a message the bot may have had
+	// before. ID is that of the first version. Only a Screener gets it.
+	Edited bool
 }
 
 // ForBot reports whether the author is talking to the bot: in a direct chat, by

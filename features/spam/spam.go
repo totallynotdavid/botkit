@@ -63,7 +63,7 @@ func (f *filter) screen(ctx context.Context, msg messaging.Message, chat *messag
 	}
 
 	if reason == "" {
-		return true, f.store.keep(ctx, msg.Community, msg.User)
+		return true, f.kept(ctx, msg)
 	}
 
 	community, err := chat.Community()
@@ -88,6 +88,16 @@ func (f *filter) screen(ctx context.Context, msg messaging.Message, chat *messag
 	}
 
 	return false, nil
+}
+
+// kept counts a message that was let through towards its author no longer being
+// a newcomer.
+func (f *filter) kept(ctx context.Context, msg messaging.Message) error {
+	if msg.Edited {
+		return nil
+	}
+
+	return f.store.keep(ctx, msg.Community, msg.User)
 }
 
 // runs reports whether the author of msg runs the community.

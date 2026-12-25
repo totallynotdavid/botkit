@@ -2,6 +2,7 @@ package discord
 
 import (
 	"strings"
+	"time"
 
 	api "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
@@ -11,8 +12,26 @@ import (
 )
 
 func (s *session) onMessage(event *events.MessageCreate) {
-	message := event.Message
+	s.receive(event.Message, event.GuildID, false)
+}
 
+func (s *session) onEdit(event *events.MessageUpdate) {
+	// Discord also updates a message when it adds the preview of a link.
+	if event.Message.EditedTimestamp != nil {
+		s.receive(event.Message, event.GuildID, true)
+	}
+}
+
+// writtenAt is when the author wrote this version of message.
+func writtenAt(message api.Message) time.Time {
+	if message.EditedTimestamp != nil {
+		return *message.EditedTimestamp
+	}
+
+	return message.CreatedAt
+}
+
+func (s *session) receive(message api.Message, community *snowflake.ID, edited bool) {
 	// Discord also delivers its own notices, such as "Ana pinned a message", and
 	// what other bots and webhooks write.
 	written := message.Type == api.MessageTypeDefault || message.Type == api.MessageTypeReply
@@ -37,12 +56,13 @@ func (s *session) onMessage(event *events.MessageCreate) {
 		Tag:      tagOf(message.Content, s.client.ID()),
 		Media:    media,
 		Quoted:   quoted(message.ReferencedMessage, s.client.ID()),
-		Time:     message.CreatedAt,
+		Time:     writtenAt(message),
+		Edited:   edited,
 	}
 
-	if event.GuildID != nil {
+	if community != nil {
 		received.Group = true
-		received.Community = address(*event.GuildID)
+		received.Community = address(*community)
 	}
 
 	if message.Member != nil && message.Member.Nick != nil {

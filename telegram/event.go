@@ -21,6 +21,12 @@ type file struct {
 }
 
 func (s *session) onUpdate(ctx context.Context, _ *telegram.Bot, update *models.Update) {
+	if update.EditedMessage != nil {
+		s.onEdit(ctx, update.EditedMessage)
+
+		return
+	}
+
 	msg := update.Message
 	if msg == nil {
 		return
@@ -40,18 +46,36 @@ func (s *session) onUpdate(ctx context.Context, _ *telegram.Bot, update *models.
 		return
 	}
 
+	read, ok := s.written(msg)
+	if ok {
+		s.emit(messaging.MessageReceived{Message: read})
+	}
+}
+
+// onEdit delivers the new version of a message.
+func (s *session) onEdit(ctx context.Context, msg *models.Message) {
+	s.learn(ctx, msg)
+
+	read, ok := s.written(msg)
+	if !ok {
+		return
+	}
+
+	read.Edited, read.Time = true, time.Unix(int64(msg.EditDate), 0)
+	s.emit(messaging.MessageReceived{Message: read})
+}
+
+// written reads what a person wrote. It reports false for anything else.
+func (s *session) written(msg *models.Message) (messaging.Message, bool) {
 	// A message in the name of a group or a channel has no person behind it whose
 	// permissions can be checked.
 	if msg.From == nil || msg.From.IsBot || msg.SenderChat != nil {
-		return
+		return messaging.Message{}, false
 	}
 
 	read := s.message(msg)
-	if read.Text == "" && read.Media == nil {
-		return
-	}
 
-	s.emit(messaging.MessageReceived{Message: read})
+	return read, read.Text != "" || read.Media != nil
 }
 
 // onUpgrade handles the notice that a group became a supergroup. The old group
