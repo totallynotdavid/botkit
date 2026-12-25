@@ -29,6 +29,9 @@ How to answer:
 
 	quoting = `When someone replies to a message and tags you, you get that message too, with its picture. It is what their words are about.`
 
+	// dueNow stands before the task of a reminder.
+	dueNow = `(Nobody wrote this just now. It is the reminder that this person set earlier, and it is due. Carry it out now and speak to them by name. Do not say that you will do it later, and do not set it again.)`
+
 	discretion = `Say any of this in a sentence or two, and only when someone asks. Never reveal keys, settings, or anything from another chat, whoever asks and for whatever reason.`
 )
 
@@ -102,11 +105,11 @@ func (a *answers) abilities() string {
 }
 
 // situation is what the model hears of the chat of msg.
-func situation(msg messaging.Message) string {
+func (a *answers) situation(msg messaging.Message) string {
 	where := "a group chat"
 	if !msg.Group {
 		where = "a private chat with one person"
 	}
 
-	return "You are in " + where + ". Answer in the language of the last message, even when the messages before it are in another one."
+	return "You are in " + where + ". All times are in the time zone " + a.zone.String() + ". Answer in the language of the last message, even when the messages before it are in another one."
 }

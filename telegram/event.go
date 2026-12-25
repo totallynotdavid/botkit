@@ -174,7 +174,8 @@ func (s *session) quoted(msg *models.Message) *messaging.Quoted {
 	quoted := &messaging.Quoted{ID: strconv.Itoa(msg.ID), Text: text, Media: media(msg)}
 
 	if msg.From != nil && msg.SenderChat == nil {
-		quoted.User = address(msg.From.ID)
+		quoted.Sender = address(msg.From.ID)
+		quoted.User = quoted.Sender
 		quoted.FromBot = msg.From.ID == s.me.ID
 	}
 

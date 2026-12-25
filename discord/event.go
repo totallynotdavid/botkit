@@ -111,6 +111,7 @@ func quoted(answered *api.Message, bot snowflake.ID) *messaging.Quoted {
 
 	return &messaging.Quoted{
 		ID:      answered.ID.String(),
+		Sender:  address(answered.Author.ID),
 		User:    address(answered.Author.ID),
 		FromBot: answered.Author.ID == bot,
 		Text:    answered.Content,

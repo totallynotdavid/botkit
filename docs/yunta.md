@@ -54,6 +54,27 @@ until the wait is over. The operator can give one person another limit.
 A chat has one conversation. The bot keeps its last 10 questions and answers,
 with no end date. Anyone starts over by tagging the bot with `/reset`.
 
+## What it keeps and does
+
+People ask for all of these in their own words:
+
+- **Memory.** It remembers a fact for the chat, or for every chat when someone
+  asks for that. Anyone can do either. A memory for every chat shows in all of
+  them, so it is no place for a secret.
+- **Checklist.** A chat has one list. Anyone adds to it, completes and reopens
+  items, and removes them.
+- **Reminders.** A person has one in each chat, for a time or again and again,
+  every 5 minutes or more. When it is due, the bot carries it out with all that
+  it can do, and says the result in the chat. Only its owner cancels it.
+- **Reactions.** It reacts to the message that asks, or to the one that message
+  replies to.
+- **Usage report.** It says how many tokens it used and about what they cost,
+  today, in the last 7 days, and in all.
+
+A reminder that comes due while the bot is stopped runs when it starts again.
+One that runs once is tried up to 3 times, 10 minutes apart, unless the bot
+already did something before it failed.
+
 ## The website
 
 Set `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD`
@@ -64,6 +85,17 @@ Set `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD`
 | `limits`          | Nobody has a limit.                                  |
 | `quoted messages` | The bot does not see the message someone replies to. |
 | `web search`      | The bot answers without searching the web.           |
+| `memory`          | The bot neither uses nor changes what it remembers.  |
+| `checklist`       | The bot neither sees nor changes the lists.          |
+| `reminders`       | Those that come due wait until it is on again.       |
+| `reactions`       | The bot does not react when asked to.                |
+| `usage report`    | The bot does not say what it used. It still counts.  |
 
-The page of `limits` lists the people who wrote to the bot, with the limit and a
-note for each.
+These have a page:
+
+- `limits` lists the people who wrote to the bot, with the limit and a note for
+  each.
+- `memory` lists what it remembers. The operator forgets one memory, those of a
+  chat, or all.
+- `reminders` lists what is planned. The operator cancels any of them.
+- `usage report` shows the cost of each day, and what each model was used for.

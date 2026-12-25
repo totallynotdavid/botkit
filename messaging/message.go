@@ -87,6 +87,9 @@ func (m Message) QuotedMedia() *Media {
 // Quoted is a message that another one replies to.
 type Quoted struct {
 	ID string
+	// Sender is the author's address as the service delivered it, like
+	// Message.Sender.
+	Sender Address
 	// User is the author's address, in the form of Message.User when the service
 	// disclosed it.
 	User Address

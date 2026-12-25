@@ -55,6 +55,8 @@ type Answer struct {
 	// Reaction is the emoji the bot left on the message: ✅ when a command
 	// worked, ❌ when it did not, and "" when the bot ignored it.
 	Reaction string
+	// ReactedTo is the ID of the message with the Reaction.
+	ReactedTo string
 	// Notified is the member whom the newest text notified without naming them, or
 	// empty.
 	Notified string
@@ -200,6 +202,8 @@ func (r *Room) Reply(from string, quoted Message, text string) Answer {
 		message.Quoted.User = fake.OwnAddress
 	}
 
+	message.Quoted.Sender = message.Quoted.User
+
 	return r.answer(func() { r.server.Deliver(message) })
 }
 
@@ -330,7 +334,7 @@ func (r *Room) answer(act func()) Answer {
 	}
 
 	for _, reaction := range r.server.Reactions()[reactions:] {
-		answer.Reaction = reaction.Emoji
+		answer.Reaction, answer.ReactedTo = reaction.Emoji, reaction.MessageID
 	}
 
 	answer.Deleted = len(r.server.Deleted()) > deleted

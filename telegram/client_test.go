@@ -65,7 +65,7 @@ func TestReceive(t *testing.T) {
 			}},
 			func(m *messaging.Message) {
 				m.Text = "why?"
-				m.Quoted = &messaging.Quoted{ID: "6", User: "900@telegram", FromBot: true, Text: "No."}
+				m.Quoted = &messaging.Quoted{ID: "6", Sender: "900@telegram", User: "900@telegram", FromBot: true, Text: "No."}
 			},
 		},
 	}

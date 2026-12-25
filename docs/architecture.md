@@ -47,7 +47,7 @@ mise exec -- go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./...
 | [`telegram`](../telegram)                       | The Telegram platform, and the only package that imports go-telegram: long polling, addresses, event translation, formatting, and group admins. |
 | [`internal/community`](../internal/community)   | The community bot's platforms and modules.                                                                                                      |
 | [`internal/team`](../internal/team)             | The team bot's platforms and modules.                                                                                                           |
-| [`internal/yunta`](../internal/yunta)           | The yunta bot: when it answers and what it says to the model, its conversations, and its limits.                                                |
+| [`internal/yunta`](../internal/yunta)           | The yunta bot: when it answers and what it says to the model, its limits, and what it keeps for a chat.                                         |
 | [`internal/aitest`](../internal/aitest)         | A made-up Claude for the tests of a bot that answers with one.                                                                                  |
 | [`internal/speech`](../internal/speech)         | The clients of the transcription and speech synthesis servers.                                                                                  |
 | [`internal/media`](../internal/media)           | Converting images, GIFs, video and audio via `ffmpeg` and `ffprobe` for stickers and voice notes.                                               |

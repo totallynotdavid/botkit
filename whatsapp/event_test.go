@@ -107,8 +107,9 @@ func TestAMessageForTheBotIsTold(t *testing.T) {
 			t.Errorf("%s: for the bot = %t, text %q; want %t, %q", name, got.ForBot(), got.WithoutTag(), test.forBot, test.rest)
 		}
 
-		if test.rest == question && (got.Quoted == nil || got.Quoted.ID != "MSG0" || got.Quoted.Text != "It rains.") {
-			t.Errorf("%s: quoted = %+v, want MSG0", name, got.Quoted)
+		if test.rest == question && (got.Quoted == nil || got.Quoted.ID != "MSG0" || got.Quoted.Text != "It rains." ||
+			!strings.HasSuffix(string(got.Quoted.Sender), "@lid")) {
+			t.Errorf("%s: quoted = %+v, want MSG0 from its hidden address", name, got.Quoted)
 		}
 	}
 }

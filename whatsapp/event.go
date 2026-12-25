@@ -240,7 +240,8 @@ func (s self) quoted(info *waE2E.ContextInfo) *messaging.Quoted {
 
 	author, err := types.ParseJID(info.GetParticipant())
 	if err == nil && !author.IsEmpty() {
-		quoted.User = address(author.ToNonAD())
+		quoted.Sender = address(author.ToNonAD())
+		quoted.User = quoted.Sender
 		quoted.FromBot = s.is(author)
 	}
 

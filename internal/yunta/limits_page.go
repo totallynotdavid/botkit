@@ -2,6 +2,7 @@ package yunta
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"maps"
 	"slices"
@@ -90,28 +91,20 @@ func (q quota) row(name string) module.Row {
 }
 
 func (l limits) quotas(ctx context.Context) (map[messaging.Address]quota, error) {
-	rows, err := l.database.QueryContext(ctx, `SELECT person, per_minute, note FROM yunta_quotas`)
-	if err != nil {
-		return nil, fmt.Errorf("read the quotas: %w", err)
-	}
-	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
-
-	quotas := map[messaging.Address]quota{}
-
-	for rows.Next() {
+	given, err := module.Read(ctx, l.database, func(rows *sql.Rows) (quota, error) {
 		var own quota
 
 		err := rows.Scan(&own.person, &own.perMinute, &own.note)
-		if err != nil {
-			return nil, fmt.Errorf("read a quota: %w", err)
-		}
 
-		quotas[own.person] = own
-	}
-
-	err = rows.Err()
+		return own, err
+	}, `SELECT person, per_minute, note FROM yunta_quotas`)
 	if err != nil {
 		return nil, fmt.Errorf("read the quotas: %w", err)
+	}
+
+	quotas := make(map[messaging.Address]quota, len(given))
+	for _, own := range given {
+		quotas[own.person] = own
 	}
 
 	return quotas, nil
