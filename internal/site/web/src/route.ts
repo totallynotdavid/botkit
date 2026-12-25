@@ -1,13 +1,21 @@
 import { createSignal } from "solid-js";
 
-const read = () => decodeURIComponent(location.pathname.slice(1));
+/** The first screen of the dashboard. */
+export const HOME = "/dashboard";
+
+const FEATURES = `${HOME}/features/`;
+
+const read = () =>
+  location.pathname.startsWith(FEATURES)
+    ? decodeURIComponent(location.pathname.slice(FEATURES.length))
+    : "";
 
 const [feature, setFeature] = createSignal(read());
 
-/** The feature whose page is open, or "" on the list. */
+/** The feature whose page is open, or "" on the first screen. */
 export { feature };
 
-export const linkTo = (name: string) => `/${encodeURIComponent(name)}`;
+export const linkTo = (name: string) => FEATURES + encodeURIComponent(name);
 
 /** Follows links between the pages without loading the app again. */
 export function followLinks() {
@@ -26,6 +34,8 @@ export function followLinks() {
     scrollTo(0, 0);
   };
   const onBack = () => setFeature(read());
+
+  if (!location.pathname.startsWith(HOME)) history.replaceState(null, "", HOME);
 
   document.addEventListener("click", onClick);
   addEventListener("popstate", onBack);

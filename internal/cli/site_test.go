@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +47,13 @@ func notes() module.Module {
 
 	return module.Module{
 		Name: "notes", About: "Keeps notes.",
+		Glance: func(context.Context, module.Visit) ([]module.Figure, error) {
+			return []module.Figure{{Label: "Notes", Value: strconv.Itoa(len(kept))}}, nil
+		},
+		Parts: []module.Module{
+			{Name: "paper", About: "Prints them.", Needs: "a printer"},
+			{Name: "ink", About: "Is there.", Fixed: true},
+		},
 		Page: []module.Section{{
 			Title: "All notes",
 			Read: func(context.Context, module.Visit) (module.Content, error) {
@@ -131,12 +139,14 @@ func TestTheWebsiteLetsOnlyItsOperatorSeeAndChangeTheBot(t *testing.T) {
 	const (
 		app     = "/notes"
 		bot     = "/site/bot"
+		home    = "/site/overview"
 		session = "/site/session"
 
 		page   = "/site/pages/notes"
 		add    = page + "/All%20notes/Add"
 		remove = page + "/All%20notes/Delete"
 		asJSON = `{"password":"` + sitePassword + `"}`
+		off    = `{"on":false}`
 	)
 
 	steps := []struct {
@@ -147,6 +157,7 @@ func TestTheWebsiteLetsOnlyItsOperatorSeeAndChangeTheBot(t *testing.T) {
 	}{
 		{name: "a stranger gets the app", method: http.MethodGet, path: app, status: http.StatusOK, has: "<script"},
 		{name: "but no list", method: http.MethodGet, path: bot, status: http.StatusUnauthorized, lacks: "notes"},
+		{name: "no overview", method: http.MethodGet, path: home, status: http.StatusUnauthorized, lacks: "Kit"},
 		{name: "no page", method: http.MethodGet, path: page, status: http.StatusUnauthorized, lacks: "bread"},
 		{name: "and no action", method: http.MethodPost, path: remove, body: `{"row":"1","input":{}}`, status: http.StatusUnauthorized},
 		{
@@ -159,6 +170,24 @@ func TestTheWebsiteLetsOnlyItsOperatorSeeAndChangeTheBot(t *testing.T) {
 		{
 			name: "the list", method: http.MethodGet, path: bot, status: http.StatusOK,
 			has: `{"name":"notes","about":"Keeps notes.","on":true,"page":true}`,
+		},
+		{
+			name: "what cannot run and what always does", method: http.MethodGet, path: bot, status: http.StatusOK,
+			has: `{"name":"paper","about":"Prints them.","of":"notes","needs":"a printer","on":false,"page":false},` +
+				`{"name":"ink","about":"Is there.","of":"notes","fixed":true,"on":true,"page":false}`,
+		},
+		{
+			name: "neither has a switch", method: http.MethodPut, path: "/site/features/paper", body: `{"on":true}`,
+			status: http.StatusUnprocessableEntity, has: "needs a printer",
+		},
+		{
+			name: "nor the other", method: http.MethodPut, path: "/site/features/ink", body: off,
+			status: http.StatusUnprocessableEntity, has: "always on",
+		},
+		{
+			name: "the overview", method: http.MethodGet, path: home, status: http.StatusOK,
+			has: `{"accounts":[{"service":"WhatsApp","name":"Kit","handle":"+51900000000","connected":true}],` +
+				`"glances":[{"feature":"notes","figures":[{"label":"Notes","value":"1"}],"page":true}]}`,
 		},
 		{name: "the page", method: http.MethodGet, path: page, status: http.StatusOK, has: `"cells":["Buy bread",{"at":"2026-05-04T10:00:00Z"}]`},
 		{
@@ -186,10 +215,11 @@ func TestTheWebsiteLetsOnlyItsOperatorSeeAndChangeTheBot(t *testing.T) {
 
 		{name: "a session opens no hook", method: http.MethodPost, path: app, status: http.StatusUnauthorized},
 		{name: "its token does", method: http.MethodPost, path: app, headers: []string{"Authorization", "Bearer " + hookToken}, status: http.StatusOK, has: "noted"},
-		{name: "switch it off", method: http.MethodPut, path: "/site/features/notes", body: `{"on":false}`, status: http.StatusOK, has: `"on":false`},
+		{name: "switch it off", method: http.MethodPut, path: "/site/features/notes", body: off, status: http.StatusOK, has: `"on":false`},
 		{name: "the hook is gone", method: http.MethodPost, path: app, headers: []string{"Authorization", "Bearer " + hookToken}, status: http.StatusNotFound},
+		{name: "and its figures", method: http.MethodGet, path: home, status: http.StatusOK, has: `"glances":[]`},
 		{name: "the page stays", method: http.MethodGet, path: page, status: http.StatusOK, has: "Call Ana"},
-		{name: "an unknown feature", method: http.MethodPut, path: "/site/features/nothing", body: `{"on":false}`, status: http.StatusNotFound},
+		{name: "an unknown feature", method: http.MethodPut, path: "/site/features/nothing", body: off, status: http.StatusNotFound},
 
 		{name: "sign out", method: http.MethodDelete, path: session, status: http.StatusOK},
 		{name: "nothing after it", method: http.MethodGet, path: bot, status: http.StatusUnauthorized},

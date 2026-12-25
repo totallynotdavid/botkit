@@ -21,6 +21,28 @@ func (r *Room) Page(feature, title string) module.Content {
 	return content
 }
 
+// Glance is what the overview of the website shows now of a feature.
+func (r *Room) Glance(feature string) []module.Figure {
+	r.t.Helper()
+
+	for _, glance := range r.jobs.built.Glances {
+		if glance.Feature != feature {
+			continue
+		}
+
+		figures, err := glance.Read(r.jobs.ctx, r.visit())
+		if err != nil {
+			r.t.Fatalf("botkittest: glance at %s: %v", feature, err)
+		}
+
+		return figures
+	}
+
+	r.t.Fatalf("botkittest: %s has nothing on the overview", feature)
+
+	return nil
+}
+
 // Press presses the button label in a section, as the operator, and returns what
 // the website answers. The row is the ID of the row with the button, or empty for
 // a button of the section. The input is the filled form, as JSON.

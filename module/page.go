@@ -237,6 +237,24 @@ type Page struct {
 	Sections []Section
 }
 
+// Glance is what the website shows about a feature on its first page.
+type Glance struct {
+	Feature string
+	Read    func(ctx context.Context, visit Visit) ([]Figure, error)
+}
+
+func (a *assembly) glance(built *Module) {
+	if built.Glance == nil {
+		return
+	}
+
+	if built.Name == "" {
+		panic("module: a module with a glance needs a name")
+	}
+
+	a.glances = append(a.glances, Glance{Feature: built.Name, Read: built.Glance})
+}
+
 // page adds the page of a module, and panics when two sections or two actions
 // would share an address.
 func (a *assembly) page(built *Module) {

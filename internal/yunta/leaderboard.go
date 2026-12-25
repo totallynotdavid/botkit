@@ -119,12 +119,9 @@ func newLeaderboard(host module.Host) (*leaderboard, error) {
 }
 
 func (l *leaderboard) modules() []module.Module {
-	if l.board == nil {
-		return nil
-	}
-
 	return []module.Module{{
-		Name: leaderboardFeature, About: "Says how your project stands in a public vote, and tells the groups that your operator chose when that changes.",
+		Needs: unmet(need{l.board != nil, "YUNTA_BOARD_URL and YUNTA_BOARD_PROJECT"}),
+		Name:  leaderboardFeature, About: "Says how your project stands in a public vote, and tells the groups that your operator chose when that changes.",
 		Guide: leaderboardGuide, Page: l.page(), OnDelete: deleteWatch,
 		Jobs: []module.Job{{Name: "tell the standing", Every: everyMinute, Run: l.run}},
 		Tools: []module.Tool{{

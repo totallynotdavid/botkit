@@ -5,10 +5,14 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"go.mau.fi/whatsmeow/proto/waSyncAction"
+	"go.mau.fi/whatsmeow/types/events"
 
 	"github.com/risinghq/botkit/internal/sqlite"
 	"github.com/risinghq/botkit/messaging"
@@ -148,6 +152,24 @@ func TestSecondConnectDeliversEachEventOnce(t *testing.T) {
 
 	if first.Load() != 1 || second.Load() != 1 {
 		t.Errorf("first handler got %d messages, second got %d; want 1 each", first.Load(), second.Load())
+	}
+}
+
+func TestTheAccountFollowsTheNameSetOnThePhone(t *testing.T) {
+	t.Parallel()
+
+	client, _ := pairedOffline(t, filepath.Join(t.TempDir(), "bot.db"))
+
+	err := client.Connect(t.Context(), func(messaging.Event) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.Dispatch(&events.PushNameSetting{Action: &waSyncAction.PushNameSetting{Name: new("Kit")}})
+
+	want := []messaging.Account{{Service: "WhatsApp", Name: "Kit", Handle: "+51900000000"}}
+	if accounts := client.Accounts(); !slices.Equal(accounts, want) {
+		t.Errorf("Accounts() = %+v, want %+v", accounts, want)
 	}
 }
 

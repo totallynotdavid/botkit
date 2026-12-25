@@ -56,6 +56,7 @@ var (
 	_ messaging.CommandMenu = (*Hub)(nil)
 	_ messaging.DutyTaker   = (*Hub)(nil)
 	_ messaging.Broadcasts  = (*Hub)(nil)
+	_ messaging.Identified  = (*Hub)(nil)
 )
 
 // origin is the Raw value of the media the hub delivers.
@@ -219,6 +220,26 @@ func (h *Hub) ServiceFor(addr messaging.Address) (messaging.Transport, error) {
 	return owner.Transport, nil
 }
 
+// Accounts returns those of every platform, and what the operator has to do for the
+// ones that are out.
+func (h *Hub) Accounts() []messaging.Account {
+	var all []messaging.Account
+
+	for _, each := range h.links {
+		remedy := h.remedy(each)
+
+		for _, account := range messaging.Accounts(each.Transport) {
+			if remedy != "" {
+				account.Connected, account.Remedy = false, remedy
+			}
+
+			all = append(all, account)
+		}
+	}
+
+	return all
+}
+
 // FindBroadcast asks each platform that has feeds until one knows the link. A
 // link names no platform, unlike an address.
 func (h *Hub) FindBroadcast(ctx context.Context, ref string) (messaging.Broadcast, error) {
@@ -241,6 +262,19 @@ func (h *Hub) FindBroadcast(ctx context.Context, ref string) (messaging.Broadcas
 	}
 
 	return messaging.Broadcast{}, err
+}
+
+// remedy lets h.mu go before anyone asks a platform, which holds a lock of its own
+// while it reports an event here.
+func (h *Hub) remedy(from *link) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if from.ended == nil {
+		return ""
+	}
+
+	return from.ended.Remedy
 }
 
 func (h *Hub) start() error {

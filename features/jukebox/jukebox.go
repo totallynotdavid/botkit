@@ -72,19 +72,24 @@ type track struct {
 // New is a module.New. Without ffmpeg on PATH the module registers no commands.
 func New(ctx context.Context, host module.Host) (module.Module, error) {
 	folder := library(host.Env.String(folderSetting, ""))
+	built := module.Module{Name: name, About: "Plays music in a call."}
 
 	converter, err := media.New()
 	if err != nil {
 		host.Log.InfoContext(ctx, "jukebox disabled: ffmpeg not found on PATH")
 
-		return module.Module{}, nil //nolint:nilerr // the bot runs without it.
+		built.Needs = "ffmpeg on the server"
+
+		return built, nil //nolint:nilerr // the bot runs without it.
 	}
 
 	feature := &jukebox{
 		folder: folder, converter: converter, log: host.Log, open: map[messaging.Address]*session{},
 	}
 
-	return module.Module{Name: name, About: "Plays music in a call.", Commands: feature.commands()}, nil
+	built.Commands = feature.commands()
+
+	return built, nil
 }
 
 // add puts next in the queue of community, and reports whether it opened a

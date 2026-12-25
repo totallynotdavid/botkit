@@ -51,6 +51,7 @@ func (c checklist) module() module.Module {
 	return module.Module{
 		Name: checklistFeature, About: "Keeps a checklist for each chat.",
 		Guide: checklistGuide, Knows: c.known, Tools: c.tools(), OnDelete: deleteItems,
+		Glance: counts(c.database, "Open checklist items", `yunta_items WHERE done_at = 0`),
 	}
 }
 

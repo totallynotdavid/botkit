@@ -1,15 +1,34 @@
-// What the bot answers under /site/. The types mirror internal/site/pages.go.
+// What the bot answers under /site/. The types mirror internal/site.
 
 export type Feature = {
   name: string;
   about: string;
   /** The feature that this one is a part of. */
   of?: string;
+  /** Always on, without a switch. */
+  fixed?: boolean;
+  /** What it cannot run without, and does not have. */
+  needs?: string;
   on: boolean;
   page: boolean;
 };
 
+export const hasSwitch = (one: Feature) => !one.fixed && !one.needs;
+
 export type Bot = { name: string; features: Feature[] };
+
+export type Account = {
+  service: string;
+  name?: string;
+  handle?: string;
+  connected: boolean;
+  /** What the operator has to do. Without it, the bot connects by itself. */
+  remedy?: string;
+};
+
+export type Glance = { feature: string; figures: Figure[]; page: boolean };
+
+export type Overview = { accounts: Account[]; glances: Glance[] };
 
 export type Figure = {
   label: string;
@@ -88,6 +107,8 @@ async function ask<T>(method: string, path: string, body?: unknown) {
 const part = encodeURIComponent;
 
 export const getBot = () => ask<Bot>("GET", "bot");
+
+export const getOverview = () => ask<Overview>("GET", "overview");
 
 export const getPage = (feature: string) =>
   ask<Page>("GET", `pages/${part(feature)}`);

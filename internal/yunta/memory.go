@@ -58,6 +58,7 @@ func (m memories) module() module.Module {
 	return module.Module{
 		Name: memoryFeature, About: "Remembers what people tell it to, in one chat or in all.",
 		Guide: memoryGuide, Knows: m.known, Tools: m.tools(), Page: m.page(), OnDelete: deleteMemories,
+		Glance: counts(m.database, "Memories", `yunta_memories`),
 	}
 }
 

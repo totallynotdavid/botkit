@@ -14,7 +14,10 @@ import (
 	"github.com/risinghq/botkit/module"
 )
 
-const moduleName = "transcribe"
+const (
+	moduleName = "transcribe"
+	about      = "Writes down voice messages and calls."
+)
 
 type transcribe struct {
 	speech module.Transcriber
@@ -27,13 +30,13 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		host.Log.InfoContext(ctx, "nothing is transcribed: no server is set",
 			slog.String("setting", config.KeyTranscribeURL))
 
-		return module.Module{}, nil
+		return module.Module{Name: moduleName, About: about, Needs: config.KeyTranscribeURL}, nil
 	}
 
 	feature := &transcribe{speech: host.Speech}
 	live := &calls{transcribe: feature, log: host.Log, prefix: host.Prefix, open: map[messaging.Address]*call{}}
 
-	return module.Module{Name: moduleName, About: "Writes down voice messages and calls.", Commands: append([]module.Command{{
+	return module.Module{Name: moduleName, About: about, Commands: append([]module.Command{{
 		Name:        moduleName,
 		Description: "Write down a voice message you reply to",
 		Place:       module.InBoth,

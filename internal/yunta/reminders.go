@@ -116,6 +116,7 @@ func (r reminders) module() module.Module {
 		Guide: remindersGuide, Knows: r.known, Tools: r.tools(), Page: r.page(),
 		Jobs:   []module.Job{{Name: "carry out reminders", Every: lookEvery, Run: r.run}},
 		OnMove: moveReminders, OnDelete: deleteReminders,
+		Glance: counts(r.database, "Reminders", `yunta_reminders`),
 	}
 }
 

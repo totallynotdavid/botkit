@@ -3,6 +3,7 @@ import { SchemeToggle } from "@risinghq/ui/solid/prefs";
 import { SkipLink } from "@risinghq/ui/solid/shell";
 import type { JSX } from "@solidjs/web";
 
+import { HOME } from "./route.ts";
 import "./Frame.css";
 
 export function Frame(props: {
@@ -14,7 +15,7 @@ export function Frame(props: {
     <div class="frame">
       <SkipLink />
       <header class="frame-bar">
-        <a href="/">{props.bot}</a>
+        <a href={HOME}>{props.bot}</a>
         <SchemeToggle />
         <Button variant="ghost" onClick={props.onLeave}>
           Sign out

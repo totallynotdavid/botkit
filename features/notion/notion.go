@@ -18,6 +18,9 @@ import (
 )
 
 const (
+	moduleName = "notion"
+	about      = "Reads and writes Notion, in the chats that are connected to it."
+
 	timeout = 30 * time.Second
 
 	// version fixes the shape of what Notion answers.
@@ -65,7 +68,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	if len(tokens) == 0 && entrance == nil {
 		host.Log.InfoContext(ctx, "notion disabled: NOTION_TOKENS and NOTION_CLIENT_ID are empty")
 
-		return module.Module{}, nil
+		return module.Module{Name: moduleName, About: about, Needs: "NOTION_TOKENS or NOTION_CLIENT_ID"}, nil
 	}
 
 	err = createChats(ctx, host.Database)
@@ -79,8 +82,8 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	}
 
 	built := module.Module{
-		Name:     "notion",
-		About:    "Reads and writes Notion, in the chats that are connected to it.",
+		Name:     moduleName,
+		About:    about,
 		Tools:    feature.tools(),
 		Knows:    feature.knows,
 		Page:     feature.page(),

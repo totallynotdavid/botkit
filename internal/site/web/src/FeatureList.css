@@ -1,31 +1,32 @@
-.features-head {
-  margin-block: var(--space-8) var(--space-8);
+.feature-group {
+  margin-block-start: var(--space-12);
 
-  & h1 {
-    font-size: clamp(2.5rem, 8vw, 3.5rem);
-    line-height: 1.05;
-    font-variant-numeric: tabular-nums;
+  & > h2 {
+    font-size: var(--text-lg);
   }
 
-  & p {
-    margin-block-start: var(--space-2);
+  & > p {
     color: var(--fg-muted);
-  }
-}
-
-.features {
-  padding: 0;
-  list-style: none;
-
-  & > li {
-    border-block-start: 1px solid var(--border);
-    padding-block: var(--space-2);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
   }
 
   & ul {
     padding: 0;
-    padding-inline-start: var(--space-6);
     list-style: none;
+  }
+
+  & > ul {
+    margin-block-start: var(--space-4);
+
+    & > li {
+      border-block-start: 1px solid var(--border);
+      padding-block: var(--space-2);
+    }
+  }
+
+  & li > ul {
+    padding-inline-start: var(--space-6);
   }
 }
 
@@ -46,17 +47,17 @@
     column-gap: var(--space-4);
   }
 
-  & h2 {
+  & h3 {
     font-size: var(--text-base);
     font-weight: 600;
     overflow-wrap: anywhere;
   }
 
   /* The indent of a part comes off its name, so every description lines up. */
-  .features ul & {
+  li li > & {
     --name: calc(11rem - var(--space-6));
 
-    & h2 {
+    & h3 {
       font-weight: 450;
     }
   }
@@ -66,8 +67,13 @@
     font-size: var(--text-sm);
   }
 
-  &[data-off] h2,
-  &[data-off] h2 a {
+  & strong {
+    color: var(--fg);
+    font-weight: 500;
+  }
+
+  &[data-off] h3,
+  &[data-off] h3 a {
     color: var(--fg-muted);
   }
 
@@ -86,7 +92,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .features ul {
+  /* As far as the text, which ends beside the switch here. */
+  .feature [data-slot="switch"]::after {
+    width: 3rem;
+  }
+
+  .feature-group li > ul {
     padding-inline-start: var(--space-4);
   }
 }

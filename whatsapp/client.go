@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.mau.fi/whatsmeow"
@@ -37,6 +38,7 @@ var (
 	_ messaging.FileSender  = (*Client)(nil)
 	_ messaging.Polls       = (*Client)(nil)
 	_ messaging.Self        = (*Client)(nil)
+	_ messaging.Identified  = (*Client)(nil)
 	_ messaging.Notifier    = (*Client)(nil)
 	_ messaging.ReadMarker  = (*Client)(nil)
 )
@@ -60,6 +62,9 @@ type Client struct {
 	// paired, so the client keeps its own handle.
 	lids store.LIDStore
 	log  *slog.Logger
+	// pushName is what people see over the bot's messages. whatsmeow changes its
+	// own copy without a lock.
+	pushName atomic.Pointer[string]
 
 	mu      sync.Mutex
 	session *session
@@ -97,7 +102,7 @@ func Open(ctx context.Context, database *sql.DB, log *slog.Logger) (*Client, err
 
 	client := whatsmeow.NewClient(device, waLogger{log: log, module: "Client"})
 
-	return &Client{
+	opened := &Client{
 		wa:          client,
 		dial:        client.ConnectContext,
 		groups:      server{client},
@@ -105,7 +110,12 @@ func Open(ctx context.Context, database *sql.DB, log *slog.Logger) (*Client, err
 		made:        created,
 		lids:        container.LIDMap,
 		log:         log,
-	}, nil
+	}
+
+	name := device.PushName
+	opened.pushName.Store(&name)
+
+	return opened, nil
 }
 
 func (c *Client) Connect(ctx context.Context, handle func(messaging.Event)) error {
@@ -162,6 +172,21 @@ func (c *Client) OwnAddress() messaging.Address {
 
 // SelfAddress reports the bot's own WhatsApp address.
 func (c *Client) SelfAddress() messaging.Address { return c.OwnAddress() }
+
+// Accounts returns the linked account.
+func (c *Client) Accounts() []messaging.Account {
+	account := messaging.Account{Service: serviceName, Connected: c.wa.IsLoggedIn()}
+
+	if name := c.pushName.Load(); name != nil {
+		account.Name = *name
+	}
+
+	if own := c.wa.Store.GetJID(); !own.IsEmpty() {
+		account.Handle = "+" + own.User
+	}
+
+	return []messaging.Account{account}
+}
 
 func (c *Client) SendText(
 	ctx context.Context, recipient messaging.Address, text string,
@@ -570,6 +595,11 @@ func (c *Client) receiver(ctx context.Context, handle func(messaging.Event)) fun
 	return func(raw any) {
 		c.places.follow(raw)
 		c.roster.follow(raw)
+
+		if renamed, isName := raw.(*events.PushNameSetting); isName {
+			name := renamed.Action.GetName()
+			c.pushName.Store(&name)
+		}
 
 		if change, isGroup := raw.(*events.GroupInfo); isGroup {
 			c.keepPromises(ctx, change)

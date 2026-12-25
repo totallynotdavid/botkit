@@ -27,10 +27,18 @@ type Feature struct {
 	Name, About string
 	// Of is the feature that this one is a part of, or empty.
 	Of string
+	// Fixed features cannot be switched off.
+	Fixed bool
+	// Needs is what the operator has to set before the feature can run, or empty.
+	Needs string
 	// On is what the operator chose. A part of a feature that is off does not run
 	// either.
 	On bool
 }
+
+// runs reports whether the feature itself lets it run, given that the operator
+// switched it off or not.
+func (f Feature) runs(isOff bool) bool { return f.Needs == "" && (f.Fixed || !isOff) }
 
 // Switches turn the named modules of a bot off and on, for all of its chats. The
 // database holds those that are off, so a new module starts on.
@@ -82,7 +90,7 @@ func (s *Switches) List() []Feature {
 
 	features := slices.Clone(s.features)
 	for index := range features {
-		features[index].On = !s.off[features[index].Name]
+		features[index].On = features[index].runs(s.off[features[index].Name])
 	}
 
 	return features
@@ -96,7 +104,7 @@ func (s *Switches) On(name string) bool {
 
 	for name != "" {
 		index := slices.IndexFunc(s.features, func(one Feature) bool { return one.Name == name })
-		if index < 0 || s.off[name] {
+		if index < 0 || !s.features[index].runs(s.off[name]) {
 			return false
 		}
 
@@ -106,13 +114,23 @@ func (s *Switches) On(name string) bool {
 	return true
 }
 
-// Set turns the feature called name on or off, from the next message on.
+// Set turns the feature called name on or off, from the next message on. It refuses
+// for one that has no choice.
 func (s *Switches) Set(ctx context.Context, name string, isOn bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if !slices.ContainsFunc(s.features, func(one Feature) bool { return one.Name == name }) {
+	index := slices.IndexFunc(s.features, func(one Feature) bool { return one.Name == name })
+	if index < 0 {
 		return ErrNoFeature
+	}
+
+	if s.features[index].Fixed {
+		return messaging.Refuse("This feature is always on.")
+	}
+
+	if needs := s.features[index].Needs; needs != "" {
+		return messaging.Refuse("This feature needs %s.", needs)
 	}
 
 	query := `INSERT OR IGNORE INTO module_switches (module) VALUES (?)`
@@ -139,6 +157,10 @@ func always() bool { return true }
 // name runs whenever the one it is a part of does.
 func (s *Switches) gate(built *Module, whole string, open gate) gate {
 	if built.Name == "" {
+		if built.Needs != "" || built.Fixed {
+			panic("module: a module that is Fixed or Needs something has to have a name")
+		}
+
 		return open
 	}
 
@@ -146,15 +168,15 @@ func (s *Switches) gate(built *Module, whole string, open gate) gate {
 		panic(fmt.Sprintf("module: two modules are called %q", built.Name))
 	}
 
-	name := built.Name
-	s.features = append(s.features, Feature{Name: name, About: built.About, Of: whole})
+	feature := Feature{Name: built.Name, About: built.About, Of: whole, Fixed: built.Fixed, Needs: built.Needs}
+	s.features = append(s.features, feature)
 
 	return func() bool {
 		s.mu.RLock()
-		off := s.off[name]
+		isOff := s.off[feature.Name]
 		s.mu.RUnlock()
 
-		return !off && open()
+		return feature.runs(isOff) && open()
 	}
 }
 

@@ -18,6 +18,9 @@ import (
 const (
 	perHour = 6
 
+	moduleName = "youtube"
+	about      = "Finds YouTube videos, reads them and sends them."
+
 	searchResults = 5
 
 	maxDescription = 800
@@ -47,7 +50,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 
 	host.Log.InfoContext(ctx, "youtube disabled: yt-dlp not found on PATH")
 
-	return module.Module{}, nil
+	return module.Module{Name: moduleName, About: about, Needs: "yt-dlp on the server"}, nil
 }
 
 // using runs the yt-dlp at path.
@@ -59,7 +62,7 @@ func using(path string, host module.Host) (module.Module, error) {
 
 	made := &feature{videos: youtube.New(path, host.Log), limit: limit}
 
-	return module.Module{Name: "youtube", About: "Finds YouTube videos, reads them and sends them.", Tools: []module.Tool{{
+	return module.Module{Name: moduleName, About: about, Tools: []module.Tool{{
 		Name:    "search_youtube",
 		Unasked: true,
 		Description: "Find videos on YouTube. It is free, so use it instead of a web search for anything about a video. " +

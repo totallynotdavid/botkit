@@ -21,6 +21,9 @@ type featureView struct {
 	Name  string `json:"name"`
 	About string `json:"about"`
 	Of    string `json:"of,omitempty"`
+	// Fixed and Needs are for a feature without a switch.
+	Fixed bool   `json:"fixed,omitempty"`
+	Needs string `json:"needs,omitempty"`
 	On    bool   `json:"on"`
 	// Page is set when there is more to see than the switch.
 	Page bool `json:"page"`
@@ -74,7 +77,8 @@ func (s *site) describe(*http.Request) (any, error) {
 
 	for _, feature := range s.bot.Switches.List() {
 		view.Features = append(view.Features, featureView{
-			Name: feature.Name, About: feature.About, Of: feature.Of, On: feature.On, Page: s.sections(feature.Name) != nil,
+			Name: feature.Name, About: feature.About, Of: feature.Of, Fixed: feature.Fixed, Needs: feature.Needs,
+			On: feature.On, Page: s.sections(feature.Name) != nil,
 		})
 	}
 

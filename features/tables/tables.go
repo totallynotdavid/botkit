@@ -21,6 +21,9 @@ import (
 )
 
 const (
+	moduleName = "tables"
+	about      = "Sends comparisons as a picture of a table."
+
 	maxColumns = 6
 	maxRows    = 20
 	maxTitle   = 80
@@ -44,7 +47,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	if errors.Is(err, exec.ErrNotFound) {
 		host.Log.InfoContext(ctx, "tables disabled", "error", err)
 
-		return module.Module{}, nil
+		return module.Module{Name: moduleName, About: about, Needs: "typst and prlimit on the server"}, nil
 	}
 
 	if err != nil {
@@ -53,7 +56,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 
 	feature := &tables{runner: runner.WithSystemFonts()}
 
-	return module.Module{Name: "tables", About: "Sends comparisons as a picture of a table.", Tools: []module.Tool{{
+	return module.Module{Name: moduleName, About: about, Tools: []module.Tool{{
 		Name: "send_table",
 		Description: "Send a table as a picture, when the answer compares several things over the same points, " +
 			"or lists several facts of one thing. A sentence or a short list needs no table. " +
