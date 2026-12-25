@@ -25,8 +25,8 @@ const (
 	deferTimeout = 3 * time.Second
 )
 
-// interaction is a slash command or a pressed button, which the user sees as
-// "thinking" until it is answered.
+// interaction is a slash command or a pressed button that can still be answered.
+// The user sees a slash command as "thinking" until then.
 type interaction struct {
 	application snowflake.ID
 	token       string
@@ -279,12 +279,13 @@ func (c *Client) answer(
 }
 
 // send replaces the "thinking" notice with message, or follows the answers
-// before it. A poll cannot be put there by an edit, and Discord puts the first
-// follow-up there itself.
+// before it. A press has no notice: what its response would edit is the message
+// with the button. A poll cannot be put there by an edit, and Discord puts the
+// first follow-up there itself.
 func send(
 	ctx context.Context, disgo *disgobot.Client, asked *interaction, message *api.MessageCreate,
 ) (*api.Message, error) {
-	if asked.answered || message.Poll != nil {
+	if asked.private || asked.answered || message.Poll != nil {
 		return disgo.Rest.CreateFollowupMessage( //nolint:wrapcheck // the caller names the operation.
 			asked.application, asked.token, *message, rest.WithCtx(ctx))
 	}

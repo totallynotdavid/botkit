@@ -64,7 +64,8 @@ func (c *Client) ReplyButtons(
 
 // onPress delivers the command of a pressed button as written by who pressed it.
 // Only they see what answers it, so a channel does not fill with the answers to
-// a button that stays there.
+// a button that stays there. Discord shows nothing until then, because not every
+// press gets an answer.
 func (c *Client) onPress(running *session, event *events.ComponentInteractionCreate) {
 	data, isButton := event.Data.(api.ButtonInteractionData)
 	if !isButton {
@@ -74,8 +75,7 @@ func (c *Client) onPress(running *session, event *events.ComponentInteractionCre
 	ctx, cancel := context.WithTimeout(context.Background(), deferTimeout)
 	defer cancel()
 
-	err := event.Respond(api.InteractionResponseTypeDeferredCreateMessage,
-		api.MessageCreate{Flags: api.MessageFlagEphemeral}, rest.WithCtx(ctx))
+	err := event.Respond(api.InteractionResponseTypeDeferredUpdateMessage, nil, rest.WithCtx(ctx))
 	if err != nil {
 		c.log.Warn("could not accept a pressed button", slog.Any("error", err))
 
