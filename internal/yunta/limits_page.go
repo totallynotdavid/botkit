@@ -28,8 +28,8 @@ func (l limits) page() []module.Section {
 
 	return []module.Section{{
 		Title: "People",
-		About: fmt.Sprintf("Everyone who has written to the bot. Without a limit of their own they get %s a minute.",
-			counted(l.perMinute, "answer")),
+		About: fmt.Sprintf("Everyone who has written to the bot. Without a limit of their own they get %s a minute, and the supporters (★) %d.",
+			counted(l.perMinute, "answer"), l.forSupporters),
 		Read: l.read,
 		RowActions: []module.Action{{
 			Label: "Set limit",
@@ -62,28 +62,39 @@ func (l limits) read(ctx context.Context, visit module.Visit) (module.Content, e
 		return module.Content{}, err
 	}
 
+	helped, err := l.supporters.identities(ctx)
+	if err != nil {
+		return module.Content{}, err
+	}
+
 	content := module.Content{Columns: []string{"Person", "A minute", "Note"}, Empty: "Nobody has written to the bot yet."}
 
 	for _, one := range people {
+		isSupporter := helped[identityOf(string(one.Address))]
+
 		own, isSet := quotas[one.Address]
 		if !isSet {
-			own = quota{person: one.Address, perMinute: l.perMinute}
+			own = quota{person: one.Address, perMinute: l.usual(isSupporter)}
 		}
 
-		content.Rows = append(content.Rows, own.row(one.Name))
+		content.Rows = append(content.Rows, own.row(one.Name, isSupporter))
 
 		delete(quotas, one.Address)
 	}
 
 	// The kit knows no names from the time before the website was open.
 	for _, person := range slices.Sorted(maps.Keys(quotas)) {
-		content.Rows = append(content.Rows, quotas[person].row(visit.Person(ctx, person)))
+		content.Rows = append(content.Rows, quotas[person].row(visit.Person(ctx, person), helped[identityOf(string(person))]))
 	}
 
 	return content, nil
 }
 
-func (q quota) row(name string) module.Row {
+func (q quota) row(name string, isSupporter bool) module.Row {
+	if isSupporter {
+		name = "★ " + name
+	}
+
 	return module.Row{
 		ID: string(q.person), Cells: []any{name, q.perMinute, q.note},
 		Values: map[string]any{"limit": q.perMinute, "note": q.note},

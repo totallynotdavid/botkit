@@ -16,19 +16,24 @@ It runs on WhatsApp unless `BOTKIT_PLATFORMS` says otherwise. It needs an
 YUNTA_API_KEY=... mise exec -- bin/botkit-yunta run
 ```
 
-| Variable              | Default                              | Meaning                                                            |
-| --------------------- | ------------------------------------ | ------------------------------------------------------------------ |
-| `YUNTA_API_KEY`       | none                                 | Key of the Claude API. The bot does not start without it.          |
-| `YUNTA_API_URL`       | `https://api.anthropic.com`          | Address of the API.                                                |
-| `YUNTA_MODEL`         | `claude-haiku-5-5`                   | Model that answers.                                                |
-| `YUNTA_TIME_ZONE`     | `UTC`                                | Time zone of the group, such as `America/Lima`.                    |
-| `YUNTA_PER_MINUTE`    | `1`                                  | Messages a minute that each person gets answered, at least 1.      |
-| `YUNTA_DIRECT_CHATS`  | `false`                              | Answer in private chats too, without a tag.                        |
-| `YUNTA_TIMEOUT`       | `3m`                                 | Longest time for one answer, at least 1s.                          |
-| `YUNTA_VOICES`        | `alloy,echo,fable,onyx,nova,shimmer` | Voices that people can ask for, by the names of the speech server. |
-| `YUNTA_IMAGE_API_KEY` | none                                 | Key of an image model. Without it the bot draws no stickers.       |
-| `YUNTA_IMAGE_API_URL` | `https://api.openai.com/v1`          | Address of an API that speaks the OpenAI images protocol.          |
-| `YUNTA_IMAGE_MODEL`   | `gpt-image-1`                        | Model that draws.                                                  |
+| Variable                      | Default                                      | Meaning                                                                                                              |
+| ----------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `YUNTA_API_KEY`               | none                                         | Key of the Claude API. The bot does not start without it.                                                            |
+| `YUNTA_API_URL`               | `https://api.anthropic.com`                  | Address of the API.                                                                                                  |
+| `YUNTA_MODEL`                 | `claude-haiku-5-5`                           | Model that answers.                                                                                                  |
+| `YUNTA_TIME_ZONE`             | `UTC`                                        | Time zone of the group, such as `America/Lima`.                                                                      |
+| `YUNTA_PER_MINUTE`            | `1`                                          | Messages a minute that each person gets answered, at least 1.                                                        |
+| `YUNTA_DIRECT_CHATS`          | `false`                                      | Answer in private chats too, without a tag.                                                                          |
+| `YUNTA_TIMEOUT`               | `3m`                                         | Longest time for one answer, at least 1s.                                                                            |
+| `YUNTA_VOICES`                | `alloy,echo,fable,onyx,nova,shimmer`         | Voices that people can ask for, by the names of the speech server.                                                   |
+| `YUNTA_IMAGE_API_KEY`         | none                                         | Key of an image model. Without it the bot draws no stickers.                                                         |
+| `YUNTA_IMAGE_API_URL`         | `https://api.openai.com/v1`                  | Address of an API that speaks the OpenAI images protocol.                                                            |
+| `YUNTA_IMAGE_MODEL`           | `gpt-image-1`                                | Model that draws.                                                                                                    |
+| `YUNTA_PER_MINUTE_SUPPORTERS` | `5`                                          | Messages a minute that a [supporter](#supporters-and-the-roadmap) gets answered. Never less than `YUNTA_PER_MINUTE`. |
+| `YUNTA_CHIP_IN`               | none                                         | What the bot says to someone who wants to help, such as a link.                                                      |
+| `YUNTA_COFFEE_SECRET`         | none                                         | Signing secret of the webhook of Buy Me a Coffee.                                                                    |
+| `YUNTA_COFFEE_TOKEN`          | none                                         | Token for the API of Buy Me a Coffee.                                                                                |
+| `YUNTA_COFFEE_API_URL`        | `https://developers.buymeacoffee.com/api/v1` | Address of that API.                                                                                                 |
 
 The settings [shared by the bots](configuration.md#shared-by-the-bots) apply
 too, except `BOTKIT_RATE_LIMIT_*`: this bot has limits of its own.
@@ -52,7 +57,8 @@ When no answer comes, it says that it got tangled up.
 
 Each person gets `YUNTA_PER_MINUTE` messages a minute answered, across all
 chats. Over that, the bot says once how long to wait, and then stays silent
-until the wait is over. The operator can give one person another limit.
+until the wait is over. A supporter gets `YUNTA_PER_MINUTE_SUPPORTERS`. The
+operator can give one person another limit, which comes before both.
 
 ## The conversation
 
@@ -91,6 +97,8 @@ People ask for all of these in their own words:
 - **Google Sheets.** It reads a public sheet from its link. It also reads, adds
   to and changes
   [those shared with its account](notion-and-sheets.md#google-sheets).
+- **Supporters and the roadmap.** It says who helps to run it and what gets
+  built next. Supporters [vote and suggest](#supporters-and-the-roadmap).
 
 A reminder that comes due while the bot is stopped runs when it starts again.
 One that runs once is tried up to 3 times, 10 minutes apart, unless the bot
@@ -162,6 +170,31 @@ both in at most 16 MB or what the platform takes. It also makes a sticker of a
 moment. Each person gets 6 of these an hour, and a restart starts the hour anew.
 While it works on one, the message that asks has an ⏳.
 
+## Supporters and the roadmap
+
+A supporter is someone who chipped in to run the bot. The operator adds them on
+[the website](#the-website), with how they helped and how many coffees that was
+worth. The bot tells anyone who asks their names, how they helped and the note.
+It never tells the coffees.
+
+To vote, a supporter needs to be known in the chats. The operator writes their
+phone number, or their id on the platform, under "Who they are". A supporter
+backs up to 3 open items at a time. A vote weighs one point for each coffee, up
+to 5. When an item is shipped or declined, its votes are free again. A
+suggestion waits until the operator approves it.
+
+Buy Me a Coffee can add who pays:
+
+- **At once.** Set `BOTKIT_HTTP_ADDR` and `BOTKIT_HTTP_URL`
+  ([how](configuration.md#website)). Create a webhook there with the address
+  `BOTKIT_HTTP_URL` followed by `/coffee`, and choose the events for a payment,
+  a start and a refund. Put its signing secret in `YUNTA_COFFEE_SECRET`. A
+  refund removes the supporter. A test event adds nobody.
+- **On request.** Set `YUNTA_COFFEE_TOKEN`. The `supporters` page then has a
+  button that reads the whole list, and adds who is missing.
+
+Neither knows who that is in the chats. The operator adds it.
+
 ## Addresses that the model chooses
 
 The model chooses the addresses that the bot opens. They are on the open web
@@ -174,30 +207,32 @@ words of the chat. Switch `files`, `screenshots`, `sticker making` and
 Set `BOTKIT_HTTP_ADDR` and `BOTKIT_SITE_PASSWORD`
 ([how](configuration.md#website)). The operator turns these off and on there:
 
-| Feature              | While it is off                                      |
-| -------------------- | ---------------------------------------------------- |
-| `limits`             | Nobody has a limit.                                  |
-| `quoted messages`    | The bot does not see the message someone replies to. |
-| `web search`         | The bot answers without searching the web.           |
-| `memory`             | The bot neither uses nor changes what it remembers.  |
-| `checklist`          | The bot neither sees nor changes the lists.          |
-| `reminders`          | Those that come due wait until it is on again.       |
-| `reactions`          | The bot does not react when asked to.                |
-| `usage report`       | The bot does not say what it used. It still counts.  |
-| `sticker collecting` | The bot keeps no more stickers that people send.     |
-| `sticker sending`    | The bot does not send those it keeps.                |
-| `sticker making`     | The bot makes none of a file or a link.              |
-| `sticker drawing`    | The bot draws none.                                  |
-| `sticker sound`      | Every sticker is silent.                             |
-| `sticker names`      | Nobody renames one by asking for it.                 |
-| `files`              | The bot sends none from the web.                     |
-| `voice notes`        | The bot does not speak.                              |
-| `polls`              | The bot asks nobody to vote.                         |
-| `layouts`            | The bot draws no tables or cards.                    |
-| `screenshots`        | The bot sends no pictures of web pages.              |
-| `youtube`            | The bot finds, reads and sends no videos of YouTube. |
-| `notion`             | The bot reaches no Notion, and connects no chat.     |
-| `sheets`             | The bot neither reads nor changes a Google sheet.    |
+| Feature              | While it is off                                        |
+| -------------------- | ------------------------------------------------------ |
+| `limits`             | Nobody has a limit.                                    |
+| `quoted messages`    | The bot does not see the message someone replies to.   |
+| `web search`         | The bot answers without searching the web.             |
+| `memory`             | The bot neither uses nor changes what it remembers.    |
+| `checklist`          | The bot neither sees nor changes the lists.            |
+| `reminders`          | Those that come due wait until it is on again.         |
+| `reactions`          | The bot does not react when asked to.                  |
+| `usage report`       | The bot does not say what it used. It still counts.    |
+| `sticker collecting` | The bot keeps no more stickers that people send.       |
+| `sticker sending`    | The bot does not send those it keeps.                  |
+| `sticker making`     | The bot makes none of a file or a link.                |
+| `sticker drawing`    | The bot draws none.                                    |
+| `sticker sound`      | Every sticker is silent.                               |
+| `sticker names`      | Nobody renames one by asking for it.                   |
+| `files`              | The bot sends none from the web.                       |
+| `voice notes`        | The bot does not speak.                                |
+| `polls`              | The bot asks nobody to vote.                           |
+| `layouts`            | The bot draws no tables or cards.                      |
+| `screenshots`        | The bot sends no pictures of web pages.                |
+| `youtube`            | The bot finds, reads and sends no videos of YouTube.   |
+| `notion`             | The bot reaches no Notion, and connects no chat.       |
+| `sheets`             | The bot neither reads nor changes a Google sheet.      |
+| `supporters`         | The bot does not say who helps. They keep their limit. |
+| `roadmap`            | Nobody sees it, votes or suggests.                     |
 
 These have a page:
 
@@ -213,3 +248,6 @@ These have a page:
   disconnects any, and connects chats to the workspaces of `NOTION_TOKENS`.
 - `sheets` gives a sheet a name in a chat, so that people can ask for it without
   its link.
+- `supporters` lists who helped. The operator adds, changes and removes them.
+- `roadmap` lists the suggestions, the open items with their points, and what is
+  finished or declined. The operator adds items and moves them between these.
