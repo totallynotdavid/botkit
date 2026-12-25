@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	_ "time/tzdata" // for a host without the timezone database.
 
 	"github.com/risinghq/botkit/ai"
 	"github.com/risinghq/botkit/messaging"
@@ -38,6 +39,7 @@ type answers struct {
 	switches *module.Switches
 	history  history
 	limits   limits
+	usage    usage
 
 	zone    *time.Location
 	direct  bool
@@ -59,6 +61,7 @@ func newAnswers(ctx context.Context, host module.Host) (module.Module, error) {
 		switches: host.Switches,
 		history:  history{database: host.Database},
 		limits:   limits{database: host.Database, perMinute: host.Env.Int("YUNTA_PER_MINUTE", 1, 1)},
+		usage:    usage{database: host.Database, zone: zone},
 		zone:     zone,
 		direct:   host.Env.Bool("YUNTA_DIRECT_CHATS", false),
 		timeout:  host.Env.Duration("YUNTA_TIMEOUT", defaultTimeout, time.Second),
@@ -75,7 +78,8 @@ func newAnswers(ctx context.Context, host module.Host) (module.Module, error) {
 		return module.Module{}, fmt.Errorf("YUNTA_TIME_ZONE: %w", noZone)
 	}
 
-	_, err := host.Database.ExecContext(ctx, historySchema+limitsSchema)
+	_, err := host.Database.ExecContext(ctx,
+		historySchema+limitsSchema+memorySchema+checklistSchema+remindersSchema+usageSchema)
 	if err != nil {
 		return module.Module{}, fmt.Errorf("create the tables: %w", err)
 	}
@@ -90,6 +94,11 @@ func newAnswers(ctx context.Context, host module.Host) (module.Module, error) {
 			{Name: limitsFeature, About: "Limits how many messages a minute each person gets answered.", Page: bot.limits.page()},
 			{Name: quotedFeature, About: "Sees the message that someone replies to when they tag the bot."},
 			{Name: searchFeature, About: "Searches the web for what may have changed."},
+			memories{database: host.Database, zone: zone}.module(),
+			checklist{database: host.Database}.module(),
+			reminders{database: host.Database, zone: zone, carryOut: bot.carryOut}.module(),
+			reactions{log: host.Log}.module(),
+			bot.usage.module(),
 		},
 	}, nil
 }
@@ -153,17 +162,7 @@ func (a *answers) answer(ctx context.Context, msg messaging.Message, chat *messa
 	stop := chat.ShowTyping(ctx)
 	defer stop()
 
-	past, err := a.history.of(ctx, msg.Chat)
-	if err != nil {
-		return err
-	}
-
-	asked := a.question(ctx, msg, chat)
-
-	reply, failure := a.think(ctx, ai.Prompt{
-		Rules: a.rules(), Situation: situation(msg), Past: past, Asked: asked, Zone: a.zone,
-		Tools: a.tools, Message: msg, Chat: chat, Search: a.switches.On(searchFeature),
-	})
+	reply, failure := a.think(ctx, msg, chat, a.question(ctx, msg, chat))
 
 	stop()
 
@@ -173,33 +172,94 @@ func (a *answers) answer(ctx context.Context, msg messaging.Message, chat *messa
 
 	// Without text, a tool gave the answer.
 	if reply.Answer != "" {
-		reply.Answer = withSources(reply.Answer, reply.Sources)
-
-		_, err = chat.Notify(ctx, reply.Answer)
+		_, err := chat.Notify(ctx, reply.Answer)
 		if err != nil {
 			return err
 		}
 	}
 
-	// The person has the answer by now, so a stopping bot still saves it.
+	return a.keep(ctx, msg, reply)
+}
+
+// carryOut answers a reminder as if its owner had asked for the task just now, but
+// without a message to reply to. It reports false when it failed and did nothing.
+// Nobody waits for it, so a failure is only logged.
+func (a *answers) carryOut(ctx context.Context, transport messaging.Transport, due *reminder, now time.Time) bool {
+	msg := messaging.Message{
+		Chat: due.chat, Community: due.community, Group: due.isGroup, Time: now,
+		Sender: due.person, User: due.person, PushName: due.name, Text: due.task,
+	}
+	chat := messaging.NewUnaskedChat(transport, msg)
+
+	reply, err := a.think(ctx, msg, chat, ai.Question{At: now, From: due.name, Text: dueNow + "\n" + due.task})
+	if err == nil && reply.Answer != "" {
+		err = chat.SendTo(ctx, due.chat, reply.Answer)
+	}
+
+	if err != nil {
+		a.log.ErrorContext(ctx, "could not carry out a reminder", "error", err)
+
+		return reply.Used.Acted()
+	}
+
+	err = a.keep(ctx, msg, reply)
+	if err != nil {
+		a.log.ErrorContext(ctx, "could not keep what a reminder did", "error", err)
+	}
+
+	return true
+}
+
+// keep adds reply to the conversation. The person has it by now, so a stopping bot
+// still saves it.
+func (a *answers) keep(ctx context.Context, msg messaging.Message, reply ai.Reply) error {
 	saving, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
 	defer cancel()
 
 	return a.history.save(saving, msg, reply.Exchange)
 }
 
-func (a *answers) think(ctx context.Context, prompt ai.Prompt) (ai.Reply, error) {
+// think asks the model, with everything that it may know and do in the chat of msg.
+func (a *answers) think(ctx context.Context, msg messaging.Message, chat *messaging.Chat, asked ai.Question) (ai.Reply, error) {
+	past, err := a.history.of(ctx, msg.Chat)
+	if err != nil {
+		return ai.Reply{}, err
+	}
+
 	thinking, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
 
-	reply, err := a.model.Answer(thinking, prompt)
-	took := reply.Usage
+	reply, err := a.model.Answer(thinking, ai.Prompt{
+		Rules: a.rules(), Situation: a.situation(msg), Past: past, Asked: asked, Zone: a.zone,
+		Tools: a.tools, Message: msg, Chat: chat, Search: a.switches.On(searchFeature),
+	})
+	if reply.Answer != "" {
+		reply.Answer = withSources(reply.Answer, reply.Sources)
+	}
 
+	took := reply.Usage
 	a.log.InfoContext(ctx, "asked the model",
 		"dollars", took.Cost.String(), "input", took.Input, "cached", took.Cached, "output", took.Output,
-		"searches", took.Searches, "exchanges", len(prompt.Past), "answered", err == nil)
+		"searches", took.Searches, "exchanges", len(past), "answered", err == nil)
+	a.count(ctx, forAnswer, took, msg.Time)
 
 	return reply, err
+}
+
+// count adds what a call took to the usage report. A failure to do so must not
+// cost the answer.
+func (a *answers) count(ctx context.Context, kind string, took ai.Usage, now time.Time) {
+	if took == (ai.Usage{}) {
+		return
+	}
+
+	saving, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
+	defer cancel()
+
+	err := a.usage.save(saving, kind, a.about.model, took, now)
+	if err != nil {
+		a.log.ErrorContext(ctx, "could not count a call of the model", "error", err)
+	}
 }
 
 // apologize says that there is no answer, unless a tool has already done what the

@@ -6,6 +6,36 @@ import (
 	"fmt"
 )
 
+// Read returns what scan makes of each row that the query finds.
+func Read[T any](
+	ctx context.Context, database *sql.DB, scan func(*sql.Rows) (T, error), query string, args ...any,
+) ([]T, error) {
+	rows, err := database.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read: %w", err)
+	}
+
+	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
+
+	var found []T
+
+	for rows.Next() {
+		item, err := scan(rows)
+		if err != nil {
+			return nil, fmt.Errorf("read a row: %w", err)
+		}
+
+		found = append(found, item)
+	}
+
+	err = rows.Err()
+	if err != nil {
+		return nil, fmt.Errorf("read the rows: %w", err)
+	}
+
+	return found, nil
+}
+
 // Change runs a statement that writes and reports whether it changed a row.
 func Change(ctx context.Context, database *sql.DB, query string, args ...any) (bool, error) {
 	result, err := database.ExecContext(ctx, query, args...)

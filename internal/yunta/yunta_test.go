@@ -227,11 +227,13 @@ func TestASwitchedOffFeatureIsGoneFromTheAnswers(t *testing.T) {
 
 	room.Write(ana, tag+" one")
 
-	if heard := model.Heard(); !strings.Contains(heard.Rules, "Searches the web") || len(heard.Tools) != 1 {
+	if heard := model.Heard(); !strings.Contains(heard.Rules, "Searches the web") || len(heard.Tools) == 0 {
 		t.Errorf("with the search the model has the tools %v and the rules %q", heard.Tools, heard.Rules)
 	}
 
-	for _, feature := range []string{"limits", "quoted messages", "web search"} {
+	for _, feature := range []string{
+		"limits", "quoted messages", "web search", "memory", "checklist", "reminders", "reactions", "usage report",
+	} {
 		room.Switch(feature, false)
 	}
 

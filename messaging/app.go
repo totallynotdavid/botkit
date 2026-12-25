@@ -206,12 +206,11 @@ func (c *Chat) DeleteQuoted(ctx context.Context) error {
 		return err
 	}
 
-	quoted := c.msg.Quoted
-	if quoted == nil {
+	if c.msg.Quoted == nil {
 		return nil
 	}
 
-	err = c.client.DeleteMessage(ctx, Message{ID: quoted.ID, Chat: c.msg.Chat, Sender: quoted.User, User: quoted.User})
+	err = c.client.DeleteMessage(ctx, c.quoted())
 	if err != nil {
 		return fmt.Errorf("delete the quoted message: %w", err)
 	}
@@ -428,6 +427,25 @@ func (c *Chat) React(ctx context.Context, emoji string) error {
 	return nil
 }
 
+// ReactQuoted is React for the message that this one replies to, if any.
+func (c *Chat) ReactQuoted(ctx context.Context, emoji string) error {
+	err := c.check()
+	if err != nil {
+		return err
+	}
+
+	if c.msg.Quoted == nil {
+		return nil
+	}
+
+	err = c.client.React(ctx, c.quoted(), emoji)
+	if err != nil {
+		return fmt.Errorf("react to the quoted message: %w", err)
+	}
+
+	return nil
+}
+
 // Download fetches the bytes of an attachment of a received message.
 func (c *Chat) Download(ctx context.Context, media *Media) ([]byte, error) {
 	err := c.check()
@@ -441,6 +459,16 @@ func (c *Chat) Download(ctx context.Context, media *Media) ([]byte, error) {
 	}
 
 	return data, nil
+}
+
+// quoted is the message that this one replies to, as the service wants it named.
+func (c *Chat) quoted() Message {
+	quoted := c.msg.Quoted
+
+	return Message{
+		ID: quoted.ID, Chat: c.msg.Chat, Community: c.msg.Community, Group: c.msg.Group,
+		Sender: quoted.Sender, User: quoted.User,
+	}
 }
 
 // check returns an error rather than a *SessionEndedError so a nil result is

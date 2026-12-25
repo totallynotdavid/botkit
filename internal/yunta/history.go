@@ -9,6 +9,7 @@ import (
 
 	"github.com/risinghq/botkit/ai"
 	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 // Times are Unix seconds.
@@ -36,32 +37,18 @@ type history struct {
 
 // of is the conversation of chat, oldest first.
 func (h history) of(ctx context.Context, chat messaging.Address) ([]ai.Exchange, error) {
-	rows, err := h.database.QueryContext(ctx,
-		`SELECT asker, question, used, answer, at FROM yunta_exchanges WHERE chat = ? ORDER BY id DESC LIMIT ?`,
-		chat, maxExchanges)
-	if err != nil {
-		return nil, fmt.Errorf("read the conversation: %w", err)
-	}
-	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
-
-	past := make([]ai.Exchange, 0, maxExchanges)
-
-	for rows.Next() {
+	past, err := module.Read(ctx, h.database, func(rows *sql.Rows) (ai.Exchange, error) {
 		var (
 			made    ai.Exchange
 			seconds int64
 		)
 
 		err := rows.Scan(&made.Question.From, &made.Question.Text, &made.Used, &made.Answer, &seconds)
-		if err != nil {
-			return nil, fmt.Errorf("read an exchange: %w", err)
-		}
-
 		made.Question.At = time.Unix(seconds, 0)
-		past = append(past, made)
-	}
 
-	err = rows.Err()
+		return made, err
+	}, `SELECT asker, question, used, answer, at FROM yunta_exchanges WHERE chat = ? ORDER BY id DESC LIMIT ?`,
+		chat, maxExchanges)
 	if err != nil {
 		return nil, fmt.Errorf("read the conversation: %w", err)
 	}
