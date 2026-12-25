@@ -401,6 +401,31 @@ func (c *Client) ShowTyping(ctx context.Context, chat messaging.Address) error {
 	return nil
 }
 
+// DeleteMessage needs Manage Messages for a message of another member.
+func (c *Client) DeleteMessage(ctx context.Context, msg messaging.Message) error {
+	disgo, err := c.connected()
+	if err != nil {
+		return err
+	}
+
+	channel, err := parseID(msg.Chat)
+	if err != nil {
+		return err
+	}
+
+	message, err := parseSnowflake(msg.ID)
+	if err != nil {
+		return err
+	}
+
+	err = disgo.Rest.DeleteMessage(channel, message, rest.WithCtx(ctx))
+	if err != nil {
+		return fmt.Errorf("delete message %s: %w", msg.ID, err)
+	}
+
+	return nil
+}
+
 // React replaces the bot's reaction. Discord keeps every reaction a user adds,
 // so the client removes the one it set before.
 func (c *Client) React(ctx context.Context, msg messaging.Message, emoji string) error {

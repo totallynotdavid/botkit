@@ -30,6 +30,9 @@ type Transport interface {
 	// may refuse to edit an old message.
 	EditText(ctx context.Context, sent Sent, text string) (Sent, error)
 	SendImage(ctx context.Context, recipient Address, img Image) error
+	// DeleteMessage removes msg for everyone in its chat. It refuses when the
+	// service does not let the bot, as when it is no admin of the group.
+	DeleteMessage(ctx context.Context, msg Message) error
 	// React sets emoji as the bot's reaction to msg. An empty emoji removes it.
 	React(ctx context.Context, msg Message, emoji string) error
 	Download(ctx context.Context, media *Media) ([]byte, error)

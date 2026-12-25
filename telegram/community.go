@@ -30,21 +30,21 @@ type member struct {
 	// writes is false for someone who was timed out.
 	writes bool
 
-	restricts, changesInfo, invites bool
+	restricts, deletes, changesInfo, invites bool
 }
 
 func readMember(found *models.ChatMember) (member, bool) {
 	switch {
 	case found.Owner != nil:
 		return member{
-			user: found.Owner.User, admin: true, writes: true, restricts: true, changesInfo: true, invites: true,
+			user: found.Owner.User, admin: true, writes: true, restricts: true, deletes: true, changesInfo: true, invites: true,
 		}, true
 	case found.Administrator != nil:
 		admin := found.Administrator
 
 		return member{
 			user: &admin.User, admin: true, writes: true,
-			restricts: admin.CanRestrictMembers, changesInfo: admin.CanChangeInfo, invites: admin.CanInviteUsers,
+			restricts: admin.CanRestrictMembers, deletes: admin.CanDeleteMessages, changesInfo: admin.CanChangeInfo, invites: admin.CanInviteUsers,
 		}, true
 	case found.Member != nil:
 		return member{user: found.Member.User, writes: true}, true
@@ -169,8 +169,10 @@ func rightFor(action messaging.Action) (right, error) {
 		return right{name: "Invite Users via Link", held: func(m member) bool { return m.invites }, byBot: true}, nil
 	case messaging.WarnMember:
 		return right{name: "Ban Users", held: restricts, onMember: true}, nil
-	case messaging.KickMember, messaging.TimeOutMember:
+	case messaging.KickMember, messaging.BanMember, messaging.TimeOutMember:
 		return right{name: "Ban Users", held: restricts, byBot: true, onMember: true}, nil
+	case messaging.DeleteMessages:
+		return right{name: "Delete Messages", held: func(m member) bool { return m.deletes }, byBot: true}, nil
 	case messaging.GrantRole, messaging.ArrangeChats, messaging.JoinCall:
 		return right{}, messaging.Refuse("Telegram groups don't have that.")
 	default:
@@ -287,6 +289,52 @@ func (c *Client) Kick(ctx context.Context, community, user messaging.Address, _ 
 	})
 	if err != nil {
 		return fmt.Errorf("remove %s from %s: %w", user, community, err)
+	}
+
+	return nil
+}
+
+// Ban removes user and keeps them out. A basic group has no bans, so there it
+// is a removal.
+func (c *Client) Ban(ctx context.Context, community, user messaging.Address, _ string) error {
+	where, err := c.group(community)
+	if err != nil {
+		return err
+	}
+
+	person, err := where.ordinary(ctx, user)
+	if err != nil {
+		return err
+	}
+
+	_, err = retry(ctx, func() (bool, error) {
+		return where.api.BanChatMember(ctx, &telegram.BanChatMemberParams{ChatID: where.id, UserID: person})
+	})
+	if err != nil {
+		return fmt.Errorf("ban %s from %s: %w", user, community, err)
+	}
+
+	return nil
+}
+
+func (c *Client) Unban(ctx context.Context, community, user messaging.Address) error {
+	where, err := c.group(community)
+	if err != nil {
+		return err
+	}
+
+	person, err := parseID(user)
+	if err != nil {
+		return err
+	}
+
+	_, err = retry(ctx, func() (bool, error) {
+		return where.api.UnbanChatMember(ctx, &telegram.UnbanChatMemberParams{
+			ChatID: where.id, UserID: person, OnlyIfBanned: true,
+		})
+	})
+	if err != nil {
+		return fmt.Errorf("unban %s in %s: %w", user, community, err)
 	}
 
 	return nil

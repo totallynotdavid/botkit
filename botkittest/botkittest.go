@@ -53,6 +53,11 @@ type Answer struct {
 	// Reaction is the emoji the bot left on the message: ✅ when a command
 	// worked, ❌ when it did not, and "" when the bot ignored it.
 	Reaction string
+	// Deleted is set when the bot deleted a message.
+	Deleted bool
+	// Kicked and Banned are the members the bot removed.
+	Kicked []string
+	Banned []string
 }
 
 // Message is something the bot sent. An edited one has its last text. A test
@@ -193,6 +198,8 @@ func (r *Room) answer(act func()) Answer {
 	r.t.Helper()
 
 	sent, reactions := len(r.server.Sent()), len(r.server.Reactions())
+	deleted := len(r.server.Deleted())
+	kicked, banned := r.server.Removed()
 
 	act()
 
@@ -216,7 +223,22 @@ func (r *Room) answer(act func()) Answer {
 		answer.Reaction = reaction.Emoji
 	}
 
+	answer.Deleted = len(r.server.Deleted()) > deleted
+
+	nowKicked, nowBanned := r.server.Removed()
+	answer.Kicked = names(nowKicked[len(kicked):])
+	answer.Banned = names(nowBanned[len(banned):])
+
 	return answer
+}
+
+func names(members []messaging.Address) []string {
+	named := make([]string, 0, len(members))
+	for _, member := range members {
+		named = append(named, string(member))
+	}
+
+	return named
 }
 
 // start runs bot over transport, which is server or a view of it, and waits until

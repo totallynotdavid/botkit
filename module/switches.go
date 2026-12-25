@@ -149,6 +149,16 @@ func (g gate) listener(built *Module) listener {
 	}
 }
 
+func (g gate) screen(look screen) screen {
+	return func(ctx context.Context, msg messaging.Message, chat *messaging.Chat) (bool, error) {
+		if !g() {
+			return true, nil
+		}
+
+		return look(ctx, msg, chat)
+	}
+}
+
 func (g gate) overhear(read func(context.Context, messaging.Message) error) func(context.Context, messaging.Message) error {
 	return func(ctx context.Context, msg messaging.Message) error {
 		if !g() {

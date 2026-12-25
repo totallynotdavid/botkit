@@ -190,6 +190,18 @@ func TestRunRefusesAPlatformTheBotDoesNotHave(t *testing.T) {
 	}
 }
 
+func TestRunRefusesABotWithoutPlatforms(t *testing.T) {
+	t.Parallel()
+
+	cmd := greeter(fake.New(), fake.New())
+	cmd.Platforms = nil
+
+	err := stopped(t, started(t.Context(), cmd, runEnvironment(t, nil), nil))
+	if err == nil || !strings.Contains(err.Error(), "no Platforms") {
+		t.Errorf("Run() = %v, want the missing Platforms named", err)
+	}
+}
+
 // An owner's address says which platform it is on, so one list holds the
 // owners of all of them.
 func TestOwnersOfEveryPlatformRunTheBot(t *testing.T) {

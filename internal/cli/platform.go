@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -12,6 +13,8 @@ import (
 	"github.com/risinghq/botkit/internal/config"
 	"github.com/risinghq/botkit/messaging"
 )
+
+var errNoPlatforms = errors.New("the bot lists no Platforms")
 
 // link is a platform the operator chose, with the function that connects to it.
 type link struct {
@@ -27,7 +30,11 @@ func links(all messaging.Platforms, env *config.Env) []link {
 		names[i] = strings.ToLower(platform.Name)
 	}
 
-	chosen := env.Choices(config.KeyPlatforms, names[:1], names)
+	if len(all) == 0 {
+		env.Reject(errNoPlatforms)
+	}
+
+	chosen := env.Choices(config.KeyPlatforms, names[:min(1, len(names))], names)
 
 	var links []link
 
