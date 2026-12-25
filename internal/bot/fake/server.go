@@ -85,6 +85,8 @@ type Server struct {
 	chats []messaging.Address
 	// readOnly are the chats the bot made for announcements.
 	readOnly []messaging.Address
+	// closed holds what was asked of each private chat.
+	closed map[messaging.Address]messaging.ChatSpec
 	// private is set while nobody can be added to a group.
 	private bool
 }
@@ -94,6 +96,7 @@ func NewServer() *Server {
 		Client:  New(),
 		members: map[messaging.Address]Member{Owner: {}, Ana: {}, Luis: {}},
 		made:    make(map[string]messaging.Address),
+		closed:  make(map[messaging.Address]messaging.ChatSpec),
 		chats:   []messaging.Address{General, Announcements, ModLog},
 	}
 }
@@ -430,6 +433,25 @@ func (s *Server) Removed() (kicked, banned []messaging.Address) {
 	return slices.Clone(s.kicked), slices.Clone(s.banned)
 }
 
+// Sees reports whether member can see chat.
+func (s *Server) Sees(member, chat messaging.Address) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	spec, private := s.closed[chat]
+
+	switch {
+	case !slices.Contains(s.chats, chat):
+		return false
+	case !private, member == Owner, slices.Contains(spec.Members, member):
+		return true
+	default:
+		return slices.ContainsFunc(s.members[member].Roles, func(held messaging.Address) bool {
+			return slices.Contains(spec.Roles, held)
+		})
+	}
+}
+
 func (s *Server) create(sigil, name string) messaging.NewPlace {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -449,6 +471,10 @@ func (s *Server) createChat(sigil string, spec messaging.ChatSpec) messaging.New
 	defer s.mu.Unlock()
 
 	s.chats = append(s.chats, place.Address)
+	if spec.Private {
+		s.closed[place.Address] = spec
+	}
+
 	if spec.Announcements {
 		s.readOnly = append(s.readOnly, place.Address)
 	}

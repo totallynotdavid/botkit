@@ -1,0 +1,17 @@
+[Unit]
+Description=botkit helpdesk bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=botkit
+StateDirectory=botkit-helpdesk
+WorkingDirectory=/var/lib/botkit-helpdesk
+EnvironmentFile=/etc/botkit/helpdesk.env
+ExecStart=/usr/local/bin/botkit-helpdesk run
+Restart=on-failure
+# Status 78 means the Discord session needs the operator: restarting cannot fix it.
+RestartPreventExitStatus=78
+
+[Install]
+WantedBy=multi-user.target

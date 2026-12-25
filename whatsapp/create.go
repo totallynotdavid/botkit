@@ -21,6 +21,11 @@ var (
 func (c *Client) CreateChat(
 	ctx context.Context, community, creator messaging.Address, spec messaging.ChatSpec,
 ) (messaging.NewPlace, error) {
+	// Any member of a WhatsApp community can join its groups.
+	if spec.Private {
+		return messaging.NewPlace{}, messaging.Refuse("WhatsApp has no private chats in a community.")
+	}
+
 	parent, err := parseJID(community)
 	if err != nil {
 		return messaging.NewPlace{}, err

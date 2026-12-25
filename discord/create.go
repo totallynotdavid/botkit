@@ -22,7 +22,14 @@ func (c *Client) CreateChat(
 
 	// A news channel would need a server with Discord's Community setting on.
 	request := api.GuildTextChannelCreate{Name: spec.Name}
-	if spec.Announcements {
+
+	switch {
+	case spec.Private:
+		request.PermissionOverwrites, err = server.private(spec.Members, spec.Roles)
+		if err != nil {
+			return messaging.NewPlace{}, err
+		}
+	case spec.Announcements:
 		request.PermissionOverwrites = server.readOnly()
 	}
 
@@ -45,18 +52,51 @@ func (c *Client) CreateChat(
 // readOnly lets only the bot and the roles that run the server write in a
 // channel. Discord lets a bot set only permissions that it has itself.
 func (g guild) readOnly() []api.PermissionOverwrite {
+	// The role with the server's own ID is @everyone.
+	everyone := api.RolePermissionOverwrite{RoleID: g.ID, Deny: api.PermissionSendMessages}
+
+	return append([]api.PermissionOverwrite{everyone}, g.staff(api.PermissionSendMessages)...)
+}
+
+// private shows a channel only to members, roles, the bot and the roles that
+// run the server.
+func (g guild) private(members, roles []messaging.Address) ([]api.PermissionOverwrite, error) {
+	const talk = api.PermissionViewChannel | api.PermissionSendMessages
+
+	rules := []api.PermissionOverwrite{api.RolePermissionOverwrite{RoleID: g.ID, Deny: api.PermissionViewChannel}}
+	rules = append(rules, g.staff(talk)...)
+
+	for _, member := range members {
+		user, err := parseID(member)
+		if err != nil {
+			return nil, err
+		}
+
+		rules = append(rules, api.MemberPermissionOverwrite{UserID: user, Allow: talk})
+	}
+
+	for _, each := range roles {
+		role, err := parseID(each)
+		if err != nil {
+			return nil, err
+		}
+
+		rules = append(rules, api.RolePermissionOverwrite{RoleID: role, Allow: talk})
+	}
+
+	return rules, nil
+}
+
+// staff allows the bot, and each role that runs the server, what allow names.
+func (g guild) staff(allow api.Permissions) []api.PermissionOverwrite {
 	rules := []api.PermissionOverwrite{
-		// The role with the server's own ID is @everyone.
-		api.RolePermissionOverwrite{RoleID: g.ID, Deny: api.PermissionSendMessages},
-		api.MemberPermissionOverwrite{
-			UserID: g.client.ID(), Allow: api.PermissionViewChannel | api.PermissionSendMessages,
-		},
+		api.MemberPermissionOverwrite{UserID: g.client.ID(), Allow: api.PermissionViewChannel | api.PermissionSendMessages},
 	}
 
 	for role := range g.client.Caches.Roles(g.ID) {
 		runs := role.Permissions.Has(api.PermissionManageChannels) || role.Permissions.Has(api.PermissionManageGuild)
 		if runs && role.ID != g.ID {
-			rules = append(rules, api.RolePermissionOverwrite{RoleID: role.ID, Allow: api.PermissionSendMessages})
+			rules = append(rules, api.RolePermissionOverwrite{RoleID: role.ID, Allow: allow})
 		}
 	}
 
