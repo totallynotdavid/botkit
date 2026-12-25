@@ -54,6 +54,15 @@ type Host struct {
 	// Site is set in a bot whose website is open. The kit then keeps the names of the
 	// people who write to the bot, to show them there.
 	Site bool
+	// URL is where the web reaches the hooks of the bot, such as
+	// "https://bot.example.org", or empty when the operator has not said.
+	URL string
+	// Password is that of the website, which protects what Vault seals. Build takes it
+	// away from the modules.
+	Password string
+	// Vault encrypts the secrets of the modules. Build sets it. It is nil in a bot
+	// without a Password.
+	Vault *Vault
 	// Env reads the settings that the module takes from the operator. Build gives
 	// a Host without one an empty Env, where every setting is unset.
 	Env *Env
@@ -198,7 +207,12 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 		return Built{}, err
 	}
 
-	host.Switches = switches
+	host.Vault, err = openVault(ctx, host.Database, host.Password)
+	if err != nil {
+		return Built{}, err
+	}
+
+	host.Switches, host.Password = switches, ""
 	all := &assembly{host: host, app: &app{places: places, directory: directory}, switches: switches}
 	all.toolbox.request = Request{Prefix: host.Prefix, isOwner: host.IsOwner, forget: places.forget}
 

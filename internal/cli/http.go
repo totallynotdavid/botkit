@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"log/slog"
 	"net"
 	"net/http"
@@ -36,32 +37,68 @@ type failure struct {
 	Error string `json:"error"`
 }
 
-// HookHandler answers requests that carry token with hooks.
+// noticePage shows a module.Notice. It loads nothing.
+const noticePage = `<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<style>
+:root { color-scheme: light dark; }
+body { margin: 0; min-height: 100dvh; display: grid; place-content: center; padding: 2rem;
+	box-sizing: border-box; font: 1.05rem/1.5 system-ui, sans-serif; text-align: center; }
+h1 { margin: 0 0 .5rem; font-size: 1.4rem; }
+p { margin: 0; max-width: 28rem; opacity: .75; }
+</style></head>
+<body><main><h1>{{.Title}}</h1><p>{{.Text}}</p></main></body></html>
+`
+
+// HookHandler answers the public hooks, and the others for requests that carry
+// token.
 func HookHandler(hooks []module.Hook, token string, transport messaging.Transport, log *slog.Logger) http.Handler {
-	mux := http.NewServeMux()
+	public, private := http.NewServeMux(), http.NewServeMux()
 
 	for _, hook := range hooks {
-		mux.HandleFunc(hook.Pattern, func(writer http.ResponseWriter, request *http.Request) {
-			ctx, cancel := context.WithTimeout(request.Context(), hookTimeout)
-			defer cancel()
+		mux := private
+		if hook.Public {
+			mux = public
+		}
 
-			request = request.WithContext(ctx)
-			request.Body = http.MaxBytesReader(writer, request.Body, maxRequestBody)
-
-			response, err := hook.Handle(request, transport)
-			if err != nil {
-				response = failed(ctx, hook, err, log)
-			}
-
-			respond(ctx, writer, response, log)
-		})
+		mux.Handle(hook.Pattern, answering(hook, transport, log))
 	}
 
-	return authorized(token, mux, log)
+	guarded := authorized(token, private, log)
+
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		_, pattern := public.Handler(request)
+		if pattern == "" {
+			guarded.ServeHTTP(writer, request)
+
+			return
+		}
+
+		public.ServeHTTP(writer, request)
+	})
 }
 
-// authorized passes on the requests that carry token. It compares digests, so
-// the time it takes tells nothing about the token, its length included.
+func answering(hook module.Hook, transport messaging.Transport, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		ctx, cancel := context.WithTimeout(request.Context(), hookTimeout)
+		defer cancel()
+
+		request = request.WithContext(ctx)
+		request.Body = http.MaxBytesReader(writer, request.Body, maxRequestBody)
+
+		response, err := hook.Handle(request, transport)
+		if err != nil {
+			response = failed(ctx, hook, err, log)
+		}
+
+		respond(ctx, writer, response, log)
+	})
+}
+
+// authorized passes on the requests that carry token, and none when it is empty.
+// It compares digests, so the time it takes tells nothing about the token, its
+// length included.
 func authorized(token string, next http.Handler, log *slog.Logger) http.Handler {
 	want := sha256.Sum256([]byte(token))
 
@@ -69,7 +106,7 @@ func authorized(token string, next http.Handler, log *slog.Logger) http.Handler 
 		scheme, given, _ := strings.Cut(request.Header.Get("Authorization"), " ")
 		got := sha256.Sum256([]byte(given))
 
-		if !strings.EqualFold(scheme, "Bearer") || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+		if token == "" || !strings.EqualFold(scheme, "Bearer") || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
 			writer.Header().Set("WWW-Authenticate", "Bearer")
 			respond(request.Context(), writer, module.Response{
 				Status: http.StatusUnauthorized, Body: failure{Error: "The bearer token is missing or wrong."},
@@ -95,13 +132,46 @@ func failed(ctx context.Context, hook module.Hook, err error, log *slog.Logger) 
 }
 
 func respond(ctx context.Context, writer http.ResponseWriter, response module.Response, log *slog.Logger) {
-	writer.Header().Set("Content-Type", "application/json")
-	writer.WriteHeader(response.Status)
+	header := writer.Header()
+	header.Set("Cache-Control", "no-store")
+	header.Set("X-Content-Type-Options", "nosniff")
 
-	err := json.NewEncoder(writer).Encode(response.Body)
+	var err error
+
+	if response.Notice == nil {
+		header.Set("Content-Type", "application/json")
+		writer.WriteHeader(response.Status)
+
+		err = json.NewEncoder(writer).Encode(response.Body)
+	} else {
+		err = show(writer, response.Status, response.Notice)
+	}
+
 	if err != nil {
 		log.WarnContext(ctx, "answer not delivered", "error", err)
 	}
+}
+
+// show answers a browser with notice.
+func show(writer http.ResponseWriter, status int, notice *module.Notice) error {
+	page, err := template.New("notice").Parse(noticePage)
+	if err != nil {
+		return fmt.Errorf("read the page of a notice: %w", err)
+	}
+
+	header := writer.Header()
+	header.Set("Content-Type", "text/html; charset=utf-8")
+	header.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+	// The address can hold a code of the service that sent the person here.
+	header.Set("Referrer-Policy", "no-referrer")
+	writer.WriteHeader(status)
+
+	err = page.Execute(writer, notice)
+	if err != nil {
+		return fmt.Errorf("write the page of a notice: %w", err)
+	}
+
+	return nil
 }
 
 // requestHandler answers for the hooks, and for the website if the bot has one.

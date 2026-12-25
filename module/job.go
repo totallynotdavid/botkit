@@ -30,6 +30,10 @@ type Job struct {
 type Hook struct {
 	// Pattern is an http.ServeMux pattern with a method, such as "POST /tasks".
 	Pattern string
+	// Public lets requests without the token in, for a service that signs what it
+	// sends or a browser that comes back from one. Handle must check who asks before
+	// it does anything. A bot with a website answers these without HTTP.
+	Public bool
 	// Handle answers one request. A *messaging.RefusalError is sent to the client
 	// as the reason; any other error is logged and the client learns only that it
 	// failed.
@@ -40,4 +44,12 @@ type Hook struct {
 type Response struct {
 	Status int
 	Body   any
+	// Notice is what a person in a browser reads instead of Body.
+	Notice *Notice
+}
+
+// Notice is a page of a title and a sentence. Both are plain text.
+type Notice struct {
+	Title string
+	Text  string
 }

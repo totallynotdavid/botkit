@@ -117,9 +117,10 @@ next interval.
 A [`cli.Hook`](../internal/cli/http.go) is an HTTP request a bot answers, so
 another program can make it act. `internal/cli` owns the listener, the token,
 the limits, and the statuses, and a hook sees only requests that carry the
-token. The port opens before the bot connects, so a request that comes too early
-fails and can be sent again. It closes before the app does, and the requests in
-progress get 5 seconds to finish.
+token. A public hook sees every request and checks it itself. The port opens
+before the bot connects, so a request that comes too early fails and can be sent
+again. It closes before the app does, and the requests in progress get 5 seconds
+to finish.
 
 [`internal/site`](../internal/site/site.go) is the website, at the same address.
 It checks its own password and session, never the token of the hooks. It knows

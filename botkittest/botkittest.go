@@ -43,6 +43,8 @@ type Room struct {
 	jobs   *jobs
 	// channel is where members write.
 	channel messaging.Address
+	// token is what a request to a hook that is not public carries.
+	token string
 }
 
 // Tag is how a member mentions the bot. A text that contains it tags the bot.
@@ -379,7 +381,10 @@ func start(tb testing.TB, bot botkit.Bot, server *fake.Server, transport messagi
 		opt(&chosen)
 	}
 
-	room := &Room{t: tb, server: server, clock: &clock{now: chosen.start}, jobs: &jobs{}, channel: fake.General}
+	room := &Room{
+		t: tb, server: server, clock: &clock{now: chosen.start}, jobs: &jobs{}, channel: fake.General,
+		token: chosen.vars[config.KeyHTTPToken],
+	}
 	server.SetClock(room.Now)
 
 	cmd := cli.ModuleBot(bot).Command()
