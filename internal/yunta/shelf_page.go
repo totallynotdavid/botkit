@@ -33,12 +33,17 @@ func (s *stickers) page() []module.Section {
 		}, {
 			Label: labelDelete, Confirm: "Delete this sticker from every chat? It comes back when someone sends it again.",
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, row string, _ struct{}) (string, error) {
-				id, err := numbered(row)
+				unwanted, err := numbered(row)
 				if err != nil {
 					return "", err
 				}
 
-				return saidDeleted, s.shelf.drop(ctx, id)
+				err = s.library.refuse(unwanted)
+				if err != nil {
+					return "", err
+				}
+
+				return saidDeleted, s.shelf.drop(ctx, unwanted)
 			}),
 		}},
 	}}
@@ -65,9 +70,14 @@ func (s *stickers) read(ctx context.Context, visit module.Visit) (module.Content
 			sound = "plays a sound"
 		}
 
+		from := "the library"
+		if one.chat != "" {
+			from = visit.Chat(ctx, one.chat)
+		}
+
 		content.Rows = append(content.Rows, module.Row{
 			ID:     one.number(),
-			Cells:  []any{one.title(), one.about, one.number(), visit.Chat(ctx, one.chat), sound, one.at},
+			Cells:  []any{one.title(), one.about, one.number(), from, sound, one.at},
 			Values: map[string]any{"name": one.title()},
 		})
 	}
