@@ -450,19 +450,19 @@ The CLI opens one SQLite database for the session and the app's data.
 
 Inside a feature, and inside Azumi, one store owns each table. It lives in a
 file whose name ends in `store.go`, such as
-[`github_store.go`](../internal/azumi/github_store.go), and only that file runs
-SQL. Its methods take and return values of the feature. The code that talks to a
-chat, a page or the model calls them, and decides what to tell people. The
-linter enforces this.
+[`github_store.go`](../internal/azumi/github_store.go). Its methods take and
+return values of the feature. The code that talks to a chat, a page or the model
+calls them, and decides what to tell people. The assistant has no such file: its
+code calls the queries in `internal/tables` directly.
 
 [sqlc](https://sqlc.dev) checks the queries of all the features and of Azumi,
 which [`sqlc.yaml`](../sqlc.yaml) lists. A feature with tables has a package
 `internal/tables`, as [tasks](../features/tasks/internal/tables/schema.sql)
 does. `schema.sql` makes the tables, and `queries.sql` holds the SQL. The
-assistant and Azumi have a file for each kind of thing in `queries` instead.
-sqlc writes a Go method for each query, with the types of the columns. A query
-that names a column that is not there fails `mise run check`, and so does Go
-code that is older than its query.
+assistant and Azumi have a file for each kind of thing in `queries` instead. The
+linter refuses SQL in the Go code of a feature. sqlc writes a Go method for each
+query, with the types of the columns. A query that names a column that is not
+there fails `mise run check`, and so does Go code that is older than its query.
 
 A second process writes to that database while the bot runs: the operator
 command `handoff` (flow bot). It owns one transition, and the package that owns
