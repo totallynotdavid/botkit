@@ -71,12 +71,12 @@ func (l limits) ask(ctx context.Context, person messaging.Address, now time.Time
 
 // of is how many questions a minute person may ask.
 func (l limits) of(ctx context.Context, person messaging.Address) (int, error) {
-	own, err := l.store.quotaOf(ctx, person)
+	own, hasOwn, err := l.store.quotaOf(ctx, person)
 	if err != nil {
 		return 0, err
 	}
 
-	if own != nil {
+	if hasOwn {
 		return own.perMinute, nil
 	}
 

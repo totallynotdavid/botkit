@@ -107,10 +107,11 @@ SQLite. The modules share the database, so start the names of your tables with
 the name of your module. For a value that each community changes from the chat,
 `module.OpenSettings` needs no table.
 
-`module.Read` returns the rows of a query, each read by a function that you give
-it. `module.Change` writes and says whether a row changed. `module.Together`
-keeps several writes, or none of them when one fails. `module.AddColumn` gives a
-table from an older release of your module a column that it lacks.
+`module.Together` keeps several writes, or none of them when one fails.
+`module.AddColumn` gives a table from an older release of your module a column
+that it lacks. For the queries, use `database/sql`, or [sqlc](https://sqlc.dev),
+which checks them against your tables as it does for
+[the features](architecture.md#data-ownership).
 
 A table that names a community needs `OnMove`. It gets the chat, the community
 it left, and the one it is in now, and changes the rows in the transaction it is

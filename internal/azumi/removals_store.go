@@ -3,42 +3,17 @@ package azumi
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/risinghq/botkit/internal/azumi/internal/tables"
 	"github.com/risinghq/botkit/messaging"
-	"github.com/risinghq/botkit/module"
 )
-
-// The log says who was warned or removed, who asked, or "" when the bot acted on its
-// own, and why. Times are Unix seconds.
-const removalsSchema = `
-CREATE TABLE IF NOT EXISTS azumi_removals (
-    chat TEXT PRIMARY KEY,
-    is_on INTEGER NOT NULL,
-    on_request INTEGER NOT NULL,
-    on_own INTEGER NOT NULL,
-    warns_first INTEGER NOT NULL,
-    warn_hours INTEGER NOT NULL,
-    most INTEGER NOT NULL,
-    note TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS azumi_removal_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    chat TEXT NOT NULL,
-    person TEXT NOT NULL,
-    name TEXT NOT NULL,
-    asked_by TEXT NOT NULL,
-    outcome TEXT NOT NULL,
-    why TEXT NOT NULL,
-    at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS azumi_removal_log_chat ON azumi_removal_log (chat, at);
-`
 
 // removalsStore is the only one that reads and writes the rules of each group, and the
 // log of what the bot did.
-type removalsStore struct{ database *sql.DB }
+type removalsStore struct{ tables *tables.Store }
 
 // ruled is a group with its rules.
 type ruled struct {
@@ -47,38 +22,37 @@ type ruled struct {
 	chat messaging.Address
 }
 
+func ruledFrom(row *tables.Rules) ruled {
+	return ruled{chat: row.Chat, removalRules: removalRules{
+		On: row.IsOn, OnRequest: row.OnRequest, OnOwn: row.OnOwn, WarnFirst: row.WarnsFirst, WarnHours: row.WarnHours,
+		Most: row.Most, Note: row.Note,
+	}}
+}
+
 func (s removalsStore) all(ctx context.Context) ([]ruled, error) {
-	return s.query(ctx, `ORDER BY chat`)
+	rows, err := s.tables.AllRules(ctx)
+
+	return each(rows, ruledFrom), err
 }
 
 // rulesOf returns the rules of chat, which are off where the operator set none.
 func (s removalsStore) rulesOf(ctx context.Context, chat messaging.Address) (removalRules, error) {
-	found, err := s.query(ctx, `WHERE chat = ?`, chat)
-	if err != nil || len(found) == 0 {
-		return removalRules{}, err
+	row, err := s.tables.RulesOf(ctx, chat)
+	if errors.Is(err, sql.ErrNoRows) {
+		return removalRules{}, nil
 	}
 
-	return found[0].removalRules, nil
-}
-
-func (s removalsStore) query(ctx context.Context, which string, args ...any) ([]ruled, error) {
-	return module.Read(ctx, s.database, func(rows *sql.Rows) (ruled, error) {
-		var one ruled
-
-		err := rows.Scan(&one.chat, &one.On, &one.OnRequest, &one.OnOwn, &one.WarnFirst, &one.WarnHours, &one.Most, &one.Note)
-
-		return one, err
-	}, `SELECT chat, is_on, on_request, on_own, warns_first, warn_hours, most, note FROM azumi_removals `+which, args...)
+	return ruledFrom(&row).removalRules, err
 }
 
 // add refuses a group that is there already.
 func (s removalsStore) add(ctx context.Context, chat messaging.Address, rules *removalRules) error {
-	isNew, err := module.Change(ctx, s.database, `
-INSERT INTO azumi_removals (chat, is_on, on_request, on_own, warns_first, warn_hours, most, note)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (chat) DO NOTHING`,
-		chat, rules.On, rules.OnRequest, rules.OnOwn, rules.WarnFirst, rules.WarnHours, rules.Most, rules.Note)
+	isNew, err := changed(s.tables.AddRules(ctx, tables.AddRulesParams{
+		Chat: chat, IsOn: rules.On, OnRequest: rules.OnRequest, OnOwn: rules.OnOwn, WarnsFirst: rules.WarnFirst,
+		WarnHours: rules.WarnHours, Most: rules.Most, Note: rules.Note,
+	}))
 	if err == nil && !isNew {
-		return messaging.Refuse("That group is in the list already. Change it there.")
+		return errGroupListed()
 	}
 
 	return err
@@ -86,12 +60,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (chat) DO NOTHING`,
 
 // change refuses a group that is gone.
 func (s removalsStore) change(ctx context.Context, chat messaging.Address, rules *removalRules) error {
-	isThere, err := module.Change(ctx, s.database, `
-UPDATE azumi_removals SET is_on = ?, on_request = ?, on_own = ?, warns_first = ?, warn_hours = ?, most = ?, note = ?
-WHERE chat = ?`,
-		rules.On, rules.OnRequest, rules.OnOwn, rules.WarnFirst, rules.WarnHours, rules.Most, rules.Note, chat)
+	isThere, err := changed(s.tables.ChangeRules(ctx, tables.ChangeRulesParams{
+		Chat: chat, IsOn: rules.On, OnRequest: rules.OnRequest, OnOwn: rules.OnOwn, WarnsFirst: rules.WarnFirst,
+		WarnHours: rules.WarnHours, Most: rules.Most, Note: rules.Note,
+	}))
 	if err == nil && !isThere {
-		return messaging.Refuse("That group is gone from the list.")
+		return errGroupGone()
 	}
 
 	return err
@@ -99,9 +73,7 @@ WHERE chat = ?`,
 
 // remove leaves the log as it is.
 func (s removalsStore) remove(ctx context.Context, chat messaging.Address) error {
-	_, err := module.Change(ctx, s.database, `DELETE FROM azumi_removals WHERE chat = ?`, chat)
-
-	return err
+	return s.tables.RemoveRules(ctx, chat)
 }
 
 // decided is a line of the log.
@@ -114,27 +86,22 @@ type decided struct {
 
 // record keeps what was done even when the bot is stopping, because it is done.
 func (s removalsStore) record(ctx context.Context, one *decided) error {
-	_, err := module.Change(context.WithoutCancel(ctx), s.database, `
-INSERT INTO azumi_removal_log (chat, person, name, asked_by, outcome, why, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		one.chat, one.person, one.name, one.askedBy, one.outcome, one.why, one.at.Unix())
-
-	return err
+	return s.tables.LogRemoval(context.WithoutCancel(ctx), tables.LogRemovalParams{
+		Chat: one.chat, Person: one.person, Name: one.name, AskedBy: one.askedBy, Outcome: one.outcome, Why: one.why,
+		At: one.at.Unix(),
+	})
 }
 
 // log lists the last lines of all groups, the newest first.
 func (s removalsStore) log(ctx context.Context, most int) ([]decided, error) {
-	return module.Read(ctx, s.database, func(rows *sql.Rows) (decided, error) {
-		var (
-			one     decided
-			seconds int64
-		)
+	rows, err := s.tables.LastRemovals(ctx, int64(most))
 
-		err := rows.Scan(&one.id, &one.chat, &one.person, &one.name, &one.askedBy, &one.outcome, &one.why, &seconds)
-		one.at = time.Unix(seconds, 0)
-
-		return one, err
-	}, `
-SELECT id, chat, person, name, asked_by, outcome, why, at FROM azumi_removal_log ORDER BY id DESC LIMIT ?`, most)
+	return each(rows, func(row *tables.Removal) decided {
+		return decided{
+			id: row.ID, chat: row.Chat, person: row.Person, name: row.Name, askedBy: row.AskedBy, outcome: row.Outcome,
+			why: row.Why, at: time.Unix(row.At, 0),
+		}
+	}), err
 }
 
 // count is how often outcome happened in chat after since, to person or, when that is
@@ -142,17 +109,17 @@ SELECT id, chat, person, name, asked_by, outcome, why, at FROM azumi_removal_log
 func (s removalsStore) count(
 	ctx context.Context, chat, person messaging.Address, outcome string, since time.Time,
 ) (int, error) {
-	return countRows(ctx, s.database, `
-SELECT count(*) FROM azumi_removal_log
-WHERE chat = ?1 AND outcome = ?2 AND at > ?3 AND (?4 = '' OR person = ?4)`, chat, outcome, since.Unix(), person)
+	return whole(s.tables.CountRemovals(ctx, tables.CountRemovalsParams{
+		Chat: chat, Outcome: outcome, Since: since.Unix(), Person: person,
+	}))
 }
 
 func deleteRemovals(ctx context.Context, change *sql.Tx, chat messaging.Address) error {
-	for _, statement := range []string{`DELETE FROM azumi_removals WHERE chat = ?`, `DELETE FROM azumi_removal_log WHERE chat = ?`} {
-		_, err := change.ExecContext(ctx, statement, chat)
-		if err != nil {
-			return fmt.Errorf("delete the removals: %w", err)
-		}
+	queries := tables.New(change)
+
+	err := errors.Join(queries.RemoveRules(ctx, chat), queries.RemoveRemovalsOf(ctx, chat))
+	if err != nil {
+		return fmt.Errorf("delete the removals: %w", err)
 	}
 
 	return nil

@@ -3,48 +3,20 @@ package azumi
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/risinghq/botkit/internal/azumi/internal/tables"
 	"github.com/risinghq/botkit/internal/board"
 	"github.com/risinghq/botkit/internal/unasked"
 	"github.com/risinghq/botkit/messaging"
-	"github.com/risinghq/botkit/module"
 )
-
-// A row is a group that hears how the project stands. quiet_from and quiet_to are
-// hours, and ends is when the bot stops. position, votes and gap are what it said the
-// last time, where position 0 is never. told is how often it did on day. cheers has a
-// line for each. Times are Unix seconds, and 0 is never.
-const leaderboardSchema = `
-CREATE TABLE IF NOT EXISTS azumi_leaderboard (
-    chat TEXT PRIMARY KEY,
-    is_on INTEGER NOT NULL,
-    pattern TEXT NOT NULL,
-    quiet_from INTEGER NOT NULL,
-    quiet_to INTEGER NOT NULL,
-    most INTEGER NOT NULL,
-    only_news INTEGER NOT NULL,
-    picture INTEGER NOT NULL,
-    language TEXT NOT NULL,
-    note TEXT NOT NULL,
-    ends INTEGER NOT NULL,
-    looked INTEGER NOT NULL,
-    position INTEGER NOT NULL DEFAULT 0,
-    votes INTEGER NOT NULL DEFAULT 0,
-    gap INTEGER NOT NULL DEFAULT 0,
-    day TEXT NOT NULL DEFAULT '',
-    told INTEGER NOT NULL DEFAULT 0,
-    sent INTEGER NOT NULL DEFAULT 0,
-    cheers TEXT NOT NULL DEFAULT '',
-    problem TEXT NOT NULL DEFAULT ''
-);
-`
 
 // leaderboardStore is the only one that reads and writes who hears of the board, and
 // what they heard.
-type leaderboardStore struct{ database *sql.DB }
+type leaderboardStore struct{ tables *tables.Store }
 
 // watch is a group that hears how the project stands.
 type watch struct {
@@ -64,62 +36,60 @@ type watch struct {
 	problem            string
 }
 
+func watchFrom(row *tables.Watch) watch {
+	one := watch{
+		Quiet: unasked.Quiet{QuietFrom: row.QuietFrom, QuietTo: row.QuietTo},
+		chat:  row.Chat, isOn: row.IsOn, pattern: row.Pattern, most: row.Most, onlyNews: row.OnlyNews, picture: row.Picture,
+		language: row.Language, note: row.Note,
+		ends: time.Unix(row.Ends, 0), looked: time.Unix(row.Looked, 0), sent: time.Unix(row.Sent, 0),
+		last: board.Mark{Position: row.Position, Votes: row.Votes, Gap: row.Gap},
+		day:  row.Day, told: row.Told, problem: row.Problem,
+	}
+
+	if row.Cheers != "" {
+		one.cheers = strings.Split(row.Cheers, "\n")
+	}
+
+	return one
+}
+
 func (s leaderboardStore) all(ctx context.Context) ([]watch, error) {
-	return s.query(ctx, `ORDER BY chat`)
+	rows, err := s.tables.AllWatches(ctx)
+
+	return each(rows, watchFrom), err
 }
 
 func (s leaderboardStore) on(ctx context.Context) ([]watch, error) {
-	return s.query(ctx, `WHERE is_on ORDER BY chat`)
+	rows, err := s.tables.WatchesOn(ctx)
+
+	return each(rows, watchFrom), err
 }
 
 // of refuses a group that is gone.
 func (s leaderboardStore) of(ctx context.Context, chat messaging.Address) (*watch, error) {
-	found, err := s.query(ctx, `WHERE chat = ?`, chat)
+	row, err := s.tables.WatchOf(ctx, chat)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, errGroupGone()
+	}
+
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read who hears of the leaderboard: %w", err)
 	}
 
-	if len(found) == 0 {
-		return nil, errWatchGone()
-	}
+	one := watchFrom(&row)
 
-	return &found[0], nil
-}
-
-func (s leaderboardStore) query(ctx context.Context, which string, args ...any) ([]watch, error) {
-	return module.Read(ctx, s.database, func(rows *sql.Rows) (watch, error) {
-		var (
-			one                watch
-			ends, looked, sent int64
-			cheers             string
-		)
-
-		err := rows.Scan(&one.chat, &one.isOn, &one.pattern, &one.QuietFrom, &one.QuietTo, &one.most, &one.onlyNews,
-			&one.picture, &one.language, &one.note, &ends, &looked, &one.last.Position, &one.last.Votes, &one.last.Gap,
-			&one.day, &one.told, &sent, &cheers, &one.problem)
-		one.ends, one.looked, one.sent = time.Unix(ends, 0), time.Unix(looked, 0), time.Unix(sent, 0)
-
-		if cheers != "" {
-			one.cheers = strings.Split(cheers, "\n")
-		}
-
-		return one, err
-	}, `
-SELECT chat, is_on, pattern, quiet_from, quiet_to, most, only_news, picture, language, note, ends, looked,
-    position, votes, gap, day, told, sent, cheers, problem
-FROM azumi_leaderboard `+which, args...)
+	return &one, nil
 }
 
 // add refuses a group that is there already.
 func (s leaderboardStore) add(ctx context.Context, one *watch) error {
-	isNew, err := module.Change(ctx, s.database, `
-INSERT INTO azumi_leaderboard
-    (chat, is_on, pattern, quiet_from, quiet_to, most, only_news, picture, language, note, ends, looked)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (chat) DO NOTHING`,
-		one.chat, one.isOn, one.pattern, one.QuietFrom, one.QuietTo, one.most, one.onlyNews, one.picture,
-		one.language, one.note, one.ends.Unix(), one.looked.Unix())
+	isNew, err := changed(s.tables.AddWatch(ctx, tables.AddWatchParams{
+		Chat: one.chat, IsOn: one.isOn, Pattern: one.pattern, QuietFrom: one.QuietFrom, QuietTo: one.QuietTo, Most: one.most,
+		OnlyNews: one.onlyNews, Picture: one.picture, Language: one.language, Note: one.note,
+		Ends: one.ends.Unix(), Looked: one.looked.Unix(),
+	}))
 	if err == nil && !isNew {
-		return messaging.Refuse("That group is in the list already. Change it there.")
+		return errGroupListed()
 	}
 
 	return err
@@ -128,55 +98,46 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (chat) DO NOTHING`,
 // change keeps what the group last heard, so that saving does not repeat it. It refuses
 // a group that is gone.
 func (s leaderboardStore) change(ctx context.Context, one *watch) error {
-	isThere, err := module.Change(ctx, s.database, `
-UPDATE azumi_leaderboard SET is_on = ?, pattern = ?, quiet_from = ?, quiet_to = ?, most = ?, only_news = ?, picture = ?,
-    language = ?, note = ?, ends = ?, looked = ?, problem = ''
-WHERE chat = ?`,
-		one.isOn, one.pattern, one.QuietFrom, one.QuietTo, one.most, one.onlyNews, one.picture,
-		one.language, one.note, one.ends.Unix(), one.looked.Unix(), one.chat)
+	isThere, err := changed(s.tables.ChangeWatch(ctx, tables.ChangeWatchParams{
+		Chat: one.chat, IsOn: one.isOn, Pattern: one.pattern, QuietFrom: one.QuietFrom, QuietTo: one.QuietTo, Most: one.most,
+		OnlyNews: one.onlyNews, Picture: one.picture, Language: one.language, Note: one.note,
+		Ends: one.ends.Unix(), Looked: one.looked.Unix(),
+	}))
 	if err == nil && !isThere {
-		return errWatchGone()
+		return errGroupGone()
 	}
 
 	return err
 }
 
-func errWatchGone() error { return messaging.Refuse("That group is gone from the list.") }
-
 // claim moves looked to now. It reports false when another run was faster.
 func (s leaderboardStore) claim(ctx context.Context, one *watch, now time.Time) (bool, error) {
-	return module.Change(ctx, s.database,
-		`UPDATE azumi_leaderboard SET looked = ? WHERE chat = ? AND looked = ? AND is_on`, now.Unix(), one.chat, one.looked.Unix())
+	return changed(s.tables.ClaimWatch(ctx, tables.ClaimWatchParams{
+		Now: now.Unix(), Chat: one.chat, Looked: one.looked.Unix(),
+	}))
 }
 
 // finish keeps what the group heard. It has it by now, so a stopping bot still writes
 // it down.
 func (s leaderboardStore) finish(ctx context.Context, one *watch) error {
-	_, err := module.Change(context.WithoutCancel(ctx), s.database, `
-UPDATE azumi_leaderboard SET position = ?, votes = ?, gap = ?, day = ?, told = ?, sent = ?, cheers = ?, problem = ''
-WHERE chat = ?`,
-		one.last.Position, one.last.Votes, one.last.Gap, one.day, one.told, one.sent.Unix(), strings.Join(one.cheers, "\n"), one.chat)
-
-	return err
+	return s.tables.FinishWatch(context.WithoutCancel(ctx), tables.FinishWatchParams{
+		Position: one.last.Position, Votes: one.last.Votes, Gap: one.last.Gap, Day: one.day, Told: one.told,
+		Sent: one.sent.Unix(), Cheers: strings.Join(one.cheers, "\n"), Chat: one.chat,
+	})
 }
 
 // keepProblem keeps why the bot could not tell a group, or "" when it could, even when
 // it is stopping.
 func (s leaderboardStore) keepProblem(ctx context.Context, chat messaging.Address, problem string) error {
-	_, err := module.Change(context.WithoutCancel(ctx), s.database,
-		`UPDATE azumi_leaderboard SET problem = ? WHERE chat = ?`, problem, chat)
-
-	return err
+	return s.tables.FailWatch(context.WithoutCancel(ctx), tables.FailWatchParams{Problem: problem, Chat: chat})
 }
 
 func (s leaderboardStore) remove(ctx context.Context, chat messaging.Address) error {
-	_, err := module.Change(ctx, s.database, `DELETE FROM azumi_leaderboard WHERE chat = ?`, chat)
-
-	return err
+	return s.tables.RemoveWatch(ctx, chat)
 }
 
 func deleteWatch(ctx context.Context, change *sql.Tx, chat messaging.Address) error {
-	_, err := change.ExecContext(ctx, `DELETE FROM azumi_leaderboard WHERE chat = ?`, chat)
+	err := tables.New(change).RemoveWatch(ctx, chat)
 	if err != nil {
 		return fmt.Errorf("delete who hears of the leaderboard: %w", err)
 	}

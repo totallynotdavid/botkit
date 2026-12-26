@@ -7,52 +7,15 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/risinghq/botkit/internal/azumi/internal/tables"
 	"github.com/risinghq/botkit/messaging"
-	"github.com/risinghq/botkit/module"
 )
-
-// There is one account. Its token is empty for the GitHub App of the settings. The log
-// has every change that the bot made or is making, and times are Unix seconds.
-const githubSchema = `
-CREATE TABLE IF NOT EXISTS azumi_github (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    token TEXT NOT NULL,
-    hint TEXT NOT NULL,
-    login TEXT NOT NULL,
-    scopes TEXT NOT NULL,
-    since INTEGER NOT NULL,
-    owner TEXT NOT NULL DEFAULT '',
-    only_chosen INTEGER NOT NULL DEFAULT 0,
-    may_open INTEGER NOT NULL DEFAULT 0,
-    may_comment INTEGER NOT NULL DEFAULT 0,
-    may_create INTEGER NOT NULL DEFAULT 0,
-    may_commit INTEGER NOT NULL DEFAULT 0,
-    may_publish INTEGER NOT NULL DEFAULT 0,
-    may_be_public INTEGER NOT NULL DEFAULT 0,
-    per_day INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS azumi_github_chats (chat TEXT PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS azumi_github_repos (
-    name TEXT PRIMARY KEY COLLATE NOCASE,
-    since INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS azumi_github_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    at INTEGER NOT NULL,
-    chat TEXT NOT NULL,
-    who TEXT NOT NULL,
-    action TEXT NOT NULL,
-    repo TEXT NOT NULL,
-    detail TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS azumi_github_log_at ON azumi_github_log (at);
-`
 
 // errDayIsFull is what reserve fails with over the limit.
 var errDayIsFull = errors.New("the changes of the day are used up")
 
 // githubStore is the only one that reads and writes the tables of GitHub.
-type githubStore struct{ database *sql.DB }
+type githubStore struct{ tables *tables.Store }
 
 // connection is the account as it is kept.
 type connection struct {
@@ -65,16 +28,7 @@ type connection struct {
 
 // connection fails with errNoAccount when there is none.
 func (s githubStore) connection(ctx context.Context) (connection, error) {
-	var (
-		kept  connection
-		since int64
-	)
-
-	err := s.database.QueryRowContext(ctx, `
-SELECT token, hint, login, scopes, since, owner, only_chosen,
-       may_open, may_comment, may_create, may_commit, may_publish, may_be_public, per_day FROM azumi_github`).
-		Scan(&kept.sealed, &kept.hint, &kept.login, &kept.scopes, &since, &kept.Owner, &kept.OnlyChosen,
-			&kept.Open, &kept.Comment, &kept.Create, &kept.Commit, &kept.Publish, &kept.Public, &kept.PerDay)
+	row, err := s.tables.GithubAccount(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return connection{}, errNoAccount
 	}
@@ -83,49 +37,64 @@ SELECT token, hint, login, scopes, since, owner, only_chosen,
 		return connection{}, fmt.Errorf("read the GitHub account: %w", err)
 	}
 
-	kept.since = time.Unix(since, 0)
-
-	return kept, nil
+	return connection{
+		permissions: permissions{
+			Open: row.MayOpen, Comment: row.MayComment, Create: row.MayCreate, Commit: row.MayCommit,
+			Publish: row.MayPublish, Public: row.MayBePublic, PerDay: row.PerDay, Owner: row.Owner, OnlyChosen: row.OnlyChosen,
+		},
+		sealed: row.Token, hint: row.Hint, login: row.Login, scopes: row.Scopes, since: time.Unix(row.Since, 0),
+	}, nil
 }
 
 // connect replaces the account. What the bot may do stays, and a first account gets
 // only the changes a day.
 func (s githubStore) connect(ctx context.Context, made connection) error {
-	return s.write(ctx, "keep the GitHub account", `
-INSERT INTO azumi_github (id, token, hint, login, scopes, since, per_day) VALUES (1, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (id) DO UPDATE SET token = excluded.token, hint = excluded.hint, login = excluded.login,
-    scopes = excluded.scopes, since = excluded.since`,
-		made.sealed, made.hint, made.login, made.scopes, made.since.Unix(), made.PerDay)
+	err := s.tables.ConnectGithub(ctx, tables.ConnectGithubParams{
+		Token: made.sealed, Hint: made.hint, Login: made.login, Scopes: made.scopes, Since: made.since.Unix(),
+		PerDay: made.PerDay,
+	})
+	if err != nil {
+		return fmt.Errorf("keep the GitHub account: %w", err)
+	}
+
+	return nil
 }
 
 // disconnect also forgets what the bot was allowed to do.
 func (s githubStore) disconnect(ctx context.Context) error {
-	return s.write(ctx, "disconnect GitHub", `DELETE FROM azumi_github`)
+	err := s.tables.DisconnectGithub(ctx)
+	if err != nil {
+		return fmt.Errorf("disconnect GitHub: %w", err)
+	}
+
+	return nil
 }
 
 func (s githubStore) permit(ctx context.Context, allowed permissions) error {
-	return s.write(ctx, "change what the bot may do on GitHub", `
-UPDATE azumi_github SET owner = ?, only_chosen = ?, may_open = ?, may_comment = ?, may_create = ?, may_commit = ?,
-    may_publish = ?, may_be_public = ?, per_day = ?`,
-		allowed.Owner, allowed.OnlyChosen, allowed.Open, allowed.Comment, allowed.Create, allowed.Commit,
-		allowed.Publish, allowed.Public, allowed.PerDay)
+	err := s.tables.PermitGithub(ctx, tables.PermitGithubParams{
+		Owner: allowed.Owner, OnlyChosen: allowed.OnlyChosen, MayOpen: allowed.Open, MayComment: allowed.Comment,
+		MayCreate: allowed.Create, MayCommit: allowed.Commit, MayPublish: allowed.Publish, MayBePublic: allowed.Public,
+		PerDay: allowed.PerDay,
+	})
+	if err != nil {
+		return fmt.Errorf("change what the bot may do on GitHub: %w", err)
+	}
+
+	return nil
 }
 
 // serves reports whether the bot uses GitHub in chat.
 func (s githubStore) serves(ctx context.Context, chat messaging.Address) (bool, error) {
-	return s.holds(ctx, "look up where GitHub is used", `
-SELECT NOT EXISTS (SELECT 1 FROM azumi_github WHERE only_chosen)
-    OR EXISTS (SELECT 1 FROM azumi_github_chats WHERE chat = ?)`, chat)
+	isServed, err := s.tables.GithubServes(ctx, chat)
+	if err != nil {
+		return false, fmt.Errorf("look up where GitHub is used: %w", err)
+	}
+
+	return isServed, nil
 }
 
 func (s githubStore) chats(ctx context.Context) ([]messaging.Address, error) {
-	chats, err := module.Read(ctx, s.database, func(rows *sql.Rows) (messaging.Address, error) {
-		var chat messaging.Address
-
-		err := rows.Scan(&chat)
-
-		return chat, err
-	}, `SELECT chat FROM azumi_github_chats ORDER BY chat`)
+	chats, err := s.tables.GithubChats(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list the chats that use GitHub: %w", err)
 	}
@@ -134,11 +103,21 @@ func (s githubStore) chats(ctx context.Context) ([]messaging.Address, error) {
 }
 
 func (s githubStore) addChat(ctx context.Context, chat messaging.Address) error {
-	return s.write(ctx, "use GitHub in a chat", `INSERT OR IGNORE INTO azumi_github_chats (chat) VALUES (?)`, chat)
+	err := s.tables.AddGithubChat(ctx, chat)
+	if err != nil {
+		return fmt.Errorf("use GitHub in a chat: %w", err)
+	}
+
+	return nil
 }
 
 func (s githubStore) removeChat(ctx context.Context, chat string) error {
-	return s.write(ctx, "stop using GitHub in a chat", `DELETE FROM azumi_github_chats WHERE chat = ?`, chat)
+	err := s.tables.RemoveGithubChat(ctx, messaging.Address(chat))
+	if err != nil {
+		return fmt.Errorf("stop using GitHub in a chat: %w", err)
+	}
+
+	return nil
 }
 
 // repository is one that the bot may change.
@@ -148,35 +127,41 @@ type repository struct {
 }
 
 func (s githubStore) repositories(ctx context.Context) ([]repository, error) {
-	found, err := module.Read(ctx, s.database, func(rows *sql.Rows) (repository, error) {
-		var (
-			one   repository
-			since int64
-		)
-
-		err := rows.Scan(&one.name, &since)
-		one.since = time.Unix(since, 0)
-
-		return one, err
-	}, `SELECT name, since FROM azumi_github_repos ORDER BY name`)
+	rows, err := s.tables.GithubRepositories(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list the GitHub repositories: %w", err)
 	}
 
-	return found, nil
+	return each(rows, func(row *tables.GithubRepository) repository {
+		return repository{name: row.Name, since: time.Unix(row.Since, 0)}
+	}), nil
 }
 
 func (s githubStore) isListed(ctx context.Context, name string) (bool, error) {
-	return s.holds(ctx, "look up a GitHub repository", `SELECT EXISTS (SELECT 1 FROM azumi_github_repos WHERE name = ?)`, name)
+	isThere, err := s.tables.IsGithubRepository(ctx, name)
+	if err != nil {
+		return false, fmt.Errorf("look up a GitHub repository: %w", err)
+	}
+
+	return isThere, nil
 }
 
 func (s githubStore) addRepository(ctx context.Context, name string, now time.Time) error {
-	return s.write(ctx, "let the bot change a GitHub repository",
-		`INSERT OR IGNORE INTO azumi_github_repos (name, since) VALUES (?, ?)`, name, now.Unix())
+	err := s.tables.AddGithubRepository(ctx, tables.AddGithubRepositoryParams{Name: name, Since: now.Unix()})
+	if err != nil {
+		return fmt.Errorf("let the bot change a GitHub repository: %w", err)
+	}
+
+	return nil
 }
 
 func (s githubStore) removeRepository(ctx context.Context, name string) error {
-	return s.write(ctx, "keep the bot from a GitHub repository", `DELETE FROM azumi_github_repos WHERE name = ?`, name)
+	err := s.tables.RemoveGithubRepository(ctx, name)
+	if err != nil {
+		return fmt.Errorf("keep the bot from a GitHub repository: %w", err)
+	}
+
+	return nil
 }
 
 // logged is a change in the log.
@@ -190,14 +175,10 @@ type logged struct {
 // reserve logs a change before it is made, so that changes at the same time cannot
 // pass the limit of the day together. It fails with errDayIsFull over perDay.
 func (s githubStore) reserve(ctx context.Context, wanted logged, perDay int) (int64, error) {
-	var entry int64
-
-	err := s.database.QueryRowContext(ctx, `
-INSERT INTO azumi_github_log (at, chat, who, action, repo, detail)
-SELECT ?, ?, ?, ?, ?, 'not finished' WHERE (SELECT count(*) FROM azumi_github_log WHERE at > ?) < ?
-RETURNING id`,
-		wanted.at.Unix(), wanted.chat, wanted.who, wanted.action, wanted.repo,
-		wanted.at.Add(-changesWindow).Unix(), perDay).Scan(&entry)
+	entry, err := s.tables.ReserveGithubChange(ctx, tables.ReserveGithubChangeParams{
+		At: wanted.at.Unix(), Chat: wanted.chat, Who: wanted.who, Action: wanted.action, Repo: wanted.repo,
+		Since: wanted.at.Add(-changesWindow).Unix(), Most: int64(perDay),
+	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, errDayIsFull
 	}
@@ -210,78 +191,55 @@ RETURNING id`,
 }
 
 func (s githubStore) finish(ctx context.Context, entry int64, repo, detail string) error {
-	return s.write(ctx, "log a change on GitHub", `UPDATE azumi_github_log SET repo = ?, detail = ? WHERE id = ?`, repo, detail, entry)
-}
-
-// giveBack takes a change that failed out of the log. It does so too when the time
-// for the answer is over.
-func (s githubStore) giveBack(ctx context.Context, entry int64) error {
-	return s.write(context.WithoutCancel(ctx), "log that a change on GitHub failed",
-		`DELETE FROM azumi_github_log WHERE id = ?`, entry)
-}
-
-func (s githubStore) lastChanges(ctx context.Context, most int) ([]logged, error) {
-	found, err := module.Read(ctx, s.database, func(rows *sql.Rows) (logged, error) {
-		var (
-			one logged
-			at  int64
-		)
-
-		err := rows.Scan(&one.id, &at, &one.chat, &one.who, &one.action, &one.repo, &one.detail)
-		one.at = time.Unix(at, 0)
-
-		return one, err
-	}, `SELECT id, at, chat, who, action, repo, detail FROM azumi_github_log ORDER BY id DESC LIMIT ?`, most)
+	err := s.tables.FinishGithubChange(ctx, tables.FinishGithubChangeParams{Repo: repo, Detail: detail, ID: entry})
 	if err != nil {
-		return nil, fmt.Errorf("list the changes on GitHub: %w", err)
-	}
-
-	return found, nil
-}
-
-func (s githubStore) changesSince(ctx context.Context, start time.Time) (int, error) {
-	var count int
-
-	err := s.database.QueryRowContext(ctx, `SELECT count(*) FROM azumi_github_log WHERE at > ?`, start.Unix()).Scan(&count)
-	if err != nil {
-		return 0, fmt.Errorf("count the changes on GitHub: %w", err)
-	}
-
-	return count, nil
-}
-
-// write runs one statement. The task says what fails when it does.
-func (s githubStore) write(ctx context.Context, task, query string, args ...any) error {
-	_, err := s.database.ExecContext(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("%s: %w", task, err)
+		return fmt.Errorf("log a change on GitHub: %w", err)
 	}
 
 	return nil
 }
 
-// holds asks a yes or no question.
-func (s githubStore) holds(ctx context.Context, task, query string, args ...any) (bool, error) {
-	var isSo bool
-
-	err := s.database.QueryRowContext(ctx, query, args...).Scan(&isSo)
+// giveBack takes a change that failed out of the log. It does so too when the time
+// for the answer is over.
+func (s githubStore) giveBack(ctx context.Context, entry int64) error {
+	err := s.tables.RemoveGithubChange(context.WithoutCancel(ctx), entry)
 	if err != nil {
-		return false, fmt.Errorf("%s: %w", task, err)
+		return fmt.Errorf("log that a change on GitHub failed: %w", err)
 	}
 
-	return isSo, nil
+	return nil
+}
+
+func (s githubStore) lastChanges(ctx context.Context, most int) ([]logged, error) {
+	rows, err := s.tables.LastGithubChanges(ctx, int64(most))
+	if err != nil {
+		return nil, fmt.Errorf("list the changes on GitHub: %w", err)
+	}
+
+	return each(rows, func(row *tables.GithubChange) logged {
+		return logged{
+			id: row.ID, at: time.Unix(row.At, 0), chat: row.Chat, who: row.Who, action: row.Action, repo: row.Repo,
+			detail: row.Detail,
+		}
+	}), nil
+}
+
+func (s githubStore) changesSince(ctx context.Context, start time.Time) (int, error) {
+	count, err := s.tables.CountGithubChanges(ctx, start.Unix())
+	if err != nil {
+		return 0, fmt.Errorf("count the changes on GitHub: %w", err)
+	}
+
+	return int(count), nil
 }
 
 // forgetGithubChat keeps the changes in the log, because they count for the day.
 func forgetGithubChat(ctx context.Context, change *sql.Tx, place messaging.Address) error {
-	for _, query := range []string{
-		`DELETE FROM azumi_github_chats WHERE chat = ?`,
-		`UPDATE azumi_github_log SET chat = '', who = '' WHERE chat = ?`,
-	} {
-		_, err := change.ExecContext(ctx, query, place)
-		if err != nil {
-			return fmt.Errorf("forget the GitHub of a chat: %w", err)
-		}
+	queries := tables.New(change)
+
+	err := errors.Join(queries.RemoveGithubChat(ctx, place), queries.ForgetGithubChanges(ctx, place))
+	if err != nil {
+		return fmt.Errorf("forget the GitHub of a chat: %w", err)
 	}
 
 	return nil

@@ -1,0 +1,42 @@
+// Package tables is what Azumi keeps in the database. sqlc writes its other Go files
+// from schema.sql and the queries.
+package tables
+
+import (
+	"context"
+	"database/sql"
+	_ "embed" // for the schema.
+	"fmt"
+
+	"github.com/risinghq/botkit/module"
+)
+
+//go:embed schema.sql
+var schema string
+
+// Store runs the queries, each on its own or several as one change.
+type Store struct {
+	*Queries
+
+	database *sql.DB
+}
+
+// NewStore keeps the tables in database. Create makes them.
+func NewStore(database *sql.DB) *Store {
+	return &Store{Queries: New(database), database: database}
+}
+
+// Create makes the tables that are not there yet.
+func (s *Store) Create(ctx context.Context) error {
+	_, err := s.database.ExecContext(ctx, schema)
+	if err != nil {
+		return fmt.Errorf("create the tables: %w", err)
+	}
+
+	return nil
+}
+
+// Together keeps all that run changes, or nothing when it fails.
+func (s *Store) Together(ctx context.Context, run func(*Queries) error) error {
+	return module.Together(ctx, s.database, func(change *sql.Tx) error { return run(New(change)) })
+}

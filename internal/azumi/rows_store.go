@@ -1,42 +1,50 @@
 package azumi
 
 import (
-	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strconv"
+
+	"github.com/risinghq/botkit/module"
 )
 
 // This file is what the stores share. It names no table.
 
-// countRows runs a query that answers with one number.
-func countRows(ctx context.Context, database *sql.DB, query string, args ...any) (int, error) {
-	var count int
+// each makes what the bot works with of the rows of a table.
+func each[Row, T any](rows []Row, from func(*Row) T) []T {
+	made := make([]T, 0, len(rows))
 
-	err := database.QueryRowContext(ctx, query, args...).Scan(&count)
-	if err != nil {
-		return 0, fmt.Errorf("count rows: %w", err)
+	for i := range rows {
+		made = append(made, from(&rows[i]))
 	}
 
-	return count, nil
+	return made
 }
 
-// scanText reads a row of one text.
-func scanText(rows *sql.Rows) (string, error) {
-	var text string
+// whole is a count as the bot works with it.
+func whole(count int64, err error) (int, error) { return int(count), err }
 
-	err := rows.Scan(&text)
+// changed reports whether a statement changed a row.
+func changed(rows int64, err error) (bool, error) { return rows > 0, err }
 
-	return text, err
+// carried fails with module.ErrNoLoad when there was no row to take to another chat.
+func carried(rows int64, err error) error {
+	if err == nil && rows == 0 {
+		return module.ErrNoLoad
+	}
+
+	return err
 }
 
-// scanNumber reads a row of one number.
-func scanNumber(rows *sql.Rows) (int64, error) {
-	var number int64
+// rowNumber reads the number of a row that a page of the website names. It is 0, which
+// no row has, for anything else.
+func rowNumber(written string) int64 {
+	number, err := strconv.ParseInt(written, 10, 64)
+	if err != nil {
+		return 0
+	}
 
-	err := rows.Scan(&number)
-
-	return number, err
+	return number
 }
 
 // list is values as a query takes them, for json_each.

@@ -3,35 +3,16 @@ package azumi
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/risinghq/botkit/internal/azumi/internal/tables"
 	"github.com/risinghq/botkit/messaging"
-	"github.com/risinghq/botkit/module"
 )
 
-// A row sends what was written in source to target. upto is the number of the last
-// message in the journal that a summary covered, and since is when that summary was
-// made. looked is until when the pattern was compared with the clock. Times are Unix
-// seconds, and 0 is never.
-const summariesSchema = `
-CREATE TABLE IF NOT EXISTS azumi_summaries (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    source TEXT NOT NULL,
-    target TEXT NOT NULL,
-    pattern TEXT NOT NULL,
-    is_on INTEGER NOT NULL,
-    upto INTEGER NOT NULL,
-    since INTEGER NOT NULL,
-    looked INTEGER NOT NULL,
-    sent INTEGER NOT NULL DEFAULT 0,
-    problem TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS azumi_summaries_source ON azumi_summaries (source);
-`
-
 // summariesStore is the only one that reads and writes the planned summaries.
-type summariesStore struct{ database *sql.DB }
+type summariesStore struct{ tables *tables.Store }
 
 type summary struct {
 	id                  int64
@@ -43,12 +24,16 @@ type summary struct {
 	problem             string
 }
 
+func summaryFrom(row *tables.Summary) summary {
+	return summary{
+		id: row.ID, source: row.Source, target: row.Target, pattern: row.Pattern, isOn: row.IsOn, upto: row.Upto,
+		since: time.Unix(row.Since, 0), looked: time.Unix(row.Looked, 0), sent: time.Unix(row.Sent, 0), problem: row.Problem,
+	}
+}
+
 // covers reports whether a summary of chat is on.
 func (s summariesStore) covers(ctx context.Context, chat messaging.Address) (bool, error) {
-	var isSource bool
-
-	err := s.database.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM azumi_summaries WHERE source = ? AND is_on)`,
-		chat).Scan(&isSource)
+	isSource, err := s.tables.IsSummarized(ctx, chat)
 	if err != nil {
 		return false, fmt.Errorf("look for summaries of a chat: %w", err)
 	}
@@ -57,60 +42,51 @@ func (s summariesStore) covers(ctx context.Context, chat messaging.Address) (boo
 }
 
 func (s summariesStore) all(ctx context.Context) ([]summary, error) {
-	return s.query(ctx, `ORDER BY source, id`)
+	rows, err := s.tables.AllSummaries(ctx)
+
+	return each(rows, summaryFrom), err
 }
 
 func (s summariesStore) on(ctx context.Context) ([]summary, error) {
-	return s.query(ctx, `WHERE is_on ORDER BY id`)
+	rows, err := s.tables.SummariesOn(ctx)
+
+	return each(rows, summaryFrom), err
 }
 
 // find refuses for a summary that is gone.
-func (s summariesStore) find(ctx context.Context, id string) (*summary, error) {
-	found, err := s.query(ctx, `WHERE id = ?`, id)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(found) == 0 {
+func (s summariesStore) find(ctx context.Context, row string) (*summary, error) {
+	found, err := s.tables.SummaryWith(ctx, rowNumber(row))
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, messaging.Refuse("That summary is gone.")
 	}
 
-	return &found[0], nil
-}
+	if err != nil {
+		return nil, fmt.Errorf("read a summary: %w", err)
+	}
 
-func (s summariesStore) query(ctx context.Context, which string, args ...any) ([]summary, error) {
-	return module.Read(ctx, s.database, func(rows *sql.Rows) (summary, error) {
-		var (
-			one                 summary
-			since, looked, sent int64
-		)
+	one := summaryFrom(&found)
 
-		err := rows.Scan(&one.id, &one.source, &one.target, &one.pattern, &one.isOn, &one.upto,
-			&since, &looked, &sent, &one.problem)
-		one.since, one.looked, one.sent = time.Unix(since, 0), time.Unix(looked, 0), time.Unix(sent, 0)
-
-		return one, err
-	}, `
-SELECT id, source, target, pattern, is_on, upto, since, looked, sent, problem FROM azumi_summaries `+which, args...)
+	return &one, nil
 }
 
 // save adds a summary without an id, and writes over the one that has it.
 func (s summariesStore) save(ctx context.Context, one *summary) error {
-	values := []any{
-		one.source, one.target, one.pattern, one.isOn, one.upto, one.since.Unix(), one.looked.Unix(),
-	}
-	statement := `
-INSERT INTO azumi_summaries (source, target, pattern, is_on, upto, since, looked) VALUES (?, ?, ?, ?, ?, ?, ?)`
-
-	if one.id != 0 {
-		statement = `
-UPDATE azumi_summaries SET source = ?, target = ?, pattern = ?, is_on = ?, upto = ?, since = ?, looked = ?
-WHERE id = ?`
-
-		values = append(values, one.id)
+	added := tables.AddSummaryParams{
+		Source: one.source, Target: one.target, Pattern: one.pattern, IsOn: one.isOn, Upto: one.upto,
+		Since: one.since.Unix(), Looked: one.looked.Unix(),
 	}
 
-	_, err := s.database.ExecContext(ctx, statement, values...)
+	var err error
+
+	if one.id == 0 {
+		err = s.tables.AddSummary(ctx, added)
+	} else {
+		err = s.tables.ChangeSummary(ctx, tables.ChangeSummaryParams{
+			Source: added.Source, Target: added.Target, Pattern: added.Pattern, IsOn: added.IsOn, Upto: added.Upto,
+			Since: added.Since, Looked: added.Looked, ID: one.id,
+		})
+	}
+
 	if err != nil {
 		return fmt.Errorf("save a summary: %w", err)
 	}
@@ -118,22 +94,20 @@ WHERE id = ?`
 	return nil
 }
 
-func (s summariesStore) remove(ctx context.Context, id string) error {
-	_, err := module.Change(ctx, s.database, `DELETE FROM azumi_summaries WHERE id = ?`, id)
-
-	return err
+func (s summariesStore) remove(ctx context.Context, row string) error {
+	return s.tables.RemoveSummary(ctx, rowNumber(row))
 }
 
 // claim moves looked to now. It reports false when another run was faster.
 func (s summariesStore) claim(ctx context.Context, one *summary, now time.Time) (bool, error) {
-	return module.Change(ctx, s.database,
-		`UPDATE azumi_summaries SET looked = ? WHERE id = ? AND looked = ? AND is_on`, now.Unix(), one.id, one.looked.Unix())
+	return changed(s.tables.ClaimSummary(ctx, tables.ClaimSummaryParams{
+		Now: now.Unix(), ID: one.id, Looked: one.looked.Unix(),
+	}))
 }
 
 // fail keeps why a summary was not sent, even when the bot is stopping.
 func (s summariesStore) fail(ctx context.Context, id int64, problem string) error {
-	_, err := s.database.ExecContext(context.WithoutCancel(ctx), `UPDATE azumi_summaries SET problem = ? WHERE id = ?`,
-		problem, id)
+	err := s.tables.FailSummary(context.WithoutCancel(ctx), tables.FailSummaryParams{Problem: problem, ID: id})
 	if err != nil {
 		return fmt.Errorf("keep why a summary failed: %w", err)
 	}
@@ -144,9 +118,7 @@ func (s summariesStore) fail(ctx context.Context, id int64, problem string) erro
 // finish keeps what a summary covered. People have it by now, so a stopping bot
 // still writes it down.
 func (s summariesStore) finish(ctx context.Context, id, upto int64, now time.Time) error {
-	_, err := s.database.ExecContext(context.WithoutCancel(ctx),
-		`UPDATE azumi_summaries SET upto = ?, since = ?, sent = ?, problem = '' WHERE id = ?`,
-		upto, now.Unix(), now.Unix(), id)
+	err := s.tables.FinishSummary(context.WithoutCancel(ctx), tables.FinishSummaryParams{Upto: upto, Now: now.Unix(), ID: id})
 	if err != nil {
 		return fmt.Errorf("keep what a summary covered: %w", err)
 	}
@@ -155,7 +127,7 @@ func (s summariesStore) finish(ctx context.Context, id, upto int64, now time.Tim
 }
 
 func deleteSummaries(ctx context.Context, change *sql.Tx, chat messaging.Address) error {
-	_, err := change.ExecContext(ctx, `DELETE FROM azumi_summaries WHERE source = ?1 OR target = ?1`, chat)
+	err := tables.New(change).RemoveSummariesOf(ctx, chat)
 	if err != nil {
 		return fmt.Errorf("delete the summaries of a chat: %w", err)
 	}

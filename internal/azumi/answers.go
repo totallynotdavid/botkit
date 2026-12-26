@@ -13,6 +13,7 @@ import (
 	_ "time/tzdata" // for a host without the timezone database.
 
 	"github.com/risinghq/botkit/ai"
+	"github.com/risinghq/botkit/internal/azumi/internal/tables"
 	"github.com/risinghq/botkit/internal/openweb"
 	"github.com/risinghq/botkit/internal/unasked"
 	"github.com/risinghq/botkit/internal/youtube"
@@ -82,18 +83,19 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 	)
 	zone, noZone := time.LoadLocation(host.Env.String("AZUMI_TIME_ZONE", "UTC"))
 
-	helped := supporters{store: supportersStore{database: host.Database}, chipIn: strings.TrimSpace(host.Env.String("AZUMI_CHIP_IN", ""))}
+	stored := tables.NewStore(host.Database)
+	helped := supporters{store: supportersStore{tables: stored}, chipIn: strings.TrimSpace(host.Env.String("AZUMI_CHIP_IN", ""))}
 	perMinute := host.Env.Int("AZUMI_PER_MINUTE", 1, 1)
 
 	bot := &answers{
 		model:    model,
 		switches: host.Switches,
-		history:  history{database: host.Database},
+		history:  history{tables: stored},
 		limits: limits{
-			store: limitsStore{database: host.Database}, supporters: helped.store, perMinute: perMinute,
+			store: limitsStore{tables: stored}, supporters: helped.store, perMinute: perMinute,
 			forSupporters: max(host.Env.Int("AZUMI_PER_MINUTE_SUPPORTERS", supportersPerMinute, 1), perMinute),
 		},
-		usage:   usage{store: usageStore{database: host.Database}, zone: zone, log: host.Log},
+		usage:   usage{store: usageStore{tables: stored}, zone: zone, log: host.Log},
 		zone:    zone,
 		direct:  host.Env.Bool("AZUMI_DIRECT_CHATS", false),
 		timeout: host.Env.Duration("AZUMI_TIMEOUT", defaultTimeout, time.Second),
@@ -107,24 +109,24 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 	}
 	taken := &pictures{log: host.Log}
 	shared := &stickers{
-		shelf: shelf{database: host.Database}, switches: host.Switches, usage: bot.usage, log: host.Log, direct: bot.direct,
+		shelf: shelf{tables: stored}, switches: host.Switches, usage: bot.usage, log: host.Log, direct: bot.direct,
 		model: model, modelName: name, files: files,
 	}
 	folder := host.Env.String("AZUMI_STICKERS", "")
-	coding, noApp := newHub(host, shared.shelf)
+	coding, noApp := newHub(host, githubStore{tables: stored}, shared.shelf)
 
 	notes := &journal{
-		journalStore: journalStore{database: host.Database}, model: model, modelName: name, usage: bot.usage, log: host.Log,
+		journalStore: journalStore{tables: stored}, model: model, modelName: name, usage: bot.usage, log: host.Log,
 	}
 	bot.journal = notes
 	summed := summaries{
-		store: summariesStore{database: host.Database}, journal: notes, switches: host.Switches, nameChat: host.NameChat, zone: zone, log: host.Log,
+		store: summariesStore{tables: stored}, journal: notes, switches: host.Switches, nameChat: host.NameChat, zone: zone, log: host.Log,
 	}
 	joining := joiner{
-		store: joiningStore{database: host.Database}, journal: notes, switches: host.Switches, zone: zone, log: host.Log, joinIn: bot.joinIn,
+		store: joiningStore{tables: stored}, journal: notes, switches: host.Switches, zone: zone, log: host.Log, joinIn: bot.joinIn,
 	}
-	removing := &removals{store: removalsStore{database: host.Database}, log: host.Log}
-	voted, halfABoard := newLeaderboard(host)
+	removing := &removals{store: removalsStore{tables: stored}, log: host.Log}
+	voted, halfABoard := newLeaderboard(host, leaderboardStore{tables: stored})
 
 	notes.readers = append(notes.readers, summed.reads, joining.reads)
 
@@ -157,7 +159,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 
 	watched.converter = sent.converter
 
-	err = createTables(ctx, host.Database)
+	err = stored.Create(ctx)
 	if err != nil {
 		return module.Module{}, err
 	}
@@ -172,7 +174,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 		answering = "Answers in private chats, and in groups when someone tags it or replies to it."
 	}
 
-	planned := roadmap{store: roadmapStore{database: host.Database}, supporters: helped.store}
+	planned := roadmap{store: roadmapStore{tables: stored}, supporters: helped.store}
 
 	return module.Module{
 		Front:     front{switches: host.Switches, roadmap: planned.store, chipIn: helped.chipIn, url: host.URL, log: host.Log}.module(),
@@ -195,9 +197,9 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 			{Name: limitsFeature, About: "Limits how many messages a minute each person gets answered.", Page: bot.limits.page()},
 			{Name: quotedFeature, About: "Sees the message that someone replies to when they tag the bot."},
 			{Name: searchFeature, About: "Searches the web for what may have changed."},
-			memories{store: memoryStore{database: host.Database}, zone: zone}.module(),
-			checklist{store: checklistStore{database: host.Database}}.module(),
-			reminders{store: remindersStore{database: host.Database}, zone: zone, carryOut: bot.carryOut}.module(),
+			memories{store: memoryStore{tables: stored}, zone: zone}.module(),
+			checklist{store: checklistStore{tables: stored}}.module(),
+			reminders{store: remindersStore{tables: stored}, zone: zone, carryOut: bot.carryOut}.module(),
 			reactions{log: host.Log}.module(),
 			bot.usage.module(),
 			helped.module(),
