@@ -2,10 +2,8 @@ package azumi
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
@@ -28,25 +26,6 @@ const (
 	declined = "declined"
 )
 
-// Proposer is null for what the operator added. Times are Unix seconds, and
-// settled_at is 0 until the item is shipped or declined.
-const roadmapSchema = `
-CREATE TABLE IF NOT EXISTS azumi_roadmap (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT NOT NULL,
-    detail TEXT NOT NULL,
-    state TEXT NOT NULL,
-    proposer INTEGER REFERENCES azumi_supporters (id) ON DELETE SET NULL,
-    created_at INTEGER NOT NULL,
-    settled_at INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS azumi_votes (
-    item INTEGER NOT NULL REFERENCES azumi_roadmap (id) ON DELETE CASCADE,
-    supporter INTEGER NOT NULL REFERENCES azumi_supporters (id) ON DELETE CASCADE,
-    PRIMARY KEY (item, supporter)
-);
-`
-
 const roadmapGuide = `The roadmap, which is what gets built next:
 - Anyone can ask for it. Only people who chipped in vote and suggest. A vote weighs more the more they gave, up to a limit, and each of them backs up to 3 open items at a time.
 - Keep the number of each item when you read the list out, because people vote by it.
@@ -55,19 +34,8 @@ const roadmapGuide = `The roadmap, which is what gets built next:
 
 // roadmap is what the supporters want next.
 type roadmap struct {
-	database   *sql.DB
-	supporters supporters
-}
-
-// wish is an item of the roadmap.
-type wish struct {
-	id                   int64
-	title, detail, state string
-	// proposer is the name of the supporter, or empty.
-	proposer string
-	since    time.Time
-	backers  int
-	points   int
+	store      roadmapStore
+	supporters supportersStore
 }
 
 // backing says who is behind the item.
@@ -118,12 +86,12 @@ func (r roadmap) module() module.Module {
 }
 
 func (r roadmap) told(ctx context.Context) (string, error) {
-	wanted, err := r.query(ctx, `WHERE i.state = ?`, mostWanted, open)
+	wanted, err := r.store.mostWanted(ctx, open, noLimit)
 	if err != nil {
 		return "", err
 	}
 
-	finished, err := r.query(ctx, `WHERE i.state = ?`, fmt.Sprintf(`i.settled_at DESC, i.id DESC LIMIT %d`, toldShipped), shipped)
+	finished, err := r.store.lastSettled(ctx, shipped, toldShipped)
 	if err != nil {
 		return "", err
 	}
@@ -169,15 +137,9 @@ func (r roadmap) vote(ctx context.Context, person messaging.Address, number int6
 		return "", err
 	}
 
-	// One statement, so that two votes at once cannot both be the last allowed.
-	isCounted, err := module.Change(ctx, r.database, `
-INSERT INTO azumi_votes (item, supporter)
-SELECT ?1, ?2
-WHERE (SELECT count(*) FROM azumi_votes v JOIN azumi_roadmap i ON i.id = v.item
-       WHERE v.supporter = ?2 AND i.state = 'open' AND i.id != ?1) < ?3
-ON CONFLICT (item, supporter) DO UPDATE SET item = excluded.item`, number, voter, maxVotes)
+	isCounted, err := r.store.vote(ctx, number, voter, maxVotes)
 	if err != nil {
-		return "", fmt.Errorf("count a vote: %w", err)
+		return "", err
 	}
 
 	if !isCounted {
@@ -194,16 +156,16 @@ ON CONFLICT (item, supporter) DO UPDATE SET item = excluded.item`, number, voter
 
 // votable returns the open item with number, or why nobody can vote for it.
 func (r roadmap) votable(ctx context.Context, number int64) (*wish, error) {
-	found, err := r.query(ctx, `WHERE i.id = ?`, mostWanted, number)
+	one, err := r.store.item(ctx, number)
 	if err != nil {
 		return nil, err
 	}
 
-	if len(found) == 0 {
+	if one == nil {
 		return nil, messaging.Refuse("Not counted: the roadmap has no item %d. Look the list up again.", number)
 	}
 
-	switch one := found[0]; one.state {
+	switch one.state {
 	case open:
 		return one, nil
 	case proposed:
@@ -215,8 +177,7 @@ func (r roadmap) votable(ctx context.Context, number int64) (*wish, error) {
 
 // spent says which items the voter already backs.
 func (r roadmap) spent(ctx context.Context, voter int64) error {
-	backed, err := r.query(ctx,
-		`WHERE i.state = 'open' AND i.id IN (SELECT item FROM azumi_votes WHERE supporter = ?)`, mostWanted, voter)
+	backed, err := r.store.backedBy(ctx, voter)
 	if err != nil {
 		return err
 	}
@@ -248,55 +209,17 @@ func (r roadmap) suggest(ctx context.Context, msg messaging.Message, title, deta
 	return "Noted. Nobody can vote for it until the operator approves it. Say so.", nil
 }
 
-// add keeps a new item. Its proposer is 0 for the operator.
+// add checks a new item and keeps it. Its proposer is 0 for the operator.
 func (r roadmap) add(ctx context.Context, item *wish, proposer int64) error {
-	title, detail := strings.TrimSpace(item.title), strings.TrimSpace(item.detail)
-	if title == "" {
+	item.title, item.detail = strings.TrimSpace(item.title), strings.TrimSpace(item.detail)
+	if item.title == "" {
 		return messaging.Refuse("The item needs a title.")
 	}
 
-	err := module.CheckLength(title + detail)
+	err := module.CheckLength(item.title + item.detail)
 	if err != nil {
 		return err
 	}
 
-	_, err = r.database.ExecContext(ctx, `
-INSERT INTO azumi_roadmap (title, detail, state, proposer, created_at) VALUES (?, ?, ?, nullif(?, 0), ?)`,
-		title, detail, item.state, proposer, item.since.Unix())
-	if err != nil {
-		return fmt.Errorf("add to the roadmap: %w", err)
-	}
-
-	return nil
-}
-
-// mostWanted is an order for query.
-const mostWanted = `points DESC, i.id`
-
-// query lists the items that which selects. A vote weighs as much as its supporter
-// has given by now.
-func (r roadmap) query(ctx context.Context, which, order string, args ...any) ([]*wish, error) {
-	all, err := module.Read(ctx, r.database, func(rows *sql.Rows) (*wish, error) {
-		var (
-			one   wish
-			since int64
-		)
-
-		err := rows.Scan(&one.id, &one.title, &one.detail, &one.state, &one.proposer, &since, &one.backers, &one.points)
-		one.since = time.Unix(since, 0)
-
-		return &one, err
-	}, fmt.Sprintf(`
-SELECT i.id, i.title, i.detail, i.state, coalesce(p.name, ''), i.created_at,
-       count(s.id), coalesce(sum(min(s.weight, %d)), 0) AS points
-FROM azumi_roadmap i
-LEFT JOIN azumi_supporters p ON p.id = i.proposer
-LEFT JOIN azumi_votes v ON v.item = i.id
-LEFT JOIN azumi_supporters s ON s.id = v.supporter
-%s GROUP BY i.id ORDER BY %s`, maxPoints, which, order), args...)
-	if err != nil {
-		return nil, fmt.Errorf("read the roadmap: %w", err)
-	}
-
-	return all, nil
+	return r.store.add(ctx, item, proposer)
 }

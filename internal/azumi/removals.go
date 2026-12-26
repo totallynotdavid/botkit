@@ -2,7 +2,6 @@ package azumi
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -31,32 +30,6 @@ const (
 	maxWhy         = 500
 )
 
-// The log says who was warned or removed, who asked, or "" when the bot acted on its
-// own, and why. Times are Unix seconds.
-const removalsSchema = `
-CREATE TABLE IF NOT EXISTS azumi_removals (
-    chat TEXT PRIMARY KEY,
-    is_on INTEGER NOT NULL,
-    on_request INTEGER NOT NULL,
-    on_own INTEGER NOT NULL,
-    warns_first INTEGER NOT NULL,
-    warn_hours INTEGER NOT NULL,
-    most INTEGER NOT NULL,
-    note TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS azumi_removal_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    chat TEXT NOT NULL,
-    person TEXT NOT NULL,
-    name TEXT NOT NULL,
-    asked_by TEXT NOT NULL,
-    outcome TEXT NOT NULL,
-    why TEXT NOT NULL,
-    at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS azumi_removal_log_chat ON azumi_removal_log (chat, at);
-`
-
 // removals takes people out of a group. Nobody can undo that from here, so most of
 // this is about when not to.
 //
@@ -64,8 +37,8 @@ CREATE INDEX IF NOT EXISTS azumi_removal_log_chat ON azumi_removal_log (chat, at
 // out any other with a made-up story. It is whoever wrote the message that an admin
 // replies to, or, when nobody asks, the one whom the bot is answering.
 type removals struct {
-	database *sql.DB
-	log      *slog.Logger
+	store removalsStore
+	log   *slog.Logger
 	// deciding keeps two removals at once from both being the last of the day.
 	deciding sync.Mutex
 }
@@ -130,14 +103,14 @@ func (r *removals) module() module.Module {
 
 // serves reports whether the bot removes people from chat at all.
 func (r *removals) serves(ctx context.Context, chat messaging.Address) (bool, error) {
-	rules, err := r.rulesOf(ctx, chat)
+	rules, err := r.store.rulesOf(ctx, chat)
 
 	return rules.On, err
 }
 
 // known tells the model when it may remove someone from chat.
 func (r *removals) known(ctx context.Context, chat messaging.Address) (string, error) {
-	rules, err := r.rulesOf(ctx, chat)
+	rules, err := r.store.rulesOf(ctx, chat)
 	if err != nil {
 		return "", err
 	}
@@ -180,7 +153,7 @@ func (r *removalRules) advice() string {
 // remove takes out the person that the message is about, or warns them. What it did
 // or refused goes to the log.
 func (r *removals) remove(ctx context.Context, req *module.Request, why string) (string, error) {
-	rules, err := r.rulesOf(ctx, req.Message.Chat)
+	rules, err := r.store.rulesOf(ctx, req.Message.Chat)
 	if err != nil {
 		return "", err
 	}
@@ -255,7 +228,7 @@ func (r *removals) decide(ctx context.Context, req *module.Request, rules *remov
 
 	now := req.Message.Time
 
-	removed, err := r.count(ctx, req.Message.Chat, "", outcomeRemoved, now.Add(-removalsSpan))
+	removed, err := r.store.count(ctx, req.Message.Chat, "", outcomeRemoved, now.Add(-removalsSpan))
 	if err != nil {
 		return false, err
 	}
@@ -269,7 +242,7 @@ func (r *removals) decide(ctx context.Context, req *module.Request, rules *remov
 	}
 
 	valid := time.Duration(rules.WarnHours) * time.Hour
-	warned, err := r.count(ctx, req.Message.Chat, who.address, outcomeWarned, now.Add(-valid))
+	warned, err := r.store.count(ctx, req.Message.Chat, who.address, outcomeWarned, now.Add(-valid))
 
 	return warned == 0, err
 }
@@ -331,69 +304,11 @@ func membersOf(req *module.Request) messaging.Address {
 	return req.Message.Community
 }
 
-// record keeps what was done even when the bot is stopping, because it is done.
 func (r *removals) record(ctx context.Context, req *module.Request, who *subject, outcome, why string) error {
 	r.log.InfoContext(ctx, "decided about a removal", "outcome", outcome, "asked", who.askedBy != "")
 
-	_, err := module.Change(context.WithoutCancel(ctx), r.database, `
-INSERT INTO azumi_removal_log (chat, person, name, asked_by, outcome, why, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		req.Message.Chat, who.address, who.name, who.askedBy, outcome, why, req.Message.Time.Unix())
-
-	return err
-}
-
-// count is how often outcome happened in chat after since, to person or, when that is
-// "", to anyone.
-func (r *removals) count(
-	ctx context.Context, chat, person messaging.Address, outcome string, since time.Time,
-) (int, error) {
-	var count int
-
-	err := r.database.QueryRowContext(ctx, `
-SELECT count(*) FROM azumi_removal_log
-WHERE chat = ?1 AND outcome = ?2 AND at > ?3 AND (?4 = '' OR person = ?4)`,
-		chat, outcome, since.Unix(), person).Scan(&count)
-	if err != nil {
-		return 0, fmt.Errorf("count the removals: %w", err)
-	}
-
-	return count, nil
-}
-
-// rulesOf returns the rules of chat, which are off where the operator set none.
-func (r *removals) rulesOf(ctx context.Context, chat messaging.Address) (removalRules, error) {
-	found, err := r.query(ctx, `WHERE chat = ?`, chat)
-	if err != nil || len(found) == 0 {
-		return removalRules{}, err
-	}
-
-	return found[0].removalRules, nil
-}
-
-// ruled is a group with its rules.
-type ruled struct {
-	removalRules
-
-	chat messaging.Address
-}
-
-func (r *removals) query(ctx context.Context, which string, args ...any) ([]ruled, error) {
-	return module.Read(ctx, r.database, func(rows *sql.Rows) (ruled, error) {
-		var one ruled
-
-		err := rows.Scan(&one.chat, &one.On, &one.OnRequest, &one.OnOwn, &one.WarnFirst, &one.WarnHours, &one.Most, &one.Note)
-
-		return one, err
-	}, `SELECT chat, is_on, on_request, on_own, warns_first, warn_hours, most, note FROM azumi_removals `+which, args...)
-}
-
-func deleteRemovals(ctx context.Context, change *sql.Tx, chat messaging.Address) error {
-	for _, statement := range []string{`DELETE FROM azumi_removals WHERE chat = ?`, `DELETE FROM azumi_removal_log WHERE chat = ?`} {
-		_, err := change.ExecContext(ctx, statement, chat)
-		if err != nil {
-			return fmt.Errorf("delete the removals: %w", err)
-		}
-	}
-
-	return nil
+	return r.store.record(ctx, &decided{
+		chat: req.Message.Chat, person: who.address, name: who.name, askedBy: who.askedBy,
+		outcome: outcome, why: why, at: req.Message.Time,
+	})
 }

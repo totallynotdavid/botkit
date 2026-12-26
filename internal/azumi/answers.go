@@ -82,7 +82,7 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 	)
 	zone, noZone := time.LoadLocation(host.Env.String("AZUMI_TIME_ZONE", "UTC"))
 
-	helped := supporters{database: host.Database, chipIn: strings.TrimSpace(host.Env.String("AZUMI_CHIP_IN", ""))}
+	helped := supporters{store: supportersStore{database: host.Database}, chipIn: strings.TrimSpace(host.Env.String("AZUMI_CHIP_IN", ""))}
 	perMinute := host.Env.Int("AZUMI_PER_MINUTE", 1, 1)
 
 	bot := &answers{
@@ -90,10 +90,10 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 		switches: host.Switches,
 		history:  history{database: host.Database},
 		limits: limits{
-			database: host.Database, supporters: helped, perMinute: perMinute,
+			store: limitsStore{database: host.Database}, supporters: helped.store, perMinute: perMinute,
 			forSupporters: max(host.Env.Int("AZUMI_PER_MINUTE_SUPPORTERS", supportersPerMinute, 1), perMinute),
 		},
-		usage:   usage{database: host.Database, zone: zone, log: host.Log},
+		usage:   usage{store: usageStore{database: host.Database}, zone: zone, log: host.Log},
 		zone:    zone,
 		direct:  host.Env.Bool("AZUMI_DIRECT_CHATS", false),
 		timeout: host.Env.Duration("AZUMI_TIMEOUT", defaultTimeout, time.Second),
@@ -121,9 +121,9 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 		store: summariesStore{database: host.Database}, journal: notes, switches: host.Switches, nameChat: host.NameChat, zone: zone, log: host.Log,
 	}
 	joining := joiner{
-		database: host.Database, journal: notes, switches: host.Switches, zone: zone, log: host.Log, joinIn: bot.joinIn,
+		store: joiningStore{database: host.Database}, journal: notes, switches: host.Switches, zone: zone, log: host.Log, joinIn: bot.joinIn,
 	}
-	removing := &removals{database: host.Database, log: host.Log}
+	removing := &removals{store: removalsStore{database: host.Database}, log: host.Log}
 	voted, halfABoard := newLeaderboard(host)
 
 	notes.readers = append(notes.readers, summed.reads, joining.reads)
@@ -157,11 +157,9 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 
 	watched.converter = sent.converter
 
-	_, err = host.Database.ExecContext(ctx,
-		historySchema+limitsSchema+memorySchema+checklistSchema+remindersSchema+usageSchema+shelfSchema+
-			supportersSchema+roadmapSchema+githubSchema+journalSchema+summariesSchema+joiningSchema+removalsSchema+leaderboardSchema)
+	err = createTables(ctx, host.Database)
 	if err != nil {
-		return module.Module{}, fmt.Errorf("create the tables: %w", err)
+		return module.Module{}, err
 	}
 
 	shared.library, err = openLibrary(ctx, shared.shelf, folder)
@@ -174,10 +172,10 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 		answering = "Answers in private chats, and in groups when someone tags it or replies to it."
 	}
 
-	planned := roadmap{database: host.Database, supporters: helped}
+	planned := roadmap{store: roadmapStore{database: host.Database}, supporters: helped.store}
 
 	return module.Module{
-		Front:     front{switches: host.Switches, roadmap: planned, chipIn: helped.chipIn, url: host.URL, log: host.Log}.module(),
+		Front:     front{switches: host.Switches, roadmap: planned.store, chipIn: helped.chipIn, url: host.URL, log: host.Log}.module(),
 		Equip:     func(tools module.Toolbox) { bot.tools = tools },
 		Wants:     bot.wants,
 		OnMessage: bot.handle,
@@ -197,9 +195,9 @@ func build(ctx context.Context, host module.Host, world outside) (module.Module,
 			{Name: limitsFeature, About: "Limits how many messages a minute each person gets answered.", Page: bot.limits.page()},
 			{Name: quotedFeature, About: "Sees the message that someone replies to when they tag the bot."},
 			{Name: searchFeature, About: "Searches the web for what may have changed."},
-			memories{database: host.Database, zone: zone}.module(),
-			checklist{database: host.Database}.module(),
-			reminders{database: host.Database, zone: zone, carryOut: bot.carryOut}.module(),
+			memories{store: memoryStore{database: host.Database}, zone: zone}.module(),
+			checklist{store: checklistStore{database: host.Database}}.module(),
+			reminders{store: remindersStore{database: host.Database}, zone: zone, carryOut: bot.carryOut}.module(),
 			reactions{log: host.Log}.module(),
 			bot.usage.module(),
 			helped.module(),

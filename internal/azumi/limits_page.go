@@ -2,23 +2,14 @@ package azumi
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
-
-// quota is a limit that the operator gave to one person.
-type quota struct {
-	person    messaging.Address
-	perMinute int
-	note      string
-}
 
 func (l limits) page() []module.Section {
 	type chosen struct {
@@ -40,21 +31,26 @@ func (l limits) page() []module.Section {
 
 				own := quota{person: messaging.Address(person), perMinute: input.Limit, note: strings.TrimSpace(input.Note)}
 
-				return saidSaved, l.set(ctx, own, visit.Now)
+				return saidSaved, l.store.set(ctx, own, visit.Now)
 			}),
 		}, {
 			Label: "Back to default",
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, person string, _ struct{}) (string, error) {
-				return "Back to the default.", l.unset(ctx, messaging.Address(person))
+				return "Back to the default.", l.store.unset(ctx, messaging.Address(person))
 			}),
 		}},
 	}}
 }
 
 func (l limits) read(ctx context.Context, visit module.Visit) (module.Content, error) {
-	quotas, err := l.quotas(ctx)
+	given, err := l.store.quotas(ctx)
 	if err != nil {
 		return module.Content{}, err
+	}
+
+	quotas := make(map[messaging.Address]quota, len(given))
+	for _, own := range given {
+		quotas[own.person] = own
 	}
 
 	people, err := visit.People(ctx)
@@ -99,44 +95,4 @@ func (q quota) row(name string, isSupporter bool) module.Row {
 		ID: string(q.person), Cells: []any{name, q.perMinute, q.note},
 		Values: map[string]any{"limit": q.perMinute, fieldNote: q.note},
 	}
-}
-
-func (l limits) quotas(ctx context.Context) (map[messaging.Address]quota, error) {
-	given, err := module.Read(ctx, l.database, func(rows *sql.Rows) (quota, error) {
-		var own quota
-
-		err := rows.Scan(&own.person, &own.perMinute, &own.note)
-
-		return own, err
-	}, `SELECT person, per_minute, note FROM azumi_quotas`)
-	if err != nil {
-		return nil, fmt.Errorf("read the quotas: %w", err)
-	}
-
-	quotas := make(map[messaging.Address]quota, len(given))
-	for _, own := range given {
-		quotas[own.person] = own
-	}
-
-	return quotas, nil
-}
-
-func (l limits) set(ctx context.Context, own quota, now time.Time) error {
-	_, err := l.database.ExecContext(ctx,
-		`INSERT OR REPLACE INTO azumi_quotas (person, per_minute, note, updated_at) VALUES (?, ?, ?, ?)`,
-		own.person, own.perMinute, own.note, now.UnixMilli())
-	if err != nil {
-		return fmt.Errorf("save a quota: %w", err)
-	}
-
-	return nil
-}
-
-func (l limits) unset(ctx context.Context, person messaging.Address) error {
-	_, err := l.database.ExecContext(ctx, `DELETE FROM azumi_quotas WHERE person = ?`, person)
-	if err != nil {
-		return fmt.Errorf("drop a quota: %w", err)
-	}
-
-	return nil
 }

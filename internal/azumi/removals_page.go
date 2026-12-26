@@ -3,10 +3,8 @@ package azumi
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"fmt"
 	"strconv"
-	"time"
 
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
@@ -41,9 +39,7 @@ func (r *removals) page() []module.Section {
 		}, {
 			Label: labelDelete, Confirm: "Stop removing people there? What the bot did stays in the list below.",
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, chat string, _ struct{}) (string, error) {
-				_, err := module.Change(ctx, r.database, `DELETE FROM azumi_removals WHERE chat = ?`, chat)
-
-				return saidDeleted, err
+				return saidDeleted, r.store.remove(ctx, messaging.Address(chat))
 			}),
 		}},
 	}, {
@@ -59,15 +55,7 @@ func (r *removals) add(ctx context.Context, input *newRemovalsForm) error {
 		return err
 	}
 
-	isNew, err := module.Change(ctx, r.database, `
-INSERT INTO azumi_removals (chat, is_on, on_request, on_own, warns_first, warn_hours, most, note)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (chat) DO NOTHING`,
-		input.Chat, input.On, input.OnRequest, input.OnOwn, input.WarnFirst, input.WarnHours, input.Most, input.Note)
-	if err == nil && !isNew {
-		return messaging.Refuse("That group is in the list already. Change it there.")
-	}
-
-	return err
+	return r.store.add(ctx, input.Chat, &input.removalRules)
 }
 
 func (r *removals) change(ctx context.Context, chat messaging.Address, input *removalRules) error {
@@ -76,19 +64,11 @@ func (r *removals) change(ctx context.Context, chat messaging.Address, input *re
 		return err
 	}
 
-	isThere, err := module.Change(ctx, r.database, `
-UPDATE azumi_removals SET is_on = ?, on_request = ?, on_own = ?, warns_first = ?, warn_hours = ?, most = ?, note = ?
-WHERE chat = ?`,
-		input.On, input.OnRequest, input.OnOwn, input.WarnFirst, input.WarnHours, input.Most, input.Note, chat)
-	if err == nil && !isThere {
-		return messaging.Refuse("That group is gone from the list.")
-	}
-
-	return err
+	return r.store.change(ctx, chat, input)
 }
 
 func (r *removals) read(ctx context.Context, visit module.Visit) (module.Content, error) {
-	groups, err := r.query(ctx, `ORDER BY chat`)
+	groups, err := r.store.all(ctx)
 	if err != nil {
 		return module.Content{}, err
 	}
@@ -103,7 +83,7 @@ func (r *removals) read(ctx context.Context, visit module.Visit) (module.Content
 	for index := range groups {
 		one := &groups[index]
 
-		removed, err := r.count(ctx, one.chat, "", outcomeRemoved, visit.Now.Add(-removalsSpan))
+		removed, err := r.store.count(ctx, one.chat, "", outcomeRemoved, visit.Now.Add(-removalsSpan))
 		if err != nil {
 			return module.Content{}, err
 		}
@@ -151,20 +131,7 @@ func (r *removalRules) warning() string {
 }
 
 func (r *removals) readLog(ctx context.Context, visit module.Visit) (module.Content, error) {
-	type entry struct {
-		id, at                      int64
-		chat, person                messaging.Address
-		name, askedBy, outcome, why string
-	}
-
-	entries, err := module.Read(ctx, r.database, func(rows *sql.Rows) (entry, error) {
-		var one entry
-
-		err := rows.Scan(&one.id, &one.chat, &one.person, &one.name, &one.askedBy, &one.outcome, &one.why, &one.at)
-
-		return one, err
-	}, `
-SELECT id, chat, person, name, asked_by, outcome, why, at FROM azumi_removal_log ORDER BY id DESC LIMIT ?`, removalsShown)
+	entries, err := r.store.log(ctx, removalsShown)
 	if err != nil {
 		return module.Content{}, err
 	}
@@ -179,7 +146,7 @@ SELECT id, chat, person, name, asked_by, outcome, why, at FROM azumi_removal_log
 		content.Rows = append(content.Rows, module.Row{
 			ID: strconv.FormatInt(one.id, 10),
 			Cells: []any{
-				time.Unix(one.at, 0), visit.Chat(ctx, one.chat), cmp.Or(one.name, visit.Person(ctx, one.person)),
+				one.at, visit.Chat(ctx, one.chat), cmp.Or(one.name, visit.Person(ctx, one.person)),
 				one.outcome, one.why, cmp.Or(one.askedBy, "nobody"),
 			},
 		})
