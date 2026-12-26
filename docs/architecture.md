@@ -437,16 +437,19 @@ to the runtime. The module also answers greetings and keeps the
 ## Data ownership
 
 ```text
-whatsapp  session tables used by whatsmeow, whatsapp_channels,
-                   whatsapp_promises
+whatsapp           whatsapp_channels, whatsapp_promises, session tables of whatsmeow
+telegram           telegram_supergroups, telegram_usernames
+module             module_places, module_settings, module_switches, module_people,
+                   module_vault
 internal/flow      user_state, conversation_history, voucher files in FLOW_VOUCHER_DIR
 internal/latex     latex_user_state
-module             module_settings, module_places
-features           the tables in internal/tables/schema.sql of each feature
-internal/azumi     the tables in internal/tables/schema.sql
+features           the tables of each feature
+internal/azumi     the tables of Azumi
 ```
 
-The CLI opens one SQLite database for the session and the app's data.
+The CLI opens one SQLite database for the session and the app's data. Each
+package makes its own tables from its `internal/tables/schema.sql`, except those
+of whatsmeow, which that library makes.
 
 Inside a feature, and inside Azumi, one store owns each table. It lives in a
 file whose name ends in `store.go`, such as
@@ -455,14 +458,18 @@ return values of the feature. The code that talks to a chat, a page or the model
 calls them, and decides what to tell people. The assistant has no such file: its
 code calls the queries in `internal/tables` directly.
 
-[sqlc](https://sqlc.dev) checks the queries of all the features and of Azumi,
-which [`sqlc.yaml`](../sqlc.yaml) lists. A feature with tables has a package
+[sqlc](https://sqlc.dev) checks the queries of every package with tables, which
+[`sqlc.yaml`](../sqlc.yaml) lists. Such a package has a package
 `internal/tables`, as [tasks](../features/tasks/internal/tables/schema.sql)
 does. `schema.sql` makes the tables, and `queries.sql` holds the SQL. The
-assistant and Azumi have a file for each kind of thing in `queries` instead. The
-linter refuses SQL in the Go code of a feature. sqlc writes a Go method for each
-query, with the types of the columns. A query that names a column that is not
-there fails `mise run check`, and so does Go code that is older than its query.
+assistant and Azumi have a file for each kind of thing in `queries` instead.
+sqlc writes a Go method for each query, with the types of the columns. A query
+that names a column that is not there fails `mise run check`, and so does Go
+code that is older than its query.
+
+The linter refuses SQL in Go code. Only `module/storage.go` and the tests may
+have it: `Together` begins a transaction, and `AddColumn` changes a table that
+it knows only by name.
 
 A second process writes to that database while the bot runs: the operator
 command `handoff` (flow bot). It owns one transition, and the package that owns

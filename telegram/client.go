@@ -93,12 +93,12 @@ type Client struct {
 // New returns a client for the bot that token belongs to. It keeps the
 // usernames it sees, and the new IDs of groups, in database.
 func New(ctx context.Context, token string, database *sql.DB, log *slog.Logger) (*Client, error) {
-	seen, err := openNames(ctx, database)
+	queries, err := openTables(ctx, database)
 	if err != nil {
 		return nil, err
 	}
 
-	upgraded, err := openGroups(ctx, database)
+	upgraded, err := openGroups(ctx, queries)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +106,7 @@ func New(ctx context.Context, token string, database *sql.DB, log *slog.Logger) 
 	return &Client{
 		token:  token,
 		log:    log,
-		names:  seen,
+		names:  &names{queries: queries, known: map[int64]string{}},
 		groups: upgraded,
 		http:   &http.Client{Timeout: httpTimeout},
 		server: "https://api.telegram.org",

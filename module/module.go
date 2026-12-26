@@ -216,25 +216,23 @@ func Build(ctx context.Context, host Host, parts ...New) (Built, error) {
 		host.Env = NewEnv(func(string) (string, bool) { return "", false })
 	}
 
-	places, err := openPlaces(ctx, host.Database)
+	queries, err := openTables(ctx, host.Database)
 	if err != nil {
 		return Built{}, err
 	}
 
-	switches, err := openSwitches(ctx, host.Database)
+	switches, err := openSwitches(ctx, queries)
 	if err != nil {
 		return Built{}, err
 	}
 
-	directory, err := openDirectory(ctx, host.Database, host.Site)
+	host.Vault, err = openVault(ctx, queries, host.Password)
 	if err != nil {
 		return Built{}, err
 	}
 
-	host.Vault, err = openVault(ctx, host.Database, host.Password)
-	if err != nil {
-		return Built{}, err
-	}
+	places := &places{db: host.Database, queries: queries, known: map[messaging.Address]messaging.Address{}}
+	directory := newDirectory(queries, host.Site)
 
 	host.Switches, host.NameChat, host.Password = switches, directory.chat, ""
 	all := &assembly{host: host, app: &app{places: places, directory: directory}, switches: switches, carrier: Carrier{places: places}}

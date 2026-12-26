@@ -2,7 +2,6 @@ package module
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,13 +10,8 @@ import (
 	"time"
 
 	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module/internal/tables"
 )
-
-const switchesSchema = `
-CREATE TABLE IF NOT EXISTS module_switches (
-    module TEXT PRIMARY KEY
-);
-`
 
 // ErrNoFeature is the error for a name that no module of the bot has.
 var ErrNoFeature = errors.New("the bot has no such feature")
@@ -43,41 +37,22 @@ func (f Feature) runs(isOff bool) bool { return f.Needs == "" && (f.Fixed || !is
 // Switches turn the named modules of a bot off and on, for all of its chats. The
 // database holds those that are off, so a new module starts on.
 type Switches struct {
-	database *sql.DB
+	queries *tables.Queries
 
 	mu       sync.RWMutex
 	off      map[string]bool
 	features []Feature
 }
 
-func openSwitches(ctx context.Context, database *sql.DB) (*Switches, error) {
-	_, err := database.ExecContext(ctx, switchesSchema)
-	if err != nil {
-		return nil, fmt.Errorf("create the table of switches: %w", err)
-	}
-
-	rows, err := database.QueryContext(ctx, `SELECT module FROM module_switches`)
+func openSwitches(ctx context.Context, queries *tables.Queries) (*Switches, error) {
+	names, err := queries.SwitchedOff(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read the switches: %w", err)
 	}
-	defer rows.Close() //nolint:errcheck // rows.Err reports what matters.
 
-	switches := &Switches{database: database, off: map[string]bool{}}
-
-	for rows.Next() {
-		var name string
-
-		err := rows.Scan(&name)
-		if err != nil {
-			return nil, fmt.Errorf("read a switch: %w", err)
-		}
-
+	switches := &Switches{queries: queries, off: map[string]bool{}}
+	for _, name := range names {
 		switches.off[name] = true
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("read the switches: %w", err)
 	}
 
 	return switches, nil
@@ -133,12 +108,12 @@ func (s *Switches) Set(ctx context.Context, name string, isOn bool) error {
 		return messaging.Refuse("This feature needs %s.", needs)
 	}
 
-	query := `INSERT OR IGNORE INTO module_switches (module) VALUES (?)`
+	save := s.queries.SwitchOff
 	if isOn {
-		query = `DELETE FROM module_switches WHERE module = ?`
+		save = s.queries.SwitchOn
 	}
 
-	_, err := s.database.ExecContext(ctx, query, name)
+	err := save(ctx, name)
 	if err != nil {
 		return fmt.Errorf("save the switch of %s: %w", name, err)
 	}

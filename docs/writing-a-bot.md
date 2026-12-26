@@ -229,8 +229,8 @@ Carries: []module.Cargo{
   others.
 - `Carry` takes one of them to `trip.To`, or copies it when `trip.IsCopy`. It
   writes only through the transaction it gets, so a thing arrives whole or stays
-  where it was. `module.CarryRow` runs the statement for a thing that is one
-  row. Refuse what does not fit in the other chat with `messaging.Refuse`.
+  where it was. Return `module.ErrNoLoad` when the thing is gone. Refuse what
+  does not fit in the other chat with `messaging.Refuse`.
 - `OnlyMoves` is for what must not be in two chats, such as a key.
 - `Stays` names what the module never takes away, and why.
 

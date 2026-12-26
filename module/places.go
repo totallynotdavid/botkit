@@ -8,14 +8,8 @@ import (
 	"sync"
 
 	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module/internal/tables"
 )
-
-const placesSchema = `
-CREATE TABLE IF NOT EXISTS module_places (
-    chat TEXT PRIMARY KEY,
-    community TEXT NOT NULL
-);
-`
 
 // Move is a chat that now belongs to another community. A WhatsApp group is its
 // own community until an admin links it to one, and again once it is unlinked.
@@ -27,30 +21,16 @@ type Move struct {
 	To   messaging.Address
 }
 
-// Args names the fields for a query as :chat, :source and :target.
-func (m Move) Args() []any {
-	return []any{sql.Named("chat", m.Chat), sql.Named("source", m.From), sql.Named("target", m.To)}
-}
-
 // places remembers the community of each chat, to notice when it changes.
 type places struct {
 	db       *sql.DB
+	queries  *tables.Queries
 	onMove   []func(ctx context.Context, change *sql.Tx, move Move) error
 	onDelete []func(ctx context.Context, change *sql.Tx, place messaging.Address) error
 
 	// mu is held during a move or a deletion, so a command waits for the data.
 	mu    sync.Mutex
 	known map[messaging.Address]messaging.Address
-}
-
-// openPlaces also creates the settings table, because a move carries settings.
-func openPlaces(ctx context.Context, database *sql.DB) (*places, error) {
-	_, err := database.ExecContext(ctx, placesSchema+settingsSchema)
-	if err != nil {
-		return nil, fmt.Errorf("create places tables: %w", err)
-	}
-
-	return &places{db: database, known: map[messaging.Address]messaging.Address{}}, nil
 }
 
 // forget drops what is kept about a place that no longer exists. What a deleted
@@ -61,10 +41,9 @@ func (p *places) forget(ctx context.Context, place messaging.Address) error {
 	defer p.mu.Unlock()
 
 	err := Together(ctx, p.db, func(change *sql.Tx) error {
-		_, err := change.ExecContext(ctx, `
-		DELETE FROM module_settings WHERE value = :place;
+		queries := p.queries.WithTx(change)
 
-		DELETE FROM module_places WHERE chat = :place`, sql.Named("place", place))
+		err := errors.Join(queries.RemoveSettingsThatName(ctx, string(place)), queries.RemovePlace(ctx, place))
 		if err != nil {
 			return fmt.Errorf("forget %s: %w", place, err)
 		}
@@ -112,24 +91,24 @@ func (p *places) settle(ctx context.Context, chat, community messaging.Address) 
 }
 
 func (p *places) record(ctx context.Context, change *sql.Tx, chat, community messaging.Address) error {
-	// A chat seen for the first time was a community of its own, if anything.
-	move := Move{Chat: chat, From: chat, To: community}
+	queries := p.queries.WithTx(change)
 
-	err := change.QueryRowContext(ctx, `SELECT community FROM module_places WHERE chat = ?`, chat).Scan(&move.From)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	last, err := queries.CommunityOf(ctx, chat)
+	if errors.Is(err, sql.ErrNoRows) {
+		// A chat seen for the first time was a community of its own, if anything.
+		last = chat
+	} else if err != nil {
 		return fmt.Errorf("read its last community: %w", err)
 	}
 
-	if move.From != move.To {
-		err = p.carry(ctx, change, move)
+	if last != community {
+		err = p.carry(ctx, change, Move{Chat: chat, From: last, To: community})
 		if err != nil {
 			return err
 		}
 	}
 
-	_, err = change.ExecContext(ctx, `
-		INSERT INTO module_places (chat, community) VALUES (?, ?)
-		ON CONFLICT(chat) DO UPDATE SET community = excluded.community`, chat, community)
+	err = queries.SetCommunity(ctx, tables.SetCommunityParams{Chat: chat, Community: community})
 	if err != nil {
 		return fmt.Errorf("save its community: %w", err)
 	}
@@ -138,7 +117,7 @@ func (p *places) record(ctx context.Context, change *sql.Tx, chat, community mes
 }
 
 func (p *places) carry(ctx context.Context, change *sql.Tx, move Move) error {
-	err := moveSettings(ctx, change, move)
+	err := moveSettings(ctx, p.queries.WithTx(change), move)
 	if err != nil {
 		return err
 	}

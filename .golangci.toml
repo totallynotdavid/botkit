@@ -67,7 +67,7 @@ version = "2"
     [linters.settings.forbidigo]
       forbid = [
         { pattern = "^(fmt\\.Print(|f|ln)|print|println)$" },
-        { pattern = "\\.((Exec|Query|QueryRow|Prepare)Context|BeginTx)$", msg = "the SQL of a feature goes in its .sql files; use module.Together for several writes" }
+        { pattern = "\\.((Exec|Query|QueryRow|Prepare)Context|BeginTx)$", msg = "SQL goes in the .sql files of its package; use module.Together for several writes" }
       ]
 
     # Refuse and Deny create an error, as errors.New does. Table and a
@@ -85,21 +85,20 @@ version = "2"
   # A flow file is written by hand in snake_case; the rest of the module keeps
   # tagliatelle's camelCase default.
   [linters.exclusions]
-    # The rule on SQL is for features. The packages under them are the database's own
-    # helpers and the sessions of the services.
+    # Together begins the transactions of the others, and AddColumn changes a table
+    # whose name it is given, which sqlc cannot write.
     [[linters.exclusions.rules]]
-      path-except = "^(features|internal/azumi)/"
-      text = "the SQL of a feature goes in its .sql files"
+      path = "^module/storage\\.go$"
+      text = "SQL goes in the .sql files of its package"
       linters = ["forbidigo"]
 
     [[linters.exclusions.rules]]
       path = "_test\\.go$"
-      text = "the SQL of a feature goes in its .sql files"
+      text = "SQL goes in the .sql files of its package"
       linters = ["forbidigo"]
 
-    # A store makes its tables from schema.sql.
+    # A package makes its tables from schema.sql.
     [[linters.exclusions.rules]]
-      path = "store\\.go$"
       source = "ExecContext\\(ctx, schema\\)$"
       linters = ["forbidigo"]
 

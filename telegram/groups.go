@@ -2,57 +2,33 @@ package telegram
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"sync"
 
 	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/telegram/internal/tables"
 )
 
 // groups remembers the groups that Telegram gave another ID. It does so when it
 // makes a group a supergroup. The rest of the bot knows such a group by its
 // first address, so what it keeps about the group stays valid.
 type groups struct {
-	database *sql.DB
+	queries *tables.Queries
 
 	mu sync.Mutex
 	// current holds the new ID by the first one, and first the reverse.
 	current, first map[int64]int64
 }
 
-func openGroups(ctx context.Context, database *sql.DB) (opened *groups, err error) {
-	_, err = database.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS telegram_supergroups (
-		first_id   INTEGER PRIMARY KEY,
-		current_id INTEGER NOT NULL UNIQUE
-	) STRICT`)
-	if err != nil {
-		return nil, fmt.Errorf("create the table of supergroups: %w", err)
-	}
-
-	rows, err := database.QueryContext(ctx, `SELECT first_id, current_id FROM telegram_supergroups`)
+func openGroups(ctx context.Context, queries *tables.Queries) (*groups, error) {
+	upgraded, err := queries.Supergroups(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read the supergroups: %w", err)
 	}
 
-	defer func() { err = errors.Join(err, rows.Close()) }()
-
-	opened = &groups{database: database, current: map[int64]int64{}, first: map[int64]int64{}}
-
-	for rows.Next() {
-		var first, current int64
-
-		err = rows.Scan(&first, &current)
-		if err != nil {
-			return nil, fmt.Errorf("read a supergroup: %w", err)
-		}
-
-		opened.current[first], opened.first[current] = current, first
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("read the supergroups: %w", err)
+	opened := &groups{queries: queries, current: map[int64]int64{}, first: map[int64]int64{}}
+	for _, group := range upgraded {
+		opened.current[group.FirstID], opened.first[group.CurrentID] = group.CurrentID, group.FirstID
 	}
 
 	return opened, nil
@@ -68,8 +44,7 @@ func (g *groups) upgrade(ctx context.Context, first, current int64) error {
 		return nil
 	}
 
-	_, err := g.database.ExecContext(ctx,
-		`INSERT INTO telegram_supergroups (first_id, current_id) VALUES (?, ?)`, first, current)
+	err := g.queries.AddSupergroup(ctx, tables.AddSupergroupParams{FirstID: first, CurrentID: current})
 	if err != nil {
 		return fmt.Errorf("save that group %d became %d: %w", first, current, err)
 	}

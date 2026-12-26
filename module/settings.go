@@ -7,41 +7,29 @@ import (
 	"fmt"
 
 	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module/internal/tables"
 )
-
-const settingsSchema = `
-CREATE TABLE IF NOT EXISTS module_settings (
-    community TEXT NOT NULL,
-    module TEXT NOT NULL,
-    key TEXT NOT NULL,
-    value TEXT NOT NULL,
-    PRIMARY KEY (community, module, key)
-);
-`
 
 // Settings keeps the values each community changes from the chat for one module.
 // An unset one reads as "".
 type Settings struct {
-	db     *sql.DB
-	module string
+	queries *tables.Queries
+	module  string
 }
 
 // OpenSettings returns the settings of the module called name.
 func OpenSettings(ctx context.Context, host Host, name string) (*Settings, error) {
-	_, err := host.Database.ExecContext(ctx, settingsSchema)
+	queries, err := openTables(ctx, host.Database)
 	if err != nil {
-		return nil, fmt.Errorf("create settings table: %w", err)
+		return nil, err
 	}
 
-	return &Settings{db: host.Database, module: name}, nil
+	return &Settings{queries: queries, module: name}, nil
 }
 
 // Get returns the value of key in community.
 func (s *Settings) Get(ctx context.Context, community messaging.Address, key string) (string, error) {
-	var value string
-
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM module_settings WHERE community = ? AND module = ? AND key = ?`,
-		community, s.module, key).Scan(&value)
+	value, err := s.queries.Setting(ctx, tables.SettingParams{Community: community, Module: s.module, Key: key})
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -55,9 +43,7 @@ func (s *Settings) Get(ctx context.Context, community messaging.Address, key str
 
 // Set changes the value of key in community. An empty value unsets it.
 func (s *Settings) Set(ctx context.Context, community messaging.Address, key, value string) error {
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO module_settings (community, module, key, value) VALUES (?, ?, ?, ?)
-		ON CONFLICT(community, module, key) DO UPDATE SET value = excluded.value`, community, s.module, key, value)
+	err := s.queries.SetSetting(ctx, tables.SetSettingParams{Community: community, Module: s.module, Key: key, Value: value})
 	if err != nil {
 		return fmt.Errorf("save %s %s of community %s: %w", s.module, key, community, err)
 	}
@@ -68,16 +54,17 @@ func (s *Settings) Set(ctx context.Context, community messaging.Address, key, va
 // moveSettings gives the target the settings it has not set itself. A chat that
 // leaves a community takes a copy. Neither keeps a channel that is now in the
 // other one, where strangers would read what is sent to it.
-func moveSettings(ctx context.Context, change *sql.Tx, move Move) error {
-	_, err := change.ExecContext(ctx, `
-		INSERT OR IGNORE INTO module_settings (community, module, key, value)
-		SELECT :target, module, key, value FROM module_settings
-		WHERE community = :source AND (:source = :chat OR value = :chat
-			OR value NOT IN (SELECT chat FROM module_places));
-
-		DELETE FROM module_settings WHERE community = :source AND (:source = :chat OR value = :chat)`, move.Args()...)
+func moveSettings(ctx context.Context, queries *tables.Queries, move Move) error {
+	err := queries.CopySettings(ctx, tables.CopySettingsParams{
+		Target: string(move.To), Source: move.From, Chat: string(move.Chat),
+	})
 	if err != nil {
-		return fmt.Errorf("move settings: %w", err)
+		return fmt.Errorf("copy settings: %w", err)
+	}
+
+	err = queries.RemoveMovedSettings(ctx, tables.RemoveMovedSettingsParams{Source: move.From, Chat: string(move.Chat)})
+	if err != nil {
+		return fmt.Errorf("remove the settings that moved: %w", err)
 	}
 
 	return nil
@@ -92,8 +79,7 @@ func (s *Settings) SetChannel(ctx context.Context, req Request, key, ref string)
 
 	// moveSettings leaves this channel behind only if its community is known, and
 	// nobody may ever have written a command in it.
-	_, err = s.db.ExecContext(ctx, `INSERT OR IGNORE INTO module_places (chat, community) VALUES (?, ?)`,
-		channel.Address, req.Message.Community)
+	err = s.queries.AddPlace(ctx, tables.AddPlaceParams{Chat: channel.Address, Community: req.Message.Community})
 	if err != nil {
 		return fmt.Errorf("save the community of %s: %w", channel.Address, err)
 	}
