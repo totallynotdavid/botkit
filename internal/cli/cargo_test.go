@@ -46,12 +46,21 @@ INSERT INTO boxes VALUES ('light', '`+string(group)+`'), ('heavy', '`+string(gro
 				return messaging.Refuse("It is too heavy.")
 			}
 
-			err := module.CarryRow(ctx, change, `UPDATE boxes SET chat = ? WHERE chat = ? AND name = ?`, trip.To, trip.From, trip.Load)
-			if err == nil && trip.Load == "broken" {
+			var carried string
+
+			err := change.QueryRowContext(ctx, `UPDATE boxes SET chat = ? WHERE chat = ? AND name = ? RETURNING name`,
+				trip.To, trip.From, trip.Load).Scan(&carried)
+
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+				return module.ErrNoLoad
+			case err != nil:
+				return fmt.Errorf("carry a box: %w", err)
+			case carried == "broken":
 				return errors.New("the disk at /private is full") //nolint:err113 // any error that is no refusal.
 			}
 
-			return err
+			return nil
 		}
 
 		return module.Module{Name: "boxes", About: "Keeps boxes.", OnMessage: handled, Carries: []module.Cargo{

@@ -327,3 +327,70 @@ sql:
             go_type: int
           - column: azumi_leaderboard.told
             go_type: int
+
+  - engine: sqlite
+    schema: internal/flow/internal/tables/schema.sql
+    queries: internal/flow/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: internal/flow/internal/tables
+        omit_unused_structs: true
+        rename:
+          user_state: State
+        overrides:
+          - column: "*.user_id"
+            go_type: *address
+          - column: conversation_history.message_content
+            go_type: string
+          - column: conversation_history.node_id
+            go_type: string
+
+  - engine: sqlite
+    schema: internal/latex/internal/tables/schema.sql
+    queries: internal/latex/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: internal/latex/internal/tables
+        omit_unused_structs: true
+        overrides:
+          - column: "*.user_id"
+            go_type: *address
+
+  - engine: sqlite
+    schema: module/internal/tables/schema.sql
+    queries: module/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: module/internal/tables
+        omit_unused_structs: true
+        rename:
+          module_person: Person
+        overrides:
+          - column: module_people.address
+            go_type: *address
+
+  - engine: sqlite
+    schema: telegram/internal/tables/schema.sql
+    queries: telegram/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: telegram/internal/tables
+        omit_unused_structs: true
+        rename:
+          telegram_supergroup: Supergroup
+
+  - engine: sqlite
+    schema: whatsapp/internal/tables/schema.sql
+    queries: whatsapp/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: whatsapp/internal/tables
+        omit_unused_structs: true
+        overrides:
+          - column: whatsapp_promises.user
+            go_type: *address

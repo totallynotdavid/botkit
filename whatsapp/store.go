@@ -3,29 +3,20 @@ package whatsapp
 import (
 	"context"
 	"database/sql"
-	"errors"
+	_ "embed" // for the schema.
 	"fmt"
 
 	"go.mau.fi/whatsmeow/types"
 
 	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/whatsapp/internal/tables"
 )
 
-// A promise is to make someone an admin of a group once they enter it. chat is
-// the community itself for an admin of all of it.
-const schema = `
-CREATE TABLE IF NOT EXISTS whatsapp_channels (
-    invite TEXT PRIMARY KEY
-);
-CREATE TABLE IF NOT EXISTS whatsapp_promises (
-    chat TEXT NOT NULL,
-    user TEXT NOT NULL,
-    PRIMARY KEY (chat, user)
-);
-`
+//go:embed internal/tables/schema.sql
+var schema string
 
 // made remembers what the bot needs to know about the places it made.
-type made struct{ db *sql.DB }
+type made struct{ queries *tables.Queries }
 
 func openMade(ctx context.Context, database *sql.DB) (made, error) {
 	_, err := database.ExecContext(ctx, schema)
@@ -33,13 +24,12 @@ func openMade(ctx context.Context, database *sql.DB) (made, error) {
 		return made{}, fmt.Errorf("create tables for made places: %w", err)
 	}
 
-	return made{db: database}, nil
+	return made{queries: tables.New(database)}, nil
 }
 
 // addChannel takes the channel's invite code, as KeyChannels does.
 func (m made) addChannel(ctx context.Context, invite string) error {
-	_, err := m.db.ExecContext(ctx,
-		`INSERT INTO whatsapp_channels (invite) VALUES (?) ON CONFLICT DO NOTHING`, invite)
+	err := m.queries.AddChannel(ctx, invite)
 	if err != nil {
 		return fmt.Errorf("remember channel %s: %w", invite, err)
 	}
@@ -48,10 +38,7 @@ func (m made) addChannel(ctx context.Context, invite string) error {
 }
 
 func (m made) hasChannel(ctx context.Context, invite string) (bool, error) {
-	var found bool
-
-	err := m.db.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM whatsapp_channels WHERE invite = ?)`, invite).Scan(&found)
+	found, err := m.queries.HasChannel(ctx, invite)
 	if err != nil {
 		return false, fmt.Errorf("look up channel %s: %w", invite, err)
 	}
@@ -60,7 +47,7 @@ func (m made) hasChannel(ctx context.Context, invite string) (bool, error) {
 }
 
 func (m made) forgetChannel(ctx context.Context, invite string) error {
-	_, err := m.db.ExecContext(ctx, `DELETE FROM whatsapp_channels WHERE invite = ?`, invite)
+	err := m.queries.RemoveChannel(ctx, invite)
 	if err != nil {
 		return fmt.Errorf("forget channel %s: %w", invite, err)
 	}
@@ -69,7 +56,7 @@ func (m made) forgetChannel(ctx context.Context, invite string) error {
 }
 
 func (m made) forgetPromises(ctx context.Context, chat types.JID) error {
-	_, err := m.db.ExecContext(ctx, `DELETE FROM whatsapp_promises WHERE chat = ?`, chat.String())
+	err := m.queries.RemovePromisesIn(ctx, address(chat))
 	if err != nil {
 		return fmt.Errorf("forget the promises in %s: %w", chat, err)
 	}
@@ -78,8 +65,7 @@ func (m made) forgetPromises(ctx context.Context, chat types.JID) error {
 }
 
 func (m made) promise(ctx context.Context, chat types.JID, user messaging.Address) error {
-	_, err := m.db.ExecContext(ctx,
-		`INSERT INTO whatsapp_promises (chat, user) VALUES (?, ?) ON CONFLICT DO NOTHING`, chat.String(), user)
+	err := m.queries.AddPromise(ctx, tables.AddPromiseParams{Chat: address(chat), User: user})
 	if err != nil {
 		return fmt.Errorf("promise %s to be an admin of %s: %w", user, chat, err)
 	}
@@ -88,22 +74,18 @@ func (m made) promise(ctx context.Context, chat types.JID, user messaging.Addres
 }
 
 // promised returns which of the two chats user is to be an admin of.
-func (m made) promised(
-	ctx context.Context, user messaging.Address, group, community types.JID,
-) (chats []types.JID, err error) {
-	rows, err := m.db.QueryContext(ctx,
-		`SELECT chat FROM whatsapp_promises WHERE user = ? AND chat IN (?, ?)`,
-		user, group.String(), community.String())
+func (m made) promised(ctx context.Context, user messaging.Address, group, community types.JID) ([]types.JID, error) {
+	kept, err := m.queries.PromisesTo(ctx, tables.PromisesToParams{
+		User: user, GroupChat: address(group), CommunityChat: address(community),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("look up promises to %s: %w", user, err)
 	}
 
-	defer func() { err = errors.Join(err, rows.Close()) }()
+	chats := make([]types.JID, 0, len(kept))
 
-	for rows.Next() {
-		var chat types.JID
-
-		err = rows.Scan(&chat)
+	for _, one := range kept {
+		chat, err := parseJID(one)
 		if err != nil {
 			return nil, fmt.Errorf("read a promise to %s: %w", user, err)
 		}
@@ -111,17 +93,11 @@ func (m made) promised(
 		chats = append(chats, chat)
 	}
 
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("read promises to %s: %w", user, err)
-	}
-
 	return chats, nil
 }
 
 func (m made) keep(ctx context.Context, chat types.JID, user messaging.Address) error {
-	_, err := m.db.ExecContext(ctx,
-		`DELETE FROM whatsapp_promises WHERE chat = ? AND user = ?`, chat.String(), user)
+	err := m.queries.RemovePromise(ctx, tables.RemovePromiseParams{Chat: address(chat), User: user})
 	if err != nil {
 		return fmt.Errorf("forget the promise to %s: %w", user, err)
 	}

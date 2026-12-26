@@ -3,9 +3,25 @@ package module
 import (
 	"context"
 	"database/sql"
+	_ "embed" // for the schema.
 	"errors"
 	"fmt"
+
+	"github.com/risinghq/botkit/module/internal/tables"
 )
+
+//go:embed internal/tables/schema.sql
+var schema string
+
+// openTables makes the tables that a bot has whatever its modules are.
+func openTables(ctx context.Context, database *sql.DB) (*tables.Queries, error) {
+	_, err := database.ExecContext(ctx, schema)
+	if err != nil {
+		return nil, fmt.Errorf("create the tables of the bot: %w", err)
+	}
+
+	return tables.New(database), nil
+}
 
 // Together keeps all that write changes, or nothing when it fails.
 func Together(ctx context.Context, database *sql.DB, write func(change *sql.Tx) error) error {

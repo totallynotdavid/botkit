@@ -2,21 +2,18 @@ package latex
 
 import (
 	"context"
-	"database/sql"
+	_ "embed" // for the schema.
 	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/risinghq/botkit/internal/latex/internal/tables"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
 
-const welcomeSchema = `
-CREATE TABLE IF NOT EXISTS latex_user_state (
-    user_id TEXT PRIMARY KEY,
-    first_seen DATETIME NOT NULL
-)
-`
+//go:embed internal/tables/schema.sql
+var schema string
 
 // Module renders equations with the latex command and greets the people who
 // say hello in a direct chat or send the start or menu command anywhere.
@@ -27,12 +24,12 @@ func Module(cfg Config) module.New {
 			return module.Module{}, fmt.Errorf("set up latex: %w", err)
 		}
 
-		_, err = host.Database.ExecContext(ctx, welcomeSchema)
+		_, err = host.Database.ExecContext(ctx, schema)
 		if err != nil {
 			return module.Module{}, errors.Join(fmt.Errorf("create latex user state: %w", err), renderer.close())
 		}
 
-		greeter := greeter{prefix: host.Prefix, database: host.Database}
+		greeter := greeter{prefix: host.Prefix, queries: tables.New(host.Database)}
 
 		return module.Module{
 			Name:      "latex",
@@ -46,8 +43,8 @@ func Module(cfg Config) module.New {
 }
 
 type greeter struct {
-	prefix   string
-	database *sql.DB
+	prefix  string
+	queries *tables.Queries
 }
 
 // wants reports whether msg is a greeting. A greeting word in a group is
@@ -105,15 +102,9 @@ func (g greeter) welcome(first bool) string {
 // greetings see true. The state lives only in the database, so every process
 // sharing it agrees.
 func (g greeter) firstVisit(ctx context.Context, user messaging.Address) (bool, error) {
-	result, err := g.database.ExecContext(ctx,
-		`INSERT INTO latex_user_state (user_id, first_seen) VALUES (?, CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO NOTHING`, user)
+	created, err := g.queries.AddVisitor(ctx, user)
 	if err != nil {
 		return false, fmt.Errorf("save first visit of %s: %w", user, err)
-	}
-
-	created, err := result.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("check first visit of %s: %w", user, err)
 	}
 
 	return created == 1, nil

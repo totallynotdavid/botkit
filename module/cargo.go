@@ -91,10 +91,16 @@ func (c *Carrier) Carry(ctx context.Context, title string, trip Trip) error {
 	defer c.places.mu.Unlock()
 
 	err := Together(ctx, c.places.db, func(change *sql.Tx) error {
-		err := findCommunity(ctx, change, &trip)
-		if err != nil {
-			return err
+		community, err := c.places.queries.WithTx(change).CommunityOf(ctx, trip.To)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errNoChat
 		}
+
+		if err != nil {
+			return fmt.Errorf("find the community of a chat: %w", err)
+		}
+
+		trip.Community = community
 
 		return cargo.Carry(ctx, change, trip)
 	})
@@ -122,38 +128,4 @@ func (c *Carrier) find(title string) *Cargo {
 	}
 
 	return &c.Cargo[index]
-}
-
-// findCommunity refuses a trip to where the bot has never been.
-func findCommunity(ctx context.Context, change *sql.Tx, trip *Trip) error {
-	err := change.QueryRowContext(ctx, `SELECT community FROM module_places WHERE chat = ?`, trip.To).Scan(&trip.Community)
-	if errors.Is(err, sql.ErrNoRows) {
-		return errNoChat
-	}
-
-	if err != nil {
-		return fmt.Errorf("find the community of a chat: %w", err)
-	}
-
-	return nil
-}
-
-// CarryRow runs a statement that takes one row to another chat. It returns
-// ErrNoLoad when there is no such row.
-func CarryRow(ctx context.Context, change *sql.Tx, query string, args ...any) error {
-	result, err := change.ExecContext(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("carry a row: %w", err)
-	}
-
-	count, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("count the rows carried: %w", err)
-	}
-
-	if count == 0 {
-		return ErrNoLoad
-	}
-
-	return nil
 }

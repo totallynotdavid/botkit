@@ -7,22 +7,16 @@ import (
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
 	"sync"
+
+	"github.com/risinghq/botkit/module/internal/tables"
 )
 
 const (
-	vaultSchema = `
-CREATE TABLE IF NOT EXISTS module_vault (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    salt BLOB NOT NULL
-);
-`
-
 	// sealedMark starts what Seal returns, so that another way of sealing can be told
 	// apart from it later.
 	sealedMark = "v1:"
@@ -46,27 +40,20 @@ type Vault struct {
 }
 
 // openVault makes a Vault of password, or none when it is empty.
-func openVault(ctx context.Context, database *sql.DB, password string) (*Vault, error) {
+func openVault(ctx context.Context, queries *tables.Queries, password string) (*Vault, error) {
 	if password == "" {
 		return nil, nil //nolint:nilnil // Host.Vault is nil in a bot without a password.
-	}
-
-	_, err := database.ExecContext(ctx, vaultSchema)
-	if err != nil {
-		return nil, fmt.Errorf("create the table of the vault: %w", err)
 	}
 
 	fresh := make([]byte, saltBytes)
 	_, _ = rand.Read(fresh) // It never fails.
 
-	_, err = database.ExecContext(ctx, `INSERT OR IGNORE INTO module_vault (id, salt) VALUES (1, ?)`, fresh)
+	err := queries.AddSalt(ctx, fresh)
 	if err != nil {
 		return nil, fmt.Errorf("keep the salt of the vault: %w", err)
 	}
 
-	var salt []byte
-
-	err = database.QueryRowContext(ctx, `SELECT salt FROM module_vault`).Scan(&salt)
+	salt, err := queries.Salt(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read the salt of the vault: %w", err)
 	}
