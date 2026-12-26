@@ -67,8 +67,7 @@ version = "2"
     [linters.settings.forbidigo]
       forbid = [
         { pattern = "^(fmt\\.Print(|f|ln)|print|println)$" },
-        { pattern = "^module\\.(Read|Change)$", msg = "only the store of a feature runs SQL; give it a method" },
-        { pattern = "\\.((Exec|Query|QueryRow|Prepare)Context|BeginTx)$", msg = "only the store of a feature runs SQL; give it a method" }
+        { pattern = "\\.((Exec|Query|QueryRow|Prepare)Context|BeginTx)$", msg = "the SQL of a feature goes in its .sql files; use module.Together for several writes" }
       ]
 
     # Refuse and Deny create an error, as errors.New does. Table and a
@@ -90,12 +89,18 @@ version = "2"
     # helpers and the sessions of the services.
     [[linters.exclusions.rules]]
       path-except = "^(features|internal/azumi)/"
-      text = "only the store of a feature runs SQL"
+      text = "the SQL of a feature goes in its .sql files"
       linters = ["forbidigo"]
 
     [[linters.exclusions.rules]]
-      path = "(store|_test)\\.go$"
-      text = "only the store of a feature runs SQL"
+      path = "_test\\.go$"
+      text = "the SQL of a feature goes in its .sql files"
+      linters = ["forbidigo"]
+
+    # A store makes its tables from schema.sql.
+    [[linters.exclusions.rules]]
+      path = "store\\.go$"
+      source = "ExecContext\\(ctx, schema\\)$"
       linters = ["forbidigo"]
 
     [[linters.exclusions.rules]]
