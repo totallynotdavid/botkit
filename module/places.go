@@ -60,7 +60,7 @@ func (p *places) forget(ctx context.Context, place messaging.Address) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	err := p.change(ctx, func(change *sql.Tx) error {
+	err := Together(ctx, p.db, func(change *sql.Tx) error {
 		_, err := change.ExecContext(ctx, `
 		DELETE FROM module_settings WHERE value = :place;
 
@@ -87,26 +87,6 @@ func (p *places) forget(ctx context.Context, place messaging.Address) error {
 	return nil
 }
 
-// change does all of what write does, or nothing. The caller holds mu.
-func (p *places) change(ctx context.Context, write func(change *sql.Tx) error) error {
-	change, err := p.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-
-	err = write(change)
-	if err != nil {
-		return errors.Join(err, change.Rollback())
-	}
-
-	err = change.Commit()
-	if err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-
-	return nil
-}
-
 // settle makes the data of chat be in community before anyone reads it. An empty
 // community means that the service could not tell, and changes nothing.
 func (p *places) settle(ctx context.Context, chat, community messaging.Address) error {
@@ -121,7 +101,7 @@ func (p *places) settle(ctx context.Context, chat, community messaging.Address) 
 		return nil
 	}
 
-	err := p.change(ctx, func(change *sql.Tx) error { return p.record(ctx, change, chat, community) })
+	err := Together(ctx, p.db, func(change *sql.Tx) error { return p.record(ctx, change, chat, community) })
 	if err != nil {
 		return fmt.Errorf("move %s to community %s: %w", chat, community, err)
 	}

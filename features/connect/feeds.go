@@ -2,7 +2,6 @@ package connect
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/risinghq/botkit/messaging"
@@ -65,55 +64,4 @@ func (c *connect) announceInFeeds(ctx context.Context, req module.Request, text 
 	}
 
 	return missed, nil
-}
-
-// saveFeed records feed as one of own. One that is connected again keeps its
-// place in the list.
-func (s *store) saveFeed(ctx context.Context, own messaging.Address, feed messaging.Entity) error {
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO connected_feeds (community, feed, name) VALUES (?, ?, ?)
-		ON CONFLICT(community, feed) DO UPDATE SET name = excluded.name`, own, feed.Address, feed.Name)
-	if err != nil {
-		return fmt.Errorf("connect %s to feed %s: %w", own, feed.Address, err)
-	}
-
-	return nil
-}
-
-func (s *store) removeFeed(ctx context.Context, own, feed messaging.Address) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM connected_feeds WHERE community = ? AND feed = ?`, own, feed)
-	if err != nil {
-		return fmt.Errorf("disconnect %s from feed %s: %w", own, feed, err)
-	}
-
-	return nil
-}
-
-// feeds returns the feeds of own, oldest first. Name is what a list shows.
-func (s *store) feeds(ctx context.Context, own messaging.Address) (feeds []messaging.Entity, err error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT feed, name FROM connected_feeds WHERE community = ? ORDER BY rowid`, own)
-	if err != nil {
-		return nil, fmt.Errorf("list feeds of %s: %w", own, err)
-	}
-
-	defer func() { err = errors.Join(err, rows.Close()) }()
-
-	for rows.Next() {
-		var each messaging.Entity
-
-		err = rows.Scan(&each.Address, &each.Name)
-		if err != nil {
-			return nil, fmt.Errorf("read feed of %s: %w", own, err)
-		}
-
-		feeds = append(feeds, each)
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("list feeds of %s: %w", own, err)
-	}
-
-	return feeds, nil
 }

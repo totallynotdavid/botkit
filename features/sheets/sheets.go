@@ -4,8 +4,6 @@ package sheets
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -21,22 +19,13 @@ import (
 	"github.com/risinghq/botkit/module"
 )
 
-const (
-	timeout = 30 * time.Second
-
-	schema = `CREATE TABLE IF NOT EXISTS sheets_connected (
-	chat  TEXT NOT NULL,
-	name  TEXT NOT NULL COLLATE NOCASE,
-	sheet TEXT NOT NULL,
-	PRIMARY KEY (chat, name)
-)`
-)
+const timeout = 30 * time.Second
 
 type sheets struct {
 	public public
 	// private is nil without the key of a Google account.
 	private *private
-	shelf   shelf
+	store   *store
 	// isByLink lets the link of a sheet open it for any chat.
 	isByLink bool
 }
@@ -55,13 +44,13 @@ func ByLink(ctx context.Context, host module.Host) (module.Module, error) {
 }
 
 func build(ctx context.Context, host module.Host, isByLink bool) (module.Module, error) {
-	_, err := host.Database.ExecContext(ctx, schema)
+	kept, err := newStore(ctx, host.Database)
 	if err != nil {
-		return module.Module{}, fmt.Errorf("create the table of sheets: %w", err)
+		return module.Module{}, err
 	}
 
 	feature := &sheets{
-		shelf: shelf{database: host.Database}, isByLink: isByLink,
+		store: kept, isByLink: isByLink,
 		public: public{
 			http: &http.Client{Timeout: timeout},
 			url:  host.Env.String("SHEETS_PUBLIC_URL", "https://docs.google.com"),
@@ -85,7 +74,7 @@ func build(ctx context.Context, host module.Host, isByLink bool) (module.Module,
 		About:    about,
 		Tools:    feature.tools(),
 		Page:     feature.page(),
-		OnDelete: forgetChat,
+		OnDelete: kept.forget,
 	}, nil
 }
 
@@ -107,42 +96,6 @@ func openPrivate(ctx context.Context, path, url string) (*private, error) {
 	client.Timeout = timeout
 
 	return &private{Client: rest.Client{HTTP: client, URL: url}, email: account.Email}, nil
-}
-
-// shelf keeps which sheets each chat has, and their names there.
-type shelf struct{ database *sql.DB }
-
-type connected struct {
-	Name  string `json:"name"`
-	Sheet string `json:"sheet"`
-}
-
-func (s shelf) list(ctx context.Context, chat messaging.Address) ([]connected, error) {
-	var found string
-
-	err := s.database.QueryRowContext(ctx, `SELECT json_group_array(json_object('name', name, 'sheet', sheet) ORDER BY name)
-FROM sheets_connected WHERE chat = ?`, chat).Scan(&found)
-	if err != nil {
-		return nil, fmt.Errorf("list the sheets of a chat: %w", err)
-	}
-
-	var all []connected
-
-	err = json.Unmarshal([]byte(found), &all)
-	if err != nil {
-		return nil, fmt.Errorf("read the sheets of a chat: %w", err)
-	}
-
-	return all, nil
-}
-
-func forgetChat(ctx context.Context, change *sql.Tx, place messaging.Address) error {
-	_, err := change.ExecContext(ctx, `DELETE FROM sheets_connected WHERE chat = ?`, place)
-	if err != nil {
-		return fmt.Errorf("forget the sheets of a chat: %w", err)
-	}
-
-	return nil
 }
 
 var (
@@ -171,7 +124,7 @@ func refIn(link string) (ref, bool) {
 // find looks up what someone called a sheet: its name in the chat, or a link.
 // The sheet is mine when the chat may use it through the account of the bot.
 func (s *sheets) find(ctx context.Context, chat messaging.Address, called string) (where ref, mine bool, err error) {
-	all, err := s.shelf.list(ctx, chat)
+	all, err := s.store.list(ctx, chat)
 	if err != nil {
 		return ref{}, false, err
 	}

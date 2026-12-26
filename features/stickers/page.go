@@ -2,7 +2,6 @@ package stickers
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"github.com/risinghq/botkit/messaging"
@@ -20,43 +19,28 @@ func (l library) page() []module.Section {
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, row string, _ struct{}) (string, error) {
 				shelf, name := kept(row)
 
-				return "Removed.", l.drop(ctx, shelf, name)
+				return "Removed.", l.store.remove(ctx, shelf, name)
 			}),
 		}},
 	}}
 }
 
 func (l library) read(ctx context.Context, visit module.Visit) (module.Content, error) {
-	rows, err := l.database.QueryContext(ctx, `SELECT community, name, person FROM stickers ORDER BY community, name`)
+	all, err := l.store.all(ctx)
 	if err != nil {
-		return module.Content{}, fmt.Errorf("read the stickers: %w", err)
+		return module.Content{}, err
 	}
-	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
 
 	content := module.Content{
 		Columns: []string{"Name", "Community", "Kept by"},
 		Empty:   "None yet. Someone replies to a picture with “stickers keep” and a name.",
 	}
 
-	for rows.Next() {
-		var (
-			shelf, person messaging.Address
-			name          string
-		)
-
-		err := rows.Scan(&shelf, &name, &person)
-		if err != nil {
-			return module.Content{}, fmt.Errorf("read a sticker: %w", err)
-		}
-
+	for _, one := range all {
 		content.Rows = append(content.Rows, module.Row{
-			ID: string(shelf) + " " + name, Cells: []any{name, visit.Chat(ctx, shelf), visit.Person(ctx, person)},
+			ID:    string(one.Community) + " " + one.Name,
+			Cells: []any{one.Name, visit.Chat(ctx, one.Community), visit.Person(ctx, one.Person)},
 		})
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return module.Content{}, fmt.Errorf("read the stickers: %w", err)
 	}
 
 	return content, nil

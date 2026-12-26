@@ -3,40 +3,18 @@ package moderation
 import (
 	"context"
 	"database/sql"
+	_ "embed" // for the schema.
 	"errors"
 	"fmt"
 	"time"
 
+	"github.com/risinghq/botkit/features/moderation/internal/tables"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
 
-// Times are Unix seconds.
-const schema = `
-CREATE TABLE IF NOT EXISTS warnings (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    community TEXT NOT NULL,
-    member TEXT NOT NULL,
-    moderator TEXT NOT NULL,
-    reason TEXT NOT NULL,
-    created_at INTEGER NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_warnings ON warnings(community, member);
-
-CREATE TABLE IF NOT EXISTS moderation_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    community TEXT NOT NULL,
-    action TEXT NOT NULL,
-    outcome TEXT NOT NULL,
-    member TEXT NOT NULL,
-    moderator TEXT NOT NULL,
-    reason TEXT NOT NULL,
-    created_at INTEGER NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_moderation_log ON moderation_log(community, action, outcome, created_at);
-`
+//go:embed internal/tables/schema.sql
+var schema string
 
 type warning struct {
 	moderator messaging.Address
@@ -56,7 +34,7 @@ type auditEntry struct {
 
 // store keeps the warnings and moderation audit log of each community.
 type store struct {
-	db *sql.DB
+	queries *tables.Queries
 }
 
 func newStore(ctx context.Context, database *sql.DB) (*store, error) {
@@ -65,13 +43,14 @@ func newStore(ctx context.Context, database *sql.DB) (*store, error) {
 		return nil, fmt.Errorf("create moderation tables: %w", err)
 	}
 
-	return &store{db: database}, nil
+	return &store{queries: tables.New(database)}, nil
 }
 
 func (s *store) warn(ctx context.Context, community, member messaging.Address, given warning) error {
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO warnings (community, member, moderator, reason, created_at)
-		VALUES (?, ?, ?, ?, ?)`, community, member, given.moderator, given.reason, given.at.Unix())
+	err := s.queries.AddWarning(ctx, tables.AddWarningParams{
+		Community: community, Member: member, Moderator: given.moderator, Reason: given.reason,
+		CreatedAt: given.at.Unix(),
+	})
 	if err != nil {
 		return fmt.Errorf("save warning of %s: %w", member, err)
 	}
@@ -81,56 +60,36 @@ func (s *store) warn(ctx context.Context, community, member messaging.Address, g
 
 // unwarn removes the member's latest warning and reports whether there was one.
 func (s *store) unwarn(ctx context.Context, community, member messaging.Address) (bool, error) {
-	removed, err := module.Change(ctx, s.db, `
-		DELETE FROM warnings WHERE id =
-			(SELECT id FROM warnings WHERE community = ? AND member = ? ORDER BY created_at DESC, id DESC LIMIT 1)`,
-		community, member)
+	removed, err := s.queries.RemoveLatestWarning(ctx, tables.RemoveLatestWarningParams{
+		Community: community, Member: member,
+	})
 	if err != nil {
 		return false, fmt.Errorf("remove warning of %s: %w", member, err)
 	}
 
-	return removed, nil
+	return removed > 0, nil
 }
 
 // warnings returns the member's warnings, oldest first.
-func (s *store) warnings(ctx context.Context, community, member messaging.Address) (given []warning, err error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT moderator, reason, created_at FROM warnings
-		WHERE community = ? AND member = ? ORDER BY created_at, id`, community, member)
+func (s *store) warnings(ctx context.Context, community, member messaging.Address) ([]warning, error) {
+	rows, err := s.queries.WarningsOf(ctx, tables.WarningsOfParams{Community: community, Member: member})
 	if err != nil {
 		return nil, fmt.Errorf("list warnings of %s: %w", member, err)
 	}
 
-	defer func() { err = errors.Join(err, rows.Close()) }()
-
-	for rows.Next() {
-		var (
-			entry     warning
-			createdAt int64
-		)
-
-		err = rows.Scan(&entry.moderator, &entry.reason, &createdAt)
-		if err != nil {
-			return nil, fmt.Errorf("read warning of %s: %w", member, err)
-		}
-
-		entry.at = time.Unix(createdAt, 0)
-		given = append(given, entry)
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("list warnings of %s: %w", member, err)
+	given := make([]warning, 0, len(rows))
+	for _, row := range rows {
+		given = append(given, warning{moderator: row.Moderator, reason: row.Reason, at: time.Unix(row.CreatedAt, 0)})
 	}
 
 	return given, nil
 }
 
 func (s *store) audit(ctx context.Context, entry auditEntry) error {
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO moderation_log (community, action, outcome, member, moderator, reason, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		entry.community, entry.action, entry.outcome, entry.member, entry.moderator, entry.reason, entry.at.Unix())
+	err := s.queries.AddEntry(ctx, tables.AddEntryParams{
+		Community: entry.community, Action: entry.action, Outcome: entry.outcome,
+		Member: entry.member, Moderator: entry.moderator, Reason: entry.reason, CreatedAt: entry.at.Unix(),
+	})
 	if err != nil {
 		return fmt.Errorf("write moderation audit log: %w", err)
 	}
@@ -141,12 +100,9 @@ func (s *store) audit(ctx context.Context, entry auditEntry) error {
 func (s *store) hasWarningSince(
 	ctx context.Context, community, member messaging.Address, since time.Time,
 ) (bool, error) {
-	var count int
-
-	err := s.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM warnings
-		WHERE community = ? AND member = ? AND created_at >= ?`,
-		community, member, since.Unix()).Scan(&count)
+	count, err := s.queries.CountWarningsSince(ctx, tables.CountWarningsSinceParams{
+		Community: community, Member: member, Since: since.Unix(),
+	})
 	if err != nil {
 		return false, fmt.Errorf("check recent warning for %s: %w", member, err)
 	}
@@ -155,15 +111,36 @@ func (s *store) hasWarningSince(
 }
 
 func (s *store) kicksSince(ctx context.Context, community messaging.Address, since time.Time) (int, error) {
-	var count int
-
-	err := s.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM moderation_log
-		WHERE community = ? AND action = ? AND outcome = ? AND created_at >= ?`,
-		community, actionKick, outcomeOK, since.Unix()).Scan(&count)
+	count, err := s.queries.CountEntriesSince(ctx, tables.CountEntriesSinceParams{
+		Community: community, Action: actionKick, Outcome: outcomeOK, Since: since.Unix(),
+	})
 	if err != nil {
 		return 0, fmt.Errorf("count recent kicks: %w", err)
 	}
 
-	return count, nil
+	return int(count), nil
+}
+
+// follow takes the warnings and audit log along. A chat that leaves a community
+// takes a copy, because both have the members.
+func follow(ctx context.Context, change *sql.Tx, move module.Move) error {
+	queries := tables.New(change)
+
+	err := errors.Join(
+		queries.CopyWarnings(ctx, tables.CopyWarningsParams{Target: string(move.To), Source: move.From}),
+		queries.CopyLog(ctx, tables.CopyLogParams{Target: string(move.To), Source: move.From}))
+	if err != nil {
+		return fmt.Errorf("copy moderation state: %w", err)
+	}
+
+	if move.From != move.Chat {
+		return nil
+	}
+
+	err = errors.Join(queries.RemoveWarningsOf(ctx, move.From), queries.RemoveLogOf(ctx, move.From))
+	if err != nil {
+		return fmt.Errorf("remove moved moderation state: %w", err)
+	}
+
+	return nil
 }

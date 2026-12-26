@@ -36,9 +36,8 @@ var (
 // login lets the people in a chat connect a Notion of their own. It is nil without
 // the keys of a public connection.
 type login struct {
-	database *sql.DB
-	vault    *module.Vault
-	log      *slog.Logger
+	vault *module.Vault
+	log   *slog.Logger
 
 	id, secret string
 	// api is the address of Notion, and callback the one where it sends people back.
@@ -47,7 +46,7 @@ type login struct {
 
 func newLogin(host module.Host, address string) (*login, error) {
 	made := &login{
-		database: host.Database, vault: host.Vault, log: host.Log, api: address, callback: host.URL + callbackPath,
+		vault: host.Vault, log: host.Log, api: address, callback: host.URL + callbackPath,
 		id: host.Env.String("NOTION_CLIENT_ID", ""), secret: host.Env.String("NOTION_CLIENT_SECRET", ""),
 	}
 
@@ -91,24 +90,11 @@ func (l *login) ask(ctx context.Context, trade object) (grant, error) {
 	return given, nil
 }
 
-// link is where somebody connects chat, for a while and only once.
-func (l *login) link(ctx context.Context, chat messaging.Address, now time.Time) (string, error) {
-	code := rand.Text()
-
-	_, err := l.database.ExecContext(ctx, `DELETE FROM notion_links WHERE expires <= ?`, now.Unix())
-	if err != nil {
-		return "", fmt.Errorf("forget the old links to Notion: %w", err)
-	}
-
-	_, err = l.database.ExecContext(ctx, `INSERT INTO notion_links (code, chat, expires) VALUES (?, ?, ?)`,
-		hashOf(code), chat, now.Add(linkLasts).Unix())
-	if err != nil {
-		return "", fmt.Errorf("keep a link to Notion: %w", err)
-	}
-
+// link is where somebody shares a Notion. The code comes back with them.
+func (l *login) link(code string) string {
 	return l.api + "/oauth/authorize?" + url.Values{
 		"client_id": {l.id}, "response_type": {"code"}, "owner": {"user"}, "redirect_uri": {l.callback}, "state": {code},
-	}.Encode(), nil
+	}.Encode()
 }
 
 // hashOf is what the database keeps of a code, so that a copy of it opens nothing.
@@ -116,19 +102,6 @@ func hashOf(code string) string {
 	sum := sha256.Sum256([]byte(code))
 
 	return hex.EncodeToString(sum[:])
-}
-
-// chatOf is the chat of a link, which then no longer works.
-func (l *login) chatOf(ctx context.Context, code string, now time.Time) (messaging.Address, error) {
-	var chat messaging.Address
-
-	err := l.database.QueryRowContext(ctx, `DELETE FROM notion_links WHERE code = ? AND expires > ? RETURNING chat`,
-		hashOf(code), now.Unix()).Scan(&chat)
-	if err != nil {
-		return "", fmt.Errorf("find the chat of a link to Notion: %w", err)
-	}
-
-	return chat, nil
 }
 
 // callback is the page where Notion sends whoever opened a link.
@@ -168,7 +141,7 @@ func (n *notion) callback(request *http.Request, transport messaging.Transport) 
 
 // join connects the chat of the link with state, for the code that Notion gave.
 func (n *notion) join(ctx context.Context, state, code string) (connected, error) {
-	chat, err := n.login.chatOf(ctx, state, time.Now())
+	chat, err := n.store.takeLink(ctx, hashOf(state), time.Now())
 	if err != nil {
 		return connected{}, err
 	}
@@ -187,7 +160,7 @@ func (n *notion) join(ctx context.Context, state, code string) (connected, error
 		return connected{}, err
 	}
 
-	return joined, n.put(ctx, joined)
+	return joined, n.store.put(ctx, joined)
 }
 
 func notice(status int, title, text string) module.Response {
@@ -218,7 +191,7 @@ func (n *notion) renew(ctx context.Context, chat messaging.Address, old string) 
 	n.renewing.Lock()
 	defer n.renewing.Unlock()
 
-	found, err := n.find(ctx, chat)
+	found, err := n.store.find(ctx, chat)
 	if err != nil {
 		return "", err
 	}
@@ -242,7 +215,12 @@ func (n *notion) renew(ctx context.Context, chat messaging.Address, old string) 
 		return "", err
 	}
 
-	return given.Access, n.replace(ctx, found, given)
+	renewed, err := n.login.seal(chat, given)
+	if err != nil {
+		return "", err
+	}
+
+	return given.Access, n.store.replace(ctx, found, renewed)
 }
 
 // refresh is the new keys for a refresh key, or errExpired when Notion takes it no
@@ -258,23 +236,6 @@ func (l *login) refresh(ctx context.Context, key string) (grant, error) {
 	given.Refresh = cmp.Or(given.Refresh, key)
 
 	return given, err
-}
-
-// replace keeps the new keys of a chat, unless somebody disconnected it or
-// connected it anew meanwhile.
-func (n *notion) replace(ctx context.Context, old connected, given grant) error {
-	renewed, err := n.login.seal(old.chat, given)
-	if err != nil {
-		return err
-	}
-
-	_, err = n.database.ExecContext(ctx, `UPDATE notion_chats SET access = ?, refresh = ? WHERE chat = ? AND access = ?`,
-		renewed.access, renewed.refresh, old.chat, old.access)
-	if err != nil {
-		return fmt.Errorf("keep the new key of a chat: %w", err)
-	}
-
-	return nil
 }
 
 func (n *notion) loginTools() []module.Tool {
@@ -295,7 +256,7 @@ func (n *notion) loginTools() []module.Tool {
 func (n *notion) offer(ctx context.Context, req module.Request, _ struct{}) (string, error) {
 	chat := req.Message.Chat
 
-	found, err := n.find(ctx, chat)
+	found, err := n.store.find(ctx, chat)
 	if err != nil {
 		return "", err
 	}
@@ -304,12 +265,14 @@ func (n *notion) offer(ctx context.Context, req module.Request, _ struct{}) (str
 		return "", errOperators
 	}
 
-	link, err := n.login.link(ctx, chat, req.Message.Time)
+	code, now := rand.Text(), req.Message.Time
+
+	err = n.store.addLink(ctx, hashOf(code), chat, now, now.Add(linkLasts))
 	if err != nil {
 		return "", err
 	}
 
-	said := "Send this link, complete: " + link + "\nIt works once, for 15 minutes. Whoever opens it chooses the pages to share. " +
+	said := "Send this link, complete: " + n.login.link(code) + "\nIt works once, for 15 minutes. Whoever opens it chooses the pages to share. " +
 		"Everyone in this chat can then have you read and change those, and you reach no others."
 	if found.workspace != "" {
 		said += "\nThe chat is connected to " + found.workspace + " now. The link replaces that."
@@ -321,7 +284,7 @@ func (n *notion) offer(ctx context.Context, req module.Request, _ struct{}) (str
 func (n *notion) leave(ctx context.Context, req module.Request, _ struct{}) (string, error) {
 	chat := req.Message.Chat
 
-	found, err := n.find(ctx, chat)
+	found, err := n.store.find(ctx, chat)
 	if err != nil {
 		return "", err
 	}
@@ -333,5 +296,5 @@ func (n *notion) leave(ctx context.Context, req module.Request, _ struct{}) (str
 		return "", errOperators
 	}
 
-	return "Disconnected. To take the bot out of Notion too, remove its connection in the settings of Notion.", n.drop(ctx, chat)
+	return "Disconnected. To take the bot out of Notion too, remove its connection in the settings of Notion.", n.store.drop(ctx, chat)
 }

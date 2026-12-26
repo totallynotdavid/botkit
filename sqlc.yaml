@@ -6,13 +6,13 @@ overrides:
   go:
     overrides:
       - column: "*.chat"
-        go_type: { import: github.com/risinghq/botkit/messaging, type: Address }
+        go_type:
+          &address {
+            import: github.com/risinghq/botkit/messaging,
+            type: Address,
+          }
       - column: "*.community"
-        go_type: { import: github.com/risinghq/botkit/messaging, type: Address }
-      - column: "*.person"
-        go_type: { import: github.com/risinghq/botkit/messaging, type: Address }
-      - column: "*.days"
-        go_type: int
+        go_type: *address
 
 sql:
   - engine: sqlite
@@ -33,6 +33,10 @@ sql:
           assistant_reminder: Reminder
           assistant_tone: Tone
         overrides:
+          - column: "*.person"
+            go_type: *address
+          - column: "*.days"
+            go_type: int
           - column: assistant_exchanges.used
             go_type: { import: github.com/risinghq/botkit/ai, type: Uses }
           - column: assistant_items.done
@@ -51,3 +55,194 @@ sql:
             go_type: int
           - column: assistant_joining.spoken
             go_type: int
+
+  - engine: sqlite
+    schema: features/connect/internal/tables/schema.sql
+    queries: features/connect/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: features/connect/internal/tables
+        omit_unused_structs: true
+        overrides:
+          - column: connected_communities.other
+            go_type: *address
+          - column: connected_feeds.feed
+            go_type: *address
+
+  - engine: sqlite
+    schema: features/events/internal/tables/schema.sql
+    queries: features/events/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: features/events/internal/tables
+        omit_unused_structs: true
+        rename:
+          event_answer: Answer
+        overrides:
+          - column: event_answers.address
+            go_type: *address
+          - column: event_answers.going
+            go_type: bool
+          - column: event_answers.reminded
+            go_type: bool
+
+  - engine: sqlite
+    schema: features/identity/internal/tables/schema.sql
+    queries: features/identity/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: features/identity/internal/tables
+        omit_unused_structs: true
+        overrides:
+          - column: "*.address"
+            go_type: *address
+
+  - engine: sqlite
+    schema: features/moderation/internal/tables/schema.sql
+    queries: features/moderation/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: features/moderation/internal/tables
+        omit_unused_structs: true
+        overrides:
+          - column: "*.member"
+            go_type: *address
+          - column: "*.moderator"
+            go_type: *address
+
+  - engine: sqlite
+    schema: features/notion/internal/tables/schema.sql
+    queries: features/notion/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: features/notion/internal/tables
+        omit_unused_structs: true
+        rename:
+          notion_chat: Chat
+
+  - engine: sqlite
+    schema: features/places/internal/tables/schema.sql
+    queries: features/places/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: features/places/internal/tables
+        omit_unused_structs: true
+        rename:
+          places_made: Place
+        overrides:
+          - column: places_made.place
+            go_type: *address
+
+  - engine: sqlite
+    schema: features/posts/internal/tables/schema.sql
+    queries: features/posts/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: features/posts/internal/tables
+        omit_unused_structs: true
+        overrides:
+          - column: posts.channel
+            go_type: *address
+          - column: posts.author
+            go_type: *address
+
+  - engine: sqlite
+    schema: features/roles/internal/tables/schema.sql
+    queries: features/roles/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: features/roles/internal/tables
+        omit_unused_structs: true
+        overrides:
+          - column: offered_roles.role
+            go_type: *address
+
+  - engine: sqlite
+    schema: features/sheets/internal/tables/schema.sql
+    queries: features/sheets/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: features/sheets/internal/tables
+        omit_unused_structs: true
+        rename:
+          sheets_connected: Sheet
+
+  - engine: sqlite
+    schema: features/spam/internal/tables/schema.sql
+    queries: features/spam/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: features/spam/internal/tables
+        omit_unused_structs: true
+        overrides:
+          - column: "*.user"
+            go_type: *address
+
+  - engine: sqlite
+    schema: features/stickers/internal/tables/schema.sql
+    queries: features/stickers/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: features/stickers/internal/tables
+        omit_unused_structs: true
+        overrides:
+          - column: stickers.person
+            go_type: *address
+          - column: stickers.animated
+            go_type: bool
+          - column: stickers.sound_seconds
+            go_type: uint32
+
+  - engine: sqlite
+    schema: features/tasks/internal/tables/schema.sql
+    queries: features/tasks/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: features/tasks/internal/tables
+        omit_unused_structs: true
+        overrides:
+          - column: "*.channel"
+            go_type: *address
+          - column: tasks.assignee
+            go_type: *address
+          - column: tasks.author
+            go_type: *address
+
+  - engine: sqlite
+    schema: features/tickets/internal/tables/schema.sql
+    queries: features/tickets/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: features/tickets/internal/tables
+        omit_unused_structs: true
+        overrides:
+          - column: tickets_open.opener
+            go_type: *address
+          - column: tickets_desks.role
+            go_type: *address
+          - column: tickets_desks.log
+            go_type: *address
+
+  - engine: sqlite
+    schema:
+      - features/web/internal/tables/schema.sql
+      - features/web/internal/tables/hidden.sql
+    queries: features/web/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: features/web/internal/tables
+        omit_unused_structs: true

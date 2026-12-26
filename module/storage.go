@@ -3,6 +3,7 @@ package module
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
@@ -49,6 +50,26 @@ func Change(ctx context.Context, database *sql.DB, query string, args ...any) (b
 	}
 
 	return count > 0, nil
+}
+
+// Together keeps all that write changes, or nothing when it fails.
+func Together(ctx context.Context, database *sql.DB, write func(change *sql.Tx) error) error {
+	change, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+
+	err = write(change)
+	if err != nil {
+		return errors.Join(err, change.Rollback())
+	}
+
+	err = change.Commit()
+	if err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+
+	return nil
 }
 
 // AddColumn gives a table of an older release a column it lacks. The names and

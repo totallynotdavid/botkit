@@ -49,12 +49,12 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		return module.Module{}, err
 	}
 
-	shelves, err := openLibrary(ctx, host.Database)
+	kept, err := newStore(ctx, host.Database)
 	if err != nil {
 		return module.Module{}, err
 	}
 
-	feature := &stickers{maker: maker, library: shelves}
+	feature := &stickers{maker: maker, library: library{store: kept}}
 
 	drawer, err := typst.New("typst", "", typst.DefaultLimits())
 
@@ -68,7 +68,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	}
 
 	built.Commands, built.Tools, built.Page = feature.commands(), feature.tools(), feature.library.page()
-	built.OnMove, built.OnDelete = moveLibrary, dropLibrary
+	built.OnMove, built.OnDelete = kept.move, kept.forget
 
 	return built, nil
 }

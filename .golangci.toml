@@ -98,13 +98,6 @@ version = "2"
       text = "only the store of a feature runs SQL"
       linters = ["forbidigo"]
 
-    # These files are older than the rule. Take one off the list when its SQL moves to
-    # a store, and add none.
-    [[linters.exclusions.rules]]
-      path = "^features/(connect/feeds|moderation/move|notion/(chats|login)|posts/move|sheets/(page|sheets)|stickers/(library|page)|tasks/move|web/archive)\\.go$"
-      text = "only the store of a feature runs SQL"
-      linters = ["forbidigo"]
-
     [[linters.exclusions.rules]]
       path = "internal/flow/fsm/flow.go"
       linters = ["tagliatelle"]

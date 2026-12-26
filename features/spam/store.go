@@ -3,46 +3,22 @@ package spam
 import (
 	"context"
 	"database/sql"
+	_ "embed" // for the schema.
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
+	"github.com/risinghq/botkit/features/spam/internal/tables"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
 
-// spam_newcomers holds the members who joined while the bot watched, with how
-// many of their messages it let through.
-const schema = `
-CREATE TABLE IF NOT EXISTS spam_newcomers (
-    community TEXT NOT NULL,
-    user TEXT NOT NULL,
-    kept INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (community, user)
-);
-CREATE TABLE IF NOT EXISTS spam_removed (
-    id INTEGER PRIMARY KEY,
-    community TEXT NOT NULL,
-    user TEXT NOT NULL,
-    name TEXT NOT NULL,
-    reason TEXT NOT NULL,
-    text TEXT NOT NULL,
-    at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS spam_samples (
-    community TEXT NOT NULL,
-    text TEXT NOT NULL,
-    PRIMARY KEY (community, text)
-);
-CREATE TABLE IF NOT EXISTS spam_words (
-    community TEXT NOT NULL,
-    word TEXT NOT NULL,
-    PRIMARY KEY (community, word)
-);
-`
+//go:embed internal/tables/schema.sql
+var schema string
 
 type store struct {
-	db *sql.DB
+	queries *tables.Queries
 }
 
 // removal is one message removed as spam.
@@ -60,144 +36,138 @@ func openStore(ctx context.Context, database *sql.DB) (store, error) {
 		return store{}, fmt.Errorf("create spam tables: %w", err)
 	}
 
-	return store{db: database}, nil
+	return store{queries: tables.New(database)}, nil
 }
 
-func (s store) write(ctx context.Context, query string, args ...any) error {
-	_, err := module.Change(ctx, s.db, query, args...)
-
-	return err
-}
-
-// has reports whether query, which counts rows, finds any.
-func (s store) has(ctx context.Context, query string, args ...any) (bool, error) {
-	var count int
-
-	err := s.db.QueryRowContext(ctx, query, args...).Scan(&count)
+func (s store) join(ctx context.Context, community, user messaging.Address) error {
+	err := s.queries.AddNewcomer(ctx, tables.AddNewcomerParams{Community: community, User: user})
 	if err != nil {
-		return false, fmt.Errorf("read: %w", err)
+		return fmt.Errorf("keep a newcomer: %w", err)
+	}
+
+	return nil
+}
+
+func (s store) keep(ctx context.Context, community, user messaging.Address) error {
+	err := s.queries.CountMessage(ctx, tables.CountMessageParams{Community: community, User: user, Most: newcomerMessages})
+	if err != nil {
+		return fmt.Errorf("count a message of a newcomer: %w", err)
+	}
+
+	return nil
+}
+
+func (s store) isNewcomer(ctx context.Context, community, user messaging.Address) (bool, error) {
+	count, err := s.queries.CountNewcomers(ctx,
+		tables.CountNewcomersParams{Community: community, User: user, Most: newcomerMessages})
+	if err != nil {
+		return false, fmt.Errorf("look for a newcomer: %w", err)
 	}
 
 	return count > 0, nil
 }
 
-func (s store) join(ctx context.Context, community, user messaging.Address) error {
-	return s.write(ctx, `INSERT INTO spam_newcomers (community, user) VALUES (?, ?)
-		ON CONFLICT(community, user) DO UPDATE SET kept = 0`, community, user)
-}
-
-func (s store) keep(ctx context.Context, community, user messaging.Address) error {
-	return s.write(ctx, `UPDATE spam_newcomers SET kept = kept + 1 WHERE community = ? AND user = ? AND kept < ?`,
-		community, user, newcomerMessages)
-}
-
-func (s store) isNewcomer(ctx context.Context, community, user messaging.Address) (bool, error) {
-	return s.has(ctx, `SELECT COUNT(*) FROM spam_newcomers WHERE community = ? AND user = ? AND kept < ?`,
-		community, user, newcomerMessages)
-}
-
 func (s store) record(ctx context.Context, entry removal) error {
-	return s.write(ctx, `INSERT INTO spam_removed (community, user, name, reason, text, at)
-		VALUES (?, ?, ?, ?, substr(?, 1, 200), ?)`,
-		entry.community, entry.user, entry.name, entry.reason, entry.text, entry.at.Unix())
+	err := s.queries.AddRemoval(ctx, tables.AddRemovalParams{
+		Community: entry.community, User: entry.user, Name: entry.name, Reason: entry.reason, Text: entry.text,
+		At: entry.at.Unix(),
+	})
+	if err != nil {
+		return fmt.Errorf("record a removal: %w", err)
+	}
+
+	return nil
 }
 
 // removals counts what was removed from user since then.
 func (s store) removals(ctx context.Context, community, user messaging.Address, since time.Time) (int, error) {
-	var count int
-
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM spam_removed WHERE community = ? AND user = ? AND at > ?`,
-		community, user, since.Unix()).Scan(&count)
+	count, err := s.queries.CountRemovals(ctx,
+		tables.CountRemovalsParams{Community: community, User: user, Since: since.Unix()})
 	if err != nil {
 		return 0, fmt.Errorf("count removals: %w", err)
 	}
 
-	return count, nil
+	return int(count), nil
 }
 
-func (s store) latest(ctx context.Context, limit int) (found []removal, err error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, name, reason, text, at FROM spam_removed ORDER BY id DESC LIMIT ?`, limit)
+func (s store) latest(ctx context.Context, most int64) ([]removal, error) {
+	rows, err := s.queries.LatestRemovals(ctx, most)
 	if err != nil {
 		return nil, fmt.Errorf("read removals: %w", err)
 	}
 
-	defer func() { err = errors.Join(err, rows.Close()) }()
-
-	for rows.Next() {
-		var (
-			entry removal
-			unix  int64
-		)
-
-		err = rows.Scan(&entry.id, &entry.name, &entry.reason, &entry.text, &unix)
-		if err != nil {
-			return nil, fmt.Errorf("read a removal: %w", err)
-		}
-
-		entry.at = time.Unix(unix, 0)
-		found = append(found, entry)
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("read rows: %w", err)
+	found := make([]removal, 0, len(rows))
+	for _, row := range rows {
+		found = append(found, removal{
+			id: row.ID, name: row.Name, reason: row.Reason, text: row.Text, at: time.Unix(row.At, 0),
+		})
 	}
 
 	return found, nil
 }
 
 func (s store) addSample(ctx context.Context, community messaging.Address, text string) error {
-	return s.write(ctx, `INSERT OR IGNORE INTO spam_samples (community, text) VALUES (?, ?)`, community, text)
+	err := s.queries.AddSample(ctx, tables.AddSampleParams{Community: community, Text: text})
+	if err != nil {
+		return fmt.Errorf("keep a sample: %w", err)
+	}
+
+	return nil
 }
 
 func (s store) isSample(ctx context.Context, community messaging.Address, text string) (bool, error) {
-	return s.has(ctx, `SELECT COUNT(*) FROM spam_samples WHERE community = ? AND text = ?`, community, text)
+	count, err := s.queries.CountSamples(ctx, tables.CountSamplesParams{Community: community, Text: text})
+	if err != nil {
+		return false, fmt.Errorf("look for a sample: %w", err)
+	}
+
+	return count > 0, nil
 }
 
 // allow forgets the sample that matches the removal in row.
 func (s store) allow(ctx context.Context, row string) error {
-	var community, text string
+	id, err := strconv.ParseInt(row, 10, 64)
+	if err != nil {
+		return fmt.Errorf("read the number of a removal: %w", err)
+	}
 
-	err := s.db.QueryRowContext(ctx, `SELECT community, text FROM spam_removed WHERE id = ?`, row).
-		Scan(&community, &text)
+	removed, err := s.queries.Removal(ctx, id)
 	if err != nil {
 		return fmt.Errorf("find the removal: %w", err)
 	}
 
-	return s.write(ctx, `DELETE FROM spam_samples WHERE community = ? AND text = ?`, community, normalize(text))
+	err = s.queries.RemoveSample(ctx,
+		tables.RemoveSampleParams{Community: removed.Community, Text: normalize(removed.Text)})
+	if err != nil {
+		return fmt.Errorf("forget a sample: %w", err)
+	}
+
+	return nil
 }
 
 func (s store) addWord(ctx context.Context, community messaging.Address, word string) error {
-	return s.write(ctx, `INSERT OR IGNORE INTO spam_words (community, word) VALUES (?, ?)`, community, word)
+	err := s.queries.AddWord(ctx, tables.AddWordParams{Community: community, Word: word})
+	if err != nil {
+		return fmt.Errorf("block a word: %w", err)
+	}
+
+	return nil
 }
 
+// removeWord reports whether the word was blocked.
 func (s store) removeWord(ctx context.Context, community messaging.Address, word string) (bool, error) {
-	return module.Change(ctx, s.db, `DELETE FROM spam_words WHERE community = ? AND word = ?`, community, word)
+	count, err := s.queries.RemoveWord(ctx, tables.RemoveWordParams{Community: community, Word: word})
+	if err != nil {
+		return false, fmt.Errorf("allow a word: %w", err)
+	}
+
+	return count > 0, nil
 }
 
-func (s store) words(ctx context.Context, community messaging.Address) (found []string, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT word FROM spam_words WHERE community = ? ORDER BY word`, community)
+func (s store) words(ctx context.Context, community messaging.Address) ([]string, error) {
+	found, err := s.queries.WordsOf(ctx, community)
 	if err != nil {
 		return nil, fmt.Errorf("read blocked words: %w", err)
-	}
-
-	defer func() { err = errors.Join(err, rows.Close()) }()
-
-	for rows.Next() {
-		var word string
-
-		err = rows.Scan(&word)
-		if err != nil {
-			return nil, fmt.Errorf("read a blocked word: %w", err)
-		}
-
-		found = append(found, word)
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("read rows: %w", err)
 	}
 
 	return found, nil
@@ -209,16 +179,16 @@ func (s store) move(ctx context.Context, change *sql.Tx, moved module.Move) erro
 		return nil
 	}
 
-	for _, query := range []string{
-		`UPDATE OR IGNORE spam_newcomers SET community = :target WHERE community = :source`,
-		`UPDATE spam_removed SET community = :target WHERE community = :source`,
-		`UPDATE OR IGNORE spam_samples SET community = :target WHERE community = :source`,
-		`UPDATE OR IGNORE spam_words SET community = :target WHERE community = :source`,
-	} {
-		_, err := change.ExecContext(ctx, query, moved.Args()...)
-		if err != nil {
-			return fmt.Errorf("move spam records: %w", err)
-		}
+	queries := s.queries.WithTx(change)
+
+	err := errors.Join(
+		queries.MoveNewcomers(ctx, tables.MoveNewcomersParams{Target: moved.To, Source: moved.From}),
+		queries.MoveRemovals(ctx, tables.MoveRemovalsParams{Target: moved.To, Source: moved.From}),
+		queries.MoveSamples(ctx, tables.MoveSamplesParams{Target: moved.To, Source: moved.From}),
+		queries.MoveWords(ctx, tables.MoveWordsParams{Target: moved.To, Source: moved.From}),
+	)
+	if err != nil {
+		return fmt.Errorf("move spam records: %w", err)
 	}
 
 	return nil
@@ -226,16 +196,16 @@ func (s store) move(ctx context.Context, change *sql.Tx, moved module.Move) erro
 
 // forget drops what is kept about a community that no longer exists.
 func (s store) forget(ctx context.Context, change *sql.Tx, place messaging.Address) error {
-	for _, query := range []string{
-		`DELETE FROM spam_newcomers WHERE community = ?`,
-		`DELETE FROM spam_removed WHERE community = ?`,
-		`DELETE FROM spam_samples WHERE community = ?`,
-		`DELETE FROM spam_words WHERE community = ?`,
-	} {
-		_, err := change.ExecContext(ctx, query, place)
-		if err != nil {
-			return fmt.Errorf("forget spam records: %w", err)
-		}
+	queries := s.queries.WithTx(change)
+
+	err := errors.Join(
+		queries.ForgetNewcomers(ctx, place),
+		queries.ForgetRemovals(ctx, place),
+		queries.ForgetSamples(ctx, place),
+		queries.ForgetWords(ctx, place),
+	)
+	if err != nil {
+		return fmt.Errorf("forget spam records: %w", err)
 	}
 
 	return nil
