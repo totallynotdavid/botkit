@@ -3,43 +3,18 @@ package events
 import (
 	"context"
 	"database/sql"
+	_ "embed" // for the schema.
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
+	"github.com/risinghq/botkit/features/events/internal/tables"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
 
-// Times are Unix seconds. An event's number is never used again, so an old
-// announcement cannot answer a new event. An answer belongs to an account, and
-// a new one replaces it under a higher id: the newest of a person's accounts is
-// the one that counts. chat is where they wrote it and mention is how to name
-// them there.
-const schema = `
-CREATE TABLE IF NOT EXISTS events (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    community TEXT NOT NULL,
-    title TEXT NOT NULL,
-    zone TEXT NOT NULL,
-    starts_at INTEGER NOT NULL,
-    remind_at INTEGER NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS event_answers (
-    id INTEGER PRIMARY KEY,
-    event INTEGER NOT NULL REFERENCES events (id) ON DELETE CASCADE,
-    address TEXT NOT NULL,
-    chat TEXT NOT NULL,
-    mention TEXT NOT NULL,
-    going INTEGER NOT NULL,
-    reminded INTEGER NOT NULL,
-    UNIQUE (event, address)
-);
-`
-
-const selectEvents = `SELECT id, community, title, zone, starts_at, remind_at FROM events`
+//go:embed internal/tables/schema.sql
+var schema string
 
 type event struct {
 	id        int64
@@ -50,9 +25,10 @@ type event struct {
 }
 
 type answer struct {
-	id       int64
-	event    int64
-	address  messaging.Address
+	id      int64
+	event   int64
+	address messaging.Address
+	// chat is where the person wrote it, and mention is how to name them there.
 	chat     messaging.Address
 	mention  string
 	going    bool
@@ -60,7 +36,7 @@ type answer struct {
 }
 
 type store struct {
-	db *sql.DB
+	queries *tables.Queries
 }
 
 func newStore(ctx context.Context, database *sql.DB) (*store, error) {
@@ -69,15 +45,14 @@ func newStore(ctx context.Context, database *sql.DB) (*store, error) {
 		return nil, fmt.Errorf("create event tables: %w", err)
 	}
 
-	return &store{db: database}, nil
+	return &store{queries: tables.New(database)}, nil
 }
 
 func (s *store) add(ctx context.Context, made event) (int64, error) {
-	var number int64
-
-	err := s.db.QueryRowContext(ctx, `
-		INSERT INTO events (community, title, zone, starts_at, remind_at) VALUES (?, ?, ?, ?, ?) RETURNING id`,
-		made.community, made.title, made.start.Location().String(), made.start.Unix(), made.remind.Unix()).Scan(&number)
+	number, err := s.queries.AddEvent(ctx, tables.AddEventParams{
+		Community: made.community, Title: made.title, Zone: made.start.Location().String(),
+		StartsAt: made.start.Unix(), RemindAt: made.remind.Unix(),
+	})
 	if err != nil {
 		return 0, fmt.Errorf("add event in %s: %w", made.community, err)
 	}
@@ -86,7 +61,7 @@ func (s *store) add(ctx context.Context, made event) (int64, error) {
 }
 
 func (s *store) remove(ctx context.Context, number int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM events WHERE id = ?`, number)
+	err := s.queries.RemoveEvent(ctx, number)
 	if err != nil {
 		return fmt.Errorf("remove event %d: %w", number, err)
 	}
@@ -96,7 +71,7 @@ func (s *store) remove(ctx context.Context, number int64) error {
 
 // forget removes the events that started before then.
 func (s *store) forget(ctx context.Context, then time.Time) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM events WHERE starts_at < ?`, then.Unix())
+	err := s.queries.RemoveEventsBefore(ctx, then.Unix())
 	if err != nil {
 		return fmt.Errorf("remove past events: %w", err)
 	}
@@ -112,58 +87,47 @@ func (s *store) upcoming(ctx context.Context, communities []messaging.Address, n
 		return nil, fmt.Errorf("list communities: %w", err)
 	}
 
-	return s.events(ctx, selectEvents+`
-		WHERE starts_at > ? AND community IN (SELECT value FROM json_each(?)) ORDER BY starts_at, id`,
-		now.Unix(), string(list))
+	rows, err := s.queries.UpcomingEvents(ctx, tables.UpcomingEventsParams{Now: now.Unix(), Communities: string(list)})
+	if err != nil {
+		return nil, fmt.Errorf("list upcoming events: %w", err)
+	}
+
+	return eventsFrom(rows)
 }
 
 // due returns the events whose reminder has come.
 func (s *store) due(ctx context.Context, now time.Time) ([]event, error) {
-	return s.events(ctx, selectEvents+` WHERE remind_at <= ? ORDER BY starts_at, id`, now.Unix())
+	rows, err := s.queries.DueEvents(ctx, now.Unix())
+	if err != nil {
+		return nil, fmt.Errorf("list due events: %w", err)
+	}
+
+	return eventsFrom(rows)
 }
 
-func (s *store) events(ctx context.Context, query string, args ...any) (found []event, err error) {
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("list events: %w", err)
-	}
+func eventsFrom(rows []tables.Event) ([]event, error) {
+	found := make([]event, 0, len(rows))
 
-	defer func() { err = errors.Join(err, rows.Close()) }()
-
-	for rows.Next() {
-		var (
-			each          event
-			name          string
-			start, remind int64
-		)
-
-		err = rows.Scan(&each.id, &each.community, &each.title, &name, &start, &remind)
+	for _, row := range rows {
+		zone, err := time.LoadLocation(row.Zone)
 		if err != nil {
-			return nil, fmt.Errorf("read event: %w", err)
+			return nil, fmt.Errorf("load timezone of event %d: %w", row.ID, err)
 		}
 
-		zone, loadErr := time.LoadLocation(name)
-		if loadErr != nil {
-			return nil, fmt.Errorf("load timezone of event %d: %w", each.id, loadErr)
-		}
-
-		each.start, each.remind = time.Unix(start, 0).In(zone), time.Unix(remind, 0)
-		found = append(found, each)
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("list events: %w", err)
+		found = append(found, event{
+			id: row.ID, community: row.Community, title: row.Title,
+			start: time.Unix(row.StartsAt, 0).In(zone), remind: time.Unix(row.RemindAt, 0),
+		})
 	}
 
 	return found, nil
 }
 
 func (s *store) answer(ctx context.Context, given answer) error {
-	_, err := s.db.ExecContext(ctx, `
-		INSERT OR REPLACE INTO event_answers (event, address, chat, mention, going, reminded)
-		VALUES (?, ?, ?, ?, ?, ?)`,
-		given.event, given.address, given.chat, given.mention, given.going, given.reminded)
+	err := s.queries.SaveAnswer(ctx, tables.SaveAnswerParams{
+		Event: given.event, Address: given.address, Chat: given.chat, Mention: given.mention,
+		Going: given.going, Reminded: given.reminded,
+	})
 	if err != nil {
 		return fmt.Errorf("save the answer of %s to event %d: %w", given.address, given.event, err)
 	}
@@ -172,29 +136,18 @@ func (s *store) answer(ctx context.Context, given answer) error {
 }
 
 // answers returns what every account answered to an event, oldest first.
-func (s *store) answers(ctx context.Context, number int64) (given []answer, err error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, event, address, chat, mention, going, reminded FROM event_answers WHERE event = ? ORDER BY id`, number)
+func (s *store) answers(ctx context.Context, number int64) ([]answer, error) {
+	rows, err := s.queries.AnswersTo(ctx, number)
 	if err != nil {
 		return nil, fmt.Errorf("list answers to event %d: %w", number, err)
 	}
 
-	defer func() { err = errors.Join(err, rows.Close()) }()
-
-	for rows.Next() {
-		var each answer
-
-		err = rows.Scan(&each.id, &each.event, &each.address, &each.chat, &each.mention, &each.going, &each.reminded)
-		if err != nil {
-			return nil, fmt.Errorf("read answer to event %d: %w", number, err)
-		}
-
-		given = append(given, each)
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("list answers to event %d: %w", number, err)
+	given := make([]answer, 0, len(rows))
+	for _, row := range rows {
+		given = append(given, answer{
+			id: row.ID, event: row.Event, address: row.Address, chat: row.Chat, mention: row.Mention,
+			going: row.Going, reminded: row.Reminded,
+		})
 	}
 
 	return given, nil
@@ -202,20 +155,22 @@ func (s *store) answers(ctx context.Context, number int64) (given []answer, err 
 
 // markReminded reports whether the answer still stood as it was.
 func (s *store) markReminded(ctx context.Context, number int64, reminded bool) (bool, error) {
-	changed, err := module.Change(ctx, s.db,
-		`UPDATE event_answers SET reminded = ? WHERE id = ? AND reminded <> ?`, reminded, number, reminded)
+	changed, err := s.queries.MarkReminded(ctx, tables.MarkRemindedParams{ID: number, Reminded: reminded})
 	if err != nil {
 		return false, fmt.Errorf("mark answer %d: %w", number, err)
 	}
 
-	return changed, nil
+	return changed > 0, nil
 }
 
 // follow keeps the events of a group that was a community of its own when it
 // joins another. What a community planned stays there when a chat leaves it.
 func follow(ctx context.Context, change *sql.Tx, move module.Move) error {
-	_, err := change.ExecContext(ctx,
-		`UPDATE events SET community = :target WHERE community = :source AND :source = :chat`, move.Args()...)
+	if move.From != move.Chat {
+		return nil
+	}
+
+	err := tables.New(change).MoveEvents(ctx, tables.MoveEventsParams{Target: move.To, Source: move.From})
 	if err != nil {
 		return fmt.Errorf("move events: %w", err)
 	}

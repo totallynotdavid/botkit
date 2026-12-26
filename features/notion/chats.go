@@ -3,8 +3,6 @@ package notion
 import (
 	"context"
 	"database/sql"
-	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -12,42 +10,6 @@ import (
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
-
-const chatsSchema = `CREATE TABLE IF NOT EXISTS notion_chats (
-	chat      TEXT PRIMARY KEY,
-	workspace TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS notion_links (
-	code    TEXT PRIMARY KEY,
-	chat    TEXT NOT NULL,
-	expires INTEGER NOT NULL
-)`
-
-func createChats(ctx context.Context, database *sql.DB) error {
-	_, err := database.ExecContext(ctx, chatsSchema)
-	if err != nil {
-		return fmt.Errorf("create the tables of Notion: %w", err)
-	}
-
-	for _, column := range []string{"access", "refresh"} {
-		err = module.AddColumn(ctx, database, "notion_chats", column, "TEXT NOT NULL DEFAULT ''")
-		if err != nil {
-			return fmt.Errorf("extend the table of Notion: %w", err)
-		}
-	}
-
-	return nil
-}
-
-// connected is the Notion of a chat. The zero value is none.
-type connected struct {
-	chat messaging.Address
-	// workspace is a name from NOTION_TOKENS, or the one that Notion gave.
-	workspace string
-	// access and refresh are sealed. They are empty when the operator connected the
-	// chat.
-	access, refresh string
-}
 
 // isOwn reports whether somebody in the chat connected it.
 func (c connected) isOwn() bool { return c.access != "" }
@@ -61,38 +23,6 @@ func (c connected) author() string {
 	return "you"
 }
 
-func (n *notion) find(ctx context.Context, chat messaging.Address) (connected, error) {
-	found := connected{chat: chat}
-
-	err := n.database.QueryRowContext(ctx, `SELECT workspace, access, refresh FROM notion_chats WHERE chat = ?`, chat).
-		Scan(&found.workspace, &found.access, &found.refresh)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return connected{}, fmt.Errorf("find the Notion of a chat: %w", err)
-	}
-
-	return found, nil
-}
-
-func (n *notion) drop(ctx context.Context, chat messaging.Address) error {
-	_, err := n.database.ExecContext(ctx, `DELETE FROM notion_chats WHERE chat = ?`, chat)
-	if err != nil {
-		return fmt.Errorf("disconnect a chat from Notion: %w", err)
-	}
-
-	return nil
-}
-
-func forgetChat(ctx context.Context, change *sql.Tx, place messaging.Address) error {
-	for _, query := range []string{`DELETE FROM notion_chats WHERE chat = ?`, `DELETE FROM notion_links WHERE chat = ?`} {
-		_, err := change.ExecContext(ctx, query, place)
-		if err != nil {
-			return fmt.Errorf("forget the Notion of a chat: %w", err)
-		}
-	}
-
-	return nil
-}
-
 // cargo is the connection of a chat. It only moves, because Notion takes each
 // refresh key once, and two chats would lock each other out.
 func (n *notion) cargo() module.Cargo {
@@ -100,7 +30,7 @@ func (n *notion) cargo() module.Cargo {
 }
 
 func (n *notion) loads(ctx context.Context, chat messaging.Address) ([]module.Load, error) {
-	found, err := n.find(ctx, chat)
+	found, err := n.store.find(ctx, chat)
 	if err != nil || found.workspace == "" {
 		return nil, err
 	}
@@ -114,8 +44,9 @@ func (n *notion) carry(ctx context.Context, change *sql.Tx, trip module.Trip) er
 	}
 	defer n.renewing.Unlock()
 
-	// The caller has begun to write, so what this reads stays true until it is done.
-	found, err := n.find(ctx, trip.From)
+	kept := n.store.inside(change)
+
+	found, err := kept.find(ctx, trip.From)
 	if err != nil {
 		return err
 	}
@@ -124,7 +55,7 @@ func (n *notion) carry(ctx context.Context, change *sql.Tx, trip module.Trip) er
 		return module.ErrNoLoad
 	}
 
-	there, err := n.find(ctx, trip.To)
+	there, err := kept.find(ctx, trip.To)
 	if err != nil {
 		return err
 	}
@@ -138,8 +69,7 @@ func (n *notion) carry(ctx context.Context, change *sql.Tx, trip module.Trip) er
 		return err
 	}
 
-	return module.CarryRow(ctx, change, `UPDATE notion_chats SET chat = ?, access = ?, refresh = ? WHERE chat = ?`,
-		moved.chat, moved.access, moved.refresh, trip.From)
+	return kept.move(ctx, trip.From, moved)
 }
 
 // reseal is the connection found as chat has it. The keys are sealed for one chat.
@@ -181,7 +111,7 @@ func (n *notion) page() []module.Section {
 		RowActions: []module.Action{{
 			Label: "Disconnect", Confirm: "Take Notion away from this chat?",
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, chat string, _ struct{}) (string, error) {
-				return "Disconnected.", n.drop(ctx, messaging.Address(chat))
+				return "Disconnected.", n.store.drop(ctx, messaging.Address(chat))
 			}),
 		}},
 	}
@@ -204,29 +134,13 @@ func (n *notion) connect(ctx context.Context, _ module.Visit, _ string, asked co
 		return "", messaging.Refuse("Choose one of: %s.", strings.Join(names, ", "))
 	}
 
-	return "Connected.", n.put(ctx, connected{chat: asked.Chat, workspace: asked.Workspace})
-}
-
-// put connects a chat, in place of what it was connected to.
-func (n *notion) put(ctx context.Context, one connected) error {
-	_, err := n.database.ExecContext(ctx, `INSERT INTO notion_chats (chat, workspace, access, refresh) VALUES (?, ?, ?, ?)
-ON CONFLICT (chat) DO UPDATE SET workspace = excluded.workspace, access = excluded.access, refresh = excluded.refresh`,
-		one.chat, one.workspace, one.access, one.refresh)
-	if err != nil {
-		return fmt.Errorf("connect a chat to Notion: %w", err)
-	}
-
-	return nil
+	return "Connected.", n.store.put(ctx, connected{chat: asked.Chat, workspace: asked.Workspace})
 }
 
 func (n *notion) read(ctx context.Context, visit module.Visit) (module.Content, error) {
-	chats, err := module.Read(ctx, n.database, func(rows *sql.Rows) (connected, error) {
-		var one connected
-
-		return one, rows.Scan(&one.chat, &one.workspace, &one.access)
-	}, `SELECT chat, workspace, access FROM notion_chats ORDER BY workspace, chat`)
+	chats, err := n.store.all(ctx)
 	if err != nil {
-		return module.Content{}, fmt.Errorf("read the chats of Notion: %w", err)
+		return module.Content{}, err
 	}
 
 	content := module.Content{Columns: []string{"Chat", "Notion", "Connected by"}, Empty: "No chat reaches Notion yet."}

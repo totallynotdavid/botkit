@@ -24,19 +24,14 @@ func (s *sheets) page() []module.Section {
 		Title: "Connected sheets",
 		About: "Everyone in the chat can have the bot read and change these. In Google Sheets, first share the sheet with " +
 			s.private.email + " as an editor.",
-		Read:    s.shelf.read,
+		Read:    s.list,
 		Actions: []module.Action{{Label: "Connect", Run: module.Submits(s.connect)}},
 		RowActions: []module.Action{{
 			Label: "Disconnect", Confirm: "Take this sheet away from the chat? The sheet itself stays.",
 			Run: module.Submits(func(ctx context.Context, _ module.Visit, row string, _ struct{}) (string, error) {
 				chat, name, _ := strings.Cut(row, " ")
 
-				_, err := s.shelf.database.ExecContext(ctx, `DELETE FROM sheets_connected WHERE chat = ? AND name = ?`, chat, name)
-				if err != nil {
-					return "", fmt.Errorf("disconnect a sheet: %w", err)
-				}
-
-				return "Disconnected.", nil
+				return "Disconnected.", s.store.disconnect(ctx, messaging.Address(chat), name)
 			}),
 		}},
 	}}
@@ -54,43 +49,27 @@ func (s *sheets) connect(ctx context.Context, _ module.Visit, _ string, asked co
 		return "", err
 	}
 
-	_, err = s.shelf.database.ExecContext(ctx, `INSERT INTO sheets_connected (chat, name, sheet) VALUES (?, ?, ?)
-ON CONFLICT (chat, name) DO UPDATE SET sheet = excluded.sheet`, asked.Chat, strings.TrimSpace(asked.Name), where.id)
+	err = s.store.connect(ctx, asked.Chat, strings.TrimSpace(asked.Name), where.id)
 	if err != nil {
-		return "", fmt.Errorf("connect a sheet: %w", err)
+		return "", err
 	}
 
 	return fmt.Sprintf("Connected “%s”.", found.Properties.Title), nil
 }
 
-func (s shelf) read(ctx context.Context, visit module.Visit) (module.Content, error) {
-	rows, err := s.database.QueryContext(ctx, `SELECT chat, name, sheet FROM sheets_connected ORDER BY chat, name`)
+func (s *sheets) list(ctx context.Context, visit module.Visit) (module.Content, error) {
+	all, err := s.store.all(ctx)
 	if err != nil {
-		return module.Content{}, fmt.Errorf("read the sheets: %w", err)
+		return module.Content{}, err
 	}
-	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
 
 	content := module.Content{Columns: []string{"Name", "Chat", "Sheet"}, Empty: "No chat has a sheet yet. Connect the first."}
 
-	for rows.Next() {
-		var (
-			chat        messaging.Address
-			name, sheet string
-		)
-
-		err := rows.Scan(&chat, &name, &sheet)
-		if err != nil {
-			return module.Content{}, fmt.Errorf("read a sheet: %w", err)
-		}
-
+	for _, one := range all {
 		content.Rows = append(content.Rows, module.Row{
-			ID: string(chat) + " " + name, Cells: []any{name, visit.Chat(ctx, chat), sheet},
+			// An address has no spaces, and a name can.
+			ID: string(one.Chat) + " " + one.Name, Cells: []any{one.Name, visit.Chat(ctx, one.Chat), one.Sheet},
 		})
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return module.Content{}, fmt.Errorf("read the sheets: %w", err)
 	}
 
 	return content, nil

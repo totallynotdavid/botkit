@@ -90,7 +90,7 @@ func (c *Carrier) Carry(ctx context.Context, title string, trip Trip) error {
 	c.places.mu.Lock()
 	defer c.places.mu.Unlock()
 
-	err := c.places.change(ctx, func(change *sql.Tx) error {
+	err := Together(ctx, c.places.db, func(change *sql.Tx) error {
 		err := findCommunity(ctx, change, &trip)
 		if err != nil {
 			return err

@@ -49,21 +49,5 @@ func (s *Store) Create(ctx context.Context) error {
 
 // Together keeps all that run changes, or nothing when it fails.
 func (s *Store) Together(ctx context.Context, run func(*Queries) error) error {
-	change, err := s.database.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	defer change.Rollback() //nolint:errcheck // It does nothing after Commit.
-
-	err = run(New(change))
-	if err != nil {
-		return err
-	}
-
-	err = change.Commit()
-	if err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-
-	return nil
+	return module.Together(ctx, s.database, func(change *sql.Tx) error { return run(New(change)) })
 }

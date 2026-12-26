@@ -3,39 +3,19 @@ package tasks
 import (
 	"context"
 	"database/sql"
+	_ "embed" // for the schema.
 	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
+	"github.com/risinghq/botkit/features/tasks/internal/tables"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
 
-// Times are Unix seconds. The author is empty for a task another program sent,
-// and done_at is NULL while a task is open.
-const schema = `
-CREATE TABLE IF NOT EXISTS tasks (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    community TEXT NOT NULL,
-    channel TEXT NOT NULL,
-    assignee TEXT NOT NULL,
-    assignee_name TEXT NOT NULL,
-    author TEXT NOT NULL,
-    text TEXT NOT NULL,
-    done_at INTEGER
-);
-
-CREATE INDEX IF NOT EXISTS idx_tasks_open ON tasks(community) WHERE done_at IS NULL;
-CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee) WHERE done_at IS NULL;
-
-CREATE TABLE IF NOT EXISTS task_channels (
-    channel TEXT PRIMARY KEY,
-    community TEXT NOT NULL
-);
-`
-
-const columns = `id, community, channel, assignee, assignee_name, author, text, done_at`
+//go:embed internal/tables/schema.sql
+var schema string
 
 // task is something one member has to do.
 type task struct {
@@ -53,7 +33,7 @@ type task struct {
 }
 
 type store struct {
-	db *sql.DB
+	queries *tables.Queries
 }
 
 func newStore(ctx context.Context, database *sql.DB) (*store, error) {
@@ -62,27 +42,23 @@ func newStore(ctx context.Context, database *sql.DB) (*store, error) {
 		return nil, fmt.Errorf("create tasks tables: %w", err)
 	}
 
-	return &store{db: database}, nil
+	return &store{queries: tables.New(database)}, nil
 }
 
 func (s *store) add(ctx context.Context, given *task) (int64, error) {
-	result, err := s.db.ExecContext(ctx, `
-		INSERT INTO tasks (community, channel, assignee, assignee_name, author, text) VALUES (?, ?, ?, ?, ?, ?)`,
-		given.community, given.channel, given.assignee, given.name, given.author, given.text)
+	number, err := s.queries.AddTask(ctx, tables.AddTaskParams{
+		Community: given.community, Channel: given.channel, Assignee: given.assignee, AssigneeName: given.name,
+		Author: given.author, Text: given.text,
+	})
 	if err != nil {
 		return 0, fmt.Errorf("save task: %w", err)
 	}
 
-	id, err := result.LastInsertId()
-	if err != nil {
-		return 0, fmt.Errorf("read id of task: %w", err)
-	}
-
-	return id, nil
+	return number, nil
 }
 
 func (s *store) remove(ctx context.Context, id int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, id)
+	err := s.queries.RemoveTask(ctx, id)
 	if err != nil {
 		return fmt.Errorf("remove task %d: %w", id, err)
 	}
@@ -92,22 +68,32 @@ func (s *store) remove(ctx context.Context, id int64) error {
 
 // finish reports whether the task was open.
 func (s *store) finish(ctx context.Context, id int64, now time.Time) (bool, error) {
-	finished, err := module.Change(ctx, s.db, `UPDATE tasks SET done_at = ? WHERE id = ? AND done_at IS NULL`, now.Unix(), id)
+	finished, err := s.queries.FinishTask(ctx, tables.FinishTaskParams{ID: id, Now: now.Unix()})
 	if err != nil {
 		return false, fmt.Errorf("finish task %d: %w", id, err)
 	}
 
-	return finished, nil
+	return finished > 0, nil
 }
 
 // find returns the task with that id, open or not, or none.
 func (s *store) find(ctx context.Context, id int64) ([]task, error) {
-	return s.query(ctx, `SELECT `+columns+` FROM tasks WHERE id = ?`, id)
+	rows, err := s.queries.TaskWith(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("read task %d: %w", id, err)
+	}
+
+	return tasksFrom(rows), nil
 }
 
 // openIn returns the open tasks of community, oldest first.
 func (s *store) openIn(ctx context.Context, community messaging.Address) ([]task, error) {
-	return s.query(ctx, `SELECT `+columns+` FROM tasks WHERE community = ? AND done_at IS NULL ORDER BY id`, community)
+	rows, err := s.queries.OpenTasksIn(ctx, community)
+	if err != nil {
+		return nil, fmt.Errorf("read tasks in %s: %w", community, err)
+	}
+
+	return tasksFrom(rows), nil
 }
 
 // openOf returns the open tasks of any of accounts, oldest first.
@@ -117,49 +103,37 @@ func (s *store) openOf(ctx context.Context, accounts []messaging.Address) ([]tas
 		return nil, fmt.Errorf("encode accounts: %w", err)
 	}
 
-	return s.query(ctx, `
-		SELECT `+columns+` FROM tasks
-		WHERE assignee IN (SELECT value FROM json_each(?)) AND done_at IS NULL ORDER BY id`, string(list))
-}
-
-func (s *store) query(ctx context.Context, query string, args ...any) (found []task, err error) {
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := s.queries.OpenTasksOf(ctx, string(list))
 	if err != nil {
-		return nil, fmt.Errorf("read tasks: %w", err)
+		return nil, fmt.Errorf("read tasks of a person: %w", err)
 	}
 
-	defer func() { err = errors.Join(err, rows.Close()) }()
+	return tasksFrom(rows), nil
+}
 
-	for rows.Next() {
-		var (
-			each     task
-			finished sql.NullInt64
-		)
+func tasksFrom(rows []tables.Task) []task {
+	found := make([]task, 0, len(rows))
 
-		err = rows.Scan(&each.id, &each.community, &each.channel, &each.assignee, &each.name, &each.author, &each.text, &finished)
-		if err != nil {
-			return nil, fmt.Errorf("read task: %w", err)
+	for i := range rows {
+		row := &rows[i]
+		each := task{
+			id: row.ID, community: row.Community, channel: row.Channel, assignee: row.Assignee,
+			name: row.AssigneeName, author: row.Author, text: row.Text,
 		}
 
-		if finished.Valid {
-			each.finished = time.Unix(finished.Int64, 0)
+		if row.DoneAt.Valid {
+			each.finished = time.Unix(row.DoneAt.Int64, 0)
 		}
 
 		found = append(found, each)
 	}
 
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("read tasks: %w", err)
-	}
-
-	return found, nil
+	return found
 }
 
 // accept lets other programs give tasks in channel.
 func (s *store) accept(ctx context.Context, channel, community messaging.Address) error {
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO task_channels (channel, community) VALUES (?, ?) ON CONFLICT(channel) DO NOTHING`, channel, community)
+	err := s.queries.AcceptIn(ctx, tables.AcceptInParams{Channel: channel, Community: community})
 	if err != nil {
 		return fmt.Errorf("accept tasks in %s: %w", channel, err)
 	}
@@ -169,7 +143,7 @@ func (s *store) accept(ctx context.Context, channel, community messaging.Address
 
 // refuse takes back accept.
 func (s *store) refuse(ctx context.Context, channel messaging.Address) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM task_channels WHERE channel = ?`, channel)
+	err := s.queries.RefuseIn(ctx, channel)
 	if err != nil {
 		return fmt.Errorf("refuse tasks in %s: %w", channel, err)
 	}
@@ -180,12 +154,25 @@ func (s *store) refuse(ctx context.Context, channel messaging.Address) error {
 // accepting returns the community of channel, or "" where other programs may
 // not give tasks.
 func (s *store) accepting(ctx context.Context, channel messaging.Address) (messaging.Address, error) {
-	var community messaging.Address
-
-	err := s.db.QueryRowContext(ctx, `SELECT community FROM task_channels WHERE channel = ?`, channel).Scan(&community)
+	community, err := s.queries.CommunityOf(ctx, channel)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("find channel %s: %w", channel, err)
 	}
 
 	return community, nil
+}
+
+// follow keeps the tasks given in a chat, and its leave to receive them over
+// HTTP, where the chat now is.
+func follow(ctx context.Context, change *sql.Tx, move module.Move) error {
+	queries := tables.New(change)
+
+	err := errors.Join(
+		queries.MoveTasks(ctx, tables.MoveTasksParams{Target: move.To, Source: move.From, Chat: move.Chat}),
+		queries.MoveChannels(ctx, tables.MoveChannelsParams{Target: move.To, Source: move.From, Chat: move.Chat}))
+	if err != nil {
+		return fmt.Errorf("move tasks: %w", err)
+	}
+
+	return nil
 }

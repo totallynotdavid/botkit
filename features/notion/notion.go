@@ -4,7 +4,6 @@ package notion
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -39,8 +38,8 @@ var (
 )
 
 type notion struct {
-	database *sql.DB
-	address  string
+	store   *store
+	address string
 	// workspaces are the connections to Notion, by the names that the operator chose.
 	workspaces map[string]api
 	// login is nil in a bot where only the operator connects chats.
@@ -72,12 +71,12 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		return module.Module{Name: moduleName, About: about, Needs: "NOTION_TOKENS or NOTION_CLIENT_ID"}, nil
 	}
 
-	err = createChats(ctx, host.Database)
+	kept, err := newStore(ctx, host.Database)
 	if err != nil {
 		return module.Module{}, err
 	}
 
-	feature := &notion{database: host.Database, address: address, workspaces: map[string]api{}, login: entrance}
+	feature := &notion{store: kept, address: address, workspaces: map[string]api{}, login: entrance}
 	for name, token := range tokens {
 		feature.workspaces[name] = feature.open(token)
 	}
@@ -88,7 +87,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		Tools:    feature.tools(),
 		Knows:    feature.knows,
 		Page:     feature.page(),
-		OnDelete: forgetChat,
+		OnDelete: kept.forget,
 		Carries:  []module.Cargo{feature.cargo()},
 	}
 
@@ -136,7 +135,7 @@ func (n *notion) open(token string) api {
 
 // workspaceOf is the connection of the chat of msg.
 func (n *notion) workspaceOf(ctx context.Context, msg messaging.Message) (api, error) {
-	found, err := n.find(ctx, msg.Chat)
+	found, err := n.store.find(ctx, msg.Chat)
 	if err != nil {
 		return api{}, err
 	}
@@ -176,7 +175,7 @@ func (n *notion) ownWorkspace(chat messaging.Address, found connected) (api, err
 // knows tells the AI whether chat is connected, so that it offers the link only
 // where one is missing.
 func (n *notion) knows(ctx context.Context, chat messaging.Address) (string, error) {
-	found, err := n.find(ctx, chat)
+	found, err := n.store.find(ctx, chat)
 	if err != nil {
 		return "", err
 	}

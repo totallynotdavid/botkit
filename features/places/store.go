@@ -3,27 +3,21 @@ package places
 import (
 	"context"
 	"database/sql"
-	"errors"
+	_ "embed" // for the schema.
 	"fmt"
 
+	"github.com/risinghq/botkit/features/places/internal/tables"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
 
-// community is empty for a place that belongs to none: a community itself, or a
-// public channel.
-const schema = `
-CREATE TABLE IF NOT EXISTS places_made (
-    place TEXT PRIMARY KEY,
-    community TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    name TEXT NOT NULL
-);
-`
+//go:embed internal/tables/schema.sql
+var schema string
 
 // madePlace is a place the bot made.
 type madePlace struct {
-	address   messaging.Address
+	address messaging.Address
+	// community is "" for a place that belongs to none.
 	community messaging.Address
 	kind      string
 	name      string
@@ -31,7 +25,7 @@ type madePlace struct {
 
 // store keeps which places the bot made, because it deletes no others.
 type store struct {
-	db *sql.DB
+	queries *tables.Queries
 }
 
 func newStore(ctx context.Context, database *sql.DB) (*store, error) {
@@ -40,13 +34,13 @@ func newStore(ctx context.Context, database *sql.DB) (*store, error) {
 		return nil, fmt.Errorf("create the table of made places: %w", err)
 	}
 
-	return &store{db: database}, nil
+	return &store{queries: tables.New(database)}, nil
 }
 
 func (s *store) add(ctx context.Context, place madePlace) error {
-	_, err := s.db.ExecContext(ctx,
-		`INSERT OR REPLACE INTO places_made (place, community, kind, name) VALUES (?, ?, ?, ?)`,
-		place.address, place.community, place.kind, place.name)
+	err := s.queries.AddPlace(ctx, tables.AddPlaceParams{
+		Place: place.address, Community: place.community, Kind: place.kind, Name: place.name,
+	})
 	if err != nil {
 		return fmt.Errorf("remember place %s: %w", place.address, err)
 	}
@@ -55,37 +49,22 @@ func (s *store) add(ctx context.Context, place madePlace) error {
 }
 
 // within returns the places made in community and those that belong to none.
-func (s *store) within(ctx context.Context, community messaging.Address) (made []madePlace, err error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT place, community, kind, name FROM places_made WHERE community IN ('', ?) ORDER BY name, place`,
-		community)
+func (s *store) within(ctx context.Context, community messaging.Address) ([]madePlace, error) {
+	rows, err := s.queries.PlacesWithin(ctx, community)
 	if err != nil {
 		return nil, fmt.Errorf("list made places: %w", err)
 	}
 
-	defer func() { err = errors.Join(err, rows.Close()) }()
-
-	for rows.Next() {
-		var place madePlace
-
-		err = rows.Scan(&place.address, &place.community, &place.kind, &place.name)
-		if err != nil {
-			return nil, fmt.Errorf("read a made place: %w", err)
-		}
-
-		made = append(made, place)
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("read made places: %w", err)
+	made := make([]madePlace, 0, len(rows))
+	for _, row := range rows {
+		made = append(made, madePlace{address: row.Place, community: row.Community, kind: row.Kind, name: row.Name})
 	}
 
 	return made, nil
 }
 
 func (s *store) forget(ctx context.Context, place messaging.Address) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM places_made WHERE place = ?`, place)
+	err := s.queries.ForgetPlace(ctx, place)
 	if err != nil {
 		return fmt.Errorf("forget place %s: %w", place, err)
 	}
@@ -95,8 +74,7 @@ func (s *store) forget(ctx context.Context, place messaging.Address) error {
 
 // follow keeps a group with the community it is in, whose admins may delete it.
 func follow(ctx context.Context, change *sql.Tx, move module.Move) error {
-	_, err := change.ExecContext(ctx,
-		`UPDATE places_made SET community = :target WHERE place = :chat AND community <> ''`, move.Args()...)
+	err := tables.New(change).MovePlace(ctx, tables.MovePlaceParams{Community: move.To, Place: move.Chat})
 	if err != nil {
 		return fmt.Errorf("move a made place: %w", err)
 	}

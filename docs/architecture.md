@@ -455,12 +455,12 @@ and only that file runs SQL. Its methods take and return values of the feature.
 The code that talks to a chat, a page or the model calls them, and decides what
 to tell people. The linter enforces this.
 
-[sqlc](https://sqlc.dev) checks the queries of the features that
-[`sqlc.yaml`](../sqlc.yaml) lists. Such a feature has a package
-`internal/tables`, as the
-[assistant](../features/assistant/internal/tables/schema.sql) does. `schema.sql`
-makes its tables, and the files in `queries` hold its SQL. sqlc writes a Go
-method for each query, with the types of the columns. A query that names a
+[sqlc](https://sqlc.dev) checks the queries of all the features, which
+[`sqlc.yaml`](../sqlc.yaml) lists. A feature with tables has a package
+`internal/tables`, as [tasks](../features/tasks/internal/tables/schema.sql)
+does. `schema.sql` makes the tables, and `queries.sql` holds the SQL. The
+assistant has a file for each kind of thing in `queries` instead. sqlc writes a
+Go method for each query, with the types of the columns. A query that names a
 column that is not there fails `mise run check`, and so does Go code that is
 older than its query.
 
