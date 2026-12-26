@@ -2,8 +2,6 @@ package assistant
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -54,7 +52,7 @@ func (m memories) page() []module.Section {
 }
 
 func (m memories) read(ctx context.Context, visit module.Visit) (module.Content, error) {
-	kept, err := m.query(ctx, selectMemories+`ORDER BY id DESC`)
+	kept, err := m.store.AllMemories(ctx)
 	if err != nil {
 		return module.Content{}, err
 	}
@@ -64,7 +62,7 @@ func (m memories) read(ctx context.Context, visit module.Visit) (module.Content,
 	}
 	for _, one := range kept {
 		content.Rows = append(content.Rows, module.Row{
-			ID: rowOf(one.chat, one.id), Cells: []any{one.text, visit.Chat(ctx, one.chat), one.at},
+			ID: rowOf(one.Chat, one.ID), Cells: []any{one.Text, visit.Chat(ctx, one.Chat), time.Unix(one.At, 0)},
 		})
 	}
 
@@ -84,7 +82,7 @@ func (r reminders) page() []module.Section {
 }
 
 func (r reminders) read(ctx context.Context, visit module.Visit) (module.Content, error) {
-	planned, err := r.query(ctx, selectReminders+`ORDER BY next_at, id`)
+	planned, err := remindersFrom(r.store.AllReminders(ctx))
 	if err != nil {
 		return module.Content{}, err
 	}
@@ -136,7 +134,7 @@ func (c checklist) page() []module.Section {
 }
 
 func (c checklist) read(ctx context.Context, visit module.Visit) (module.Content, error) {
-	items, err := c.query(ctx, selectItems+`ORDER BY chat, id`)
+	items, err := c.store.AllItems(ctx)
 	if err != nil {
 		return module.Content{}, err
 	}
@@ -147,12 +145,12 @@ func (c checklist) read(ctx context.Context, visit module.Visit) (module.Content
 
 	for _, one := range items {
 		state := "Open"
-		if one.done {
+		if one.Done {
 			state = "Done"
 		}
 
 		content.Rows = append(content.Rows, module.Row{
-			ID: rowOf(one.chat, one.id), Cells: []any{one.text, visit.Chat(ctx, one.chat), state},
+			ID: rowOf(one.Chat, one.ID), Cells: []any{one.Text, visit.Chat(ctx, one.Chat), state},
 		})
 	}
 
@@ -195,19 +193,12 @@ func (t tones) page() []module.Section {
 func (t tones) read(ctx context.Context, visit module.Visit) (module.Content, error) {
 	content := module.Content{Columns: []string{chatColumn, "Tone"}, Empty: "The bot sounds as usual everywhere."}
 
-	err := each(ctx, t.database, `SELECT chat, tone FROM assistant_tones ORDER BY chat`, func(rows *sql.Rows) error {
-		var (
-			chat messaging.Address
-			tone string
-		)
-
-		err := rows.Scan(&chat, &tone)
+	chosen, err := t.store.AllTones(ctx)
+	for _, one := range chosen {
 		content.Rows = append(content.Rows, module.Row{
-			ID: string(chat), Cells: []any{visit.Chat(ctx, chat), tone}, Values: map[string]any{"tone": tone},
+			ID: string(one.Chat), Cells: []any{visit.Chat(ctx, one.Chat), one.Tone}, Values: map[string]any{"tone": one.Tone},
 		})
-
-		return err
-	})
+	}
 
 	return content, err
 }
@@ -229,19 +220,12 @@ func (d digests) page() []module.Section {
 func (d digests) read(ctx context.Context, visit module.Visit) (module.Content, error) {
 	content := module.Content{Columns: []string{chatColumn, "How often", "Next"}, Empty: "No chat asked for a digest."}
 
-	err := each(ctx, d.database, `SELECT chat, days, next_at FROM assistant_digests ORDER BY next_at, chat`, func(rows *sql.Rows) error {
-		var (
-			one  digest
-			next int64
-		)
-
-		err := rows.Scan(&one.chat, &one.days, &next)
+	wanted, err := d.store.AllDigests(ctx)
+	for _, one := range wanted {
 		content.Rows = append(content.Rows, module.Row{
-			ID: string(one.chat), Cells: []any{visit.Chat(ctx, one.chat), one.String(), time.Unix(next, 0)},
+			ID: string(one.Chat), Cells: []any{visit.Chat(ctx, one.Chat), digestOften(one.Days), time.Unix(one.NextAt, 0)},
 		})
-
-		return err
-	})
+	}
 
 	return content, err
 }
@@ -254,13 +238,11 @@ func (s spending) page() []module.Section {
 	}, {
 		Title: "Communities",
 		About: fmt.Sprintf("Each may spend $%s in 30 days. All direct chats share one limit.", s.community),
-		Read: s.payers(`SELECT community, community AS payer, '', sum(micros), count(*) FROM assistant_spending
-WHERE at > ? GROUP BY community ORDER BY sum(micros) DESC`, "Community", communityWindow, s.community),
+		Read:  s.communities,
 	}, {
 		Title: "People",
 		About: fmt.Sprintf("Each may spend $%s in 24 hours.", s.person),
-		Read: s.payers(`SELECT person, max(community), max(chat), sum(micros), count(*) FROM assistant_spending
-WHERE at > ? GROUP BY person ORDER BY sum(micros) DESC`, "Person", personWindow, s.person),
+		Read:  s.people,
 	}}
 }
 
@@ -270,7 +252,6 @@ func (s spending) total(ctx context.Context, visit module.Visit) (module.Content
 	var (
 		perDay    [spendingDays]ai.Dollars
 		sum, last ai.Dollars
-		answers   int
 	)
 
 	today := visit.Now.Local() //nolint:gosmopolitan // the operator chose the clock of the host.
@@ -278,14 +259,9 @@ func (s spending) total(ctx context.Context, visit module.Visit) (module.Content
 		return time.Date(today.Year(), today.Month(), today.Day()-ago, 0, 0, 0, 0, today.Location())
 	}
 
-	err := each(ctx, s.database, `SELECT micros, at FROM assistant_spending WHERE at > ?`, func(rows *sql.Rows) error {
-		var (
-			cost ai.Dollars
-			unix int64
-		)
-
-		err := rows.Scan(&cost, &unix)
-		answered := time.Unix(unix, 0)
+	answers, err := s.store.SpentSince(ctx, visit.Now.Add(-communityWindow).Unix())
+	for _, one := range answers {
+		answered := time.Unix(one.At, 0)
 
 		ago := 0
 		for ago < spendingDays && answered.Before(midnight(ago)) {
@@ -293,23 +269,20 @@ func (s spending) total(ctx context.Context, visit module.Visit) (module.Content
 		}
 
 		if ago < spendingDays {
-			perDay[ago] += cost
+			perDay[ago] += one.Micros
 		}
 
-		sum += cost
-		answers++
+		sum += one.Micros
 
 		if answered.After(visit.Now.Add(-personWindow)) {
-			last += cost
+			last += one.Micros
 		}
-
-		return err
-	}, visit.Now.Add(-communityWindow).Unix())
+	}
 
 	content := module.Content{Figures: []module.Figure{
 		{Label: "Last 24 hours", Value: "$" + last.String()},
 		{Label: "Last 30 days", Value: "$" + sum.String()},
-		{Label: "Answers in 30 days", Value: strconv.Itoa(answers)},
+		{Label: "Answers in 30 days", Value: strconv.Itoa(len(answers))},
 	}}
 
 	content.Days = module.Days{Unit: "$", Decimals: spendingDecimals}
@@ -322,30 +295,40 @@ func (s spending) total(ctx context.Context, visit module.Visit) (module.Content
 	return content, err
 }
 
-// payers reads who spent how much of limit within window.
-func (s spending) payers(query, column string, window time.Duration, limit ai.Dollars) func(context.Context, module.Visit) (module.Content, error) {
-	return func(ctx context.Context, visit module.Visit) (module.Content, error) {
-		content := module.Content{
-			Columns: []string{column, "Spent", "Of the limit", "Answers"}, Empty: "Nobody asked the bot anything.",
-		}
+func (s spending) communities(ctx context.Context, visit module.Visit) (module.Content, error) {
+	content := payersContent("Community")
 
-		err := each(ctx, s.database, query, func(rows *sql.Rows) error {
-			var (
-				payer, community, chat messaging.Address
-				cost                   ai.Dollars
-				answers                int64
-			)
-
-			err := rows.Scan(&payer, &community, &chat, &cost, &answers)
-			content.Rows = append(content.Rows, module.Row{ID: string(payer), Cells: []any{
-				nameOf(ctx, visit, payer, community, chat), "$" + cost.String(), strconv.Itoa(int(100*cost/limit)) + "%", answers,
-			}})
-
-			return err
-		}, visit.Now.Add(-window).Unix())
-
-		return content, err
+	spent, err := s.store.SpentPerCommunity(ctx, visit.Now.Add(-communityWindow).Unix())
+	for _, one := range spent {
+		name := nameOf(ctx, visit, one.Community, one.Community, "")
+		content.Rows = append(content.Rows, payerRow(one.Community, name, ai.Dollars(one.Cost), s.community, one.Answers))
 	}
+
+	return content, err
+}
+
+func (s spending) people(ctx context.Context, visit module.Visit) (module.Content, error) {
+	content := payersContent("Person")
+
+	spent, err := s.store.SpentPerPerson(ctx, visit.Now.Add(-personWindow).Unix())
+	for _, one := range spent {
+		name := nameOf(ctx, visit, one.Person, messaging.Address(one.Community), messaging.Address(one.Chat))
+		content.Rows = append(content.Rows, payerRow(one.Person, name, ai.Dollars(one.Cost), s.person, one.Answers))
+	}
+
+	return content, err
+}
+
+func payersContent(column string) module.Content {
+	return module.Content{
+		Columns: []string{column, "Spent", "Of the limit", "Answers"}, Empty: "Nobody asked the bot anything.",
+	}
+}
+
+func payerRow(payer messaging.Address, name string, cost, limit ai.Dollars, answers int64) module.Row {
+	return module.Row{ID: string(payer), Cells: []any{
+		name, "$" + cost.String(), strconv.Itoa(int(100*cost/limit)) + "%", answers,
+	}}
 }
 
 // nameOf is who paid. A digest is paid by its chat, in the place of a person, and
@@ -375,26 +358,4 @@ func onNumber(said string, run func(ctx context.Context, chat messaging.Address,
 
 		return said, run(ctx, messaging.Address(chat), number)
 	})
-}
-
-// each runs read on every row of query.
-func each(ctx context.Context, database *sql.DB, query string, read func(rows *sql.Rows) error, args ...any) error {
-	rows, err := database.QueryContext(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("read what the page shows: %w", err)
-	}
-
-	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
-
-	var failure error
-	for failure == nil && rows.Next() {
-		failure = read(rows)
-	}
-
-	err = errors.Join(failure, rows.Err())
-	if err != nil {
-		return fmt.Errorf("read what the page shows: %w", err)
-	}
-
-	return nil
 }

@@ -453,8 +453,16 @@ Inside a feature, one store owns each table. It lives in a file whose name ends
 in `store.go`, such as [`github_store.go`](../internal/azumi/github_store.go),
 and only that file runs SQL. Its methods take and return values of the feature.
 The code that talks to a chat, a page or the model calls them, and decides what
-to tell people. The linter enforces this. The files that are older than the rule
-are listed in [`.golangci.toml`](../.golangci.toml).
+to tell people. The linter enforces this.
+
+[sqlc](https://sqlc.dev) checks the queries of the features that
+[`sqlc.yaml`](../sqlc.yaml) lists. Such a feature has a package
+`internal/tables`, as the
+[assistant](../features/assistant/internal/tables/schema.sql) does. `schema.sql`
+makes its tables, and the files in `queries` hold its SQL. sqlc writes a Go
+method for each query, with the types of the columns. A query that names a
+column that is not there fails `mise run check`, and so does Go code that is
+older than its query.
 
 A second process writes to that database while the bot runs: the operator
 command `handoff` (flow bot). It owns one transition, and the package that owns

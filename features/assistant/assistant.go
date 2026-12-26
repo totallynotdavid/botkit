@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/risinghq/botkit/ai"
+	"github.com/risinghq/botkit/features/assistant/internal/tables"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -35,6 +36,7 @@ type assistant struct {
 	model ai.Model
 	// tools are those of the bot, besides the web search.
 	tools     module.Toolbox
+	store     *tables.Store
 	threads   threads
 	memories  memories
 	zones     zones
@@ -57,16 +59,19 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		host.Env.String("ASSISTANT_MODEL", "claude-haiku-5-5"),
 	)
 
+	store := tables.NewStore(host.Database)
+
 	bot := &assistant{
 		model:     model,
-		threads:   threads{database: host.Database},
-		memories:  memories{database: host.Database},
-		zones:     zones{database: host.Database},
-		tones:     tones{database: host.Database},
-		reminders: reminders{database: host.Database, zones: zones{database: host.Database}},
-		checklist: checklist{database: host.Database},
+		store:     store,
+		threads:   threads{store: store},
+		memories:  memories{store: store},
+		zones:     zones{store: store},
+		tones:     tones{store: store},
+		reminders: reminders{store: store, zones: zones{store: store}},
+		checklist: checklist{store: store},
 		spending: spending{
-			database:  host.Database,
+			store:     store,
 			person:    ai.Cents(host.Env.Int("ASSISTANT_PERSON_CENTS_PER_DAY", defaultPersonCents, 1)),
 			community: ai.Cents(host.Env.Int("ASSISTANT_COMMUNITY_CENTS_PER_MONTH", defaultCommunityCents, 1)),
 		},
@@ -76,11 +81,11 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	}
 
 	bot.digests = digests{
-		database: host.Database, zones: bot.zones, spending: bot.spending, model: bot.model, log: host.Log,
+		store: store, zones: bot.zones, spending: bot.spending, model: bot.model, log: host.Log,
 	}
 
 	bot.joining = joining{
-		database: host.Database, zones: bot.zones, recent: newRecent(), log: host.Log,
+		store: store, zones: bot.zones, recent: newRecent(), log: host.Log,
 		think: bot.thinkUnasked, save: bot.threads.save,
 	}
 
@@ -89,19 +94,9 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		return module.Module{}, fmt.Errorf("ASSISTANT_MODEL: %w", unknown)
 	}
 
-	_, err := host.Database.ExecContext(ctx, threadsSchema+spendingSchema+memoriesSchema+zonesSchema+tonesSchema+remindersSchema+checklistSchema+digestsSchema+joiningSchema)
+	err := store.Create(ctx)
 	if err != nil {
-		return module.Module{}, fmt.Errorf("create the tables: %w", err)
-	}
-
-	err = module.AddColumn(ctx, host.Database, "assistant_exchanges", "asker", "TEXT NOT NULL DEFAULT ''")
-	if err != nil {
-		return module.Module{}, fmt.Errorf("update the table of exchanges: %w", err)
-	}
-
-	err = module.AddColumn(ctx, host.Database, "assistant_exchanges", "used", "TEXT NOT NULL DEFAULT '[]'")
-	if err != nil {
-		return module.Module{}, fmt.Errorf("update the table of exchanges: %w", err)
+		return module.Module{}, err
 	}
 
 	return module.Module{
@@ -341,7 +336,7 @@ func (a *assistant) spent(ctx context.Context, req module.Request) error {
 }
 
 func (a *assistant) recall(ctx context.Context, req module.Request) error {
-	kept, err := a.memories.of(ctx, req.Message.Chat)
+	kept, err := a.store.MemoriesOf(ctx, req.Message.Chat)
 	if err != nil {
 		return err
 	}
@@ -352,7 +347,7 @@ func (a *assistant) recall(ctx context.Context, req module.Request) error {
 
 	lines := make([]string, 0, len(kept))
 	for _, one := range kept {
-		lines = append(lines, "- "+one.text)
+		lines = append(lines, "- "+one.Text)
 	}
 
 	return req.Reply(ctx, "%s", strings.Join(lines, "\n"))
@@ -377,7 +372,7 @@ func (a *assistant) upcoming(ctx context.Context, req module.Request) error {
 }
 
 func (a *assistant) list(ctx context.Context, req module.Request) error {
-	items, err := a.checklist.of(ctx, req.Message.Chat)
+	items, err := a.store.ItemsOf(ctx, req.Message.Chat)
 	if err != nil {
 		return err
 	}
@@ -388,7 +383,7 @@ func (a *assistant) list(ctx context.Context, req module.Request) error {
 
 	lines := make([]string, 0, len(items))
 	for _, one := range items {
-		lines = append(lines, one.String())
+		lines = append(lines, itemText(one))
 	}
 
 	return req.Reply(ctx, "%s", strings.Join(lines, "\n"))
@@ -404,7 +399,7 @@ func (a *assistant) reset(ctx context.Context, req module.Request) error {
 		}
 	}
 
-	err := a.threads.reset(ctx, req.Message.Chat)
+	err := a.store.ForgetExchangesOf(ctx, req.Message.Chat)
 	if err != nil {
 		return err
 	}
@@ -414,32 +409,35 @@ func (a *assistant) reset(ctx context.Context, req module.Request) error {
 
 func (a *assistant) forget(ctx context.Context, _ messaging.Transport, now time.Time) error {
 	return errors.Join(
-		a.threads.forget(ctx, now.Add(-keep)),
-		a.spending.forget(ctx, now.Add(-communityWindow)),
-		a.digests.forget(ctx, now.Add(-keepHeard)),
+		a.store.ForgetExchangesBefore(ctx, now.Add(-keep).Unix()),
+		a.store.ForgetSpendingBefore(ctx, now.Add(-communityWindow).Unix()),
+		a.store.ForgetHeardBefore(ctx, now.Add(-keepHeard).Unix()),
 	)
 }
 
 func moveChat(ctx context.Context, change *sql.Tx, move module.Move) error {
-	return errors.Join(moveSpending(ctx, change, move), moveReminders(ctx, change, move), moveDigest(ctx, change, move),
-		moveJoining(ctx, change, move))
+	kept := tables.New(change)
+	moved := tables.MoveSpendingParams{Target: move.To, Source: move.From, Chat: move.Chat}
+
+	return errors.Join(
+		kept.MoveSpending(ctx, moved),
+		kept.MoveReminders(ctx, tables.MoveRemindersParams(moved)),
+		kept.MoveDigest(ctx, tables.MoveDigestParams(moved)),
+		kept.MoveJoining(ctx, tables.MoveJoiningParams(moved)),
+	)
 }
 
 func deleteChat(ctx context.Context, change *sql.Tx, place messaging.Address) error {
-	for _, query := range []string{
-		`DELETE FROM assistant_exchanges WHERE chat = ?`,
-		`DELETE FROM assistant_memories WHERE chat = ?`,
-		`DELETE FROM assistant_zones WHERE chat = ?`,
-		`DELETE FROM assistant_tones WHERE chat = ?`,
-		`DELETE FROM assistant_reminders WHERE chat = ?`,
-		`DELETE FROM assistant_items WHERE chat = ?`,
-		`DELETE FROM assistant_joining WHERE chat = ?`,
-	} {
-		_, err := change.ExecContext(ctx, query, place)
-		if err != nil {
-			return fmt.Errorf("delete what the bot keeps about a chat: %w", err)
-		}
-	}
+	kept := tables.New(change)
 
-	return dropDigest(ctx, change, place)
+	return errors.Join(
+		kept.ForgetExchangesOf(ctx, place),
+		kept.RemoveMemoriesOf(ctx, place),
+		kept.RemoveZoneOf(ctx, place),
+		kept.RemoveToneOf(ctx, place),
+		kept.RemoveRemindersOf(ctx, place),
+		kept.RemoveItemsOf(ctx, place),
+		kept.EndJoining(ctx, place),
+		dropDigest(ctx, kept, place),
+	)
 }

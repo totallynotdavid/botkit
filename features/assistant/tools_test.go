@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/risinghq/botkit/botkittest"
+	"github.com/risinghq/botkit/features/assistant/internal/tables"
 	"github.com/risinghq/botkit/messaging"
 )
 
@@ -220,8 +221,8 @@ func (b *broken) SendText(_ context.Context, _ messaging.Address, text string) (
 	return messaging.Sent{}, nil
 }
 
-// databaseOf is a database with only the tables of schema.
-func databaseOf(t *testing.T, schema string) *sql.DB {
+// storeOf is the store of a new assistant.
+func storeOf(t *testing.T) *tables.Store {
 	t.Helper()
 
 	database, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "test.db"))
@@ -236,18 +237,20 @@ func databaseOf(t *testing.T, schema string) *sql.DB {
 		}
 	})
 
-	_, err = database.ExecContext(t.Context(), schema)
+	store := tables.NewStore(database)
+
+	err = store.Create(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return database
+	return store
 }
 
 func remindersOf(t *testing.T, one reminder) reminders {
 	t.Helper()
 
-	kept := reminders{database: databaseOf(t, remindersSchema)}
+	kept := reminders{store: storeOf(t)}
 
 	err := kept.putBack(t.Context(), &one)
 	if err != nil {

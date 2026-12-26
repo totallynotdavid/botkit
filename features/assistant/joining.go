@@ -2,7 +2,6 @@ package assistant
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"github.com/risinghq/botkit/ai"
+	"github.com/risinghq/botkit/features/assistant/internal/tables"
 	"github.com/risinghq/botkit/internal/unasked"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
@@ -24,32 +24,12 @@ const (
 	joinEvery = time.Minute
 )
 
-// The people of a chat know that the bot reads along, because it says so when one
-// of them starts it. every is in minutes, quiet_from and quiet_to are hours of the
-// clock of the chat, and spoken counts how often the bot joined in on day, a date
-// there. looked_at is in Unix seconds.
-const joiningSchema = `
-CREATE TABLE IF NOT EXISTS assistant_joining (
-    chat TEXT PRIMARY KEY,
-    community TEXT NOT NULL,
-    every INTEGER NOT NULL,
-    fewest INTEGER NOT NULL,
-    quiet_from INTEGER NOT NULL,
-    quiet_to INTEGER NOT NULL,
-    most INTEGER NOT NULL,
-    note TEXT NOT NULL DEFAULT '',
-    looked_at INTEGER NOT NULL DEFAULT 0,
-    day TEXT NOT NULL DEFAULT '',
-    spoken INTEGER NOT NULL DEFAULT 0
-);
-`
-
 // joining lets the bot say something in a chat that nobody asked it for.
 type joining struct {
-	database *sql.DB
-	zones    zones
-	recent   *recent
-	log      *slog.Logger
+	store  *tables.Store
+	zones  zones
+	recent *recent
+	log    *slog.Logger
 	// think answers one turn without the tools that act for a person.
 	think func(ctx context.Context, transport messaging.Transport, due restraint, text string, now time.Time) (ai.Exchange, error)
 	save  func(ctx context.Context, msg messaging.Message, sent messaging.Sent, parent int64, made ai.Exchange) error
@@ -61,6 +41,17 @@ type restraint struct {
 	unasked.Seen
 
 	chat, community messaging.Address
+}
+
+func restraintFrom(row *tables.Joined) restraint {
+	return restraint{
+		Manners: unasked.Manners{
+			Every: row.Every, Fewest: row.Fewest, Quiet: unasked.Quiet{QuietFrom: row.QuietFrom, QuietTo: row.QuietTo},
+			Most: row.Most, Note: row.Note,
+		},
+		Seen: unasked.Seen{LookedAt: time.Unix(row.LookedAt, 0), Day: row.Day, Spoken: row.Spoken},
+		chat: row.Chat, community: row.Community,
+	}
 }
 
 func (j joining) command() module.Command {
@@ -100,7 +91,7 @@ func (j joining) choose(ctx context.Context, req module.Request) error {
 }
 
 func (j joining) show(ctx context.Context, req module.Request) error {
-	joins, err := j.joins(ctx, req.Message.Chat)
+	joins, err := j.store.Joins(ctx, req.Message.Chat)
 	if err != nil {
 		return err
 	}
@@ -124,10 +115,10 @@ func (j joining) start(ctx context.Context, req module.Request) error {
 
 	usual := unasked.Usual()
 
-	_, err = module.Change(ctx, j.database, `
-INSERT INTO assistant_joining (chat, community, every, fewest, quiet_from, quiet_to, most)
-VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (chat) DO NOTHING`,
-		req.Message.Chat, req.Message.Community, usual.Every, usual.Fewest, usual.QuietFrom, usual.QuietTo, usual.Most)
+	err = j.store.StartJoining(ctx, tables.StartJoiningParams{
+		Chat: req.Message.Chat, Community: req.Message.Community, Every: usual.Every, Fewest: usual.Fewest,
+		QuietFrom: usual.QuietFrom, QuietTo: usual.QuietTo, Most: usual.Most,
+	})
 	if err != nil {
 		return err
 	}
@@ -139,33 +130,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (chat) DO NOTHING`,
 		"`%s%s %s` ends this.", maxRecent, int(keep.Hours())/24, req.Prefix, joiningName, off) //nolint:mnd // the hours of a day.
 }
 
-func (j joining) joins(ctx context.Context, chat messaging.Address) (bool, error) {
-	var found bool
-
-	err := j.database.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM assistant_joining WHERE chat = ?)`, chat).Scan(&found)
-	if err != nil {
-		return false, fmt.Errorf("read whether the bot joins in: %w", err)
-	}
-
-	return found, nil
-}
-
 func (j joining) end(ctx context.Context, chat messaging.Address) error {
 	j.recent.take(chat)
 
-	_, err := module.Change(ctx, j.database, `DELETE FROM assistant_joining WHERE chat = ?`, chat)
-
-	return err
-}
-
-func moveJoining(ctx context.Context, change *sql.Tx, move module.Move) error {
-	_, err := change.ExecContext(ctx,
-		`UPDATE assistant_joining SET community = :target WHERE community = :source AND chat = :chat`, move.Args()...)
-	if err != nil {
-		return fmt.Errorf("move where the bot joins in: %w", err)
-	}
-
-	return nil
+	return j.store.EndJoining(ctx, chat)
 }
 
 // hear holds msg when the bot joins in its chat. What people ask the bot is left
@@ -176,7 +144,7 @@ func (j joining) hear(ctx context.Context, msg messaging.Overheard) error {
 		return nil
 	}
 
-	joins, err := j.joins(ctx, msg.Chat)
+	joins, err := j.store.Joins(ctx, msg.Chat)
 	if err != nil || !joins {
 		return err
 	}
@@ -188,16 +156,7 @@ func (j joining) hear(ctx context.Context, msg messaging.Overheard) error {
 
 // run joins in where it is time, one chat after the other.
 func (j joining) run(ctx context.Context, transport messaging.Transport, now time.Time) error {
-	var chats []restraint
-
-	err := each(ctx, j.database, `
-SELECT chat, community, every, fewest, quiet_from, quiet_to, most, note, looked_at, day, spoken
-FROM assistant_joining ORDER BY looked_at, chat`, func(rows *sql.Rows) error {
-		one, err := scanRestraint(rows)
-		chats = append(chats, one)
-
-		return err
-	})
+	chats, err := j.store.LongestUnlooked(ctx)
 	if err != nil {
 		return err
 	}
@@ -205,30 +164,13 @@ FROM assistant_joining ORDER BY looked_at, chat`, func(rows *sql.Rows) error {
 	var failures []error
 
 	for index := range chats {
-		err := j.consider(ctx, transport, chats[index], now)
+		err := j.consider(ctx, transport, restraintFrom(&chats[index]), now)
 		if err != nil {
-			failures = append(failures, fmt.Errorf("join in %s: %w", chats[index].chat, err))
+			failures = append(failures, fmt.Errorf("join in %s: %w", chats[index].Chat, err))
 		}
 	}
 
 	return errors.Join(failures...)
-}
-
-func scanRestraint(rows *sql.Rows) (restraint, error) {
-	var (
-		one    restraint
-		looked int64
-	)
-
-	err := rows.Scan(&one.chat, &one.community, &one.Every, &one.Fewest, &one.QuietFrom, &one.QuietTo, &one.Most, &one.Note,
-		&looked, &one.Day, &one.Spoken)
-	one.LookedAt = time.Unix(looked, 0)
-
-	if err != nil {
-		return one, fmt.Errorf("read where the bot joins in: %w", err)
-	}
-
-	return one, nil
 }
 
 // consider joins the conversation of a chat, when there is one and the bot may.
@@ -248,7 +190,7 @@ func (j joining) consider(ctx context.Context, transport messaging.Transport, du
 		return nil
 	}
 
-	_, err = module.Change(ctx, j.database, `UPDATE assistant_joining SET looked_at = ? WHERE chat = ?`, now.Unix(), due.chat)
+	err = j.store.LookedAt(ctx, tables.LookedAtParams{LookedAt: now.Unix(), Chat: due.chat})
 	if err != nil {
 		return err
 	}
@@ -299,9 +241,7 @@ func (j joining) ask(
 func (j joining) speak(
 	ctx context.Context, transport messaging.Transport, due restraint, made ai.Exchange, parts []string, now time.Time,
 ) error {
-	_, err := module.Change(ctx, j.database,
-		`UPDATE assistant_joining SET spoken = CASE day WHEN ?1 THEN spoken + 1 ELSE 1 END, day = ?1 WHERE chat = ?2`,
-		unasked.DayOf(now), due.chat)
+	err := j.store.SpokeOn(ctx, tables.SpokeOnParams{Day: unasked.DayOf(now), Chat: due.chat})
 	if err != nil {
 		return err
 	}
@@ -350,11 +290,10 @@ func (j joining) change(ctx context.Context, chat messaging.Address, asked unask
 		return err
 	}
 
-	_, err = module.Change(ctx, j.database, `
-UPDATE assistant_joining SET every = ?, fewest = ?, quiet_from = ?, quiet_to = ?, most = ?, note = ? WHERE chat = ?`,
-		asked.Every, asked.Fewest, asked.QuietFrom, asked.QuietTo, asked.Most, asked.Note, chat)
-
-	return err
+	return j.store.ChangeJoining(ctx, tables.ChangeJoiningParams{
+		Every: asked.Every, Fewest: asked.Fewest, QuietFrom: asked.QuietFrom, QuietTo: asked.QuietTo,
+		Most: asked.Most, Note: asked.Note, Chat: chat,
+	})
 }
 
 func (j joining) read(ctx context.Context, visit module.Visit) (module.Content, error) {
@@ -362,10 +301,10 @@ func (j joining) read(ctx context.Context, visit module.Visit) (module.Content, 
 		Columns: []string{chatColumn, "Looks", "After", "Quiet", "Most", "About the chat"}, Empty: "The bot only speaks when someone tags it.",
 	}
 
-	err := each(ctx, j.database, `
-SELECT chat, community, every, fewest, quiet_from, quiet_to, most, note, looked_at, day, spoken
-FROM assistant_joining ORDER BY chat`, func(rows *sql.Rows) error {
-		one, err := scanRestraint(rows)
+	chats, err := j.store.AllJoined(ctx)
+
+	for index := range chats {
+		one := restraintFrom(&chats[index])
 
 		content.Rows = append(content.Rows, module.Row{
 			ID: string(one.chat),
@@ -375,9 +314,7 @@ FROM assistant_joining ORDER BY chat`, func(rows *sql.Rows) error {
 			},
 			Values: one.Values(),
 		})
-
-		return err
-	})
+	}
 
 	return content, err
 }

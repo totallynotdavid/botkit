@@ -52,14 +52,14 @@ func situationIn(zone *time.Location, frugal bool) string {
 }
 
 func (m memories) known(ctx context.Context, chat messaging.Address) (string, error) {
-	kept, err := m.of(ctx, chat)
+	kept, err := m.store.MemoriesOf(ctx, chat)
 	if err != nil {
 		return "", err
 	}
 
 	lines := make([]string, 0, len(kept))
 	for _, one := range kept {
-		lines = append(lines, fmt.Sprintf("%d. %s", one.id, one.text))
+		lines = append(lines, fmt.Sprintf("%d. %s", one.ID, one.Text))
 	}
 
 	return under(remembered, lines), nil
@@ -82,14 +82,14 @@ func (r reminders) known(ctx context.Context, chat messaging.Address) (string, e
 }
 
 func (c checklist) known(ctx context.Context, chat messaging.Address) (string, error) {
-	items, err := c.of(ctx, chat)
+	items, err := c.store.ItemsOf(ctx, chat)
 	if err != nil {
 		return "", err
 	}
 
 	lines := make([]string, 0, len(items))
 	for _, one := range items {
-		lines = append(lines, fmt.Sprintf("%d. %s", one.id, one))
+		lines = append(lines, fmt.Sprintf("%d. %s", one.ID, itemText(one)))
 	}
 
 	return under(listed, lines), nil

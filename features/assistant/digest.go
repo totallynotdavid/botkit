@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/risinghq/botkit/ai"
+	"github.com/risinghq/botkit/features/assistant/internal/tables"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -38,37 +39,8 @@ const (
 	digestEnded = "There is no digest here any more, and I deleted the messages that I kept for it."
 )
 
-// A message is heard until it is in a digest. A row of assistant_batches is a
-// digest that the model is writing: hold is what assistant_spending set aside for
-// it, and upto the last message in it, or 0 when nobody wants it any more. Times
-// are Unix seconds.
-const digestsSchema = `
-CREATE TABLE IF NOT EXISTS assistant_digests (
-    chat TEXT PRIMARY KEY,
-    community TEXT NOT NULL,
-    days INTEGER NOT NULL,
-    next_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS assistant_heard (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    chat TEXT NOT NULL,
-    person TEXT NOT NULL,
-    name TEXT NOT NULL,
-    text TEXT NOT NULL,
-    at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS assistant_heard_chat ON assistant_heard (chat, id);
-CREATE TABLE IF NOT EXISTS assistant_batches (
-    chat TEXT PRIMARY KEY,
-    batch TEXT NOT NULL,
-    hold INTEGER NOT NULL,
-    upto INTEGER NOT NULL,
-    at INTEGER NOT NULL
-);
-`
-
 type digests struct {
-	database *sql.DB
+	store    *tables.Store
 	zones    zones
 	spending spending
 	model    ai.Model
@@ -90,12 +62,6 @@ type order struct {
 
 func orderID(hold int64) string { return strconv.FormatInt(hold, 10) }
 
-// digest is one that a chat wants every so many days.
-type digest struct {
-	chat, community messaging.Address
-	days            int
-}
-
 // digestAfter is the first morning after now, or the first Monday one for a
 // weekly digest.
 func digestAfter(now time.Time, zone *time.Location, days int) time.Time {
@@ -109,8 +75,9 @@ func digestAfter(now time.Time, zone *time.Location, days int) time.Time {
 	}
 }
 
-func (d digest) String() string {
-	if d.days == 1 {
+// digestOften says how often a digest comes that has so many days between two.
+func digestOften(days int) string {
+	if days == 1 {
 		return "every day"
 	}
 
@@ -151,10 +118,7 @@ func (d digests) choose(ctx context.Context, req module.Request) error {
 }
 
 func (d digests) show(ctx context.Context, req module.Request) error {
-	var wanted digest
-
-	err := d.database.QueryRowContext(ctx, `SELECT days FROM assistant_digests WHERE chat = ?`, req.Message.Chat).
-		Scan(&wanted.days)
+	wanted, err := d.store.DigestOf(ctx, req.Message.Chat)
 	if errors.Is(err, sql.ErrNoRows) {
 		return req.Reply(ctx, "This chat has no digest. `%sdigest daily` or `%sdigest weekly` starts one.", req.Prefix, req.Prefix)
 	}
@@ -163,7 +127,7 @@ func (d digests) show(ctx context.Context, req module.Request) error {
 		return fmt.Errorf("read the digest of a chat: %w", err)
 	}
 
-	return req.Reply(ctx, "I post a digest here %s. `%sdigest off` ends it.", wanted, req.Prefix)
+	return req.Reply(ctx, "I post a digest here %s. `%sdigest off` ends it.", digestOften(wanted.Days), req.Prefix)
 }
 
 func (d digests) start(ctx context.Context, req module.Request, every string) error {
@@ -176,12 +140,12 @@ func (d digests) start(ctx context.Context, req module.Request, every string) er
 		return messaging.Refuse(zoneUnknown)
 	}
 
-	wanted := digest{}
-	wanted.days = daysOf(every)
+	days := daysOf(every)
 
-	_, err = module.Change(ctx, d.database,
-		`INSERT OR REPLACE INTO assistant_digests (chat, community, days, next_at) VALUES (?, ?, ?, ?)`,
-		req.Message.Chat, req.Message.Community, wanted.days, digestAfter(req.Message.Time, zone, wanted.days).Unix())
+	err = d.store.SetDigest(ctx, tables.SetDigestParams{
+		Chat: req.Message.Chat, Community: req.Message.Community, Days: days,
+		NextAt: digestAfter(req.Message.Time, zone, days).Unix(),
+	})
 	if err != nil {
 		return err
 	}
@@ -189,7 +153,7 @@ func (d digests) start(ctx context.Context, req module.Request, every string) er
 	return req.Reply(ctx, "I will post a digest here %s after %02d:00 (%s), when there is enough to tell.\n"+
 		"From now on I keep the messages of this chat until they are in a digest, for up to %d days, and Claude reads them to write it. "+
 		"`%sdigest off` ends this and deletes them.",
-		wanted, digestHour, zone, int(keepHeard.Hours())/24, req.Prefix) //nolint:mnd // the hours of a day.
+		digestOften(days), digestHour, zone, int(keepHeard.Hours())/24, req.Prefix) //nolint:mnd // the hours of a day.
 }
 
 func (d digests) stop(ctx context.Context, req module.Request) error {
@@ -203,50 +167,11 @@ func (d digests) stop(ctx context.Context, req module.Request) error {
 
 // end stops the digest of chat, and deletes the messages kept for it.
 func (d digests) end(ctx context.Context, chat messaging.Address) error {
-	change, err := d.database.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	defer change.Rollback() //nolint:errcheck // it does nothing after the commit.
-
-	err = dropDigest(ctx, change, chat)
-	if err != nil {
-		return err
-	}
-
-	err = change.Commit()
-	if err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-
-	return nil
+	return d.store.Together(ctx, func(change *tables.Queries) error { return dropDigest(ctx, change, chat) })
 }
 
-// dropDigest leaves the row of a digest that the model is writing, because its
-// cost is still to come.
-func dropDigest(ctx context.Context, change *sql.Tx, chat messaging.Address) error {
-	for _, query := range []string{
-		`DELETE FROM assistant_digests WHERE chat = ?`,
-		`DELETE FROM assistant_heard WHERE chat = ?`,
-		`UPDATE assistant_batches SET upto = 0 WHERE chat = ?`,
-	} {
-		_, err := change.ExecContext(ctx, query, chat)
-		if err != nil {
-			return fmt.Errorf("drop the digest of a chat: %w", err)
-		}
-	}
-
-	return nil
-}
-
-func moveDigest(ctx context.Context, change *sql.Tx, move module.Move) error {
-	_, err := change.ExecContext(ctx,
-		`UPDATE assistant_digests SET community = :target WHERE community = :source AND chat = :chat`, move.Args()...)
-	if err != nil {
-		return fmt.Errorf("move the digest of a chat: %w", err)
-	}
-
-	return nil
+func dropDigest(ctx context.Context, change *tables.Queries, chat messaging.Address) error {
+	return errors.Join(change.RemoveDigest(ctx, chat), change.ForgetHeardIn(ctx, chat), change.AbandonBatch(ctx, chat))
 }
 
 // hear keeps msg when its chat has a digest.
@@ -256,18 +181,9 @@ func (d digests) hear(ctx context.Context, msg messaging.Overheard) error {
 		return nil
 	}
 
-	_, err := module.Change(ctx, d.database, `
-INSERT INTO assistant_heard (chat, person, name, text, at)
-SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM assistant_digests WHERE chat = ?1)`,
-		msg.Chat, msg.User, msg.PushName, text, msg.Time.Unix())
-
-	return err
-}
-
-func (d digests) forget(ctx context.Context, before time.Time) error {
-	_, err := module.Change(ctx, d.database, `DELETE FROM assistant_heard WHERE at < ?`, before.Unix())
-
-	return err
+	return d.store.Hear(ctx, tables.HearParams{
+		Chat: msg.Chat, Person: msg.User, Name: msg.PushName, Text: text, At: msg.Time.Unix(),
+	})
 }
 
 // run posts the digests that are written and orders those that are due. They go
@@ -277,7 +193,7 @@ func (d digests) run(ctx context.Context, transport messaging.Transport, now tim
 }
 
 func (d digests) order(ctx context.Context, now time.Time) error {
-	due, err := d.due(ctx, now)
+	due, err := d.store.DueDigests(ctx, tables.DueDigestsParams{Now: now.Unix(), Most: maxDigests})
 	if err != nil {
 		return err
 	}
@@ -291,7 +207,7 @@ func (d digests) order(ctx context.Context, now time.Time) error {
 	for _, one := range due {
 		made, err := d.prepare(ctx, one, now)
 		if err != nil {
-			failures = append(failures, fmt.Errorf("prepare the digest of %s: %w", one.chat, err))
+			failures = append(failures, fmt.Errorf("prepare the digest of %s: %w", one.Chat, err))
 		} else if made.Text != "" {
 			orders = append(orders, made)
 			texts = append(texts, made.Order)
@@ -309,49 +225,18 @@ func (d digests) order(ctx context.Context, now time.Time) error {
 
 	for index := range orders {
 		made := &orders[index]
-		_, err := module.Change(ctx, d.database,
-			`INSERT INTO assistant_batches (chat, batch, hold, upto, at) VALUES (?, ?, ?, ?, ?)`,
-			made.chat, batch, made.hold, made.upto, now.Unix())
-		failures = append(failures, err)
+		failures = append(failures, d.store.AddBatch(ctx, tables.AddBatchParams{
+			Chat: made.chat, Batch: batch, Hold: made.hold, Upto: made.upto, At: now.Unix(),
+		}))
 	}
 
 	return errors.Join(failures...)
 }
 
-func (d digests) due(ctx context.Context, now time.Time) ([]digest, error) {
-	rows, err := d.database.QueryContext(ctx, `
-SELECT chat, community, days FROM assistant_digests
-WHERE next_at <= ? AND chat NOT IN (SELECT chat FROM assistant_batches) ORDER BY next_at LIMIT ?`, now.Unix(), maxDigests)
-	if err != nil {
-		return nil, fmt.Errorf("read the digests: %w", err)
-	}
-	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
-
-	var found []digest
-
-	for rows.Next() {
-		var one digest
-
-		err := rows.Scan(&one.chat, &one.community, &one.days)
-		if err != nil {
-			return nil, fmt.Errorf("read a digest: %w", err)
-		}
-
-		found = append(found, one)
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("read the digests: %w", err)
-	}
-
-	return found, nil
-}
-
 // prepare plans the next digest and returns the order for this one. The order
 // has no text when there is too little to tell or no money for it.
-func (d digests) prepare(ctx context.Context, due digest, now time.Time) (order, error) {
-	zone, err := d.zones.of(ctx, due.chat)
+func (d digests) prepare(ctx context.Context, due tables.Digest, now time.Time) (order, error) {
+	zone, err := d.zones.of(ctx, due.Chat)
 	if err != nil {
 		return order{}, err
 	}
@@ -360,28 +245,27 @@ func (d digests) prepare(ctx context.Context, due digest, now time.Time) (order,
 		zone = time.UTC
 	}
 
-	_, err = module.Change(ctx, d.database, `UPDATE assistant_digests SET next_at = ? WHERE chat = ?`,
-		digestAfter(now, zone, due.days).Unix(), due.chat)
+	err = d.store.PlanDigest(ctx, tables.PlanDigestParams{NextAt: digestAfter(now, zone, due.Days).Unix(), Chat: due.Chat})
 	if err != nil {
 		return order{}, err
 	}
 
-	heard, err := d.heard(ctx, due.chat)
+	heard, err := d.heard(ctx, due.Chat)
 	if err != nil || len(heard.lines) < fewest {
 		return order{}, err
 	}
 
 	made := order{
-		chat: due.chat, upto: heard.lines[0].id,
+		chat: due.Chat, upto: heard.lines[0].id,
 		Order: ai.Order{Rules: digestInstructions, Text: heard.tell(zone), MaxTokens: digestTokens},
 	}
 
 	// The chat stands for the person, so no digest counts against someone.
 	allowed, err := d.spending.reserve(ctx, messaging.Message{
-		Chat: due.chat, User: due.chat, Community: due.community, Group: true, Time: now,
+		Chat: due.Chat, User: due.Chat, Community: due.Community, Group: true, Time: now,
 	}, d.model.HoldOrder(made.Order))
 	if refusal, ok := errors.AsType[*messaging.RefusalError](err); ok {
-		d.log.InfoContext(ctx, "no money for a digest", "chat", due.chat, "reason", refusal.Text)
+		d.log.InfoContext(ctx, "no money for a digest", "chat", due.Chat, "reason", refusal.Text)
 
 		return order{}, nil
 	}
@@ -392,44 +276,29 @@ func (d digests) prepare(ctx context.Context, due digest, now time.Time) (order,
 }
 
 func (d digests) heard(ctx context.Context, chat messaging.Address) (transcript, error) {
-	rows, err := d.database.QueryContext(ctx,
-		`SELECT id, person, name, text, at FROM assistant_heard WHERE chat = ? ORDER BY id DESC`, chat)
+	kept, err := d.store.HeardIn(ctx, chat)
 	if err != nil {
 		return transcript{}, fmt.Errorf("read the messages of a chat: %w", err)
 	}
-	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
 
 	var (
 		found transcript
 		size  int
 	)
 
-	for rows.Next() {
-		var (
-			one     line
-			seconds int64
-		)
+	for index := range kept {
+		one := &kept[index]
 
-		err := rows.Scan(&one.id, &one.person, &one.name, &one.text, &seconds)
-		if err != nil {
-			return transcript{}, fmt.Errorf("read a message of a chat: %w", err)
-		}
-
-		one.at = time.Unix(seconds, 0)
-
-		size += len(one.name) + len(one.text)
+		size += len(one.Name) + len(one.Text)
 		if size > maxTranscript {
 			found.cut = true
 
 			break
 		}
 
-		found.lines = append(found.lines, one)
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return transcript{}, fmt.Errorf("read the messages of a chat: %w", err)
+		found.lines = append(found.lines, line{
+			id: one.ID, person: one.Person, name: one.Name, text: one.Text, at: time.Unix(one.At, 0),
+		})
 	}
 
 	return found, nil
@@ -441,59 +310,23 @@ func (d digests) postpone(ctx context.Context, orders []order, next time.Time) e
 
 	for index := range orders {
 		made := &orders[index]
-		_, err := module.Change(ctx, d.database, `UPDATE assistant_digests SET next_at = min(next_at, ?) WHERE chat = ?`,
-			next.Unix(), made.chat)
-		failures = append(failures, err, d.spending.settle(ctx, made.hold, 0))
+		failures = append(failures,
+			d.store.HurryDigest(ctx, tables.HurryDigestParams{NextAt: next.Unix(), Chat: made.chat}),
+			d.spending.settle(ctx, made.hold, 0))
 	}
 
 	return errors.Join(failures...)
 }
 
-// pending is a digest that the model was asked for.
-type pending struct {
-	chat  messaging.Address
-	batch string
-	hold  int64
-	upto  int64
-	at    time.Time
-}
-
-func (d digests) pending(ctx context.Context) (map[string][]pending, error) {
-	rows, err := d.database.QueryContext(ctx, `SELECT chat, batch, hold, upto, at FROM assistant_batches`)
-	if err != nil {
-		return nil, fmt.Errorf("read the batches: %w", err)
-	}
-	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
-
-	found := map[string][]pending{}
-
-	for rows.Next() {
-		var (
-			one     pending
-			seconds int64
-		)
-
-		err := rows.Scan(&one.chat, &one.batch, &one.hold, &one.upto, &seconds)
-		if err != nil {
-			return nil, fmt.Errorf("read a batch: %w", err)
-		}
-
-		one.at = time.Unix(seconds, 0)
-		found[one.batch] = append(found[one.batch], one)
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("read the batches: %w", err)
-	}
-
-	return found, nil
-}
-
 func (d digests) collect(ctx context.Context, transport messaging.Transport, now time.Time) error {
-	batches, err := d.pending(ctx)
+	pending, err := d.store.AllBatches(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("read the batches: %w", err)
+	}
+
+	batches := map[string][]tables.Batch{}
+	for _, one := range pending {
+		batches[one.Batch] = append(batches[one.Batch], one)
 	}
 
 	failures := make([]error, 0, len(batches))
@@ -505,11 +338,11 @@ func (d digests) collect(ctx context.Context, transport messaging.Transport, now
 }
 
 func (d digests) collectBatch(
-	ctx context.Context, transport messaging.Transport, batch string, waiting []pending, now time.Time,
+	ctx context.Context, transport messaging.Transport, batch string, waiting []tables.Batch, now time.Time,
 ) error {
 	results, err := d.model.Collect(ctx, batch)
 
-	lost := err != nil && now.Sub(waiting[0].at) > lostBatch
+	lost := err != nil && now.Sub(time.Unix(waiting[0].At, 0)) > lostBatch
 	if results == nil && !lost {
 		return err
 	}
@@ -517,14 +350,14 @@ func (d digests) collectBatch(
 	failures := []error{err}
 
 	for _, one := range waiting {
-		result, found := results[orderID(one.hold)]
+		result, found := results[orderID(one.Hold)]
 		if !found {
 			result.Err = errLost
 		}
 
 		err := d.finish(ctx, transport, one, result)
 		if err != nil {
-			failures = append(failures, fmt.Errorf("digest of %s: %w", one.chat, err))
+			failures = append(failures, fmt.Errorf("digest of %s: %w", one.Chat, err))
 		}
 	}
 
@@ -537,35 +370,33 @@ func (d digests) collectBatch(
 }
 
 // finish posts a digest. The messages of one that failed wait for the next.
-func (d digests) finish(ctx context.Context, transport messaging.Transport, one pending, result ai.Done) error {
-	taken, err := module.Change(ctx, d.database, `DELETE FROM assistant_batches WHERE chat = ? AND batch = ?`, one.chat, one.batch)
-	if err != nil || !taken {
+func (d digests) finish(ctx context.Context, transport messaging.Transport, one tables.Batch, result ai.Done) error {
+	taken, err := d.store.TakeBatch(ctx, tables.TakeBatchParams{Chat: one.Chat, Batch: one.Batch})
+	if err != nil || taken == 0 {
 		return err
 	}
 
 	// What was set aside for a lost one stays.
 	if !errors.Is(result.Err, errLost) {
-		err = d.spending.settle(ctx, one.hold, result.Usage.Cost)
+		err = d.spending.settle(ctx, one.Hold, result.Usage.Cost)
 		if err != nil {
 			return err
 		}
 	}
 
-	d.log.InfoContext(ctx, "wrote a digest", "chat", one.chat, "dollars", result.Usage.Cost.String(),
+	d.log.InfoContext(ctx, "wrote a digest", "chat", one.Chat, "dollars", result.Usage.Cost.String(),
 		"input", result.Usage.Input, "output", result.Usage.Output, "answered", result.Err == nil)
 
-	if result.Err != nil || one.upto == 0 {
+	if result.Err != nil || one.Upto == 0 {
 		return result.Err
 	}
 
-	err = d.post(ctx, transport, one.chat, result.Text)
+	err = d.post(ctx, transport, one.Chat, result.Text)
 	if err != nil {
 		return err
 	}
 
-	_, err = module.Change(ctx, d.database, `DELETE FROM assistant_heard WHERE chat = ? AND id <= ?`, one.chat, one.upto)
-
-	return err
+	return d.store.ForgetHeardUpTo(ctx, tables.ForgetHeardUpToParams{Chat: one.Chat, ID: one.Upto})
 }
 
 // post sends a digest to its chat, unless the model found nothing worth telling.

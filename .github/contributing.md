@@ -13,23 +13,25 @@ is the C compiler for `go test -race`, which needs cgo, so a clean host needs no
 
 ## Tasks
 
-| Task                         | Does                                                                            |
-| ---------------------------- | ------------------------------------------------------------------------------- |
-| `mise run install`           | Downloads the Go modules.                                                       |
-| `mise run lint`              | Checks Go formatting and lint rules, and the Markdown.                          |
-| `mise run fix`               | Formats the Go code and the documents, applies lint fixes.                      |
-| `mise run test`              | Runs the tests with `-race` and Zig as the C compiler.                          |
-| `mise run test:discord`      | Checks the bot in a real Discord server. See [Tests](#tests).                   |
-| `mise run build`             | Builds each bot as `bin/botkit-<bot>`.                                          |
-| `mise run check`             | Runs `lint`, `test`, `build`, and `check:env-example`. Changes no tracked file. |
-| `mise run install:bin`       | Builds and installs the bots into `$PREFIX/bin`.                                |
-| `mise run install:units`     | Installs the systemd units into `$UNIT_DIR`.                                    |
-| `mise run env:example`       | Rewrites `.env.example` from the settings the bots read.                        |
-| `mise run check:env-example` | Checks `.env.example` against the settings the bots read.                       |
-| `mise run dev:community`     | Runs the community bot from source, loading `.env`.                             |
-| `mise run dev:team`          | Runs the team bot from source, loading `.env`.                                  |
-| `mise run dev:flow`          | Runs the flow bot from source, loading `.env`.                                  |
-| `mise run dev:latex`         | Runs the latex bot from source, loading `.env`.                                 |
+| Task                         | Does                                                                          |
+| ---------------------------- | ----------------------------------------------------------------------------- |
+| `mise run install`           | Downloads the Go modules.                                                     |
+| `mise run lint`              | Checks Go formatting and lint rules, and the Markdown.                        |
+| `mise run fix`               | Formats the Go code and the documents, applies lint fixes.                    |
+| `mise run test`              | Runs the tests with `-race` and Zig as the C compiler.                        |
+| `mise run test:discord`      | Checks the bot in a real Discord server. See [Tests](#tests).                 |
+| `mise run build`             | Builds each bot as `bin/botkit-<bot>`.                                        |
+| `mise run check`             | Runs `lint`, `test`, `build` and each `check:` task. Changes no tracked file. |
+| `mise run sql`               | Writes the Go code of the queries in the `.sql` files.                        |
+| `mise run check:sql`         | Checks the queries against the tables, and the Go code against the queries.   |
+| `mise run install:bin`       | Builds and installs the bots into `$PREFIX/bin`.                              |
+| `mise run install:units`     | Installs the systemd units into `$UNIT_DIR`.                                  |
+| `mise run env:example`       | Rewrites `.env.example` from the settings the bots read.                      |
+| `mise run check:env-example` | Checks `.env.example` against the settings the bots read.                     |
+| `mise run dev:community`     | Runs the community bot from source, loading `.env`.                           |
+| `mise run dev:team`          | Runs the team bot from source, loading `.env`.                                |
+| `mise run dev:flow`          | Runs the flow bot from source, loading `.env`.                                |
+| `mise run dev:latex`         | Runs the latex bot from source, loading `.env`.                               |
 
 `install:bin` installs into `$PREFIX/bin` (default `/usr/local/bin`) and
 `install:units` into `$UNIT_DIR` (default `/etc/systemd/system`).

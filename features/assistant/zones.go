@@ -9,28 +9,20 @@ import (
 	_ "time/tzdata" // for a host without the timezone database.
 
 	"github.com/risinghq/botkit/ai"
+	"github.com/risinghq/botkit/features/assistant/internal/tables"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
 
-const zonesSchema = `
-CREATE TABLE IF NOT EXISTS assistant_zones (
-    chat TEXT PRIMARY KEY,
-    zone TEXT NOT NULL
-);
-`
-
 const zoneUnknown = "I do not know the timezone of this chat. Tag me and say which city you are in, then try again."
 
 type zones struct {
-	database *sql.DB
+	store *tables.Store
 }
 
 // of is the timezone of chat, or nil until someone tells it.
 func (z zones) of(ctx context.Context, chat messaging.Address) (*time.Location, error) {
-	var name string
-
-	err := z.database.QueryRowContext(ctx, `SELECT zone FROM assistant_zones WHERE chat = ?`, chat).Scan(&name)
+	name, err := z.store.ZoneOf(ctx, chat)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil //nolint:nilnil // most chats have none, and that is no failure.
 	}
@@ -68,8 +60,7 @@ func (z zones) set(ctx context.Context, msg messaging.Message, name string) (str
 		return "", messaging.Refuse("There is no timezone %q. Use an IANA name, such as America/Lima.", name)
 	}
 
-	_, err = module.Change(ctx, z.database, `INSERT OR REPLACE INTO assistant_zones (chat, zone) VALUES (?, ?)`,
-		msg.Chat, zone.String())
+	err = z.store.SetZone(ctx, tables.SetZoneParams{Chat: msg.Chat, Zone: zone.String()})
 	if err != nil {
 		return "", err
 	}

@@ -1,0 +1,53 @@
+# sqlc checks each query against the tables and writes the Go code that runs it.
+# `mise run sql` writes the code again after a change to an .sql file.
+version: "2"
+
+overrides:
+  go:
+    overrides:
+      - column: "*.chat"
+        go_type: { import: github.com/risinghq/botkit/messaging, type: Address }
+      - column: "*.community"
+        go_type: { import: github.com/risinghq/botkit/messaging, type: Address }
+      - column: "*.person"
+        go_type: { import: github.com/risinghq/botkit/messaging, type: Address }
+      - column: "*.days"
+        go_type: int
+
+sql:
+  - engine: sqlite
+    schema: features/assistant/internal/tables/schema.sql
+    queries: features/assistant/internal/tables/queries
+    gen:
+      go:
+        package: tables
+        out: features/assistant/internal/tables
+        omit_unused_structs: true
+        rename:
+          assistant_batch: Batch
+          assistant_digest: Digest
+          assistant_heard: Heard
+          assistant_item: Item
+          assistant_joining: Joined
+          assistant_memory: Memory
+          assistant_reminder: Reminder
+          assistant_tone: Tone
+        overrides:
+          - column: assistant_exchanges.used
+            go_type: { import: github.com/risinghq/botkit/ai, type: Uses }
+          - column: assistant_items.done
+            go_type: bool
+          - column: assistant_spending.micros
+            go_type: { import: github.com/risinghq/botkit/ai, type: Dollars }
+          - column: assistant_joining.every
+            go_type: int
+          - column: assistant_joining.fewest
+            go_type: int
+          - column: assistant_joining.quiet_from
+            go_type: int
+          - column: assistant_joining.quiet_to
+            go_type: int
+          - column: assistant_joining.most
+            go_type: int
+          - column: assistant_joining.spoken
+            go_type: int
