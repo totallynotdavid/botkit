@@ -121,6 +121,10 @@ A table that names a place needs `OnDelete`. It gets the address of the place
 that no longer exists, and drops its rows in the transaction it is given. A
 setting whose value is that address is unset by itself.
 
+In this repository, `module/places_test.go` fills every table that names a chat
+or a community, and fails when a row is left behind. When a row has to stay, add
+it to the list there with the reason.
+
 [`example_test.go`](../example_test.go) is a whole module: a command that counts
 thanks in its own table.
 

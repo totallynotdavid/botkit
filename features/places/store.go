@@ -63,8 +63,9 @@ func (s *store) within(ctx context.Context, community messaging.Address) ([]made
 	return made, nil
 }
 
-func (s *store) forget(ctx context.Context, place messaging.Address) error {
-	err := s.queries.ForgetPlace(ctx, place)
+// forget drops a place that is gone, whether alone or with its community.
+func forget(ctx context.Context, change *sql.Tx, place messaging.Address) error {
+	err := tables.New(change).ForgetPlace(ctx, place)
 	if err != nil {
 		return fmt.Errorf("forget place %s: %w", place, err)
 	}

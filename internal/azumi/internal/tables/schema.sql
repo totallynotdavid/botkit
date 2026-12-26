@@ -80,9 +80,9 @@ CREATE TABLE IF NOT EXISTS azumi_usage (
 );
 CREATE INDEX IF NOT EXISTS azumi_usage_at ON azumi_usage (at);
 
--- Every chat uses the same stickers. chat is where one was first seen, and digest is of
--- its picture and its sound as they were sent. One without an about waits for the model
--- to look at it from look_at on, which looks counts.
+-- Every chat uses the same stickers. chat is where one was first seen, or empty once that
+-- chat is gone, and digest is of its picture and its sound as they were sent. One without
+-- an about waits for the model to look at it from look_at on, which looks counts.
 CREATE TABLE IF NOT EXISTS azumi_stickers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     digest BLOB NOT NULL UNIQUE,

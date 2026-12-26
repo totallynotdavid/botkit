@@ -67,7 +67,7 @@ func (e *events) remind(ctx context.Context, transport messaging.Transport, due 
 
 	for i := range answers {
 		given := answers[i]
-		if !given.going || given.reminded {
+		if !given.going || given.reminded || given.chat == "" {
 			continue
 		}
 

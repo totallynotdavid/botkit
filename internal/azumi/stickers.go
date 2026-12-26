@@ -83,7 +83,8 @@ func (s *stickers) modules() []module.Module {
 	return []module.Module{{
 		Name: collectingFeature, About: "Keeps every sticker that people send, for all chats.",
 		Overhear: s.collect, Page: s.page(), Glance: counts(titleStickers, s.shelf.count),
-		Carries: []module.Cargo{{Title: titleStickers, Stays: "Every chat has all of them already."}},
+		Carries:  []module.Cargo{{Title: titleStickers, Stays: "Every chat has all of them already."}},
+		OnDelete: forgetStickerChat,
 	}, {
 		Name: sendingFeature, About: "Sends a sticker that it keeps when one fits.",
 		Guide: sendingGuide + s.library.guide(), Knows: s.known,

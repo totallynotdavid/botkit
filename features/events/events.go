@@ -67,6 +67,7 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		About:    "Plans events and reminds those who go.",
 		Commands: feature.commands(),
 		OnMove:   follow,
+		OnDelete: forgetChat,
 		Jobs:     []module.Job{{Name: "event-reminders", Every: time.Minute, Run: feature.remindDue}},
 	}, nil
 }

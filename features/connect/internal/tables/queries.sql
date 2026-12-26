@@ -42,8 +42,10 @@ SELECT feed, name FROM connected_feeds WHERE community = @community ORDER BY row
 -- name: EndConnectionsOf :exec
 DELETE FROM connected_communities WHERE community = @place OR other = @place;
 
+-- Nobody can confirm a code in a chat that is gone.
 -- name: EndCodesOf :exec
-DELETE FROM connection_codes WHERE community = @place OR claimed_by = CAST(@place AS TEXT);
+DELETE FROM connection_codes
+WHERE community = @place OR chat = @place OR claimed_by = CAST(@place AS TEXT) OR claimed_chat = CAST(@place AS TEXT);
 
 -- name: EndFeedsOf :exec
 DELETE FROM connected_feeds WHERE community = @community;

@@ -124,9 +124,11 @@ func (q *Queries) Disconnect(ctx context.Context, arg DisconnectParams) (string,
 }
 
 const endCodesOf = `-- name: EndCodesOf :exec
-DELETE FROM connection_codes WHERE community = ?1 OR claimed_by = CAST(?1 AS TEXT)
+DELETE FROM connection_codes
+WHERE community = ?1 OR chat = ?1 OR claimed_by = CAST(?1 AS TEXT) OR claimed_chat = CAST(?1 AS TEXT)
 `
 
+// Nobody can confirm a code in a chat that is gone.
 func (q *Queries) EndCodesOf(ctx context.Context, place messaging.Address) error {
 	_, err := q.db.ExecContext(ctx, endCodesOf, place)
 	return err

@@ -52,9 +52,10 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 	}
 
 	return module.Module{
-		Name:   moduleName,
-		About:  "Makes groups, channels and communities.",
-		OnMove: follow,
+		Name:     moduleName,
+		About:    "Makes groups, channels and communities.",
+		OnMove:   follow,
+		OnDelete: forget,
 		Commands: []module.Command{{
 			Name:        "create",
 			Description: "Makes a group, a channel, a place for announcements or a community",

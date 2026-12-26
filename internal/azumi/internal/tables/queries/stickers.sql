@@ -37,5 +37,8 @@ UPDATE azumi_stickers SET name = CASE WHEN name = '' THEN @name ELSE name END, a
 -- name: RenameSticker :execrows
 UPDATE azumi_stickers SET name = ? WHERE id = ?;
 
+-- name: ForgetStickerChat :exec
+UPDATE azumi_stickers SET chat = '' WHERE chat = ?;
+
 -- name: RemoveSticker :exec
 DELETE FROM azumi_stickers WHERE id = ?;

@@ -10,6 +10,8 @@ import (
 )
 
 const (
+	// chess is the address of the channel that "!create channel Chess" makes.
+	chess         = messaging.Address("chess")
 	deleteChess   = "!delete chess"
 	deleteConfirm = "!delete confirm"
 	nothing       = "nothing to confirm"
@@ -103,9 +105,30 @@ func TestADeletedPlaceIsForgotten(t *testing.T) {
 		chat.settle(t)
 
 		sent := chat.Sent()
-		if last := sent[len(sent)-1]; last.To == "chess" || !strings.HasPrefix(last.Text, "Hi ") {
+		if last := sent[len(sent)-1]; last.To == chess || !strings.HasPrefix(last.Text, "Hi ") {
 			t.Errorf("the last message was %+v, want the greeting outside the deleted channel", last)
 		}
+	})
+
+	// The answer still counts, but its reminder has nowhere to go.
+	t.Run("where someone answered an event", func(t *testing.T) {
+		t.Parallel()
+
+		chat := openTowns(t)
+		chat.plans(t, fake.Community)
+		chat.set(t, "!create channel Chess")
+
+		got := chat.tell(t, chat.Client, messaging.Message{
+			Sender: fake.Ana, Chat: chess, Community: fake.Community, Group: true, Text: "!yes", Time: planned(),
+		})
+		if got.reaction != done {
+			t.Fatalf("!yes got %+v, want %s", got, done)
+		}
+
+		chat.set(t, deleteChess)
+		chat.set(t, deleteConfirm)
+
+		chat.wantReminders(t, gameNight().Add(-time.Hour), nil)
 	})
 
 	t.Run("the connections of a community", func(t *testing.T) {
@@ -189,7 +212,7 @@ func TestWhatIsNotDeleted(t *testing.T) {
 	wantRefusal(t, chat.says(t, fake.Owner, "!delete"), "!help delete")
 	wantRefusal(t, chat.says(t, fake.Ana, deleteChess), noPermission)
 	wantRefusal(t, chat.delivers(t, messaging.Message{
-		Chat: "chess", Sender: fake.Owner, Group: true, Community: fake.Community, Text: deleteChess,
+		Chat: chess, Sender: fake.Owner, Group: true, Community: fake.Community, Text: deleteChess,
 	}), "in another place")
 
 	direct := func(from messaging.Address, text string) answer {

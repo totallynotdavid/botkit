@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS events (
 
 -- An answer belongs to an account, and a new one replaces it under a higher id:
 -- the newest of a person's accounts is the one that counts. chat is where they
--- wrote it and mention is how to name them there.
+-- wrote it, or empty once that place is gone, and mention is how to name them there.
 CREATE TABLE IF NOT EXISTS event_answers (
     id INTEGER PRIMARY KEY,
     event INTEGER NOT NULL REFERENCES events (id) ON DELETE CASCADE,
