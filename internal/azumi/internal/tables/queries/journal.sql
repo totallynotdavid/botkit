@@ -36,6 +36,9 @@ SELECT count(*) FROM azumi_journal WHERE chat = ?;
 -- name: PictureOf :one
 SELECT picture FROM azumi_journal WHERE number = ?;
 
+-- name: MoveMessages :exec
+UPDATE azumi_journal SET community = @target WHERE community = @source AND chat = @chat;
+
 -- name: RemoveMessagesBefore :exec
 DELETE FROM azumi_journal WHERE at < ?;
 

@@ -26,5 +26,9 @@ SELECT * FROM event_answers WHERE event = @event ORDER BY id;
 -- name: MarkReminded :execrows
 UPDATE event_answers SET reminded = @reminded WHERE id = @id AND reminded <> @reminded;
 
+-- An answer without a chat still counts, but its person gets no reminder.
+-- name: ForgetChat :exec
+UPDATE event_answers SET chat = '' WHERE chat = @chat;
+
 -- name: MoveEvents :exec
 UPDATE events SET community = @target WHERE community = @source;

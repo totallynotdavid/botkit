@@ -106,6 +106,16 @@ func (q *Queries) DueEvents(ctx context.Context, now int64) ([]Event, error) {
 	return items, nil
 }
 
+const forgetChat = `-- name: ForgetChat :exec
+UPDATE event_answers SET chat = '' WHERE chat = ?1
+`
+
+// An answer without a chat still counts, but its person gets no reminder.
+func (q *Queries) ForgetChat(ctx context.Context, chat messaging.Address) error {
+	_, err := q.db.ExecContext(ctx, forgetChat, chat)
+	return err
+}
+
 const markReminded = `-- name: MarkReminded :execrows
 UPDATE event_answers SET reminded = ?1 WHERE id = ?2 AND reminded <> ?1
 `

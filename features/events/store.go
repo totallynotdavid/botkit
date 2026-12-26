@@ -177,3 +177,14 @@ func follow(ctx context.Context, change *sql.Tx, move module.Move) error {
 
 	return nil
 }
+
+// forgetChat keeps the answers from a chat that is gone. Nobody can be reminded
+// there.
+func forgetChat(ctx context.Context, change *sql.Tx, chat messaging.Address) error {
+	err := tables.New(change).ForgetChat(ctx, chat)
+	if err != nil {
+		return fmt.Errorf("forget where people answered: %w", err)
+	}
+
+	return nil
+}

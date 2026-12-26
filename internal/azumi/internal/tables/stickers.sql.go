@@ -72,6 +72,15 @@ func (q *Queries) FittingStickers(ctx context.Context, arg FittingStickersParams
 	return items, nil
 }
 
+const forgetStickerChat = `-- name: ForgetStickerChat :exec
+UPDATE azumi_stickers SET chat = '' WHERE chat = ?
+`
+
+func (q *Queries) ForgetStickerChat(ctx context.Context, chat messaging.Address) error {
+	_, err := q.db.ExecContext(ctx, forgetStickerChat, chat)
+	return err
+}
+
 const keepSticker = `-- name: KeepSticker :one
 INSERT INTO azumi_stickers (digest, chat, name, about, picture, animated, sound, sound_mime, seconds, at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

@@ -158,6 +158,21 @@ func (q *Queries) MessagesAfter(ctx context.Context, arg MessagesAfterParams) ([
 	return items, nil
 }
 
+const moveMessages = `-- name: MoveMessages :exec
+UPDATE azumi_journal SET community = ?1 WHERE community = ?2 AND chat = ?3
+`
+
+type MoveMessagesParams struct {
+	Target messaging.Address
+	Source messaging.Address
+	Chat   messaging.Address
+}
+
+func (q *Queries) MoveMessages(ctx context.Context, arg MoveMessagesParams) error {
+	_, err := q.db.ExecContext(ctx, moveMessages, arg.Target, arg.Source, arg.Chat)
+	return err
+}
+
 const pictureOf = `-- name: PictureOf :one
 SELECT picture FROM azumi_journal WHERE number = ?
 `

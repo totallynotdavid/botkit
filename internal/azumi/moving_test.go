@@ -1,6 +1,7 @@
 package azumi_test
 
 import (
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -27,12 +28,15 @@ func TestTheOperatorTakesThingsToAnotherGroup(t *testing.T) {
 
 	const (
 		demo = "The demo is on Friday"
+		diet = "Ana eats no meat"
 		book = "Book the room"
+		tape = "Buy tape"
 	)
 
 	tell(other, model, luis, "add_tasks", `{"items":["Sweep"]}`)
 	tell(room, model, ana, "remember", `{"text":"`+demo+`"}`)
-	tell(room, model, ana, "add_tasks", `{"items":["`+book+`"]}`)
+	tell(room, model, ana, "remember", `{"text":"`+diet+`"}`)
+	tell(room, model, ana, "add_tasks", `{"items":["`+book+`","`+tape+`"]}`)
 	remind(room, model, `"minutes": 30`)
 
 	here := fake.General
@@ -40,7 +44,9 @@ func TestTheOperatorTakesThingsToAnotherGroup(t *testing.T) {
 	copied := module.Trip{From: here, To: elsewhere, IsCopy: true}
 
 	expectSaid(t, room.Carry(memories, demo, moved), "")
+	expectSaid(t, room.Carry(memories, diet, copied), "")
 	expectSaid(t, room.Carry(checklist, book, copied), "")
+	expectSaid(t, room.Carry(checklist, tape, moved), "")
 	expectSaid(t, room.Carry(reminding, callBank, moved), "")
 
 	for _, one := range []struct {
@@ -48,10 +54,10 @@ func TestTheOperatorTakesThingsToAnotherGroup(t *testing.T) {
 		chat  messaging.Address
 		want  []string
 	}{
-		{memories, here, nil},
-		{memories, elsewhere, []string{demo}},
+		{memories, here, []string{diet}},
+		{memories, elsewhere, []string{demo, diet}},
 		{checklist, here, []string{book}},
-		{checklist, elsewhere, []string{"Sweep", book}},
+		{checklist, elsewhere, []string{"Sweep", tape, book}},
 		{reminding, here, nil},
 	} {
 		if got := room.Loads(one.title, one.chat); !slices.Equal(got, one.want) {
@@ -59,8 +65,18 @@ func TestTheOperatorTakesThingsToAnotherGroup(t *testing.T) {
 		}
 	}
 
-	model.Next(aitest.Says(bankCall))
-	expectSent(t, room.Advance(31*time.Minute), bankCall)
+	// A copy leaves the reminder where it is, so both chats hear it.
+	expectSaid(t, room.Carry(reminding, callBank, module.Trip{From: elsewhere, To: here, IsCopy: true}), "")
+	model.Next(aitest.Says(bankCall), aitest.Says(bankCall))
+
+	heard := map[string]string{}
+	for _, message := range room.Advance(31 * time.Minute).Messages {
+		heard[message.To] += message.Text
+	}
+
+	if want := map[string]string{string(here): bankCall, elsewhere: bankCall}; !maps.Equal(heard, want) {
+		t.Errorf("the bot said %q, want %q", heard, want)
+	}
 }
 
 func TestAReminderStaysWhereItWouldReplaceAnother(t *testing.T) {

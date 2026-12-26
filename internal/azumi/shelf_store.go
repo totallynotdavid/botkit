@@ -164,3 +164,14 @@ func (s shelf) rename(ctx context.Context, id int64, name string) error {
 }
 
 func (s shelf) drop(ctx context.Context, id int64) error { return s.tables.RemoveSticker(ctx, id) }
+
+// forgetStickerChat keeps the stickers of a deleted chat, because every chat uses
+// them.
+func forgetStickerChat(ctx context.Context, change *sql.Tx, chat messaging.Address) error {
+	err := tables.New(change).ForgetStickerChat(ctx, chat)
+	if err != nil {
+		return fmt.Errorf("forget where stickers came from: %w", err)
+	}
+
+	return nil
+}

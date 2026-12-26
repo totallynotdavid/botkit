@@ -246,10 +246,5 @@ func (p *places) carryOut(ctx context.Context, req module.Request, place madePla
 		}
 	}
 
-	err = p.store.forget(ctx, place.address)
-	if err != nil {
-		return err
-	}
-
 	return req.Reply(ctx, "I deleted the %s %s.", place.kind, place.name)
 }

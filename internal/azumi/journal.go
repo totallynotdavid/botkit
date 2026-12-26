@@ -75,7 +75,7 @@ func (e *entry) line(at, picture string) string {
 
 func (j *journal) module() module.Module {
 	return module.Module{
-		Overhear: j.write, Knows: j.known, OnDelete: deleteJournal,
+		Overhear: j.write, Knows: j.known, OnMove: moveJournal, OnDelete: deleteJournal,
 		Carries: []module.Cargo{{
 			Title: "Messages kept for summaries", Stays: "They are a record of their own chat, and the bot deletes them after two weeks.",
 		}},

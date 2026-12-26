@@ -10,6 +10,7 @@ import (
 
 	"github.com/risinghq/botkit/internal/azumi/internal/tables"
 	"github.com/risinghq/botkit/messaging"
+	"github.com/risinghq/botkit/module"
 )
 
 // journalStore is the only one that reads and writes the messages of the journal.
@@ -140,6 +141,17 @@ func (s journalStore) deleteBefore(ctx context.Context, at time.Time) error {
 	err := s.tables.RemoveMessagesBefore(ctx, at.Unix())
 	if err != nil {
 		return fmt.Errorf("forget old messages: %w", err)
+	}
+
+	return nil
+}
+
+func moveJournal(ctx context.Context, change *sql.Tx, move module.Move) error {
+	err := tables.New(change).MoveMessages(ctx, tables.MoveMessagesParams{
+		Target: move.To, Source: move.From, Chat: move.Chat,
+	})
+	if err != nil {
+		return fmt.Errorf("move the messages of a chat: %w", err)
 	}
 
 	return nil

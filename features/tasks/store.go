@@ -176,3 +176,14 @@ func follow(ctx context.Context, change *sql.Tx, move module.Move) error {
 
 	return nil
 }
+
+// refuseIn takes back the leave of a deleted channel to receive tasks over HTTP.
+// The tasks given there stay, because people still have to do them.
+func refuseIn(ctx context.Context, change *sql.Tx, channel messaging.Address) error {
+	err := tables.New(change).RefuseIn(ctx, channel)
+	if err != nil {
+		return fmt.Errorf("refuse tasks in a deleted channel: %w", err)
+	}
+
+	return nil
+}
