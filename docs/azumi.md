@@ -74,6 +74,8 @@ People ask for all of these in their own words:
 - **Memory.** It remembers a fact for the chat, or for every chat when someone
   asks for that. Anyone can do either. A memory for every chat shows in all of
   them, so it is no place for a secret.
+- **Tone.** It sounds the way a chat chose, such as "informal, with dry humour",
+  until someone changes it. In a group, only those who manage it can.
 - **Checklist.** A chat has one list. Anyone adds to it, completes and reopens
   items, and removes them.
 - **Reminders.** A person has one in each chat, for a time or again and again,
@@ -426,6 +428,7 @@ The operator turns these off and on:
 | `quoted messages`    | The bot does not see the message someone replies to.    |
 | `web search`         | The bot answers without searching the web.              |
 | `memory`             | The bot neither uses nor changes what it remembers.     |
+| `tone`               | The bot sounds as usual in every chat.                  |
 | `checklist`          | The bot neither sees nor changes the lists.             |
 | `reminders`          | Those that come due wait until it is on again.          |
 | `reactions`          | The bot does not react when asked to.                   |
@@ -457,6 +460,8 @@ These have a page:
   each.
 - `memory` lists what it remembers. The operator forgets one memory, those of a
   chat, or all.
+- `tone` lists the chats that chose how the bot sounds. The operator chooses,
+  changes or ends the tone of a chat.
 - `reminders` lists what is planned. The operator cancels any of them.
 - `usage report` shows the cost of each day, and what each model was used for.
 - `sticker collecting` shows every sticker. The operator renames and deletes

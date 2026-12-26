@@ -539,6 +539,10 @@ from [`ASSISTANT_API_KEY`](assistant-bot.md).
 Modules: []module.New{assistant.New, polls.New, newOrders},
 ```
 
+Add `tone.New`, in [`features/tone`](../features/tone), to let each chat choose
+how the AI sounds. It works with [your own assistant](#write-your-own-assistant)
+too, when that tells the model what `Toolbox.Known` returns.
+
 A module gives it an ability with a `Tool`. Here `newOrders` lets people ask for
 the state of an order in their own words:
 

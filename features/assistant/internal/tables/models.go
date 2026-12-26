@@ -72,8 +72,3 @@ type Reminder struct {
 	FirstAt   int64
 	NextAt    int64
 }
-
-type Tone struct {
-	Chat messaging.Address
-	Tone string
-}

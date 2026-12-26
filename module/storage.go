@@ -65,3 +65,27 @@ func AddColumn(ctx context.Context, database *sql.DB, table, column, definition 
 
 	return nil
 }
+
+// RenameTable moves the data of a table of an older release to its new name. Call
+// it before the schema creates the new table. The names become part of the
+// statement, so they must be constants.
+func RenameTable(ctx context.Context, database *sql.DB, old, current string) error {
+	var due bool
+
+	err := database.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)
+		AND NOT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)`, old, current).Scan(&due)
+	if err != nil {
+		return fmt.Errorf("look for table %s: %w", old, err)
+	}
+
+	if !due {
+		return nil
+	}
+
+	_, err = database.ExecContext(ctx, fmt.Sprintf(`ALTER TABLE %s RENAME TO %s`, old, current))
+	if err != nil {
+		return fmt.Errorf("rename table %s to %s: %w", old, current, err)
+	}
+
+	return nil
+}

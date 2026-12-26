@@ -125,6 +125,21 @@ func TestTheOperatorForgetsAMemory(t *testing.T) {
 	expectPart(t, situation(room, model), "You remember nothing about this chat yet.")
 }
 
+func TestAGroupChoosesHowTheBotSounds(t *testing.T) {
+	t.Parallel()
+
+	const pirate = "like a pirate"
+
+	room, model := newGroup(t, unlimited())
+
+	tell(room, model, ana, "set_tone", `{"tone": "like a pirate"}`)
+	expectNoPart(t, situation(room, model), pirate)
+
+	expectPart(t, tell(room, model, "owner", "set_tone", `{"tone": "like a pirate"}`), pirate)
+	expectPart(t, situation(room, model), pirate)
+	expectNoPart(t, situation(room.In(elsewhere), model), pirate)
+}
+
 func TestAChatHasOneChecklist(t *testing.T) {
 	t.Parallel()
 

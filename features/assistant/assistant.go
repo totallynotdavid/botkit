@@ -25,7 +25,6 @@ const (
 
 	remindersName = "reminders"
 	listName      = "list"
-	toneName      = "tone"
 
 	defaultTimeout        = 3 * time.Minute
 	defaultPersonCents    = 10
@@ -40,7 +39,6 @@ type assistant struct {
 	threads   threads
 	memories  memories
 	zones     zones
-	tones     tones
 	reminders reminders
 	checklist checklist
 	digests   digests
@@ -67,7 +65,6 @@ func New(ctx context.Context, host module.Host) (module.Module, error) {
 		threads:   threads{store: store},
 		memories:  memories{store: store},
 		zones:     zones{store: store},
-		tones:     tones{store: store},
 		reminders: reminders{store: store, zones: zones{store: store}},
 		checklist: checklist{store: store},
 		spending: spending{
@@ -170,13 +167,6 @@ func (a *assistant) parts() []module.Module {
 		Tools: a.checklist.tools(),
 		Knows: a.checklist.known,
 		Page:  a.checklist.page(),
-	}, {
-		Name:     toneName,
-		About:    "Lets each chat choose how the bot sounds.",
-		Commands: []module.Command{a.tones.command()},
-		Tools:    a.tones.tools(),
-		Knows:    a.tones.known,
-		Page:     a.tones.page(),
 	}, {
 		Name:     "digests",
 		About:    "Posts a daily or weekly summary in the chats that ask for one.",
@@ -434,7 +424,6 @@ func deleteChat(ctx context.Context, change *sql.Tx, place messaging.Address) er
 		kept.ForgetExchangesOf(ctx, place),
 		kept.RemoveMemoriesOf(ctx, place),
 		kept.RemoveZoneOf(ctx, place),
-		kept.RemoveToneOf(ctx, place),
 		kept.RemoveRemindersOf(ctx, place),
 		kept.RemoveItemsOf(ctx, place),
 		kept.EndJoining(ctx, place),
