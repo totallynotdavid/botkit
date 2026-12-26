@@ -246,3 +246,84 @@ sql:
         package: tables
         out: features/web/internal/tables
         omit_unused_structs: true
+
+  - engine: sqlite
+    schema: internal/azumi/internal/tables/schema.sql
+    queries: internal/azumi/internal/tables/queries
+    gen:
+      go:
+        package: tables
+        out: internal/azumi/internal/tables
+        omit_unused_structs: true
+        rename:
+          azumi_exchange: Exchange
+          azumi_github: GithubConnection
+          azumi_github_log: GithubChange
+          azumi_github_repo: GithubRepository
+          azumi_identity: Identity
+          azumi_item: Item
+          azumi_joining: Joining
+          azumi_leaderboard: Watch
+          azumi_memory: Memory
+          azumi_quota: Quota
+          azumi_reminder: Reminder
+          azumi_removal: Rules
+          azumi_removal_log: Removal
+          azumi_saying: Saying
+          azumi_summary: Summary
+          azumi_supporter: Supporter
+        overrides:
+          - column: "*.person"
+            go_type: *address
+          - column: azumi_summaries.source
+            go_type: *address
+          - column: azumi_summaries.target
+            go_type: *address
+          - column: azumi_exchanges.used
+            go_type: { import: github.com/risinghq/botkit/ai, type: Uses }
+          - column: azumi_usage.micros
+            go_type: { import: github.com/risinghq/botkit/ai, type: Dollars }
+          - column: azumi_stickers.seconds
+            go_type: uint32
+          - column: azumi_stickers.animated
+            go_type: bool
+          - column: azumi_journal.for_bot
+            go_type: bool
+          - column: azumi_leaderboard.picture
+            go_type: bool
+          - column: "*.only_*"
+            go_type: bool
+          - column: "*.is_*"
+            go_type: bool
+          - column: "*.may_*"
+            go_type: bool
+          - column: "*.on_*"
+            go_type: bool
+          - column: "*.warns_first"
+            go_type: bool
+          - column: "*.warn_hours"
+            go_type: int
+          - column: "*.per_*"
+            go_type: int
+          - column: "*.quiet_*"
+            go_type: int
+          - column: "*.most"
+            go_type: int
+          - column: "*.weight"
+            go_type: int
+          - column: "*.times"
+            go_type: int
+          - column: "*.runs"
+            go_type: int
+          - column: azumi_joining.every
+            go_type: int
+          - column: azumi_joining.fewest
+            go_type: int
+          - column: azumi_leaderboard.position
+            go_type: int
+          - column: azumi_leaderboard.votes
+            go_type: int
+          - column: azumi_leaderboard.gap
+            go_type: int
+          - column: azumi_leaderboard.told
+            go_type: int

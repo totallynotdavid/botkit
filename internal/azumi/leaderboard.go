@@ -50,9 +50,9 @@ type leaderboard struct {
 }
 
 // newLeaderboard has no board when the operator set none.
-func newLeaderboard(host module.Host) (*leaderboard, error) {
+func newLeaderboard(host module.Host, store leaderboardStore) (*leaderboard, error) {
 	made := &leaderboard{
-		store: leaderboardStore{database: host.Database}, log: host.Log,
+		store: store, log: host.Log,
 		address:  host.Env.String("AZUMI_BOARD_URL", ""),
 		voteAt:   host.Env.String("AZUMI_BOARD_VOTE_URL", ""),
 		cutAfter: host.Env.String("AZUMI_BOARD_CUT_AFTER", ""),

@@ -5,32 +5,16 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/risinghq/botkit/internal/azumi/internal/tables"
 	"github.com/risinghq/botkit/messaging"
-	"github.com/risinghq/botkit/module"
 )
-
-// Times are Unix seconds.
-const supportersSchema = `
-CREATE TABLE IF NOT EXISTS azumi_supporters (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
-    via TEXT NOT NULL,
-    weight INTEGER NOT NULL,
-    note TEXT NOT NULL,
-    since INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS azumi_identities (
-    identity TEXT PRIMARY KEY,
-    supporter INTEGER NOT NULL REFERENCES azumi_supporters (id) ON DELETE CASCADE
-);
-CREATE INDEX IF NOT EXISTS azumi_identities_supporter ON azumi_identities (supporter);
-`
 
 // supportersStore is the only one that writes the supporters and who they are in the
 // chats.
-type supportersStore struct{ database *sql.DB }
+type supportersStore struct{ tables *tables.Store }
 
 type supporter struct {
 	id        int64
@@ -45,33 +29,32 @@ type supporter struct {
 
 // all has the latest supporter first.
 func (s supportersStore) all(ctx context.Context) ([]*supporter, error) {
-	all, err := module.Read(ctx, s.database, func(rows *sql.Rows) (*supporter, error) {
-		var (
-			one   supporter
-			since int64
-		)
-
-		err := rows.Scan(&one.id, &one.name, &one.via, &one.weight, &one.note, &since, &one.identities)
-		one.since = time.Unix(since, 0)
-
-		return &one, err
-	}, `
-SELECT id, name, via, weight, note, since,
-       coalesce((SELECT group_concat(identity, ', ' ORDER BY identity) FROM azumi_identities WHERE supporter = id), '')
-FROM azumi_supporters ORDER BY since DESC, id DESC`)
+	rows, err := s.tables.AllSupporters(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list the supporters: %w", err)
 	}
 
-	return all, nil
+	tied, err := s.tables.AllIdentities(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list who the supporters are: %w", err)
+	}
+
+	identities := make(map[int64][]string, len(rows))
+	for _, one := range tied {
+		identities[one.Supporter] = append(identities[one.Supporter], one.Identity)
+	}
+
+	return each(rows, func(row *tables.Supporter) *supporter {
+		return &supporter{
+			id: row.ID, name: row.Name, via: row.Via, identities: strings.Join(identities[row.ID], ", "),
+			weight: row.Weight, note: row.Note, since: time.Unix(row.Since, 0),
+		}
+	}), nil
 }
 
 // find returns the number of the supporter that person is, or 0.
 func (s supportersStore) find(ctx context.Context, person messaging.Address) (int64, error) {
-	var found int64
-
-	err := s.database.QueryRowContext(ctx,
-		`SELECT supporter FROM azumi_identities WHERE identity = ?`, identityOf(string(person))).Scan(&found)
+	found, err := s.tables.SupporterOf(ctx, identityOf(string(person)))
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, fmt.Errorf("look a supporter up: %w", err)
 	}
@@ -81,75 +64,62 @@ func (s supportersStore) find(ctx context.Context, person messaging.Address) (in
 
 // identities are all that belong to supporters.
 func (s supportersStore) identities(ctx context.Context) (map[string]bool, error) {
-	all, err := module.Read(ctx, s.database, scanText, `SELECT identity FROM azumi_identities`)
+	all, err := s.tables.AllIdentities(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list who the supporters are: %w", err)
 	}
 
 	known := make(map[string]bool, len(all))
 	for _, one := range all {
-		known[one] = true
+		known[one.Identity] = true
 	}
 
 	return known, nil
 }
 
 func (s supportersStore) create(ctx context.Context, own *supporter) error {
-	return s.save(ctx, own, `
-INSERT INTO azumi_supporters (name, via, weight, note, since) VALUES (?, ?, ?, ?, ?) RETURNING id`,
-		own.name, own.via, own.weight, own.note, own.since.Unix())
+	return s.tables.Together(ctx, func(change *tables.Queries) error {
+		number, err := change.AddSupporter(ctx, tables.AddSupporterParams{
+			Name: own.name, Via: own.via, Weight: own.weight, Note: own.note, Since: own.since.Unix(),
+		})
+		if err != nil {
+			return fmt.Errorf("add a supporter: %w", err)
+		}
+
+		return tie(ctx, change, number, identitiesIn(own.identities))
+	})
 }
 
 // change keeps how and since when the supporter helped.
-func (s supportersStore) change(ctx context.Context, number string, own *supporter) error {
-	return s.save(ctx, own, `
-UPDATE azumi_supporters SET name = ?, weight = ?, note = ? WHERE id = ? RETURNING id`,
-		own.name, own.weight, own.note, number)
-}
+func (s supportersStore) change(ctx context.Context, row string, own *supporter) error {
+	number := rowNumber(row)
 
-// save runs query, which returns the number of the supporter, and ties the
-// identities to it.
-func (s supportersStore) save(ctx context.Context, own *supporter, query string, args ...any) error {
-	change, err := s.database.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("start to save a supporter: %w", err)
-	}
-	defer change.Rollback() //nolint:errcheck // it does nothing after the commit.
+	return s.tables.Together(ctx, func(change *tables.Queries) error {
+		isThere, err := changed(change.ChangeSupporter(ctx, tables.ChangeSupporterParams{
+			Name: own.name, Weight: own.weight, Note: own.note, ID: number,
+		}))
+		if err != nil {
+			return fmt.Errorf("change a supporter: %w", err)
+		}
 
-	var number int64
+		if !isThere {
+			return messaging.Refuse("This supporter is not in the list any more.")
+		}
 
-	err = change.QueryRowContext(ctx, query, args...).Scan(&number)
-	if errors.Is(err, sql.ErrNoRows) {
-		return messaging.Refuse("This supporter is not in the list any more.")
-	}
-
-	if err != nil {
-		return fmt.Errorf("save a supporter: %w", err)
-	}
-
-	err = tie(ctx, change, number, identitiesIn(own.identities))
-	if err != nil {
-		return err
-	}
-
-	err = change.Commit()
-	if err != nil {
-		return fmt.Errorf("finish saving a supporter: %w", err)
-	}
-
-	return nil
+		return tie(ctx, change, number, identitiesIn(own.identities))
+	})
 }
 
 // tie leaves the supporter with exactly these identities. One that belonged to someone
 // else moves here.
-func tie(ctx context.Context, change *sql.Tx, number int64, identities []string) error {
-	_, err := change.ExecContext(ctx, `DELETE FROM azumi_identities WHERE supporter = ?`, number)
+func tie(ctx context.Context, change *tables.Queries, number int64, identities []string) error {
+	err := change.UntieIdentities(ctx, number)
 	if err != nil {
 		return fmt.Errorf("untie a supporter: %w", err)
 	}
 
 	for _, own := range identities {
-		_, err = change.ExecContext(ctx, `INSERT OR REPLACE INTO azumi_identities (identity, supporter) VALUES (?, ?)`, own, number)
+		err = change.TieIdentity(ctx, tables.TieIdentityParams{Identity: own, Supporter: number})
 		if err != nil {
 			return fmt.Errorf("tie a supporter: %w", err)
 		}
@@ -158,8 +128,8 @@ func tie(ctx context.Context, change *sql.Tx, number int64, identities []string)
 	return nil
 }
 
-func (s supportersStore) remove(ctx context.Context, number string) error {
-	_, err := s.database.ExecContext(ctx, `DELETE FROM azumi_supporters WHERE id = ?`, number)
+func (s supportersStore) remove(ctx context.Context, row string) error {
+	err := s.tables.RemoveSupporter(ctx, rowNumber(row))
 	if err != nil {
 		return fmt.Errorf("remove a supporter: %w", err)
 	}

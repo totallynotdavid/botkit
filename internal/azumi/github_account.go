@@ -92,9 +92,9 @@ type hub struct {
 	log   *slog.Logger
 }
 
-func newHub(host module.Host, stickers shelf) (hub, error) {
+func newHub(host module.Host, store githubStore, stickers shelf) (hub, error) {
 	made := hub{
-		store: githubStore{database: host.Database}, vault: host.Vault, shelf: stickers, log: host.Log,
+		store: store, vault: host.Vault, shelf: stickers, log: host.Log,
 		address: host.Env.String("AZUMI_GITHUB_API_URL", "https://api.github.com"),
 	}
 
