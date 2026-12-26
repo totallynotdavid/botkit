@@ -14,6 +14,7 @@ import (
 
 	"github.com/risinghq/botkit/ai"
 	"github.com/risinghq/botkit/botkittest"
+	"github.com/risinghq/botkit/features/assistant/internal/tables"
 	"github.com/risinghq/botkit/messaging"
 )
 
@@ -236,15 +237,16 @@ func digestsOf(t *testing.T, api *batches) (kept digests, spent func() ai.Dollar
 		t.Fatal(err)
 	}
 
-	database := databaseOf(t, digestsSchema+spendingSchema+zonesSchema)
+	store := storeOf(t)
 	kept = digests{
-		database: database, zones: zones{database: database},
-		spending: spending{database: database, person: ai.Cents(1), community: ai.Cents(1)},
+		store: store, zones: zones{store: store},
+		spending: spending{store: store, person: ai.Cents(1), community: ai.Cents(1)},
 		model:    model, log: slog.New(slog.DiscardHandler),
 	}
 
-	_, err = database.ExecContext(t.Context(),
-		`INSERT INTO assistant_digests (chat, community, days, next_at) VALUES ('general', 'community', 1, ?)`, saturday.Unix())
+	err = store.SetDigest(t.Context(), tables.SetDigestParams{
+		Chat: "general", Community: "community", Days: 1, NextAt: saturday.Unix(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

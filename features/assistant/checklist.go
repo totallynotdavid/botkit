@@ -2,12 +2,12 @@ package assistant
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/risinghq/botkit/features/assistant/internal/tables"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -22,34 +22,17 @@ const (
 	removeItem = "remove"
 )
 
-const checklistSchema = `
-CREATE TABLE IF NOT EXISTS assistant_items (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    chat TEXT NOT NULL,
-    text TEXT NOT NULL,
-    done INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS assistant_items_chat ON assistant_items (chat);
-`
-
-type item struct {
-	id   int64
-	chat messaging.Address
-	text string
-	done bool
-}
-
-func (i item) String() string {
-	if i.done {
-		return "✅ " + i.text
+func itemText(one tables.Item) string {
+	if one.Done {
+		return "✅ " + one.Text
 	}
 
-	return "⬜ " + i.text
+	return "⬜ " + one.Text
 }
 
 // checklist is the one list that each chat has.
 type checklist struct {
-	database *sql.DB
+	store *tables.Store
 }
 
 func (c checklist) tools() []module.Tool {
@@ -80,40 +63,6 @@ func (c checklist) tools() []module.Tool {
 	}}
 }
 
-func (c checklist) of(ctx context.Context, chat messaging.Address) ([]item, error) {
-	return c.query(ctx, selectItems+`WHERE chat = ? ORDER BY id`, chat)
-}
-
-const selectItems = `SELECT id, chat, text, done FROM assistant_items `
-
-func (c checklist) query(ctx context.Context, query string, args ...any) ([]item, error) {
-	rows, err := c.database.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("read the list: %w", err)
-	}
-	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
-
-	var items []item
-
-	for rows.Next() {
-		var one item
-
-		err := rows.Scan(&one.id, &one.chat, &one.text, &one.done)
-		if err != nil {
-			return nil, fmt.Errorf("read an item: %w", err)
-		}
-
-		items = append(items, one)
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("read the list: %w", err)
-	}
-
-	return items, nil
-}
-
 // add saves all texts or none.
 func (c checklist) add(ctx context.Context, chat messaging.Address, texts []string) error {
 	if len(texts) == 0 {
@@ -137,16 +86,12 @@ func (c checklist) add(ctx context.Context, chat messaging.Address, texts []stri
 		return fmt.Errorf("write the items: %w", err)
 	}
 
-	saved, err := module.Change(ctx, c.database, `
-INSERT INTO assistant_items (chat, text)
-SELECT ?1, value FROM json_each(?2)
-WHERE (SELECT count(*) FROM assistant_items WHERE chat = ?1) + json_array_length(?2) <= ?3
-ORDER BY key`, chat, string(all), maxItems)
+	added, err := c.store.AddItems(ctx, tables.AddItemsParams{Chat: chat, Texts: string(all), Most: maxItems})
 	if err != nil {
 		return err
 	}
 
-	if !saved {
+	if added == 0 {
 		return messaging.Refuse("A list has up to %d items. Some have to be removed first.", maxItems)
 	}
 
@@ -154,24 +99,24 @@ ORDER BY key`, chat, string(all), maxItems)
 }
 
 func (c checklist) change(ctx context.Context, chat messaging.Address, numbers []int64, kind string) error {
-	query := map[string]string{
-		markDone:   `UPDATE assistant_items SET done = 1`,
-		markOpen:   `UPDATE assistant_items SET done = 0`,
-		removeItem: `DELETE FROM assistant_items`,
-	}[kind]
-
 	all, err := json.Marshal(numbers)
 	if err != nil {
 		return fmt.Errorf("write the numbers: %w", err)
 	}
 
-	changed, err := module.Change(ctx, c.database,
-		query+` WHERE chat = ? AND id IN (SELECT value FROM json_each(?))`, chat, string(all))
+	var changed int64
+
+	if kind == removeItem {
+		changed, err = c.store.RemoveItems(ctx, tables.RemoveItemsParams{Chat: chat, Numbers: string(all)})
+	} else {
+		changed, err = c.store.MarkItems(ctx, tables.MarkItemsParams{Chat: chat, Numbers: string(all), Done: kind == markDone})
+	}
+
 	if err != nil {
 		return err
 	}
 
-	if !changed {
+	if changed == 0 {
 		return messaging.Refuse("The list has no items with those numbers.")
 	}
 

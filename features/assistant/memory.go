@@ -2,12 +2,11 @@ package assistant
 
 import (
 	"context"
-	"database/sql"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/risinghq/botkit/features/assistant/internal/tables"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -19,66 +18,8 @@ const (
 	maxMemory   = 300
 )
 
-// Memories stay until someone asks the bot to forget them.
-const memoriesSchema = `
-CREATE TABLE IF NOT EXISTS assistant_memories (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    chat TEXT NOT NULL,
-    text TEXT NOT NULL,
-    at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS assistant_memories_chat ON assistant_memories (chat);
-`
-
-type memory struct {
-	id   int64
-	chat messaging.Address
-	text string
-	at   time.Time
-}
-
 type memories struct {
-	database *sql.DB
-}
-
-// of returns what the bot remembers in chat, oldest first.
-func (m memories) of(ctx context.Context, chat messaging.Address) ([]memory, error) {
-	return m.query(ctx, selectMemories+`WHERE chat = ? ORDER BY id`, chat)
-}
-
-const selectMemories = `SELECT id, chat, text, at FROM assistant_memories `
-
-func (m memories) query(ctx context.Context, query string, args ...any) ([]memory, error) {
-	rows, err := m.database.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("read the memories: %w", err)
-	}
-	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
-
-	var kept []memory
-
-	for rows.Next() {
-		var (
-			one   memory
-			since int64
-		)
-
-		err := rows.Scan(&one.id, &one.chat, &one.text, &since)
-		if err != nil {
-			return nil, fmt.Errorf("read a memory: %w", err)
-		}
-
-		one.at = time.Unix(since, 0)
-
-		kept = append(kept, one)
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("read the memories: %w", err)
-	}
-
-	return kept, nil
+	store *tables.Store
 }
 
 func (m memories) tools() []module.Tool {
@@ -122,15 +63,12 @@ func (m memories) save(ctx context.Context, chat messaging.Address, now time.Tim
 		return messaging.Refuse("That is too long. A memory has up to %d characters.", maxMemory)
 	}
 
-	saved, err := module.Change(ctx, m.database, `
-INSERT INTO assistant_memories (chat, text, at)
-SELECT ?1, ?2, ?3 WHERE (SELECT count(*) FROM assistant_memories WHERE chat = ?1) < ?4`,
-		chat, text, now.Unix(), maxMemories)
+	added, err := m.store.AddMemory(ctx, tables.AddMemoryParams{Chat: chat, Text: text, At: now.Unix(), Most: maxMemories})
 	if err != nil {
 		return err
 	}
 
-	if !saved {
+	if added == 0 {
 		return messaging.Refuse("This chat has %d memories, which is the most. One has to be forgotten first.", maxMemories)
 	}
 
@@ -138,13 +76,12 @@ SELECT ?1, ?2, ?3 WHERE (SELECT count(*) FROM assistant_memories WHERE chat = ?1
 }
 
 func (m memories) drop(ctx context.Context, chat messaging.Address, number int64) error {
-	dropped, err := module.Change(ctx, m.database,
-		`DELETE FROM assistant_memories WHERE chat = ? AND id = ?`, chat, number)
+	dropped, err := m.store.RemoveMemory(ctx, tables.RemoveMemoryParams{Chat: chat, ID: number})
 	if err != nil {
 		return err
 	}
 
-	if !dropped {
+	if dropped == 0 {
 		return messaging.Refuse("There is no memory %d.", number)
 	}
 

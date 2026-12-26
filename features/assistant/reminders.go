@@ -2,7 +2,6 @@ package assistant
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/risinghq/botkit/ai"
+	"github.com/risinghq/botkit/features/assistant/internal/tables"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -35,34 +35,42 @@ const (
 
 var errTooLate = errors.New("it is too late to send it")
 
-// first_at is the first time of a reminder, which the later ones are counted
-// from, and days is what lies between two of them, or 0 for one that does not
-// repeat. Times are Unix seconds.
-const remindersSchema = `
-CREATE TABLE IF NOT EXISTS assistant_reminders (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    chat TEXT NOT NULL,
-    community TEXT NOT NULL,
-    person TEXT NOT NULL,
-    name TEXT NOT NULL,
-    text TEXT NOT NULL,
-    days INTEGER NOT NULL,
-    zone TEXT NOT NULL,
-    first_at INTEGER NOT NULL,
-    next_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS assistant_reminders_chat ON assistant_reminders (chat);
-CREATE INDEX IF NOT EXISTS assistant_reminders_next ON assistant_reminders (next_at);
-`
-
 type reminder struct {
 	id int64
 	// community is where person is a member, and "" in a direct chat.
 	chat, community, person messaging.Address
 	name, text              string
-	days                    int
-	zone                    *time.Location
-	first, next             time.Time
+	// days is what lies between two times, or 0 for one that does not repeat.
+	days int
+	zone *time.Location
+	// first is what the later times are counted from.
+	first, next time.Time
+}
+
+// remindersFrom loads the timezone of each row, and passes on the error of the query
+// that read them.
+func remindersFrom(rows []tables.Reminder, err error) ([]reminder, error) {
+	if err != nil {
+		return nil, fmt.Errorf("read the reminders: %w", err)
+	}
+
+	found := make([]reminder, 0, len(rows))
+
+	for index := range rows {
+		row := &rows[index]
+
+		zone, err := time.LoadLocation(row.Zone)
+		if err != nil {
+			return nil, fmt.Errorf("load the timezone of reminder %d: %w", row.ID, err)
+		}
+
+		found = append(found, reminder{
+			id: row.ID, chat: row.Chat, community: row.Community, person: row.Person, name: row.Name, text: row.Text,
+			days: row.Days, zone: zone, first: time.Unix(row.FirstAt, 0), next: time.Unix(row.NextAt, 0),
+		})
+	}
+
+	return found, nil
 }
 
 // daysOf is the days between two times of a reminder that repeats every so often.
@@ -115,8 +123,8 @@ func (r *reminder) often() string {
 }
 
 type reminders struct {
-	database *sql.DB
-	zones    zones
+	store *tables.Store
+	zones zones
 }
 
 type wanted struct {
@@ -173,16 +181,15 @@ func (r reminders) add(ctx context.Context, msg messaging.Message, asked wanted)
 		return "", err
 	}
 
-	saved, err := module.Change(ctx, r.database, `
-INSERT INTO assistant_reminders (chat, community, person, name, text, days, zone, first_at, next_at)
-SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8 WHERE (SELECT count(*) FROM assistant_reminders WHERE chat = ?1) < ?9`,
-		planned.chat, planned.community, planned.person, planned.name, planned.text, planned.days, planned.zone.String(),
-		planned.first.Unix(), maxReminders)
+	added, err := r.store.AddReminder(ctx, tables.AddReminderParams{
+		Chat: planned.chat, Community: planned.community, Person: planned.person, Name: planned.name, Text: planned.text,
+		Days: planned.days, Zone: planned.zone.String(), FirstAt: planned.first.Unix(), Most: maxReminders,
+	})
 	if err != nil {
 		return "", err
 	}
 
-	if !saved {
+	if added == 0 {
 		return "", messaging.Refuse("This chat has %d reminders, which is the most. One has to be deleted first.", maxReminders)
 	}
 
@@ -244,69 +251,26 @@ func (w wanted) time(now time.Time, zone *time.Location) (time.Time, error) {
 }
 
 func (r reminders) cancel(ctx context.Context, chat messaging.Address, number int64) error {
-	dropped, err := module.Change(ctx, r.database, `DELETE FROM assistant_reminders WHERE chat = ? AND id = ?`, chat, number)
+	dropped, err := r.store.RemoveReminder(ctx, tables.RemoveReminderParams{Chat: chat, ID: number})
 	if err != nil {
 		return err
 	}
 
-	if !dropped {
+	if dropped == 0 {
 		return messaging.Refuse("There is no reminder %d.", number)
 	}
 
 	return nil
 }
 
-const selectReminders = `
-SELECT id, chat, community, person, name, text, days, zone, first_at, next_at FROM assistant_reminders `
-
 // of returns the reminders of chat, the next one first.
 func (r reminders) of(ctx context.Context, chat messaging.Address) ([]reminder, error) {
-	return r.query(ctx, selectReminders+`WHERE chat = ? ORDER BY next_at, id`, chat)
-}
-
-func (r reminders) query(ctx context.Context, query string, args ...any) ([]reminder, error) {
-	rows, err := r.database.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("read the reminders: %w", err)
-	}
-	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
-
-	var found []reminder
-
-	for rows.Next() {
-		var (
-			one         reminder
-			zone        string
-			first, next int64
-		)
-
-		err := rows.Scan(&one.id, &one.chat, &one.community, &one.person, &one.name, &one.text, &one.days, &zone,
-			&first, &next)
-		if err != nil {
-			return nil, fmt.Errorf("read a reminder: %w", err)
-		}
-
-		one.first, one.next = time.Unix(first, 0), time.Unix(next, 0)
-
-		one.zone, err = time.LoadLocation(zone)
-		if err != nil {
-			return nil, fmt.Errorf("load the timezone of reminder %d: %w", one.id, err)
-		}
-
-		found = append(found, one)
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("read the reminders: %w", err)
-	}
-
-	return found, nil
+	return remindersFrom(r.store.RemindersOf(ctx, chat))
 }
 
 // sendDue sends the reminders whose time has come.
 func (r reminders) sendDue(ctx context.Context, transport messaging.Transport, now time.Time) error {
-	due, err := r.query(ctx, selectReminders+`WHERE next_at <= ? ORDER BY next_at, id`, now.Unix())
+	due, err := remindersFrom(r.store.DueReminders(ctx, now.Unix()))
 	if err != nil {
 		return err
 	}
@@ -351,21 +315,21 @@ func (r reminders) send(ctx context.Context, transport messaging.Transport, due 
 // take reports false when someone deleted the reminder meanwhile.
 func (r reminders) take(ctx context.Context, due *reminder, now time.Time) (bool, error) {
 	if due.days == 0 {
-		return module.Change(ctx, r.database, `DELETE FROM assistant_reminders WHERE id = ?`, due.id)
+		taken, err := r.store.TakeReminder(ctx, due.id)
+
+		return taken > 0, err
 	}
 
-	return module.Change(ctx, r.database, `UPDATE assistant_reminders SET next_at = ? WHERE id = ?`,
-		due.after(now).Unix(), due.id)
+	planned, err := r.store.PlanReminder(ctx, tables.PlanReminderParams{NextAt: due.after(now).Unix(), ID: due.id})
+
+	return planned > 0, err
 }
 
 func (r reminders) putBack(ctx context.Context, due *reminder) error {
-	_, err := module.Change(ctx, r.database, `
-INSERT OR REPLACE INTO assistant_reminders (id, chat, community, person, name, text, days, zone, first_at, next_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		due.id, due.chat, due.community, due.person, due.name, due.text, due.days, due.zone.String(),
-		due.first.Unix(), due.next.Unix())
-
-	return err
+	return r.store.PutReminderBack(ctx, tables.PutReminderBackParams{
+		ID: due.id, Chat: due.chat, Community: due.community, Person: due.person, Name: due.name, Text: due.text,
+		Days: due.days, Zone: due.zone.String(), FirstAt: due.first.Unix(), NextAt: due.next.Unix(),
+	})
 }
 
 // mention names who asked for the reminder, in a group. Someone who left gets no
@@ -391,14 +355,4 @@ func mention(ctx context.Context, transport messaging.Transport, due *reminder) 
 	}
 
 	return person.Mention + " "
-}
-
-func moveReminders(ctx context.Context, change *sql.Tx, move module.Move) error {
-	_, err := change.ExecContext(ctx,
-		`UPDATE assistant_reminders SET community = :target WHERE community = :source AND chat = :chat`, move.Args()...)
-	if err != nil {
-		return fmt.Errorf("move the reminders of a chat: %w", err)
-	}
-
-	return nil
 }

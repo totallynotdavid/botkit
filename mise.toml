@@ -7,6 +7,7 @@ golangci-lint = "2.16.0"
 ffmpeg = "9.0.2"
 typst = "0.15.1"
 sqlite = "3.55.0"
+sqlc = "1.32.0"
 zig = "0.17.1"
 node = "26.15.0"
 oxfmt = "0.82.0"
@@ -85,6 +86,14 @@ trap 'rm -f "$tmp"' EXIT
 go run ./cmd/envfile --stdout >"$tmp"
 diff --unified=3 .env.example "$tmp"
 '''
+
+[tasks.sql]
+description = "Write the Go code of the queries in the .sql files"
+run = "sqlc generate"
+
+[tasks."check:sql"]
+description = "Check the queries against the tables, and the Go code against the queries"
+run = "sqlc diff"
 
 [tasks.site]
 description = "Build the website of the bots into internal/site/dist, which the Go build embeds"
@@ -211,4 +220,4 @@ run = [
 
 [tasks.check]
 description = "Lint, test and build without changing tracked files"
-depends = ["lint", "test", "build", "check:env-example", "check:site"]
+depends = ["lint", "test", "build", "check:env-example", "check:site", "check:sql"]

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/risinghq/botkit/features/assistant/internal/tables"
 	"github.com/risinghq/botkit/messaging"
 	"github.com/risinghq/botkit/module"
 )
@@ -17,23 +18,14 @@ const (
 	usualTone = "I sound as usual here."
 )
 
-const tonesSchema = `
-CREATE TABLE IF NOT EXISTS assistant_tones (
-    chat TEXT PRIMARY KEY,
-    tone TEXT NOT NULL
-);
-`
-
 // tones keep how the bot sounds in each chat.
 type tones struct {
-	database *sql.DB
+	store *tables.Store
 }
 
 // of is the tone of chat, or empty for the usual one.
 func (t tones) of(ctx context.Context, chat messaging.Address) (string, error) {
-	var tone string
-
-	err := t.database.QueryRowContext(ctx, `SELECT tone FROM assistant_tones WHERE chat = ?`, chat).Scan(&tone)
+	tone, err := t.store.ToneOf(ctx, chat)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("read the tone of a chat: %w", err)
 	}
@@ -119,12 +111,8 @@ func (t tones) set(ctx context.Context, chat messaging.Address, tone string) (st
 	}
 
 	if tone == "" {
-		_, err := module.Change(ctx, t.database, `DELETE FROM assistant_tones WHERE chat = ?`, chat)
-
-		return usualTone, err
+		return usualTone, t.store.RemoveToneOf(ctx, chat)
 	}
 
-	_, err := module.Change(ctx, t.database, `INSERT OR REPLACE INTO assistant_tones (chat, tone) VALUES (?, ?)`, chat, tone)
-
-	return "From now on I sound like this here: " + tone, err
+	return "From now on I sound like this here: " + tone, t.store.SetTone(ctx, tables.SetToneParams{Chat: chat, Tone: tone})
 }

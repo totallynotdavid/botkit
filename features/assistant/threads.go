@@ -8,35 +8,9 @@ import (
 	"time"
 
 	"github.com/risinghq/botkit/ai"
+	"github.com/risinghq/botkit/features/assistant/internal/tables"
 	"github.com/risinghq/botkit/messaging"
-	"github.com/risinghq/botkit/module"
 )
-
-// An exchange is a question and its answer, and its parent is the one before it
-// in the thread. A long answer takes several messages, and a user may reply to
-// any of them. Times are Unix seconds.
-const threadsSchema = `
-CREATE TABLE IF NOT EXISTS assistant_exchanges (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    chat TEXT NOT NULL,
-    parent INTEGER NOT NULL,
-    asker TEXT NOT NULL DEFAULT '',
-    question TEXT NOT NULL,
-    mime TEXT NOT NULL,
-    picture BLOB,
-    used TEXT NOT NULL DEFAULT '[]',
-    answer TEXT NOT NULL,
-    at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS assistant_exchanges_at ON assistant_exchanges (at);
-CREATE TABLE IF NOT EXISTS assistant_messages (
-    chat TEXT NOT NULL,
-    message TEXT NOT NULL,
-    exchange INTEGER NOT NULL REFERENCES assistant_exchanges (id) ON DELETE CASCADE,
-    PRIMARY KEY (chat, message)
-);
-CREATE INDEX IF NOT EXISTS assistant_messages_exchange ON assistant_messages (exchange);
-`
 
 const (
 	// maxExchanges bounds what a long thread costs.
@@ -56,22 +30,12 @@ type thread struct {
 func (t thread) found() bool { return t.last != 0 }
 
 type threads struct {
-	database *sql.DB
+	store *tables.Store
 }
 
-// behind is the thread that msg continues. A reply continues the one of its
-// answer. Any other message continues the last one of the chat, whoever asked,
-// because people answer a question of the bot without replying to it.
+// behind is the thread that msg continues.
 func (t threads) behind(ctx context.Context, msg messaging.Message) (thread, error) {
-	query, args := `SELECT id FROM assistant_exchanges WHERE chat = ? AND at > ? ORDER BY id DESC LIMIT 1`,
-		[]any{msg.Chat, msg.Time.Add(-pause).Unix()}
-	if msg.Quoted != nil {
-		query, args = `SELECT exchange FROM assistant_messages WHERE chat = ? AND message = ?`, []any{msg.Chat, msg.Quoted.ID}
-	}
-
-	var past thread
-
-	err := t.database.QueryRowContext(ctx, query, args...).Scan(&past.last)
+	last, err := t.before(ctx, msg)
 	if errors.Is(err, sql.ErrNoRows) {
 		return thread{}, nil
 	}
@@ -80,103 +44,61 @@ func (t threads) behind(ctx context.Context, msg messaging.Message) (thread, err
 		return thread{}, fmt.Errorf("find a thread: %w", err)
 	}
 
-	past.exchanges, err = t.upTo(ctx, past.last)
-
-	return past, err
-}
-
-func (t threads) upTo(ctx context.Context, last int64) ([]ai.Exchange, error) {
-	rows, err := t.database.QueryContext(ctx, `
-WITH RECURSIVE thread(id, parent, depth) AS (
-    SELECT id, parent, 1 FROM assistant_exchanges WHERE id = ?1
-    UNION ALL
-    SELECT e.id, e.parent, depth + 1
-    FROM assistant_exchanges e JOIN thread ON e.id = thread.parent
-    WHERE depth < ?2
-)
-SELECT asker, question, mime, picture, used, answer, at FROM thread JOIN assistant_exchanges USING (id) ORDER BY depth DESC`,
-		last, maxExchanges)
+	kept, err := t.store.ThreadUpTo(ctx, tables.ThreadUpToParams{Last: last, Most: maxExchanges})
 	if err != nil {
-		return nil, fmt.Errorf("read a thread: %w", err)
-	}
-	defer rows.Close() //nolint:errcheck // rows.Err reports what went wrong.
-
-	var past []ai.Exchange
-
-	for rows.Next() {
-		var (
-			made    ai.Exchange
-			seconds int64
-		)
-
-		asked := &made.Question
-
-		err := rows.Scan(&asked.From, &asked.Text, &asked.Picture.Mime, &asked.Picture.Data, &made.Used, &made.Answer, &seconds)
-		if err != nil {
-			return nil, fmt.Errorf("read an exchange: %w", err)
-		}
-
-		asked.At = time.Unix(seconds, 0)
-
-		past = append(past, made)
+		return thread{}, fmt.Errorf("read a thread: %w", err)
 	}
 
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("read a thread: %w", err)
+	past := thread{last: last}
+
+	for _, one := range kept {
+		asked := ai.Question{From: one.Asker, Text: one.Question, At: time.Unix(one.At, 0)}
+		asked.Picture.Mime, asked.Picture.Data = one.Mime, one.Picture
+
+		past.exchanges = append(past.exchanges, ai.Exchange{Question: asked, Used: one.Used, Answer: one.Answer})
 	}
 
 	return past, nil
+}
+
+// before is the ID of the exchange that msg follows. A reply follows the one of its
+// answer. Any other message follows the last one of the chat, whoever asked, because
+// people answer a question of the bot without replying to it.
+func (t threads) before(ctx context.Context, msg messaging.Message) (int64, error) {
+	if msg.Quoted != nil {
+		return t.store.ExchangeOfMessage(ctx, tables.ExchangeOfMessageParams{Chat: msg.Chat, Message: msg.Quoted.ID})
+	}
+
+	return t.store.LastExchangeSince(ctx, tables.LastExchangeSinceParams{Chat: msg.Chat, At: msg.Time.Add(-pause).Unix()})
 }
 
 // save keeps the exchange that msg started and sent answered, after parent.
 func (t threads) save(
 	ctx context.Context, msg messaging.Message, sent messaging.Sent, parent int64, made ai.Exchange,
 ) error {
-	change, err := t.database.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("save an exchange: %w", err)
-	}
-	defer change.Rollback() //nolint:errcheck // It does nothing after Commit.
-
-	var saved int64
-
 	asked := made.Question
 
-	err = change.QueryRowContext(ctx, `
-INSERT INTO assistant_exchanges (chat, parent, asker, question, mime, picture, used, answer, at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		msg.Chat, parent, asked.From, asked.Text, asked.Picture.Mime, asked.Picture.Data, made.Used, made.Answer,
-		asked.At.Unix()).Scan(&saved)
-	if err != nil {
-		return fmt.Errorf("save an exchange: %w", err)
-	}
-
-	// Telegram counts messages from the start again in a group that it upgrades.
-	for _, message := range sent.IDs {
-		_, err = change.ExecContext(ctx,
-			`INSERT OR REPLACE INTO assistant_messages (chat, message, exchange) VALUES (?, ?, ?)`, msg.Chat, message, saved)
+	err := t.store.Together(ctx, func(change *tables.Queries) error {
+		exchange, err := change.AddExchange(ctx, tables.AddExchangeParams{
+			Chat: msg.Chat, Parent: parent, Asker: asked.From, Question: asked.Text,
+			Mime: asked.Picture.Mime, Picture: asked.Picture.Data, Used: made.Used, Answer: made.Answer, At: asked.At.Unix(),
+		})
 		if err != nil {
-			return fmt.Errorf("save a message of an answer: %w", err)
+			return err
 		}
-	}
 
-	err = change.Commit()
+		for _, message := range sent.IDs {
+			err := change.AddMessage(ctx, tables.AddMessageParams{Chat: msg.Chat, Message: message, Exchange: exchange})
+			if err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("save an exchange: %w", err)
 	}
 
 	return nil
-}
-
-func (t threads) reset(ctx context.Context, chat messaging.Address) error {
-	_, err := module.Change(ctx, t.database, `DELETE FROM assistant_exchanges WHERE chat = ?`, chat)
-
-	return err
-}
-
-func (t threads) forget(ctx context.Context, before time.Time) error {
-	_, err := module.Change(ctx, t.database, `DELETE FROM assistant_exchanges WHERE at < ?`, before.Unix())
-
-	return err
 }
