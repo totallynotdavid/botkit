@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS tones (
+    chat TEXT PRIMARY KEY NOT NULL,
+    tone TEXT NOT NULL
+);

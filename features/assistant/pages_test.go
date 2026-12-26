@@ -71,8 +71,6 @@ func TestTheWebsiteShowsAndChangesWhatChatsKeep(t *testing.T) {
 		{listName, "Lists", "bread | " + chat + " | Open", "Done", "{}", "Marked as done.", "bread | " + chat + " | Done"},
 		{listName, "Lists", "bread | " + chat + " | Done", "Not done", "{}", "Marked as not done.", "bread | " + chat + " | Open"},
 		{listName, "Lists", "bread | " + chat + " | Open", "Remove", "{}", "Removed.", ""},
-		{toneName, "Tones", "", "Choose for a chat", `{"chat":"general","tone":"like a pirate"}`, "Saved.", chat + " | like a pirate"},
-		{toneName, "Tones", chat + " | like a pirate", "Change", `{"tone":""}`, "Saved.", ""},
 	} {
 		if got := rowsOf(room.Page(step.feature, step.title)); got != step.before {
 			t.Errorf("%s before %q shows %q, want %q", step.title, step.label, got, step.before)

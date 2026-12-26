@@ -31,7 +31,6 @@ sql:
           assistant_joining: Joined
           assistant_memory: Memory
           assistant_reminder: Reminder
-          assistant_tone: Tone
         overrides:
           - column: "*.person"
             go_type: *address
@@ -235,6 +234,15 @@ sql:
             go_type: *address
           - column: tickets_desks.log
             go_type: *address
+
+  - engine: sqlite
+    schema: features/tone/internal/tables/schema.sql
+    queries: features/tone/internal/tables/queries.sql
+    gen:
+      go:
+        package: tables
+        out: features/tone/internal/tables
+        omit_unused_structs: true
 
   - engine: sqlite
     schema:

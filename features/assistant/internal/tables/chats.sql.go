@@ -11,62 +11,12 @@ import (
 	"github.com/risinghq/botkit/messaging"
 )
 
-const allTones = `-- name: AllTones :many
-SELECT chat, tone FROM assistant_tones ORDER BY chat
-`
-
-func (q *Queries) AllTones(ctx context.Context) ([]Tone, error) {
-	rows, err := q.db.QueryContext(ctx, allTones)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Tone
-	for rows.Next() {
-		var i Tone
-		if err := rows.Scan(&i.Chat, &i.Tone); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const removeToneOf = `-- name: RemoveToneOf :exec
-DELETE FROM assistant_tones WHERE chat = ?
-`
-
-func (q *Queries) RemoveToneOf(ctx context.Context, chat messaging.Address) error {
-	_, err := q.db.ExecContext(ctx, removeToneOf, chat)
-	return err
-}
-
 const removeZoneOf = `-- name: RemoveZoneOf :exec
 DELETE FROM assistant_zones WHERE chat = ?
 `
 
 func (q *Queries) RemoveZoneOf(ctx context.Context, chat messaging.Address) error {
 	_, err := q.db.ExecContext(ctx, removeZoneOf, chat)
-	return err
-}
-
-const setTone = `-- name: SetTone :exec
-INSERT OR REPLACE INTO assistant_tones (chat, tone) VALUES (?, ?)
-`
-
-type SetToneParams struct {
-	Chat messaging.Address
-	Tone string
-}
-
-func (q *Queries) SetTone(ctx context.Context, arg SetToneParams) error {
-	_, err := q.db.ExecContext(ctx, setTone, arg.Chat, arg.Tone)
 	return err
 }
 
@@ -82,17 +32,6 @@ type SetZoneParams struct {
 func (q *Queries) SetZone(ctx context.Context, arg SetZoneParams) error {
 	_, err := q.db.ExecContext(ctx, setZone, arg.Chat, arg.Zone)
 	return err
-}
-
-const toneOf = `-- name: ToneOf :one
-SELECT tone FROM assistant_tones WHERE chat = ?
-`
-
-func (q *Queries) ToneOf(ctx context.Context, chat messaging.Address) (string, error) {
-	row := q.db.QueryRowContext(ctx, toneOf, chat)
-	var tone string
-	err := row.Scan(&tone)
-	return tone, err
 }
 
 const zoneOf = `-- name: ZoneOf :one

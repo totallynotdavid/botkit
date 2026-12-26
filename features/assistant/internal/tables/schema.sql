@@ -51,11 +51,6 @@ CREATE TABLE IF NOT EXISTS assistant_zones (
     zone TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS assistant_tones (
-    chat TEXT PRIMARY KEY NOT NULL,
-    tone TEXT NOT NULL
-);
-
 -- first_at is the first time of a reminder, which the later ones are counted
 -- from, and days is what lies between two of them, or 0 for one that does not
 -- repeat.

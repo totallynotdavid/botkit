@@ -26,6 +26,7 @@ import (
 	"github.com/risinghq/botkit/features/stickers"
 	"github.com/risinghq/botkit/features/tasks"
 	"github.com/risinghq/botkit/features/tickets"
+	"github.com/risinghq/botkit/features/tone"
 	"github.com/risinghq/botkit/internal/azumi"
 	"github.com/risinghq/botkit/internal/bot/fake"
 	"github.com/risinghq/botkit/messaging"
@@ -81,7 +82,7 @@ func keepers() map[string]botkit.Bot {
 			Name: "public", Platforms: []messaging.Platform{discord.Platform()},
 			Modules: []module.New{
 				assistant.New, connect.New, events.New, identity.New, lighthouse.New, moderation.New, notion.New, places.New,
-				posts.New, roles.New, sheets.New, spam.New, stickers.New, tasks.New, tickets.New,
+				posts.New, roles.New, sheets.New, spam.New, stickers.New, tasks.New, tickets.New, tone.New,
 			},
 		},
 		"azumi": azumi.Bot(),
